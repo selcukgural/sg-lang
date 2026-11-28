@@ -9460,44 +9460,51 @@ static int sg_fw_worder(const void* x, const void* y) {
     const sg_fw_wfound* b = y;
     return wcscmp(a->name, b->name);
 }
-/* What is in the folder `rel` and in every folder in it, told as made; a link is not followed. */
+/* What is in the folder `rel` and in every folder in it, told as made; a link is not followed.
+   A link to a folder is made as a folder that becomes a link after, and its change may be told
+   between the two: each folder is opened without following a link, looked at through that
+   handle, and listed through the same handle, so a folder that became a link is not read
+   through it, whenever it became one. */
 static void sg_fw_wscan(sg_fw* w, const wchar_t* rel, size_t rel_len) {
     sg_fw_wfound* stack = NULL;
     int64_t depth = 0, room = 0;
     stack = sg_grow(stack, &room, sizeof *stack, _Alignof(sg_fw_wfound));
     stack[depth++] = (sg_fw_wfound){ sg_fw_wjoin(L"", 0, rel, rel_len), rel_len };
-    /* A link made as a folder is told before it is a link: what it is now decides. */
-    wchar_t* start = sg_fw_wjoin(w->root, wcslen(w->root), rel, rel_len);
-    DWORD now = GetFileAttributesW(start);
-    free(start);
-    if (now == INVALID_FILE_ATTRIBUTES || !(now & FILE_ATTRIBUTE_DIRECTORY) || (now & FILE_ATTRIBUTE_REPARSE_POINT)) {
-        free(stack[0].name);
-        free(stack);
-        return;
-    }
+    uint8_t* buffer = malloc(65536);
+    if (!buffer) abort();
     while (depth > 0) {
         sg_fw_wfound dir = stack[--depth];
         wchar_t* path = sg_fw_wjoin(w->root, wcslen(w->root), dir.name, dir.len);
-        wchar_t* pattern = sg_fw_wjoin(path, wcslen(path), L"*", 1);
+        HANDLE h = CreateFileW(path, FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+                               OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
         free(path);
-        WIN32_FIND_DATAW d;
-        HANDLE search = FindFirstFileExW(pattern, FindExInfoBasic, &d, FindExSearchNameMatch, NULL, FIND_FIRST_EX_LARGE_FETCH);
-        free(pattern);
-        if (search == INVALID_HANDLE_VALUE) { free(dir.name); continue; }
+        BY_HANDLE_FILE_INFORMATION info;
+        if (h == INVALID_HANDLE_VALUE) { free(dir.name); continue; }
+        if (!GetFileInformationByHandle(h, &info) || !(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
+            CloseHandle(h);
+            free(dir.name);
+            continue;
+        }
         sg_fw_wfound* found = NULL;
         bool* folders = NULL;
         int64_t n = 0, cap = 0, fcap = 0;
-        do {
-            const wchar_t* e = d.cFileName;
-            if (e[0] == L'.' && (e[1] == 0 || (e[1] == L'.' && e[2] == 0))) continue;
-            if (n == cap) found = sg_grow(found, &cap, sizeof *found, _Alignof(sg_fw_wfound));
-            if (n == fcap) folders = sg_grow(folders, &fcap, sizeof *folders, _Alignof(bool));
-            size_t len = wcslen(e);
-            found[n].name = sg_fw_wjoin(dir.name, dir.len, e, len);
-            found[n].len = dir.len ? dir.len + 1 + len : len;
-            folders[n++] = (d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && !(d.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT);
-        } while (FindNextFileW(search, &d));
-        FindClose(search);
+        while (GetFileInformationByHandleEx(h, FileIdBothDirectoryInfo, buffer, 65536)) {
+            const FILE_ID_BOTH_DIR_INFO* e = (const FILE_ID_BOTH_DIR_INFO*)buffer;
+            for (;;) {
+                const wchar_t* d = e->FileName;
+                size_t len = e->FileNameLength / sizeof(wchar_t);
+                if (!(len == 1 && d[0] == L'.') && !(len == 2 && d[0] == L'.' && d[1] == L'.')) {
+                    if (n == cap) found = sg_grow(found, &cap, sizeof *found, _Alignof(sg_fw_wfound));
+                    if (n == fcap) folders = sg_grow(folders, &fcap, sizeof *folders, _Alignof(bool));
+                    found[n].name = sg_fw_wjoin(dir.name, dir.len, d, len);
+                    found[n].len = dir.len ? dir.len + 1 + len : len;
+                    folders[n++] = (e->FileAttributes & FILE_ATTRIBUTE_DIRECTORY) && !(e->FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT);
+                }
+                if (!e->NextEntryOffset) break;
+                e = (const FILE_ID_BOTH_DIR_INFO*)((const uint8_t*)e + e->NextEntryOffset);
+            }
+        }
+        CloseHandle(h);
         free(dir.name);
         for (int64_t i = 0; i < n; i++) {
             sg_fw_wpush(w, 0, found[i].name, found[i].len);
@@ -9511,6 +9518,7 @@ static void sg_fw_wscan(sg_fw* w, const wchar_t* rel, size_t rel_len) {
         free(found);
         free(folders);
     }
+    free(buffer);
     free(stack);
 }
 /* The final path of the open folder, in a block of its own, to tell when it was moved away. */
