@@ -1,0 +1,12 @@
+// `count += 1` on a narrowed `int?` is checked for overflow as `count + 1` is (2265).
+int? find(int k) {
+    return k
+}
+
+void main() {
+    int? count = find(2147483647)
+    if count is not null {
+        count += 1
+        print(count)
+    }
+}

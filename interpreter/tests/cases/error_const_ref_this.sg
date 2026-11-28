@@ -1,0 +1,19 @@
+// A method that takes `ref this` is not called on a const (2264); one that takes `read this` is.
+struct Point : Copyable {
+    int x
+
+    void bump(ref this) {
+        this.x += 1
+    }
+
+    int get(read this) {
+        return this.x
+    }
+}
+
+const Point Origin = Point { x = 1 }
+
+void main() {
+    print(Origin.get())
+    Origin.bump()
+}

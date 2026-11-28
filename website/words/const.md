@@ -376,6 +376,9 @@ error: `sort` changes the array, but it is reached through the const `Primes`
   hint: change a copy of it: `var copy = Primes`
 ```
 
+A const text is refused the same way: `Name.clear()` and `Name.write(...)` change the text, so they are not
+called on a const (`var copy = Name`, then `copy.clear()`, is). A method that only reads, `Name.length()`, is.
+
 ### A const of a block that nothing uses
 
 ```sg error

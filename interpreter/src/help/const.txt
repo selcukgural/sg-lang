@@ -335,6 +335,10 @@ WHAT THE COMPILER REFUSES
             |     ^^^^^^
            hint: change a copy of it: `var copy = Primes`
 
+     A const text is refused the same way: Name.clear() and Name.write(...)
+     change the text, so they are not called on a const (var copy = Name, then
+     copy.clear(), is). A method that only reads, Name.length(), is.
+
    A const of a block that nothing uses
          void main() {
              const int Unused = 1

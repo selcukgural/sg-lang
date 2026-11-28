@@ -1,0 +1,5 @@
+error: `write` changes the text, but it is reached through the const `Greeting`
+  --> error_const_text_written.sg:5:5
+ 5 |     Greeting.write(", world")
+   |     ^^^^^^^^
+  hint: change a copy of it: `var copy = Greeting`
