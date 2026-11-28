@@ -1,0 +1,67 @@
+// `Unicode.normalize(text, form)` and `Unicode.isNormalized(text, form)`: the normal forms of
+// Unicode (choices 1599, 1611-1613). `é` as one character and as `e` with an accent are one text in
+// C and D; KC and KD also make one of what differs only in how it is shown. Hangul is decomposed and
+// composed by its own rule. A long run of marks is put in order without quadratic time (1613).
+
+use unicode
+
+// The codes of a text: `"é"` is `00E9`.
+string codes(read string text) {
+    var out = string.withCapacity(0)
+    for c in text.chars() {
+        if out.length() > 0 {
+            out.write(' ')
+        }
+        int code = (int)c
+        out.write($"{code:X4}")
+    }
+    return out
+}
+
+string twice(read string s) {
+    return $"{s}{s}".toString()
+}
+
+void main() {
+    var composed = "é"
+    var decomposed = "e\u{301}"
+    print(composed == decomposed)
+    print(Unicode.normalize(read composed, NormalizationForm.D) == decomposed)
+    print(Unicode.normalize(read decomposed, NormalizationForm.C) == composed)
+    print(codes(read Unicode.normalize("ﬁ²Ａ", NormalizationForm.KC)))
+    print(codes(read Unicode.normalize("ﬁ²Ａ", NormalizationForm.C)))
+    print(codes(read Unicode.normalize("ǅ", NormalizationForm.KD)))
+    print(codes(read Unicode.normalize("한글", NormalizationForm.D)))
+    print(codes(read Unicode.normalize("\u{1100}\u{1161}\u{11A8}", NormalizationForm.C)))
+    // The marks put in the order of their classes (U+0316 below, 220; U+0301 above, 230), and
+    // the accent above composed with the `a` over the one below, which does not block it.
+    print(codes(read Unicode.normalize(read twice(read "a\u{301}\u{316}"), NormalizationForm.C)))
+    // A mark of class 230 blocks another of 230 from composing with the letter.
+    print(codes(read Unicode.normalize("a\u{301}\u{300}", NormalizationForm.C)))
+    // An excluded composite (U+0958 DEVANAGARI LETTER QA) stays decomposed in C.
+    print(codes(read Unicode.normalize("\u{958}", NormalizationForm.C)))
+    print(codes(read Unicode.normalize("", NormalizationForm.KC)))
+    print(Unicode.normalize("plain ASCII", NormalizationForm.KD))
+    var form = NormalizationForm.KD
+    print(form)
+    print(Unicode.isNormalized("Å", form))
+    print(Unicode.isNormalized("plain", NormalizationForm.C))
+    print(Unicode.isNormalized(read decomposed, NormalizationForm.C))
+    print(Unicode.isNormalized(read composed, NormalizationForm.C))
+    print(Unicode.isNormalized(read decomposed, NormalizationForm.D))
+    print(Unicode.isNormalized("ﬁ", NormalizationForm.C))
+    print(Unicode.isNormalized("ﬁ", NormalizationForm.KC))
+    var marks = string.withCapacity(400001)
+    marks.write('a')
+    for i in 0..100000 {
+        if i % 2 == 0 {
+            marks.write('\u{301}')
+        } else {
+            marks.write('\u{316}')
+        }
+    }
+    var sorted = Unicode.normalize(read marks, NormalizationForm.C)
+    print(sorted.length())
+    print(codes(sorted[..8]))
+    print(Unicode.isNormalized(read sorted, NormalizationForm.C))
+}

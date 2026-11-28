@@ -11,6 +11,8 @@
 // `-h` and `--help` print the help, which each library writes its own way. A wrong use is told on
 // the standard error, with exit code 2.
 
+use commandline
+
 void main(List<string> args) {
     var cl = CommandLine("pack", "Packs files into an archive.")
     cl.flag("verbose", 'v', "Print each file as it is packed")

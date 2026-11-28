@@ -1,0 +1,3 @@
+// The normalization tests of Unicode, run by `check.sg` with the package from the folder above.
+require unicode sg-lang.org/unicode 0.1.0
+local unicode ../..

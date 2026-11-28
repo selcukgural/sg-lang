@@ -1,14 +1,14 @@
 ---
 title: Official packages
-description: JSON, regular expressions, compression and zip archives, and HTTP, each a package of its own that a program takes with one require line.
+description: JSON, regular expressions, compression and zip archives, HTTP, hex and Base64, the command line and the normal forms of Unicode, each a package of its own that a program takes with one require line.
 sidebar_position: 100
 ---
 
 # Official packages
 
-Four parts of the library are packages, not part of the language: they are written in SG by the language's
+Seven parts of the library are packages, not part of the language: they are written in SG by the language's
 authors, tested with it and kept in step with it, but a program takes one only when it asks for it, with a line
-of its `sg.project` and a `use` in the file that names its types (choices 2266-2269). They have no privilege a
+of its `sg.project` and a `use` in the file that names its types (choices 2266-2269, 2287). They have no privilege a
 package of anyone else lacks: they reach the system only through `std`, the same way any program does, and none
 writes `unsafe`, so the `require` line needs no `unsafe` after it.
 
@@ -18,9 +18,15 @@ writes `unsafe`, so the `require` line needs no `unsafe` after it.
 | `regex` | `sg-lang.org/regex` | `Regex`, `Match`, `Captures`, `RegexError` | [Regular expressions](./regex.md) |
 | `compression` | `sg-lang.org/compression` | `Deflate`, `Zlib`, `Gzip`, `Compressor`, `Decompressor`, `CompressError`, and the zip archives: `ZipReader`, `ZipWriter`, `ZipEntry`, `ZipMethod`, `ZipError` | [Compression](./compression.md), [Zip archives](./zip.md) |
 | `http` | `sg-lang.org/http` | `HttpConnection`, `HttpRequest`, `HttpOptions` | [HTTP](./http.md) |
+| `encoding` | `sg-lang.org/encoding` | `Hex`, `Base64`, `Percent`, `DecodeError` | [Hex, Base64 and percent](./encoding.md) |
+| `commandline` | `sg-lang.org/commandline` | `CommandLine`, `Arguments`, `CommandLineError` | [The command line](./commandline.md) |
+| `unicode` | `sg-lang.org/unicode` | `Unicode`, `NormalizationForm` | [Normal forms of Unicode](./unicode.md) |
 
 Each starts at version 0.1.0. Zip archives are in the package `compression`, since they are read and written by
-its DEFLATE.
+its DEFLATE. `compression` uses `unicode` (two names of a zip archive are one when they differ only in their
+normal form), and a package one uses comes with it: a program that takes `compression` from `sg.lock` gets
+`unicode` too, and one that takes it from a folder with a `local` line names `unicode` beside it, with its own
+`require` and `local` lines (choice 2291).
 
 ## Taking one
 

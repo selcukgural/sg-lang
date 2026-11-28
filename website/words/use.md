@@ -14,7 +14,7 @@ learn: ../docs/learn/book/09-modules.md#a-module-and-use
 | `use units.wind` | a module inside a module, named by its whole path from the root |
 | `units.format(x)`, `accounts.Account` | a full name, which needs no `use` |
 | `use money` | a package, by the name its line in `sg.project` gives it |
-| `std.Hex` | a type of the language's own module, by its full name; its types need no `use` |
+| `std.Path` | a type of the language's own module, by its full name; its types need no `use` |
 
 ## What it means
 
@@ -34,7 +34,7 @@ to the library never breaks a program that has a name of its own like it.
 
 The library, the module `std`, needs no `use`: its types are seen from every module, and `use std` is an error.
 A type of your own with the name of one of its types comes first, and the library's is then written with the
-module in front: `std.Duration`, `std.Hex`, `std.List<int>`, `std.File.readText(path)`. This holds for every
+module in front: `std.Duration`, `std.Path`, `std.List<int>`, `std.File.readText(path)`. This holds for every
 type of the library, `List`, `HashMap`, `File`, `IoError` and `TcpStream` among them, and a function, a const or
 a static may have such a name too. Kept are only the words of the language, the types of numbers, `bool`,
 `char`, `string` and `void`, and the three types its syntax makes: `Result` (by `try`, `Ok` and `Error`), `Task`
@@ -57,41 +57,41 @@ there for it.
 void main() {
     var timeout = Duration.fromMilliseconds(1500)
     print(timeout)
-    print(Hex.encode("SG".asBytes()))
     print(Path.join("logs", "today.txt"))
 }
 ```
 
 ```text
 1.5s
-5347
 logs/today.txt
 ```
 
-`Duration`, `Hex` and `Path` are types of `std`, seen from every file. A type of an official package, `Json`
-of `json`, needs its `require` line in `sg.project` and `use json` (choice 2269).
+`Duration` and `Path` are types of `std`, seen from every file. A type of an official package, `Json` of
+`json` or `Hex` of `encoding`, needs its `require` line in `sg.project` and `use json` (choice 2269).
 
 ### A name of your own, and the library's by its full name
 
 ```sg
-struct Hex : Formattable {
-    int column
-    int row
+struct Path : Formattable {
+    string from
+    string to
+    int steps
 }
 
 void main() {
-    var cell = Hex { column = 3, row = 5 }
-    print(cell)
-    print(std.Hex.encode("SG".asBytes()))
+    var route = Path { from = "gate", to = "tower", steps = 12 }
+    print(route)
+    print(std.Path.join("logs", "today.txt"))
 }
 ```
 
 ```text
-Hex { column = 3, row = 5 }
-5347
+Path { from = "gate", to = "tower", steps = 12 }
+logs/today.txt
 ```
 
-`Hex` is the struct of the program, a cell of a map. The library's `Hex` is still there under its full name.
+`Path` is the struct of the program, a way across a map. The library's `Path` is still there under its full
+name.
 
 ### A `File` of your own
 

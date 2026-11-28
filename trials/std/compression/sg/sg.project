@@ -1,3 +1,6 @@
 // The official packages this program uses, from the folder of the repository (choice 2267).
 require compression sg-lang.org/compression 0.1.0
 local compression ../../../../packages/compression
+// `compression` uses `unicode`, taken from its folder too.
+require unicode sg-lang.org/unicode 0.1.0
+local unicode ../../../../packages/unicode

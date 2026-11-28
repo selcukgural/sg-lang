@@ -18,6 +18,8 @@
 // that cannot be read or written is told on the standard error, with exit code 1, as is a text
 // that is not Base64; a wrong use, with 2.
 
+use encoding
+
 struct SplitMix {
     ulong state
 

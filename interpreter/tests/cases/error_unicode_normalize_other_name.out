@@ -1,5 +1,6 @@
 error: type `string` has no method `nfkc`
-  --> error_unicode_normalize_other_name.sg:4:15
- 4 |     print("x".nfkc())
+  the normal forms are in the official package `unicode`: add `require unicode sg-lang.org/unicode 0.1.0` to `sg.project` and `use unicode` at the top of the file
+  --> error_unicode_normalize_other_name.sg:5:15
+ 5 |     print("x".nfkc())
    |               ^^^^
-  hint: `normalize(NormalizationForm.KC)`: a new text in that normal form of Unicode
+  hint: `Unicode.normalize(read text, NormalizationForm.KC)`

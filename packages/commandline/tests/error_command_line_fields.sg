@@ -1,0 +1,6 @@
+use commandline
+
+void main() {
+    var a = Arguments { names = List<string>() }
+    print(a.flag("verbose"))
+}

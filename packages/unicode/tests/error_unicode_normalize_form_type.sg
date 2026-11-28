@@ -1,0 +1,7 @@
+// The form of `isNormalized` is a `NormalizationForm`, not a number or a name.
+
+use unicode
+
+void main() {
+    print(Unicode.isNormalized("x", "NFC"))
+}

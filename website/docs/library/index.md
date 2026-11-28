@@ -15,17 +15,19 @@ and cancellation; `Memory` and the types of C. Their methods are checked by the 
 it can say, for example, that `name.trim()` alone does nothing.
 
 **The module `std`** is the part written in SG: the clock (`Duration`, `Instant`, `DateTime`,
-`DateTimeOffset`), random numbers (`Random`, `SecureRandom`), hex and Base64 (`Hex`, `Base64`), CRC-32 and Adler-32 (`Crc32`, `Adler32`), SHA-256 and HMAC (`Sha256`, `Hmac`), the command line (`CommandLine`), a log (`Log`), the general category of a character (`UnicodeCategory`), folders and paths (`Directory`, `DirectoryWatcher`, `Path`,
-`FileInfo`), other programs (`Command`, `Process`, `Pipeline`), `Terminal`, `Environment`, `Signals`, `MemoryOrder`, and the network
+`DateTimeOffset`), random numbers (`Random`, `SecureRandom`), CRC-32 and Adler-32 (`Crc32`, `Adler32`),
+SHA-256 and HMAC (`Sha256`, `Hmac`), a log (`Log`), the general category of a character (`UnicodeCategory`),
+folders and paths (`Directory`, `DirectoryWatcher`, `Path`, `FileInfo`), other programs (`Command`, `Process`, `Pipeline`), `Terminal`, `Environment`, `Signals`, `MemoryOrder`, and the network
 beyond a TCP connection. It comes with the compiler. A program gets it by naming one of its types, from every
 module, with nothing written: `use std` is an error whose hint is to take the line away. Only `std` itself can
 reach the calls of the system under it, so a program always goes through a type that gives the call its
 meaning.
 
 **The official packages** are JSON (`json`), regular expressions (`regex`), compression and zip archives
-(`compression`) and HTTP (`http`): written in SG by the language's authors like `std`, but each a package a
+(`compression`), HTTP (`http`), hex, Base64 and percent (`encoding`), the command line (`commandline`) and the
+normal forms of Unicode (`unicode`): written in SG by the language's authors like `std`, but each a package a
 program takes with a `require` line of its `sg.project` and a `use`, and with no privilege another package lacks
-(choice 2266). [Official packages](./packages/index.md) says how.
+(choices 2266, 2287). [Official packages](./packages/index.md) says how.
 
 ```sg
 void main() {
@@ -73,10 +75,8 @@ from each item to its source.
 - [Tasks](./tasks.md): `Task<R>`, `Channel<T>` and `Sender<T>`, `shared locked T`, atomics and cancellation.
 - [Random numbers](./random.md): `Random`, with a seed, and `SecureRandom`.
 - [Programs and the system](./process.md): `Command`, `Process`, `Pipeline`, `ExitStatus`, `ProcessChange`, `Terminal`, `RawMode`, `TerminalSize`, `Environment` and `Signals`.
-- [Hex, Base64 and percent](./encoding.md): `Hex`, `Base64` and `Percent`, bytes written as text and read back strictly.
 - [CRC-32 and Adler-32](./checksum.md): `Crc32`, the checksum of gzip, PNG and ZIP, and `Adler32`, that of zlib.
 - [SHA-256 and HMAC](./hash.md): `Sha256`, `Hmac.sha256` and `Bytes.equalInConstantTime`.
-- [The command line](./command-line.md): `CommandLine` and `Arguments`, flags, options and words read the GNU way.
 - [Log](./log.md): `Log` and `LogLevel`, lines of a log to the standard error, never read for anything in them.
 
 The official packages, each taken with a `require` line ([how](./packages/index.md)):
@@ -92,6 +92,12 @@ The official packages, each taken with a `require` line ([how](./packages/index.
 - [HTTP](./packages/http.md) (`http`): `HttpConnection`, `HttpRequest` and `HttpOptions`, the server's side of
   HTTP/1.1, each request pulled and answered, read where it lies, and what is malformed or too large refused by
   the package.
+- [Hex, Base64 and percent](./packages/encoding.md) (`encoding`): `Hex`, `Base64` and `Percent`, bytes written
+  as text and read back strictly.
+- [The command line](./packages/commandline.md) (`commandline`): `CommandLine` and `Arguments`, flags, options
+  and words read the GNU way.
+- [Normal forms of Unicode](./packages/unicode.md) (`unicode`): `Unicode.normalize` and `Unicode.isNormalized`,
+  a text in NFC, NFD, NFKC or NFKD.
 
 The network (`TcpListener`, `TcpStream`, `UdpSocket`, `SocketAddress`, and `UnixListener` and `UnixStream`
 for sockets of the machine) does not have a page yet.

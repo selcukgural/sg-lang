@@ -4,6 +4,7 @@
 // stream. The folder is the first word of the command line.
 
 use compression
+use encoding
 
 string sample() {
     var text = string.withCapacity(4000)

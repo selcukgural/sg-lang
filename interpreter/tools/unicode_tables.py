@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Makes src/unicode_tables.rs, the Unicode tables of SG, from the Unicode Character Database.
+"""Makes src/unicode_tables.rs, the Unicode tables of SG, and the tables of normalization of the
+official package `unicode` (packages/unicode/tables.sg, choice 2290), from the Unicode Character
+Database.
 
     python3 -I tools/unicode_tables.py [folder]
 
 The five data files of the version below are read from `folder`; the ones missing are
 downloaded into it first. Each file is checked against its SHA-256 before it is read, so the
 tables come from these exact files. The data files are not kept in the repository; the tables
-made from them are (src/unicode_tables.rs), and both the interpreter and the compiled C read
-them, so the two give the same answers (choice 636).
+made from them are. Both the interpreter and the compiled C read src/unicode_tables.rs, so the two
+give the same answers (choice 636); the package `unicode` reads its own, written in SG.
 
 When the Python running this knows the same version of Unicode (`unicodedata.unidata_version`),
 every code point is checked against Python as well: the general category, `upper()`,
@@ -31,6 +33,7 @@ FILES = {
     "DerivedNormalizationProps.txt": "71fd6a206a2c0cdd41feb6b7f656aa31091db45e9cedc926985d718397f9e488",
 }
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "unicode_tables.rs")
+OUT_SG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "packages", "unicode", "tables.sg")
 
 # The bits of a record (see src/unicode.rs).
 LETTER, NUMERIC, UPPER, LOWER, CONTROL, CASED, IGNORABLE = 1, 2, 4, 8, 16, 32, 64
@@ -490,41 +493,75 @@ def write(tables):
         out.append(f"pub const SPECIAL_{what}: [(u32, [u32; 3]); {len(items)}] = [")
         out.append(rows([f"(0x{code:04X}, [0x{to[0]:04X}, 0x{to[1]:04X}, 0x{to[2]:04X}])" for code, to in items], 0, 3))
         out.append("];")
-    norm = tables["norm"]
-    out += [
-        "",
-        "/// Normalization (UAX #15). A record for each code point, found in three steps as the ones",
-        "/// above: its canonical combining class, the bits of its quick checks (see src/unicode.rs),",
-        "/// and where its full canonical and full compatibility decompositions are in",
-        "/// `NORM_DECOMPOSED`, in the canonical order, with how many characters each is (none for a",
-        "/// character that stays as it is, and for the syllables of Hangul, which are worked out).",
-        f"pub static NORM_RECORDS: [(u8, u8, u16, u8, u16, u8); {len(norm['records'])}] = [",
-        rows([f"({a}, {b}, {c}, {d}, {e}, {f})" for a, b, c, d, e, f in norm["records"]], 0, 6),
-        "];",
-        f"pub static NORM_TOP: [u8; {len(norm['top'])}] = [",
-        rows(norm["top"], 3),
-        "];",
-        f"pub static NORM_MID: [u16; {len(norm['mid'])}] = [",
-        rows(norm["mid"], 3),
-        "];",
-        f"pub static NORM_LEAF: [u16; {len(norm['leaf'])}] = [",
-        rows(norm["leaf"], 4),
-        "];",
-        f"pub static NORM_DECOMPOSED: [u32; {len(norm['pool'])}] = [",
-        rows([f"0x{code:04X}" for code in norm["pool"]], 0, 12),
-        "];",
-        "/// The pairs that compose to one character (the primary composites, the excluded ones left",
-        "/// out), sorted: the first, the second, what they compose to. Hangul's are worked out.",
-        f"pub static NORM_PAIRS: [(u32, u32, u32); {len(norm['pairs'])}] = [",
-        rows([f"(0x{a:04X}, 0x{b:04X}, 0x{c:04X})" for a, b, c in norm["pairs"]], 0, 4),
-        "];",
-    ]
     with open(OUT, "w", encoding="utf-8") as file:
         file.write("\n".join(out) + "\n")
     size = len(tables["top"]) + 2 * len(tables["mid"]) + len(tables["leaf"]) + 16 * len(records)
     print(f"wrote {os.path.normpath(OUT)}: {len(records)} records, {size} bytes of lookup", file=sys.stderr)
-    size = len(norm["top"]) + 2 * len(norm["mid"]) + 2 * len(norm["leaf"]) + 8 * len(norm["records"]) + 4 * len(norm["pool"]) + 12 * len(norm["pairs"])
-    print(f"  and {len(norm['records'])} records of normalization, {len(norm['pairs'])} pairs, {size} bytes", file=sys.stderr)
+
+
+def sg_rows(values, per_line=12):
+    out = []
+    for at in range(0, len(values), per_line):
+        out.append("    " + ", ".join(str(value) for value in values[at:at + per_line]) + ("," if at + per_line < len(values) else ""))
+    return "\n".join(out)
+
+
+def write_sg(norm):
+    """The tables of normalization in SG, for the package `unicode`. A record is packed in a
+    `ulong`: the class (bits 0-7), the bits of the quick checks (8-15), how many characters the
+    canonical and the compatibility decompositions are (16-23, 24-31), and where they start in
+    `NormDecomposed` (32-47, 48-63). A pair is one `ulong`, the first character shifted left 21
+    bits and the second, so the keys sort as the pairs do."""
+    records = [ccc | bits << 8 | canon_len << 16 | compat_len << 24 | canon_at << 32 | compat_at << 48
+               for ccc, bits, canon_at, canon_len, compat_at, compat_len in norm["records"]]
+
+    def record(code):
+        mid = norm["top"][code >> TOP_SHIFT] << MID_BITS
+        leaf = norm["mid"][mid | (code >> LEAF_BITS) & ((1 << MID_BITS) - 1)] << LEAF_BITS
+        return norm["records"][norm["leaf"][leaf | code & ((1 << LEAF_BITS) - 1)]]
+
+    # Each character of a decomposition as a piece being normalized holds it: the code, the class
+    # from bit 24, and bit 21 when it is the second of a pair that composes (64 among the bits).
+    pool = []
+    for code in norm["pool"]:
+        ccc, bits = record(code)[:2]
+        pool.append(code | ccc << 24 | (1 << 21 if bits & 64 else 0))
+    assert all(at < 65536 for _, _, at, _, at2, _ in norm["records"] for at in (at, at2))
+    keys = [a << 21 | b for a, b, _ in norm["pairs"]]
+    assert keys == sorted(keys)
+    table = lambda kind, name, values: [f"const {kind}[{len(values)}] {name} = {{", sg_rows(values), "}", ""]
+    out = [
+        f"// Made by interpreter/tools/unicode_tables.py from the Unicode Character Database {VERSION}; do not edit.",
+        "//",
+        NOTICE.rstrip("\n"),
+        "",
+        "// The tables of normalization (UAX #15): a record for each code point, found in three steps",
+        f"// (`NormTop` by the code shifted right {TOP_SHIFT} bits, `NormMid` by the next {MID_BITS}, `NormLeaf` by the last",
+        f"// {LEAF_BITS}). A record holds the canonical combining class, the bits of the quick checks (see",
+        "// unicode.sg), and where the full canonical and compatibility decompositions are in",
+        "// `NormDecomposed`, each in the canonical order, with how many characters it is (none for a",
+        "// character that stays as it is, and for the syllables of Hangul, which are worked out). Each",
+        "// character there is held as a piece being normalized holds it: its code, its class from bit 24",
+        "// and bit 21 when it is the second of a pair that composes, so it needs no record of its own.",
+        "",
+        f'const string UnicodeVersion = "{VERSION}"',
+        "",
+        "// class | quick-check bits << 8 | canonical length << 16 | compatibility length << 24 |",
+        "// canonical start << 32 | compatibility start << 48",
+    ]
+    out += table("ulong", "NormRecords", records)
+    out += table("byte", "NormTop", norm["top"])
+    out += table("ushort", "NormMid", norm["mid"])
+    out += table("ushort", "NormLeaf", norm["leaf"])
+    out += table("uint", "NormDecomposed", pool)
+    out += ["// The pairs that compose to one character (the primary composites, the excluded ones left",
+            "// out), sorted: the first shifted left 21 bits and the second, and in `NormPairValues` what",
+            "// they compose to. Hangul's are worked out."]
+    out += table("ulong", "NormPairKeys", keys)
+    out += table("uint", "NormPairValues", [c for _, _, c in norm["pairs"]])
+    with open(OUT_SG, "w", encoding="utf-8") as file:
+        file.write("\n".join(out).rstrip("\n") + "\n")
+    print(f"wrote {os.path.normpath(OUT_SG)}: {len(records)} records of normalization, {len(keys)} pairs", file=sys.stderr)
 
 
 def main():
@@ -535,6 +572,7 @@ def main():
     check(tables)
     check_normalization(tables["norm"])
     write(tables)
+    write_sg(tables["norm"])
 
 
 if __name__ == "__main__":

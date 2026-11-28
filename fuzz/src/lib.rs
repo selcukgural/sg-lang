@@ -16,14 +16,20 @@ pub fn on_large_stack(work: impl FnOnce() + Send) {
 /// Runs `program`, which writes `use <package>`, with the official package `package` taken from
 /// `packages/` of this repository (choice 2275): the program is the file `main.sg` of a folder of
 /// this process in the temporary folder, whose `sg.project` takes the package by a `local` line,
-/// and is given as text, never written. Its other files are not there, as for `PATH`.
+/// and is given as text, never written, with the official packages the package uses in turn
+/// (`compression` uses `unicode`). Its other files are not there, as for `PATH`.
 pub fn run_with_package(program: &str, package: &str) -> Result<(), sg::Stop> {
     let folder = std::env::temp_dir().join(format!("sg-fuzz-{package}-{}", std::process::id()));
     let project = folder.join("sg.project");
     if !project.exists() {
         let packages = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("the repository").join("packages");
         std::fs::create_dir_all(&folder).expect("a folder of the fuzzed program");
-        let text = format!("require {package} sg-lang.org/{package} 0.1.0\nlocal {package} {}\n", packages.join(package).display());
+        let own = std::fs::read_to_string(packages.join(package).join("sg.project")).expect("the sg.project of the package");
+        let used = own.lines().filter_map(|line| line.strip_prefix("require ")?.split_whitespace().next());
+        let mut text = String::new();
+        for name in std::iter::once(package).chain(used) {
+            text.push_str(&format!("require {name} sg-lang.org/{name} 0.1.0\nlocal {name} {}\n", packages.join(name).display()));
+        }
         std::fs::write(&project, text).expect("the sg.project of the fuzzed program");
     }
     let main = folder.join("main.sg");

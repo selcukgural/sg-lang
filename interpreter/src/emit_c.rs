@@ -3568,10 +3568,12 @@ static int sg_quote_char(char* out, uint32_t c) {
     return n;
 }
 static void sg_put_quoted_char(sg_string* out, uint32_t c) { char b[16]; sg_put(out, b, sg_quote_char(b, c)); }
-/* `text.write(c)` of a character: an ASCII one into room the text has is one byte, written here. */
+/* `text.write(c)` of a character: an ASCII one into room the text has is one byte, written here;
+   another is written as UTF-8 straight into the room, made first when four bytes are not there. */
 static inline void sg_put_char(sg_string* out, uint32_t c) {
     if (__builtin_expect(c < 0x80 && out->len < out->cap, 1)) { out->ptr[out->len++] = (uint8_t)c; return; }
-    char b[4]; sg_put(out, b, sg_utf8(b, c));
+    if (out->len + 4 > out->cap) sg_room(out, 4);
+    out->len += sg_utf8((char*)out->ptr + out->len, c);
 }
 SG_COLD static _Noreturn void sg_assert_fail_c(const char* text, uint32_t l, uint32_t r, const char* loc) {
     char a[16], b[16];
@@ -17484,7 +17486,7 @@ pub fn emit(prog: &Program, sources: &Sources, checked: bool, tests: bool) -> Re
     let _ = writeln!(out, "#define SG_FLOATS {}", u8::from(floats));
     if prog.freestanding {
         let heap = prog.funcs.iter().any(|func| func.name == "allocate" && func.foreign.is_none());
-        let runtime = [RUNTIME, crate::unicode::c_runtime(), crate::unicode::c_normalization(), RAW_RUNTIME, FFI_RUNTIME, SHARED_RUNTIME, &emitter.glue, &emitter.types, &emitter.late_types];
+        let runtime = [RUNTIME, crate::unicode::c_runtime(), RAW_RUNTIME, FFI_RUNTIME, SHARED_RUNTIME, &emitter.glue, &emitter.types, &emitter.late_types];
         freestanding_heap(heap, &runtime, emitter.written_stmts.as_deref().unwrap_or_default(), &emitter.func_bodies)?;
         let _ = writeln!(out, "#define SG_FREESTANDING 1\n#define SG_HEAP {}", u8::from(heap));
         out.push_str(FREESTANDING_PRELUDE);
@@ -17492,9 +17494,6 @@ pub fn emit(prog: &Program, sources: &Sources, checked: bool, tests: bool) -> Re
     out.push_str(RUNTIME);
     if emitter.made.contains("unicode") {
         out.push_str(crate::unicode::c_runtime());
-    }
-    if emitter.made.contains("normalization") {
-        out.push_str(crate::unicode::c_normalization());
     }
     if emitter.made.contains("raw") {
         out.push_str(RAW_RUNTIME);
@@ -25406,14 +25405,6 @@ impl<'a> Emitter<'a> {
                  return (sg_string){ t, a0.len, a0.len + 1 };"
                     .to_string(),
             ),
-            SystemCall::Normalize => {
-                self.made.insert("normalization".to_string());
-                ("sg_system_normalize", vec![text(), Ty::Bool, Ty::Bool], "return sg_uni_normalize(a0, a1, a2);".to_string())
-            }
-            SystemCall::IsNormalized => {
-                self.made.insert("normalization".to_string());
-                ("sg_system_is_normalized", vec![text(), Ty::Bool, Ty::Bool], "return sg_uni_is_normalized(a0, a1, a2);".to_string())
-            }
             SystemCall::Crc32Hardware => {
                 self.made.insert("hardware hash".to_string());
                 ("sg_system_crc32_hardware", vec![Ty::Int(IntTy::Uint), read_bytes()], "return sg_crc32_hw(a0, a1.ptr, a1.len);".to_string())

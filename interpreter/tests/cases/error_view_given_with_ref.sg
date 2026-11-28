@@ -2,6 +2,11 @@
 // view (choice 1592).
 void main() {
     var s = "abc".clone()
-    Hex.encodeInto(ref s, s.asBytes())
+    appendCopy(ref s, s.asBytes())
     print(s)
+}
+
+// The bytes written again at the end of `target`, as text.
+void appendCopy(ref string target, read byte[] data) {
+    target.write(string.fromUtf8(data) ?? "")
 }

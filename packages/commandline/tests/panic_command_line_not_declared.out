@@ -1,0 +1,4 @@
+panic: `option("output")` asks a name that was not declared: declare it with `cl.option("output", ...)`
+  --> commandline/tests/panic_command_line_not_declared.sg:8:11
+ 8 |     print(a.option("output") ?? "out.txt")
+   |           ^^^^^^^^^^^^^^^^^^

@@ -1112,11 +1112,6 @@ pub enum SystemCall {
     /// `System.nameText(bytes)`: bytes of a name of the system as a text, a byte that is not
     /// part of UTF-8 made such a character (choice 1950).
     NameText,
-    /// `System.normalize(text, compose, compat)`: the text in a normal form of Unicode (choice
-    /// 1599): C with `compose`, D without, KC and KD with `compat`.
-    Normalize,
-    /// `System.isNormalized(text, compose, compat)`: whether the text is in that form.
-    IsNormalized,
     /// `System.crc32Hardware(state, read bytes)`: the register of a CRC-32 after the bytes, worked
     /// out by the processor's own instructions (choice 1656), or -1 where there are none to use
     /// (and always when interpreted): `std` then works it out itself.

@@ -1,0 +1,3 @@
+// The official packages this program uses, from the folder of the repository (choice 2267).
+require encoding sg-lang.org/encoding 0.1.0
+local encoding ../../../packages/encoding

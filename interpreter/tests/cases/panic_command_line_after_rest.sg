@@ -1,5 +1,0 @@
-void main() {
-    var cl = CommandLine("tool", "")
-    cl.rest("files", "The files")
-    cl.positional("output", "Where to write")
-}

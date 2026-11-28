@@ -30,6 +30,8 @@ libsodium.
 `Sha256.of` and the pieces give the same hash however the bytes are cut. `Hex.encode` writes it as text:
 
 ```sg
+use encoding
+
 void main() {
     var hash = Sha256.of("abc".asBytes())
     print(Hex.encode(read hash))
@@ -53,6 +55,8 @@ A file is hashed a block at a time, so that it never has to be in memory whole. 
 of the buffer and gives how many bytes it put there, 0 at the end of the file:
 
 ```sg
+use encoding
+
 Result<string, IoError> hashOf(read string path) {
     var reader = try File.openText(path)
     var buffer = byte[65536]

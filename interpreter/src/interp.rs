@@ -8181,13 +8181,6 @@ impl<'a, 'e> Interp<'a, 'e> {
             Value::Str(text) => text.to_string(),
             _ => unreachable!("the checker makes it text"),
         };
-        if let (SystemCall::Normalize | SystemCall::IsNormalized, [Value::Str(text), Value::Bool(compose), Value::Bool(compat)]) = (call, &values[..]) {
-            let form = crate::unicode::Form { compose: *compose, compat: *compat };
-            return Ok(match call {
-                SystemCall::Normalize => Value::Str(crate::unicode::normalize(text, form).into()),
-                _ => Value::Bool(crate::unicode::is_normalized(text, form)),
-            });
-        }
         let first = match values.first() {
             Some(Value::Str(text)) => text.to_string(),
             _ => String::new(),
@@ -8549,8 +8542,6 @@ impl<'a, 'e> Interp<'a, 'e> {
             | SystemCall::CharCategory
             | SystemCall::NameBytes
             | SystemCall::NameText
-            | SystemCall::Normalize
-            | SystemCall::IsNormalized
             | SystemCall::Crc32Hardware
             | SystemCall::Sha256Hardware => unreachable!("done above"),
             SystemCall::Variable => {

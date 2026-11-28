@@ -200,6 +200,8 @@ widens to a `uint` in `hash ^= b`. `wrappingToByte` keeps the low 8 bits of 300:
 ### The bytes of a file
 
 ```sg
+use encoding
+
 Result<void, IoError> main() {
     var folder = try Directory.createTemp()
     var path = Path.join(read folder, "notes.txt")

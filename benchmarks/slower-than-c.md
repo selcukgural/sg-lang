@@ -74,8 +74,11 @@ without one has not been looked at since 27 November 2026.
   characters of a piece one at a time; ICU4X keeps the classes with the decompositions and copies a run of
   characters that have none at once. Candidates: the class of each character of a decomposition kept beside
   it in `NORM_DECOMPOSED`, and a run of starters with nothing to change written straight to the output. On the
-  text of the trial of `std/unicode` (choice 1662), each line of 100 MB decomposed on its own, SG takes the
-  time of ICU4X (0.650 s against 0.657 s).
+  text of the trial of `std/unicode` (choice 1662), each line of 100 MB decomposed on its own, SG took the
+  time of ICU4X (0.650 s against 0.657 s). **Why: our code.** Since the normal forms are the package `unicode`,
+  written in SG (slice 202, choice 2290), the class is kept with each character of a decomposition (the first
+  candidate, done), and the same text takes 0.715 s against 0.664 s, 1.08 times: the work is what the C did, and
+  the rest is what the compiler writes for it (the entry on a small function in Compiled code below).
 
 - **Hex and Base64** (`std/encoding`, choices 1660, 1664-1666): 1.54 times Zig on ten million values of 32
   bytes in hex and back (0.621 s against 0.402 s; Rust's `hex` takes 1.852 s), 1.37 times Rust and Zig on ten
@@ -232,6 +235,14 @@ without one has not been looked at since 27 November 2026.
   it from the buffer into the value once.
 
 ## Compiled code
+
+- **A small function not put in the place of its call** (the package `unicode`, slice 202): `codeAt`, the code
+  of a character decoded from three or four bytes, was called, not inlined, by the C compiler, at each character
+  of the quick check of the normal forms, and the call took a fifth of the time. **Why: our code.** Each
+  function of SG is a `static` function of C with the place of its caller as one more argument, and a body with
+  a check of each index is past what clang inlines at `-O2`. The package decodes in place, three times over;
+  candidates: emitting a small function so that the C compiler inlines it (`static inline`, or the checks of
+  its indexes out of line), the subject of a slice of its own.
 
 - **Bytes read one index at a time** (`hash`, choice 136): `data[at] | data[at + 1] << 8 | ...` checks
   each index, the C compiler cannot join the reads, and the program takes 3.5 times the time of C. Cutting

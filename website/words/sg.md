@@ -101,7 +101,7 @@ $ sg words.sg --help -L vendor -- --release
 
 The list holds the words after the program, not its name. The quotes are the shell's: `"two words"` is one word,
 and `""` an empty one. After the program `sg` reads no word, so `--help` and `-L` are the program's; a program
-that takes flags of its own reads them with `CommandLine`.
+that takes flags of its own reads them with `CommandLine`, of the official package `commandline`.
 
 ### Input, output and the exit code
 

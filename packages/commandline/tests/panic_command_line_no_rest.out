@@ -1,0 +1,5 @@
+a.txt
+panic: `rest()` with no `rest` declared: declare it with `cl.rest("name", "help")`
+  --> commandline/tests/panic_command_line_no_rest.sg:9:17
+ 9 |     for file in a.rest() {
+   |                 ^^^^^^^^

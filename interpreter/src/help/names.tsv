@@ -76,7 +76,7 @@ T*	sign	Signs	a pointer that owns a value on the heap	pointer	https://sg-lang.or
 x ?? y	sign	Signs	the value of x, or y when x is null or an error	null-coalescing	https://sg-lang.org/reference/null-coalescing
 x?.y	sign	Signs	a field or a method of x, or null when x is null	null-conditional	https://sg-lang.org/reference/null-conditional
 xs[^1]	sign	Signs	an index counted from the end: xs[^1] is the last item, xs[^n] is xs[xs.length() - n]	index-from-end	https://sg-lang.org/reference/index-from-end
-Base64	library type	Types of the library	a type of the library, in Hex, Base64 and percent		https://sg-lang.org/library/encoding#base64
+Base64	library type	Types of the library	a type of the library, in Hex, Base64 and percent		https://sg-lang.org/library/packages/encoding#base64
 CancellationSource	library type	Types of the library	a type of the library, in Tasks		https://sg-lang.org/library/tasks#cancellationsource-and-cancellationtoken
 Channel	library type	Types of the library	a type of the library, in Tasks		https://sg-lang.org/library/tasks#channelt-and-sendert
 Clock	library type	Types of the library	a type of the library, in Time		https://sg-lang.org/library/time#clock
@@ -84,14 +84,14 @@ Command	library type	Types of the library	a type of the library, in Programs and
 DateError	library type	Types of the library	a type of the library, in Time		https://sg-lang.org/library/time#dateerror
 DateTime	library type	Types of the library	a type of the library, in Time		https://sg-lang.org/library/time#datetime
 DateTimeOffset	library type	Types of the library	a type of the library, in Time		https://sg-lang.org/library/time#datetimeoffset
-DecodeError	library type	Types of the library	a type of the library, in Hex, Base64 and percent		https://sg-lang.org/library/encoding#decodeerror
+DecodeError	library type	Types of the library	a type of the library, in Hex, Base64 and percent		https://sg-lang.org/library/packages/encoding#decodeerror
 Directory	library type	Types of the library	a type of the library, in Files and folders		https://sg-lang.org/library/files#directory
 Duration	library type	Types of the library	a type of the library, in Time		https://sg-lang.org/library/time#duration
 Environment	library type	Types of the library	a type of the library, in Programs and the system		https://sg-lang.org/library/process#environment
 ExitStatus	library type	Types of the library	a type of the library, in Programs and the system		https://sg-lang.org/library/process#exitstatus-and-processerror
 HashMap	library type	Types of the library	a type of the library, in Collections		https://sg-lang.org/library/collections#hashmapk-v
 HashSet	library type	Types of the library	a type of the library, in Collections		https://sg-lang.org/library/collections#hashsett
-Hex	library type	Types of the library	a type of the library, in Hex, Base64 and percent		https://sg-lang.org/library/encoding#hex
+Hex	library type	Types of the library	a type of the library, in Hex, Base64 and percent		https://sg-lang.org/library/packages/encoding#hex
 HttpConnection	library type	Types of the library	a type of the library, in HTTP		https://sg-lang.org/library/packages/http#httpconnection
 HttpOptions	library type	Types of the library	a type of the library, in HTTP		https://sg-lang.org/library/packages/http#httpoptions
 HttpRequest	library type	Types of the library	a type of the library, in HTTP		https://sg-lang.org/library/packages/http#httprequest
@@ -99,7 +99,7 @@ Instant	library type	Types of the library	a type of the library, in Time		https:
 IoError	library type	Types of the library	a type of the library, in Files and folders		https://sg-lang.org/library/files#ioerror
 List	library type	Types of the library	a list of items that grows, kept in one block of memory	list	https://sg-lang.org/reference/list
 Path	library type	Types of the library	a type of the library, in Files and folders		https://sg-lang.org/library/files#path
-Percent	library type	Types of the library	a type of the library, in Hex, Base64 and percent		https://sg-lang.org/library/encoding#percent
+Percent	library type	Types of the library	a type of the library, in Hex, Base64 and percent		https://sg-lang.org/library/packages/encoding#percent
 Pipeline	library type	Types of the library	a type of the library, in Programs and the system		https://sg-lang.org/library/process#pipeline
 Process	library type	Types of the library	a type of the library, in Programs and the system		https://sg-lang.org/library/process#process
 Random	library type	Types of the library	a type of the library, in Random numbers		https://sg-lang.org/library/random#random
@@ -114,10 +114,11 @@ Collections	module	Modules of the library	arrays, slices, List, HashMap and Hash
 Compression	module	Modules of the library	deflate, Zlib and Gzip, both ways, at once or as a stream; zlib's bytes at every level, and a limit on what is opened		https://sg-lang.org/library/packages/compression
 CRC-32 and Adler-32	module	Modules of the library	crc32, the checksum of gzip, PNG and ZIP, and Adler32, the checksum of zlib, at once or piece by piece		https://sg-lang.org/library/checksum
 Files and folders	module	Modules of the library	file, StreamReader and StreamWriter, the standard streams, Directory and watching a folder, Path, FileInfo and IoError		https://sg-lang.org/library/files
-Hex, Base64 and percent	module	Modules of the library	hex, Base64 and the percent-encoding of URLs, bytes written as text and read back, strictly		https://sg-lang.org/library/encoding
+Hex, Base64 and percent	module	Modules of the library	hex, Base64 and the percent-encoding of URLs, bytes written as text and read back, strictly		https://sg-lang.org/library/packages/encoding
 HTTP	module	Modules of the library	HttpConnection, the server's side of HTTP/1.1, a request pulled and answered at a time, read where it lies, with the limits a server on the internet needs on from the start		https://sg-lang.org/library/packages/http
 JSON	module	Modules of the library	json, JsonValue and JsonObject, JSON read strictly into values, looked into, built, changed and written back		https://sg-lang.org/library/packages/json
 Log	module	Modules of the library	log and LogLevel, lines of a log written to the standard error, a level that is off costing almost nothing, and a message never read for anything in it		https://sg-lang.org/library/log
+Normal forms of Unicode	module	Modules of the library	unicode.normalize and Unicode.isNormalized, a text in NFC, NFD, NFKC or NFKD		https://sg-lang.org/library/packages/unicode
 Numbers	module	Modules of the library	the integer and fractional types, their constants, conversions, arithmetic that cannot panic, bits, math and parsing		https://sg-lang.org/library/numbers
 Programs and the system	module	Modules of the library	command, Process, Pipeline and ExitStatus to run other programs, jobs and the terminal, a terminal of its own and a raw one, Environment, and Signals		https://sg-lang.org/library/process
 Random numbers	module	Modules of the library	random, a fast generator that a seed sets, and SecureRandom, the random bytes of the system		https://sg-lang.org/library/random
@@ -125,7 +126,7 @@ Regular expressions	module	Modules of the library	regex, Match and Captures, pat
 SHA-256 and HMAC	module	Modules of the library	sha256, Hmac.sha256 and Bytes.equalInConstantTime, the hash and the keyed tag of the standards		https://sg-lang.org/library/hash
 Tasks	module	Modules of the library	task, TaskGroup, Channel and Sender, shared locked values, atomics and cancellation, with their signatures		https://sg-lang.org/library/tasks
 Text	module	Modules of the library	string, read string and char, with every method they have		https://sg-lang.org/library/string
-The command line	module	Modules of the library	CommandLine and Arguments, the flags, options and words a program takes, read the GNU way		https://sg-lang.org/library/command-line
+The command line	module	Modules of the library	CommandLine and Arguments, the flags, options and words a program takes, read the GNU way		https://sg-lang.org/library/packages/commandline
 Time	module	Modules of the library	duration, Instant, DateTime and DateTimeOffset, and the clocks under them		https://sg-lang.org/library/time
 Zip archives	module	Modules of the library	ZipReader and ZipWriter, archives read and written as Go reads and writes them, checked for Zip Slip and bombs before anything is read		https://sg-lang.org/library/packages/zip
 sg	command	Commands	runs a program in the interpreter, from a file or a folder; the words after it are the program's own	sg	https://sg-lang.org/reference/sg

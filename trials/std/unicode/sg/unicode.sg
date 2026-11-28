@@ -11,6 +11,8 @@
 // `nfc` and `nfd` print how many lines they wrote. A file that cannot be read or written is told on
 // the standard error, with exit code 1; a wrong use, with 2.
 
+use unicode
+
 // The place of a category in the counts, in the order of `UnicodeCategory`.
 nint place(UnicodeCategory c) {
     match c {
@@ -81,7 +83,7 @@ Result<void, IoError> normalize(read string path, read string out, Normalization
     string line = ""
     long lines = 0
     while try reader.readLine(ref line) {
-        try target.writeLine(line.normalize(form))
+        try target.writeLine(Unicode.normalize(read line, form))
         lines += 1
     }
     try target.close()
@@ -95,7 +97,7 @@ Result<void, IoError> check(read string path) {
     long lines = 0
     long normalized = 0
     while try reader.readLine(ref line) {
-        if line.isNormalized(NormalizationForm.C) {
+        if Unicode.isNormalized(read line, NormalizationForm.C) {
             normalized += 1
         }
         lines += 1

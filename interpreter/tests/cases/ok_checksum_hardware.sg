@@ -56,7 +56,7 @@ void main() {
             }
         }
     }
-    print($"sha256, 0 to 199 bytes from 4 places: {Hex.encode(read hashes)}")
+    print($"sha256, 0 to 199 bytes from 4 places: {toHex(read hashes)}")
     var whole = Sha256()
     nint at = 0
     nint piece = 1
@@ -66,7 +66,19 @@ void main() {
         at = end
         piece = piece * 2 + 3
     }
-    print($"sha256 of 20,000 bytes in pieces: {Hex.encode(read whole.finish())}")
-    print($"sha256 of 20,000 bytes at once:   {Hex.encode(read Sha256.of(data[0..20000]))}")
-    print($"hmac-sha256: {Hex.encode(read Hmac.sha256(data[0..100], data[100..5000]))}")
+    print($"sha256 of 20,000 bytes in pieces: {toHex(read whole.finish())}")
+    print($"sha256 of 20,000 bytes at once:   {toHex(read Sha256.of(data[0..20000]))}")
+    print($"hmac-sha256: {toHex(read Hmac.sha256(data[0..100], data[100..5000]))}")
+}
+
+// The bytes as lower-case hex digits (the package `sg-lang.org/encoding` has `Hex`; a test of `std`
+// takes no package).
+string toHex(read byte[] data) {
+    var digits = "0123456789abcdef"
+    var text = string.withCapacity(data.length() * 2)
+    for b in data {
+        text.write((char)digits[(nint)(b >> 4)])
+        text.write((char)digits[(nint)(b & 15)])
+    }
+    return text
 }

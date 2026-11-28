@@ -4,7 +4,7 @@
 // The interpreter and compiled code must agree on every case.
 
 List<byte> bytesOf(read string hex) {
-    return Hex.decode(hex) ?? panic("hex")
+    return fromHex(hex) ?? panic("hex")
 }
 
 // The name made from the bytes, its characters, and whether it goes back to the same bytes.
@@ -58,4 +58,38 @@ void main() {
     print($"U+10FFFF written: {Path.systemBytes("\u{10FFFF}")}")
     print($"U+10FF7F written: {Path.systemBytes("\u{10FF7F}")}")
     print($"empty: {Path.systemBytes("").length()} {Path.fromSystemBytes(read List<byte>()).length()}")
+}
+
+// The value of a hex digit, small or capital, or -1.
+int hexValue(byte b) {
+    if b >= 48 && b <= 57 {
+        return (int)b - 48
+    }
+    if b >= 97 && b <= 102 {
+        return (int)b - 87
+    }
+    if b >= 65 && b <= 70 {
+        return (int)b - 55
+    }
+    return -1
+}
+
+// The bytes of a text of hex digits, or null for one that is not.
+List<byte>? fromHex(read string text) {
+    var digits = text.asBytes()
+    if digits.length() % 2 != 0 {
+        return null
+    }
+    var bytes = List<byte>.withCapacity(digits.length() / 2)
+    nint i = 0
+    while i < digits.length() {
+        var high = hexValue(digits[i])
+        var low = hexValue(digits[i + 1])
+        if high < 0 || low < 0 {
+            return null
+        }
+        bytes.add((byte)(high * 16 + low))
+        i += 2
+    }
+    return bytes
 }

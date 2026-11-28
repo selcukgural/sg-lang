@@ -347,14 +347,10 @@ fn std_makers(short: &str) -> &'static str {
         "Command" => "`Command(\"ls\")`, then `cmd.arg(word)`",
         "Process" => "`cmd.start()`",
         "Received" => "`socket.receiveFrom(ref buffer)`",
-        "Hex" => "nothing is made: the functions are called on the type, `Hex.encode(read bytes)`, `Hex.decode(text)`",
-        "Base64" => "nothing is made: the functions are called on the type, `Base64.encode(read bytes)`, `Base64.decode(text)`",
         "Crc32" => "`Crc32()`, then `c.update(read bytes)` and `c.value()`; or `Crc32.of(read bytes)` at once",
         "Sha256" => "`Sha256()`, then `h.update(read bytes)` and `h.finish()`; or `Sha256.of(read bytes)` at once",
         "Hmac" => "nothing is made: the function is called on the type, `Hmac.sha256(read key, read data)`",
         "Bytes" => "nothing is made: the function is called on the type, `Bytes.equalInConstantTime(read a, read b)`",
-        "CommandLine" => "`CommandLine(\"name\", \"what it does\")`, then `cl.flag(...)`, `cl.option(...)`, `cl.positional(...)`",
-        "Arguments" => "`cl.parse(read args)` or `cl.parseOrExit(read args)` of a `CommandLine` gives one",
         "Adler32" => "`Adler32()`, then `a.update(read bytes)` and `a.value()`; or `Adler32.of(read bytes)` at once",
         "DateTime" => "`DateTime.utc(year, month, day, hour, minute, second)`, `DateTime.fromUnixSeconds(n)`",
         _ => "nothing is made: the functions are called on the type",
@@ -545,7 +541,7 @@ const UNICODE_TESTS: &[&str] = &["isLetter", "isNumeric", "isAlphanumeric", "isU
 const TEXT_METHODS: &[&str] = &[
     "length", "clone", "asBytes", "write", "clear", "indexOf", "lastIndexOf", "contains", "startsWith", "endsWith", "trim", "trimStart", "trimEnd",
     "chars", "split", "splitWhitespace", "lines", "replaceAll", "repeat", "equalsIgnoreAsciiCase", "equals", "compare",
-    "toUpper", "toLower", "foldCase", "equalsIgnoreCase", "normalize", "isNormalized",
+    "toUpper", "toLower", "foldCase", "equalsIgnoreCase",
 ];
 
 /// The methods of an integer, for a name that is not one of them (choice 2239); the conversions
@@ -576,6 +572,8 @@ fn search_name(name: &str) -> Option<&'static str> {
 }
 
 /// A method a `char` or a `string` does not have: the one it may have meant.
+/// Where the normal forms of Unicode are (choice 2293).
+const UNICODE_PACKAGE: &str = "the normal forms are in the official package `unicode`: add `require unicode sg-lang.org/unicode 0.1.0` to `sg.project` and `use unicode` at the top of the file";
 /// What a `StringBuilder` of C# is here.
 const STRING_BUILDER: &str = "a `string` is built where it is: `var text = \"\"`, then `text.write(...)`";
 
@@ -594,15 +592,16 @@ fn text_method_hint(diag: Diag, target: &Ty, name: &str) -> Diag {
         "isuppercase" | "is_uppercase" if !text => return diag.hint("`isUpper()`"),
         "islowercase" | "is_lowercase" if !text => return diag.hint("`isLower()`"),
         "casefold" | "tocasefold" | "fold" | "folded" | "tofoldcase" if text => return diag.hint("`foldCase()`: the text as it is compared without case"),
-        "nfc" | "nfd" | "nfkc" | "nfkd" | "tonfc" | "tonfd" | "tonfkc" | "tonfkd" | "normalise" | "normalized" if text => {
+        // The normal forms are the official package `unicode`'s (choice 2293).
+        "normalize" | "nfc" | "nfd" | "nfkc" | "nfkd" | "tonfc" | "tonfd" | "tonfkc" | "tonfkd" | "normalise" | "normalized" if text => {
             let form = lower.trim_start_matches("to").trim_start_matches("nf").to_uppercase();
             let form = if matches!(form.as_str(), "C" | "D" | "KC" | "KD") { form } else { "C".to_string() };
-            return diag.hint(format!("`normalize(NormalizationForm.{form})`: a new text in that normal form of Unicode"));
+            return diag.hint(format!("`Unicode.normalize(read text, NormalizationForm.{form})`")).note(UNICODE_PACKAGE);
         }
-        "is_nfc" | "is_nfd" | "is_nfkc" | "is_nfkd" | "isnfc" | "isnfd" | "isnfkc" | "isnfkd" | "isnormalised" if text => {
+        "isnormalized" | "is_nfc" | "is_nfd" | "is_nfkc" | "is_nfkd" | "isnfc" | "isnfd" | "isnfkc" | "isnfkd" | "isnormalised" if text => {
             let form = lower.trim_start_matches("is").trim_start_matches('_').trim_start_matches("nf").to_uppercase();
             let form = if matches!(form.as_str(), "C" | "D" | "KC" | "KD") { form } else { "C".to_string() };
-            return diag.hint(format!("`isNormalized(NormalizationForm.{form})`"));
+            return diag.hint(format!("`Unicode.isNormalized(read text, NormalizationForm.{form})`")).note(UNICODE_PACKAGE);
         }
         "totitle" | "totitlecase" | "capitalize" => return diag.note("the title case is not here yet"),
         "substring" | "substr" | "slice" if text => return diag.hint("a range of the text: `text[a..b]`, `text[a..]`"),
@@ -14825,8 +14824,6 @@ impl<'a> Checker<'a> {
             "charCategory" => (SystemCall::CharCategory, vec![Ty::Char], Ty::Int(IntTy::Int)),
             "nameBytes" => (SystemCall::NameBytes, vec![text(), Ty::Ref(Box::new(Ty::List(Box::new(Ty::Int(IntTy::Byte)))))], Ty::Void),
             "nameText" => (SystemCall::NameText, vec![bytes()], Ty::Str),
-            "normalize" => (SystemCall::Normalize, vec![text(), Ty::Bool, Ty::Bool], Ty::Str),
-            "isNormalized" => (SystemCall::IsNormalized, vec![text(), Ty::Bool, Ty::Bool], Ty::Bool),
             "crc32Hardware" => (SystemCall::Crc32Hardware, vec![Ty::Int(IntTy::Uint), bytes()], Ty::Int(IntTy::Long)),
             "sha256Hardware" => (
                 SystemCall::Sha256Hardware,
@@ -15358,27 +15355,6 @@ impl<'a> Checker<'a> {
         let c = std::mem::replace(recv, written);
         args.push(c);
         *callee = Callee::Static { owner, name: "of".to_string() };
-        Ok(ret)
-    }
-
-    /// `text.normalize(form)` and `text.isNormalized(form)`: done by the language's own module,
-    /// which is given the text through a `read` borrow (`NormalizationForm.normalize(read text,
-    /// form)`, choice 1611).
-    fn text_normalize(&mut self, recv: &mut Expr, name: &str, args: &mut Vec<Expr>, callee: &mut Callee, span: Span) -> Res<Ty> {
-        let owner = format!("{STD_MODULE}.NormalizationForm");
-        if args.len() != 1 {
-            return Err(Diag::error(span, format!("`{name}` takes 1 argument, the form, {} given", args.len()))
-                .hint(format!("`text.{name}(NormalizationForm.C)`; the forms are C, D, KC and KD")));
-        }
-        self.typed(&mut args[0], &Ty::Enum(owner.clone()))?;
-        self.touch(recv, Access::Read);
-        let Some(sig) = self.methods_of(&owner).get(name) else { unreachable!("a program that names `{name}` gets the file of `NormalizationForm`") };
-        let ret = sig.ret.clone();
-        let written = Expr { kind: ExprKind::Var(STD_MODULE.to_string()), span: recv.span, ty: Ty::Void, moved: false };
-        let text = std::mem::replace(recv, written);
-        let (text_span, ty) = (text.span, Ty::Read(Box::new(Ty::Str)));
-        args.insert(0, Expr { kind: ExprKind::Borrow { mutable: false, expr: Box::new(text) }, span: text_span, ty, moved: false });
-        *callee = Callee::Static { owner, name: name.to_string() };
         Ok(ret)
     }
 
@@ -16115,9 +16091,6 @@ impl<'a> Checker<'a> {
         }
         if *target == Ty::Char && name == "category" {
             return self.char_category(recv, args, callee, span);
-        }
-        if *target == Ty::Str && matches!(name, "normalize" | "isNormalized") {
-            return self.text_normalize(recv, name, args, callee, span);
         }
         if matches!(target, Ty::Listener(_) | Ty::Socket(_)) {
             let target = target.clone();

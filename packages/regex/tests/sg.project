@@ -2,3 +2,6 @@
 // `.out` file: `sg <name>.sg` here runs one, and the golden tests of the compiler run them all.
 require regex sg-lang.org/regex 0.1.0
 local regex ..
+// Hex writes the bytes some tests read.
+require encoding sg-lang.org/encoding 0.1.0
+local encoding ../../encoding
