@@ -20,9 +20,16 @@ const work = mkdtempSync(join(tmpdir(), 'sg-site-'));
 const packages = join(site, '..', 'packages');
 const official = readdirSync(packages).filter((name) => existsSync(join(packages, name, 'sg.project')));
 
-/** The `sg.project` of a program: the official packages it names with `use`, from their folders. */
+/** The official packages a package uses in turn, by the `require` lines of its `sg.project`. */
+function usedBy(name) {
+  const own = readFileSync(join(packages, name, 'sg.project'), 'utf8');
+  return [...own.matchAll(/^require (\S+)/gm)].map((match) => match[1]);
+}
+
+/** The `sg.project` of a program: the official packages it names with `use`, and those they use, from their folders. */
 function project(body) {
-  const used = official.filter((name) => new RegExp(`^use ${name}$`, 'm').test(body));
+  const named = official.filter((name) => new RegExp(`^use ${name}$`, 'm').test(body));
+  const used = [...new Set(named.flatMap((name) => [name, ...usedBy(name)]))];
   const file = join(work, 'sg.project');
   if (used.length === 0) {
     rmSync(file, { force: true });

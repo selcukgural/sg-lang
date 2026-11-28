@@ -33,12 +33,10 @@ const STD_FILES: &[(&str, &str, &[&str])] = &[
     ("net.sg", include_str!("std/net.sg"), &["SocketAddress", "UdpSocket", "Received"]),
     ("signals.sg", include_str!("std/signals.sg"), &["Signal", "Signals", "SignalListener"]),
     ("atomic.sg", include_str!("std/atomic.sg"), &["MemoryOrder"]),
-    ("encoding.sg", include_str!("std/encoding.sg"), &["Hex", "Base64", "Percent", "DecodeError"]),
     ("checksum.sg", include_str!("std/checksum.sg"), &["Crc32", "Adler32"]),
     ("hash.sg", include_str!("std/hash.sg"), &["Sha256", "Hmac", "Bytes"]),
-    ("command_line.sg", include_str!("std/command_line.sg"), &["CommandLine", "Arguments", "CommandLineError"]),
     ("log.sg", include_str!("std/log.sg"), &["Log", "LogLevel"]),
-    ("unicode.sg", include_str!("std/unicode.sg"), &["UnicodeCategory", "NormalizationForm"]),
+    ("unicode.sg", include_str!("std/unicode.sg"), &["UnicodeCategory"]),
 ];
 
 /// The official packages (choice 2266): once in the language's own module, now each a package of
@@ -49,6 +47,9 @@ pub const OFFICIAL_PACKAGES: &[(&str, &[&str])] = &[
     ("regex", &["Regex", "RegexError", "RegexErrorKind", "Match", "Captures"]),
     ("compression", &["Deflate", "Zlib", "Gzip", "Compressor", "Decompressor", "CompressError", "ZipReader", "ZipWriter", "ZipEntry", "ZipMethod", "ZipError"]),
     ("http", &["HttpConnection", "HttpRequest", "HttpOptions"]),
+    ("encoding", &["Hex", "Base64", "Percent", "DecodeError"]),
+    ("commandline", &["CommandLine", "Arguments", "CommandLineError"]),
+    ("unicode", &["Unicode", "NormalizationForm"]),
 ];
 
 /// The version of the official packages a hint writes on the `require` line it gives.
@@ -74,10 +75,9 @@ pub const STD_READER_CALLS: &[&str] = &["info", "lockAsync", "lockSharedAsync"];
 /// system there): a program that names one gets the file of `SocketAddress`.
 pub const STD_STREAM_CALLS: &[&str] = &["remoteAddress", "localAddress", "closeSending", "setNoDelay", "setKeepAlive"];
 
-/// The methods of `char` and `string` that the language's own module does the work of
-/// (`c.category()` gives a `UnicodeCategory`, `text.normalize(form)` takes a `NormalizationForm`):
-/// a program that names one gets the file of both.
-pub const STD_CHAR_CALLS: &[&str] = &["category", "normalize", "isNormalized"];
+/// The methods of `char` that the language's own module does the work of (`c.category()` gives a
+/// `UnicodeCategory`): a program that names one gets its file.
+pub const STD_CHAR_CALLS: &[&str] = &["category"];
 
 /// Every type of the language's own module.
 pub fn std_types() -> impl Iterator<Item = &'static str> {

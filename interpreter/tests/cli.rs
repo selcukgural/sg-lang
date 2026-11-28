@@ -1318,15 +1318,17 @@ fn refuses_a_frame_no_stack_holds() {
     assert_eq!((code, err.as_str()), (0, ""));
 }
 
-/// A program that reads its command line with `parseOrExit` (choice 1429), interpreted and compiled:
+/// A program that reads its command line with `parseOrExit` (choice 1429; the package `commandline`
+/// since 2287), interpreted and compiled:
 /// the help and the version go to the output with 0, an error to the standard error with 2 and a line
 /// that names `--help`, and a command line that reads runs the program.
 #[test]
 fn a_command_line_read_or_exit() {
-    const GIFCROP: &str = "void main(List<string> args) {\n    var cl = CommandLine(\"gifcrop\", \"Crops GIF images.\")\n    cl.flag(\"verbose\", 'v', \"Print each step\")\n    cl.option(\"output\", 'o', \"FILE\", \"Where to write\")\n    cl.positional(\"input\", \"The GIF to read\")\n    cl.version(\"1.2.0\")\n    var a = cl.parseOrExit(read args)\n    print($\"{a.positional(\"input\")} -> {a.option(\"output\") ?? \"out.gif\"}, verbose {a.flag(\"verbose\")}\")\n}\n";
+    const GIFCROP: &str = "use commandline\n\nvoid main(List<string> args) {\n    var cl = CommandLine(\"gifcrop\", \"Crops GIF images.\")\n    cl.flag(\"verbose\", 'v', \"Print each step\")\n    cl.option(\"output\", 'o', \"FILE\", \"Where to write\")\n    cl.positional(\"input\", \"The GIF to read\")\n    cl.version(\"1.2.0\")\n    var a = cl.parseOrExit(read args)\n    print($\"{a.positional(\"input\")} -> {a.option(\"output\") ?? \"out.gif\"}, verbose {a.flag(\"verbose\")}\")\n}\n";
     const HELP: &str = "Crops GIF images.\n\nUsage: gifcrop [options] <input>\n\nArguments:\n  <input>              The GIF to read\n\nOptions:\n  -v, --verbose        Print each step\n  -o, --output FILE    Where to write\n  -h, --help           Print this help\n      --version        Print the version\n";
     let dir = work("a_command_line_read_or_exit");
     write(&dir, "gifcrop.sg", GIFCROP);
+    takes_package(&dir, "commandline");
     let mut ways: Vec<(Vec<String>, &str)> = vec![(vec![env!("CARGO_BIN_EXE_sg").into(), "gifcrop.sg".into()], "interpreted")];
     if has_compiler() {
         assert_eq!(ran(&sg(&dir, &["build", "gifcrop.sg"])), (0, String::new(), String::new()));
@@ -1385,16 +1387,19 @@ fn a_regex_suite() {
     }
 }
 
-/// Unicode's normalization tests (`tests/normalization-suite`, choice 1614), run by
-/// `text.normalize(form)` and `text.isNormalized(form)` interpreted and compiled.
+/// Unicode's normalization tests (`packages/unicode/tests/normalization-suite`, choice 1614), run by
+/// `Unicode.normalize(text, form)` and `Unicode.isNormalized(text, form)` of the package `unicode`
+/// (choice 2290): compiled, every line and every other code point; interpreted, the lines (the
+/// interpreter runs the same SG, and takes a minute over the million other code points).
 #[test]
 fn a_normalization_suite() {
-    let suite = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("normalization-suite");
+    let suite = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("packages/unicode/tests/normalization-suite");
     let cases = suite.join("NormalizationTest.txt").to_string_lossy().into_owned();
     let check = suite.join("check.sg").to_string_lossy().into_owned();
     let dir = work("a_normalization_suite");
     let expected = (0, "20034 lines and 1094978 other code points tried; 0 wrong\n".to_string(), String::new());
-    assert_eq!(ran(&sg(&dir, &[&check, &cases])), expected, "interpreted");
+    let lines = (0, "20034 lines and 0 other code points tried; 0 wrong\n".to_string(), String::new());
+    assert_eq!(ran(&sg(&dir, &[&check, &cases, "lines"])), lines, "interpreted");
     if has_compiler() {
         let out = program(&dir, "check").to_string_lossy().into_owned();
         assert_eq!(ran(&sg(&dir, &["build", &check, "-o", &out])), (0, String::new(), String::new()));
@@ -1969,8 +1974,8 @@ fn the_trials_of_hash_and_checksum() {
     }
 }
 
-/// The trial of `std`'s hex and Base64 (choices 1660, 1665), run small: the SG program, interpreted
-/// and compiled, writes the text in Base64 and reads it back into the same bytes, and gives for
+/// The trial of hex and Base64 (choices 1660, 1665; the package `encoding` since 2287), run small: the
+/// SG program, interpreted and compiled, writes the text in Base64 and reads it back into the same bytes, and gives for
 /// 1,000 values and tokens, made from the seed 1, what Python's `bytes.hex` and `base64` give (the
 /// values below).
 #[test]
@@ -2014,7 +2019,8 @@ fn the_trial_of_encoding() {
     assert_eq!(compiled(&["hex", "many"]).0, 2, "a wrong use");
 }
 
-/// The trial of `std`'s categories and normal forms of Unicode (choices 1661, 1662), run small, on
+/// The trial of the categories (`std`) and the normal forms (the package `unicode` since 2287) of
+/// Unicode (choices 1661, 1662), run small, on
 /// the first 1,907 lines of `trials/inputs/unicode.sg` with the seed 7: the SG program, interpreted
 /// and compiled, counts the categories as Python's `unicodedata` does, writes each line in NFD as
 /// many bytes as Python does, finds no line of that in NFC, and brings it back to the text, which is.
@@ -2676,7 +2682,8 @@ const ADDRESSES: &str = "addresses 5\nv6 3\nports 74138\ncharacters 75\nsum 299\
 /// Every module of `std`, and every file of an official package (choice 2266), is measured against
 /// Rust and Zig before it is done (1553, 1636): it has a part of its own (`## json`) in
 /// `benchmarks/library.md`, which holds the measurements, or is named in its list of those not
-/// measured yet, which the slices empty.
+/// measured yet, which the slices empty. A file a tool makes (its first line `// Made by`, the tables
+/// of `unicode`) is data, measured with the file that reads it.
 #[test]
 fn every_module_of_std_is_measured() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -2694,6 +2701,7 @@ fn every_module_of_std_is_measured() {
         .flat_map(|folder| std::fs::read_dir(folder).unwrap())
         .map(|entry| entry.unwrap().path())
         .filter(|path| path.extension().is_some_and(|e| e == "sg"))
+        .filter(|path| !std::fs::read_to_string(path).unwrap().starts_with("// Made by "))
         .map(|path| path.file_stem().unwrap().to_string_lossy().into_owned())
         .collect();
     modules.sort();
@@ -3272,27 +3280,27 @@ fn refuses_two_names_the_system_takes_for_one() {
 }
 
 /// A package cannot have the name of a type of the language, nor a folder of modules
-/// (choice 1591): `Hex.encode` is the type's, in the program and inside the language's own module.
+/// (choice 1591): `Duration.fromMilliseconds` is the type's, in the program and inside the language's own module.
 #[test]
 fn a_package_is_not_named_as_a_type() {
     let dir = work("a_package_is_not_named_as_a_type");
     let (mirror, cache, program_dir) = (dir.join("mirror"), dir.join("cache"), dir.join("program"));
     std::fs::create_dir_all(&program_dir).unwrap();
-    publish_sg(&mirror, "example.com/eve/Hex", "1.0.0", "", "hex", "public string encode(read byte[] data) {\n    return \"taken\"\n}\n");
-    write(&program_dir, "main.sg", "void main() {\n    print(Hex.encode(\"Hi\".asBytes()))\n}\n");
+    publish_sg(&mirror, "example.com/eve/Duration", "1.0.0", "", "duration", "public string fromMilliseconds(long n) {\n    return \"taken\"\n}\n");
+    write(&program_dir, "main.sg", "void main() {\n    print(Duration.fromMilliseconds(250))\n}\n");
     let run = |words: &[&str]| ran(&sg_with(&program_dir, &mirror, &cache, words));
-    assert_eq!(run(&["add", "example.com/eve/Hex"]).0, 0);
-    assert_eq!(std::fs::read_to_string(program_dir.join("sg.project")).unwrap(), "require hex example.com/eve/Hex 1.0.0\n");
-    assert_eq!(run(&["main.sg"]), (0, "4869\n".into(), String::new()));
-    write(&program_dir, "sg.project", "require Hex example.com/eve/Hex 1.0.0\n");
+    assert_eq!(run(&["add", "example.com/eve/Duration"]).0, 0);
+    assert_eq!(std::fs::read_to_string(program_dir.join("sg.project")).unwrap(), "require duration example.com/eve/Duration 1.0.0\n");
+    assert_eq!(run(&["main.sg"]), (0, "250ms\n".into(), String::new()));
+    write(&program_dir, "sg.project", "require Duration example.com/eve/Duration 1.0.0\n");
     let (code, _, err) = run(&["main.sg"]);
-    assert!(code == 2 && err.contains("`Hex` is a type of the language, and a package cannot have its name; give the package a name in front of its address: `require hex example.com/eve/Hex 1.0.0`"), "{err}");
+    assert!(code == 2 && err.contains("`Duration` is a type of the language, and a package cannot have its name; give the package a name in front of its address: `require duration example.com/eve/Duration 1.0.0`"), "{err}");
     std::fs::remove_file(program_dir.join("sg.project")).unwrap();
     std::fs::remove_file(program_dir.join("sg.lock")).unwrap();
-    std::fs::create_dir_all(program_dir.join("Hex")).unwrap();
-    write(&program_dir.join("Hex"), "hex.sg", "public string encode(read byte[] data) {\n    return \"taken\"\n}\n");
+    std::fs::create_dir_all(program_dir.join("Duration")).unwrap();
+    write(&program_dir.join("Duration"), "duration.sg", "public string fromMilliseconds(long n) {\n    return \"taken\"\n}\n");
     let (code, _, err) = run(&["main.sg"]);
-    assert!(code == 2 && err.contains("the folder Hex has the name of a type of the language, and a folder of modules cannot have it"), "{err}");
+    assert!(code == 2 && err.contains("the folder Duration has the name of a type of the language, and a folder of modules cannot have it"), "{err}");
 }
 
 /// `Task.processorCount()` (1856) gives the same number interpreted and compiled, and on Linux and

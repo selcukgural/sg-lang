@@ -10,6 +10,8 @@
 // The hashes are printed in hexadecimal. A file that cannot be read is told on the standard error,
 // with exit code 1; a wrong use, with 2.
 
+use encoding
+
 Result<void, IoError> sha256(read string path) {
     var source = try File.openText(read path)
     var buffer = byte[65536]

@@ -16,6 +16,8 @@
 // so neither channel is ever full and what waits is bounded. The standard input is read by the main
 // task itself, when its turn comes: a second `-` finds it at its end, as `sha256sum` does.
 
+use encoding
+
 const nint Block = 65536
 const nint OutputBlock = 65536
 

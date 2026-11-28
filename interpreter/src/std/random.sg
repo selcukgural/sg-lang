@@ -111,6 +111,11 @@ public struct Random {
     }
 }
 
+// The hex digits of `SecureRandom.hexString`, as the bytes of their characters.
+const byte[16] HexDigitBytes = {
+    48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 97, 98, 99, 100, 101, 102
+}
+
 // The random bytes of the system (`arc4random_buf` on macOS and the BSDs, `getrandom` on Linux):
 // nobody can work them out from the ones before, so they are what a key, a token or a password is
 // made of. The system does not fail to give them; if it ever did, the program would end with a
@@ -168,10 +173,15 @@ public struct SecureRandom {
         var bytes = byte[32]
         var digits = "0123456789abcdef"
         var left = length
-        // 64 digits at a time from 32 bytes, as `Hex.encodeInto` writes them, the rest one by one.
+        // 64 digits at a time from 32 bytes, written as one text, the rest one by one.
+        var block = byte[64]
         while left >= 64 {
             Entropy.fill(ref bytes)
-            Hex.encodeInto(ref text, bytes[..])
+            for i in 0..32 {
+                block[i * 2] = HexDigitBytes[bytes[i] >> 4]
+                block[i * 2 + 1] = HexDigitBytes[bytes[i] & 15]
+            }
+            text.write(string.fromUtf8(block[..]) ?? "")
             left -= 64
         }
         while left > 0 {

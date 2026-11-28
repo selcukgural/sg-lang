@@ -10,5 +10,17 @@ void main() {
     for _ in 0..16384 {
         hash.update(read block)
     }
-    print(Hex.encode(read hash.finish()))
+    print(toHex(read hash.finish()))
+}
+
+// The bytes as lower-case hex digits (the package `sg-lang.org/encoding` has `Hex`; a test of `std`
+// takes no package).
+string toHex(read byte[] data) {
+    var digits = "0123456789abcdef"
+    var text = string.withCapacity(data.length() * 2)
+    for b in data {
+        text.write((char)digits[(nint)(b >> 4)])
+        text.write((char)digits[(nint)(b & 15)])
+    }
+    return text
 }

@@ -1,0 +1,343 @@
+// The normal forms of a text (UAX #15, choices 1599, 1611-1613): `Unicode.normalize(text, form)` and
+// `Unicode.isNormalized(text, form)`. Written in SG, the official package `sg-lang.org/unicode`
+// (choices 2287-2290); the tables are in tables.sg, made by interpreter/tools/unicode_tables.py.
+//
+// Each code point has a record of normalization, found in three steps: its canonical combining
+// class, the bits of the quick checks, and where its full decompositions (canonical and
+// compatibility, each already in the canonical order) are in `NormDecomposed`. The syllables of
+// Hangul are decomposed and composed by Hangul's rule.
+//
+// A text is first looked at by the quick check: a character that is not Yes to it, or a mark whose
+// class is lower than the one before it, ends the look. A text it does not end is the text
+// normalized, and is copied as it is (ASCII is looked at a byte at a time). Otherwise the text up to
+// the last starter that is Yes before that place is copied, and from there the text is normalized
+// one piece at a time: a piece ends before a starter that is Yes, which nothing before it reorders
+// or composes with, and from that starter the quick check looks again, what it says Yes to copied
+// as it is (ICU's way: a text with a few characters to change is mostly copied). Each piece is
+// decomposed, its marks put in the canonical order by a sort that keeps the order of equal classes
+// (never in quadratic time, however many marks follow one another, choice 1613), and composed again
+// for C and KC.
+
+// A normal form of Unicode (UAX #15), for `Unicode.normalize(text, form)` and
+// `Unicode.isNormalized(text, form)`. What a reader takes for one text can be written in more than
+// one way: `é` as one character or as `e` and U+0301 COMBINING ACUTE ACCENT. In C and in D the two
+// are one text. KC and KD also make one of what differs only in how it is shown: `ﬁ` and `fi`, `²`
+// and `2`, a full-width `Ａ` and `A`; they are for comparing and finding, not for keeping a text,
+// since what they drop is gone.
+public enum NormalizationForm : Copyable, Equatable, Hashable, Formattable {
+    // NFC, composed: a character and its marks as one character where Unicode has one. What the
+    // web and most files write.
+    C
+    // NFD, decomposed: each character as its base and its marks, the marks in a fixed order. How
+    // macOS gave the names of files.
+    D
+    // NFKC: C, with what differs only in how it is shown made one.
+    KC
+    // NFKD: D, with what differs only in how it is shown made one.
+    KD
+}
+
+public struct Unicode {
+    // The text in the normal form `form`: the text itself, copied, when it is in that form already.
+    public string normalize(read string text, NormalizationForm form) {
+        var stops = stopsOf(form)
+        var compose = form == NormalizationForm.C || form == NormalizationForm.KC
+        var compat = form == NormalizationForm.KC || form == NormalizationForm.KD
+        var bytes = text.asBytes()
+        var start = quickEnd(bytes, 0, stops)
+        if start < 0 {
+            return text.clone()
+        }
+        var out = string.withCapacity(text.length() + text.length() / 4)
+        out.write(text[..start])
+        // Room for a piece of a few characters and their marks from the start: growing it from
+        // nothing, line after line, took a twentieth of the time.
+        var piece = List<uint>.withCapacity(32)
+        var order = List<ulong>()
+        nint at = start
+        while at < bytes.length() {
+            // The character at `at`, decoded here and not by a function: the C compiler does not
+            // put a call of one in its place, and the call took a fifth of the time.
+            uint code = (uint)bytes[at]
+            nint size = 1
+            if code >= 0xF0 {
+                code = ((code & 0x07) << 18) | (((uint)bytes[at + 1] & 0x3F) << 12) | (((uint)bytes[at + 2] & 0x3F) << 6) | ((uint)bytes[at + 3] & 0x3F)
+                size = 4
+            } else if code >= 0xE0 {
+                code = ((code & 0x0F) << 12) | (((uint)bytes[at + 1] & 0x3F) << 6) | ((uint)bytes[at + 2] & 0x3F)
+                size = 3
+            } else if code >= 0x80 {
+                code = ((code & 0x1F) << 6) | ((uint)bytes[at + 1] & 0x3F)
+                size = 2
+            }
+            var record = normRecord(code)
+            var cls = (uint)(record & 255)
+            var bits = (uint)((record >> 8) & 255)
+            if cls == 0 && (bits & stops) == 0 && piece.length() > 0 {
+                finish(ref piece, ref order, compose, ref out)
+                // The quick check again from this starter: what it says Yes to is copied as it is.
+                var yes = quickEnd(bytes, at, stops)
+                if yes < 0 {
+                    out.write(text[at..])
+                    return out
+                }
+                if yes > at {
+                    out.write(text[at..yes])
+                    at = yes
+                    continue
+                }
+            }
+            at += size
+            if code >= HangulFirst && code < HangulFirst + HangulCount {
+                var index = code - HangulFirst
+                piece.add(HangulL + index / HangulNCount)
+                piece.add(packed(HangulV + index % HangulNCount / HangulTCount))
+                if index % HangulTCount != 0 {
+                    piece.add(packed(HangulT + index % HangulTCount))
+                }
+                continue
+            }
+            var from = (nint)((record >> 32) & 0xFFFF)
+            var count = (nint)((record >> 16) & 255)
+            if compat {
+                from = (nint)((record >> 48) & 0xFFFF)
+                count = (nint)((record >> 24) & 255)
+            }
+            if count == 0 {
+                piece.add(withClass(code, cls, bits))
+            } else {
+                for k in from..from + count {
+                    piece.add(NormDecomposed[k])
+                }
+            }
+        }
+        finish(ref piece, ref order, compose, ref out)
+        return out
+    }
+
+    // Whether the text is in the normal form `form`: by the quick check, and when it says Maybe, by
+    // the text normalized.
+    public bool isNormalized(read string text, NormalizationForm form) {
+        var no = noOf(form)
+        var maybe = maybeOf(form)
+        var bytes = text.asBytes()
+        uint last = 0
+        var unsure = false
+        nint at = 0
+        while at < bytes.length() {
+            if bytes[at] < 0x80 {
+                last = 0
+                at += 1
+                continue
+            }
+            var first = (uint)bytes[at]
+            uint code = 0
+            if first < 0xE0 {
+                code = ((first & 0x1F) << 6) | ((uint)bytes[at + 1] & 0x3F)
+                at += 2
+            } else if first < 0xF0 {
+                code = ((first & 0x0F) << 12) | (((uint)bytes[at + 1] & 0x3F) << 6) | ((uint)bytes[at + 2] & 0x3F)
+                at += 3
+            } else {
+                code = ((first & 0x07) << 18) | (((uint)bytes[at + 1] & 0x3F) << 12) | (((uint)bytes[at + 2] & 0x3F) << 6) | ((uint)bytes[at + 3] & 0x3F)
+                at += 4
+            }
+            var record = normRecord(code)
+            var cls = (uint)(record & 255)
+            var bits = (uint)((record >> 8) & 255)
+            if (bits & no) != 0 || (cls != 0 && cls < last) {
+                return false
+            }
+            if (bits & maybe) != 0 {
+                unsure = true
+            }
+            last = cls
+        }
+        return !unsure || Unicode.normalize(text, form) == text
+    }
+}
+
+// The bits of the quick checks in a record.
+const uint NfdNo = 1
+const uint NfcNo = 2
+const uint NfcMaybe = 4
+const uint NfkdNo = 8
+const uint NfkcNo = 16
+const uint NfkcMaybe = 32
+// The character is the second of a pair that composes.
+const uint Combines = 64
+
+const uint HangulFirst = 0xAC00
+const uint HangulCount = 11172
+const uint HangulL = 0x1100
+const uint HangulV = 0x1161
+const uint HangulT = 0x11A7
+const uint HangulVCount = 21
+const uint HangulTCount = 28
+const uint HangulNCount = 588
+
+// A character of a piece being normalized: its code, from bit 24 its class, and bit 21 when it is
+// the second of a pair that composes.
+const uint PackedCombines = 0x200000
+const uint PackedCode = 0x1FFFFF
+
+// The record of normalization of `code`.
+ulong normRecord(uint code) {
+    var mid = (nint)NormTop[(nint)(code >> 9)] << 5
+    var leaf = (nint)NormMid[mid | (nint)((code >> 4) & 31)] << 4
+    return NormRecords[(nint)NormLeaf[leaf | (nint)(code & 15)]]
+}
+
+// The bits by which the quick check says a character may change: No, and Maybe for C and KC.
+uint stopsOf(NormalizationForm form) {
+    return noOf(form) | maybeOf(form)
+}
+
+uint noOf(NormalizationForm form) {
+    match form {
+        C => return NfcNo
+        D => return NfdNo
+        KC => return NfkcNo
+        KD => return NfkdNo
+    }
+}
+
+uint maybeOf(NormalizationForm form) {
+    match form {
+        C => return NfcMaybe
+        KC => return NfkcMaybe
+        _ => return 0
+    }
+}
+
+// Where the quick check that starts at `from` ends: -1 when the text from there is the text
+// normalized; otherwise the place of the last starter that is Yes before the end (`from` when there
+// is none).
+nint quickEnd(read byte[] bytes, nint from, uint stops) {
+    var at = from
+    var safe = from
+    uint last = 0
+    while at < bytes.length() {
+        if bytes[at] < 0x80 {
+            safe = at
+            last = 0
+            at += 1
+            continue
+        }
+        var first = (uint)bytes[at]
+        uint code = 0
+        nint size = 4
+        if first < 0xE0 {
+            code = ((first & 0x1F) << 6) | ((uint)bytes[at + 1] & 0x3F)
+            size = 2
+        } else if first < 0xF0 {
+            code = ((first & 0x0F) << 12) | (((uint)bytes[at + 1] & 0x3F) << 6) | ((uint)bytes[at + 2] & 0x3F)
+            size = 3
+        } else {
+            code = ((first & 0x07) << 18) | (((uint)bytes[at + 1] & 0x3F) << 12) | (((uint)bytes[at + 2] & 0x3F) << 6) | ((uint)bytes[at + 3] & 0x3F)
+        }
+        var record = normRecord(code)
+        var cls = (uint)(record & 255)
+        if ((uint)((record >> 8) & 255) & stops) != 0 || (cls != 0 && cls < last) {
+            return safe
+        }
+        if cls == 0 {
+            safe = at
+        }
+        last = cls
+        at += size
+    }
+    return -1
+}
+
+// `code` with its class and whether it composes with one before it, as a piece holds it.
+uint withClass(uint code, uint cls, uint bits) {
+    if (bits & Combines) != 0 {
+        return code | (cls << 24) | PackedCombines
+    }
+    return code | (cls << 24)
+}
+
+// A character of a decomposition as a piece holds it.
+uint packed(uint code) {
+    var record = normRecord(code)
+    return withClass(code, (uint)(record & 255), (uint)((record >> 8) & 255))
+}
+
+// A decomposed piece put in the canonical order, composed when asked, and written out. Each run of
+// marks is sorted by class with its place in the run below the class, so marks of one class keep
+// their order; `order` is kept between pieces for the sorting.
+void finish(ref List<uint> piece, ref List<ulong> order, bool compose, ref string out) {
+    var n = piece.length()
+    nint at = 0
+    while at < n {
+        if piece[at] >> 24 == 0 {
+            at += 1
+            continue
+        }
+        var end = at + 1
+        while end < n && piece[end] >> 24 != 0 {
+            end += 1
+        }
+        if end - at > 1 {
+            order.clear()
+            for k in at..end {
+                order.add(((ulong)(piece[k] >> 24) << 56) | ((ulong)(k - at) << 22) | (ulong)(piece[k] & 0x3FFFFF))
+            }
+            order.sort()
+            for k in at..end {
+                var item = order[k - at]
+                piece[k] = ((uint)(item >> 56) << 24) | (uint)(item & 0x3FFFFF)
+            }
+        }
+        at = end
+    }
+    var kept = n
+    if compose {
+        kept = 0
+        // The last starter, and the class of the last character kept after it (none when it is the
+        // one just before).
+        nint starter = -1
+        uint last = 0
+        var hasLast = false
+        for k in 0..n {
+            var c = piece[k]
+            var cls = c >> 24
+            if starter >= 0 && (c & PackedCombines) != 0 && (!hasLast || last < cls) {
+                var made = composed(piece[starter] & PackedCode, c & PackedCode)
+                if made != 0 {
+                    piece[starter] = made
+                    continue
+                }
+            }
+            if cls == 0 {
+                starter = kept
+                hasLast = false
+            } else {
+                last = cls
+                hasLast = true
+            }
+            piece[kept] = c
+            kept += 1
+        }
+    }
+    for c in piece[..kept] {
+        out.write((char)(c & PackedCode))
+    }
+    piece.clear()
+}
+
+// What `first` and `second` compose to, or 0 when they do not.
+uint composed(uint first, uint second) {
+    if first >= HangulL && first < HangulL + 19 && second >= HangulV && second < HangulV + HangulVCount {
+        return HangulFirst + ((first - HangulL) * HangulVCount + second - HangulV) * HangulTCount
+    }
+    if first >= HangulFirst && first < HangulFirst + HangulCount && (first - HangulFirst) % HangulTCount == 0 && second > HangulT && second < HangulT + HangulTCount {
+        return first + second - HangulT
+    }
+    var at = NormPairKeys.binarySearch(((ulong)first << 21) | (ulong)second) ?? -1
+    if at < 0 {
+        return 0
+    }
+    return NormPairValues[at]
+}

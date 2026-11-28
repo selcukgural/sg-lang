@@ -2,3 +2,8 @@
 // `.out` file: `sg <name>.sg` here runs one, and the golden tests of the compiler run them all.
 require compression sg-lang.org/compression 0.1.0
 local compression ..
+require encoding sg-lang.org/encoding 0.1.0
+local encoding ../../encoding
+// `compression` uses `unicode`, taken from its folder too.
+require unicode sg-lang.org/unicode 0.1.0
+local unicode ../../unicode

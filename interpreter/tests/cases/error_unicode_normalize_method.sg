@@ -1,0 +1,6 @@
+// The normal forms left `string` for the official package `unicode` (choices 2287, 2289): the
+// method of before is told where they are.
+
+void main() {
+    print("x".normalize(1))
+}

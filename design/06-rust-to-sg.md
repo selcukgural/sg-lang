@@ -138,8 +138,8 @@ Last brought up to date: 28 November 2026, the hundred-and-sixty-sixth slice (`d
 | none (the `caseless` or `unicase` crates) | `s.equalsIgnoreCase(t)`, `s.foldCase()` | built | Full case folding, without the Turkic lines |
 | none (`unicase`'s folding of one `char`) | `c.foldCase()` | built | The simple case folding of one character, the C and S lines of CaseFolding.txt: `'K'` (the Kelvin sign) and `'K'` are both `'k'` (2278) |
 | none (the `unicode-general-category` crate) | `c.category()`, a `UnicodeCategory` | built | `UppercaseLetter` ... `Unassigned`; `abbreviation()` gives `Lu` |
-| `s.nfc().collect::<String>()`, `nfd`, `nfkc`, `nfkd` (the `unicode-normalization` crate) | `s.normalize(NormalizationForm.C)`, `D`, `KC`, `KD` | built | A new `string`; a text already in the form is copied as it is after the quick check |
-| `is_nfc(s)`, `is_nfd(s)`, ... (the same crate) | `s.isNormalized(NormalizationForm.C)` | built | The quick check, and the text normalized when it says Maybe |
+| `s.nfc().collect::<String>()`, `nfd`, `nfkc`, `nfkd` (the `unicode-normalization` crate) | `Unicode.normalize(read s, NormalizationForm.C)`, `D`, `KC`, `KD` | built | In the official package `unicode` (`use unicode`, choice 2287), as Rust's is a crate; a new `string`, and a text already in the form is copied as it is after the quick check |
+| `is_nfc(s)`, `is_nfd(s)`, ... (the same crate) | `Unicode.isNormalized(read s, NormalizationForm.C)` | built | The quick check, and the text normalized when it says Maybe |
 | the `unicode-segmentation` crate | none | not planned yet | |
 
 ## Collections
@@ -636,7 +636,7 @@ Last brought up to date: 28 November 2026, the hundred-and-sixty-sixth slice (`d
 
 | Rust | SG | Status | Note |
 |---|---|---|---|
-| `hex::encode(bytes)`, `hex::decode(text)` | `Hex.encode(read bytes)`, `Hex.decode(text)` | built | In the language's own module, not a crate; decoding gives `Result<List<byte>, DecodeError>` |
+| `hex::encode(bytes)`, `hex::decode(text)` | `Hex.encode(read bytes)`, `Hex.decode(text)` | built | In the official package `encoding` (`use encoding`, choice 2287), as Rust's are crates; decoding gives `Result<List<byte>, DecodeError>` |
 | `write!(s, "{:02x}", b)` in a loop | `Hex.encodeInto(ref s, read bytes)` | built | Appends to the text, no new one made |
 | `STANDARD.encode_string(bytes, &mut s)`, `URL_SAFE_NO_PAD.encode_string(...)` | `Base64.encodeInto(ref s, read bytes)`, `Base64.encodeUrlInto(ref s, read bytes)` | built | Appends to the text |
 | `STANDARD.decode_vec(text, &mut v)`, `hex::decode_to_slice(text, &mut buf)` | `Base64.decodeInto(ref v, text)`, `Base64.decodeUrlInto(ref v, text)`, `Hex.decodeInto(ref v, text)` | built | Adds to a `List<byte>`; an error leaves it as it was |
@@ -654,7 +654,7 @@ Last brought up to date: 28 November 2026, the hundred-and-sixty-sixth slice (`d
 | `let mut h = crc32fast::Hasher::new(); h.update(bytes); h.finalize()` | `var c = Crc32(); c.update(read bytes); c.value()` | built | `value()` does not end it: more may be taken in after it |
 | `crc32fast` with the processor's CRC instructions | `Crc32` | built | Compiled, folded with ARMv8's PMULL and `crc32x` or x86-64's PCLMULQDQ where the processor has them, through tables elsewhere; the same bytes (1656) |
 | `adler::adler32_slice(bytes)` | `Adler32.of(read bytes)` | built | zlib's checksum; `var a = Adler32(); a.update(read bytes); a.value()` piece by piece |
-| `sha2::Sha256::digest(bytes)` | `Sha256.of(read bytes)` | built | A `byte[32]`; `Hex.encode(read hash)` writes it as text |
+| `sha2::Sha256::digest(bytes)` | `Sha256.of(read bytes)` | built | A `byte[32]`; `Hex.encode(read hash)` of the package `encoding` writes it as text |
 | `let mut h = Sha256::new(); h.update(bytes); h.finalize()` | `var h = Sha256(); h.update(read bytes); h.finish()` | built | `finish()` does not end it: more may be taken in after it |
 | `Hmac::<Sha256>::new_from_slice(key)?.chain_update(data).finalize()` | `Hmac.sha256(read key, read data)` | built | One call; a key of any length |
 | `mac.verify_slice(tag)` / `subtle::ConstantTimeEq` | `Bytes.equalInConstantTime(read a, read b)` | built | Never `==` for a tag |
@@ -664,7 +664,7 @@ Last brought up to date: 28 November 2026, the hundred-and-sixty-sixth slice (`d
 
 | Rust | SG | Status | Note |
 |---|---|---|---|
-| `Command::new("gifcrop").about("Crops GIF images.")` (clap) | `var cl = CommandLine("gifcrop", "Crops GIF images.")` | built | In the language's own module |
+| `Command::new("gifcrop").about("Crops GIF images.")` (clap) | `var cl = CommandLine("gifcrop", "Crops GIF images.")` | built | In the official package `commandline` (`use commandline`, choice 2287), as clap is a crate |
 | `.arg(Arg::new("verbose").short('v').long("verbose").action(ArgAction::SetTrue))` | `cl.flag("verbose", 'v', "Print each step")` | built | `null` for no short letter |
 | `.arg(Arg::new("output").short('o').long("output").value_name("FILE"))` | `cl.option("output", 'o', "FILE", "Where to write")` | built | Given twice: `option` the last, `options` all |
 | `.arg(Arg::new("input").required(true))` | `cl.positional("input", "The GIF to read")` | built | Always required, in the order declared |

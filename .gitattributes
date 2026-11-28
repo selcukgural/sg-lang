@@ -12,4 +12,4 @@ packages/compression/tests/zip-suite/go/** -text
 packages/compression/tests/zip-suite/made/** -text
 packages/compression/tests/zip-suite/others/** -text
 # Unicode's normalization tests are kept byte for byte, as their SHA-256 says.
-interpreter/tests/normalization-suite/NormalizationTest.txt -text
+packages/unicode/tests/normalization-suite/NormalizationTest.txt -text

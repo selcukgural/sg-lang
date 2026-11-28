@@ -17,7 +17,14 @@ folder with a `local` line beside it, the path from the program's `sg.project`:
 local compression ../sg-lang/packages/compression
 ```
 
-The package writes no `unsafe`, so the `require` line needs none.
+The package writes no `unsafe`, so the `require` line needs none. It uses the package `unicode` (a name in a
+zip archive is compared in its normal form, choice 2291): taken from `sg.lock`, `unicode` comes with it; taken
+from a folder, the program names it beside it:
+
+```text
+require unicode sg-lang.org/unicode 0.1.0
+local unicode ../sg-lang/packages/unicode
+```
 
 ## What is here
 

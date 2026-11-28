@@ -17,6 +17,7 @@
 // beside them (`sg-root` in `measure.py`).
 
 use http
+use encoding
 
 // The most bytes read and sent at a time.
 const nint Piece = 65536

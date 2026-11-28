@@ -1,3 +1,6 @@
 // The package this program tests, from the folder it is in.
 require compression sg-lang.org/compression 0.1.0
 local compression ../..
+// `compression` uses `unicode`, taken from its folder too.
+require unicode sg-lang.org/unicode 0.1.0
+local unicode ../../../unicode

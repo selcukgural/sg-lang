@@ -7,6 +7,7 @@
 // could not be read or the pattern is not one (as GNU grep's).
 
 use regex
+use commandline
 
 struct Options : Copyable {
     bool count

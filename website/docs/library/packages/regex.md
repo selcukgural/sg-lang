@@ -167,6 +167,7 @@ letter; an empty match is never inside a character. A text that is UTF-8 gives w
 
 ```sg
 use regex
+use encoding
 
 void main() {
     var line = Hex.decode("6b65793dff2076616c75653d3432") ?? panic("hex")

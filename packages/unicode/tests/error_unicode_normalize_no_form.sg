@@ -1,0 +1,7 @@
+// `normalize` is given the form: there is no form taken when none is written (choice 1599).
+
+use unicode
+
+void main() {
+    print(Unicode.normalize("x"))
+}

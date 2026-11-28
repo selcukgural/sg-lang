@@ -1315,9 +1315,9 @@ c.isUpper(), c.isLower(), c.isControl()          // Lu, Ll, Cc
 "Straße".equalsIgnoreCase("STRASSE")             // true: both folded, nothing allocated
 var key = name.foldCase()                        // a key that does not care about case
 b.toUpper()                                      // error on a byte. Hint: toAsciiUpper()
-"e\u{301}".normalize(NormalizationForm.C)        // "é": one character; D, KC, KD the other forms
-"ﬁ²".normalize(NormalizationForm.KC)             // "fi2": what differs only in how it is shown made one
-text.isNormalized(NormalizationForm.C)           // the quick check, then the text normalized if unsure
+Unicode.normalize("e\u{301}", NormalizationForm.C)  // "é", with `use unicode` (the package `unicode`); D, KC, KD
+Unicode.normalize("ﬁ²", NormalizationForm.KC)       // "fi2": what differs only in how it is shown made one
+Unicode.isNormalized(read text, NormalizationForm.C) // the quick check, then the text normalized if unsure
 ```
 
 ### Raw text

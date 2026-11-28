@@ -707,6 +707,18 @@ and a wrong level of compression are panics. A panic inside any package is shown
 as one inside `std` is. JSON, compression and HTTP take the time they took. A compiled program on macOS loads
 CoreServices only when it first watches a folder, which took a millisecond from every start of one that could.
 
+In the two-hundred-and-second slice (choices 2287-2296) hex, Base64 and percent, the command line and the normal
+forms of Unicode left `std` too, as the official packages `encoding`, `commandline` and `unicode`; the log stays,
+since the compiler builds the text of a line of a level that is off only when it is on. The normal forms were
+the compiler's own, in Rust for the interpreter and in C for compiled code; they are SG now, with tables made by
+`tools/unicode_tables.py`, and `Unicode.normalize(read text, form)` takes the place of `text.normalize(form)`.
+`compression` is the first package to use another (`unicode`, for the names of a zip archive). Measured against
+the code it replaced and Rust's ICU4X, a text goes into NFC and is checked as faster than ICU4X, and into NFD in
+1.08 times its time (the compiler does not put a small function in the place of its call; [slower than
+C](../../benchmarks/slower-than-c.md)); run by the interpreter, the forms take far longer than the Rust they
+replace, the price of writing them once. On the way, `text.write(c)` of a character past ASCII writes it
+straight into the text, where it went through a copy.
+
 ## Next
 
 Next come the heavy level of the stand and the whole table of the file server, run at night, and the time clang

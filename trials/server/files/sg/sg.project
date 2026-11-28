@@ -1,3 +1,5 @@
 // The official packages this program uses, from the folder of the repository (choice 2267).
 require http sg-lang.org/http 0.1.0
+require encoding sg-lang.org/encoding 0.1.0
 local http ../../../../packages/http
+local encoding ../../../../packages/encoding

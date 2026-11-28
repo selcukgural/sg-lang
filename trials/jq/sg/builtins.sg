@@ -1,6 +1,7 @@
 // What jq does to values: indexing, arithmetic, paths, and the functions it writes in C.
 
 use regex
+use encoding
 
 const int NLength = 0
 const int NUtf8ByteLength = 1

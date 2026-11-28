@@ -9,6 +9,8 @@
 // The input is read whole, and its frames are read, changed and written one after another into the
 // output, which is written at the end, so that a GIF found broken halfway leaves nothing behind.
 
+use commandline
+
 const nint MaxPixels = 268435456
 const nint HashSize = 5003
 const nint MaxCodes = 4096

@@ -944,6 +944,8 @@ UTF-16 alone is three such bytes. `Path.systemBytes` gives the bytes themselves,
 to compare it; `Path.fromSystemBytes` makes a name of bytes read out of data, such as an entry of an archive.
 
 ```sg
+use encoding
+
 void main() {
     var bytes = Hex.decode("636166e9") ?? panic("hex")
     var name = Path.fromSystemBytes(read bytes)

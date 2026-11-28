@@ -2,7 +2,8 @@
 
 The packages the language's authors write, test and keep in step with SG, and which a program takes on purpose:
 they left `std` in the two-hundred-and-first slice (choices 2266-2286,
-[decisions of 28 November 2026](../design/decisions/2026-11-28.md#slice-201)).
+[decisions of 28 November 2026](../design/decisions/2026-11-28.md#slice-201)) and the two-hundred-and-second
+(choices 2287-2295, [the same day](../design/decisions/2026-11-28.md#slice-202)).
 
 | Folder | Address | What it gives | Page of the site |
 |---|---|---|---|
@@ -10,8 +11,13 @@ they left `std` in the two-hundred-and-first slice (choices 2266-2286,
 | [`regex/`](regex/README.md) | `sg-lang.org/regex` | Regular expressions matched in a time that grows with the text and no more | [Regular expressions](https://sg-lang.org/library/packages/regex) |
 | [`compression/`](compression/README.md) | `sg-lang.org/compression` | DEFLATE, zlib and gzip, and zip archives over them | [Compression](https://sg-lang.org/library/packages/compression), [Zip archives](https://sg-lang.org/library/packages/zip) |
 | [`http/`](http/README.md) | `sg-lang.org/http` | The server's side of HTTP/1.1 | [HTTP](https://sg-lang.org/library/packages/http) |
+| [`encoding/`](encoding/README.md) | `sg-lang.org/encoding` | Hex, Base64 and percent-encoding, read back strictly | [Hex, Base64 and percent](https://sg-lang.org/library/packages/encoding) |
+| [`commandline/`](commandline/README.md) | `sg-lang.org/commandline` | The command line, declared and read the GNU way | [The command line](https://sg-lang.org/library/packages/commandline) |
+| [`unicode/`](unicode/README.md) | `sg-lang.org/unicode` | The normal forms of Unicode (NFC, NFD, NFKC, NFKD) | [Normal forms of Unicode](https://sg-lang.org/library/packages/unicode) |
 
-Each is at version 0.1.0.
+Each is at version 0.1.0. `compression` uses `unicode` (two names in a zip archive are one when they differ only
+in their normal form): its `sg.project` has the `require` line, and a program that takes `compression` from a
+folder with a `local` line names `unicode` beside it, with its own `require` and `local` lines (choice 2291).
 
 ## Taking one in a program
 
@@ -49,13 +55,14 @@ Everything of the repository that uses a package takes it with a `local` line:
   it prints, as `interpreter/tests/cases` does, beside an `sg.project` with `local <package> ..`. `cargo test`
   in `interpreter/` runs every one interpreted and compiled, under the sanitizers (`golden` and `compiled` in
   `tests/golden.rs`); `sg ok_json.sg` in the folder runs one. The larger suites lie there too, each with its own
-  `sg.project`: `json/tests/json-suite`, `regex/tests/regex-suite` (and its differential test `differ/`) and
-  `compression/tests/zip-suite`, run by `tests/cli.rs`;
-- the trials (`trials/jq/sg`, `trials/grep/sg`, `trials/std/json/sg`, `trials/server/http/sg` and the others),
-  `interpreter/examples/zlib`, `interpreter/tests/packages/official`, and the fuzz targets `regex`, `inflate` and
-  `zip` (`fuzz/src/lib.rs`, `run_with_package`);
+  `sg.project`: `json/tests/json-suite`, `regex/tests/regex-suite` (and its differential test `differ/`),
+  `compression/tests/zip-suite` and `unicode/tests/normalization-suite`, run by `tests/cli.rs`;
+- the trials (`trials/jq/sg`, `trials/grep/sg`, `trials/hashsum/sg`, `trials/giftool/sg`, `trials/std/json/sg`,
+  `trials/server/http/sg` and the others), `interpreter/examples/zlib`, `interpreter/tests/packages/official`, and
+  the fuzz targets `regex`, `inflate` and `zip` (`fuzz/src/lib.rs`, `run_with_package`, which adds the packages
+  the package uses);
 - the pages of the site: a program on a page that writes `use json` is run with an `sg.project` that takes the
-  package from here (`website/scripts/check-examples.mjs`).
+  package, and those it uses, from here (`website/scripts/check-examples.mjs`).
 
 The compiler knows the packages by name in one place only, `OFFICIAL_PACKAGES` in
 `interpreter/src/source.rs`, for the hint of a type named without its package; `tests/golden.rs`

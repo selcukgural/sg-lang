@@ -9,7 +9,7 @@ void main(List<string> args) {
     if args[0] == "echo" {
         for i in 1..args.length() {
             var bytes = Path.systemBytes(read args[i])
-            print(Hex.encode(read bytes))
+            print(toHex(read bytes))
         }
         return
     }
@@ -17,7 +17,7 @@ void main(List<string> args) {
     var entries = Directory.list(read folder) ?? panic("the folder cannot be listed")
     for entry in entries {
         var bytes = Path.systemBytes(read entry.name)
-        var hex = Hex.encode(read bytes)
+        var hex = toHex(read bytes)
         var path = Path.join(read folder, read entry.name)
         var held = File.readText(read path) ?? "(not read)"
         var info = File.info(read path) is Ok(_)
@@ -32,4 +32,16 @@ void main(List<string> args) {
         var gone = File.move(read path, read moved) is Ok && File.delete(read moved) is Ok
         print($"{hex} held {held == hex} info {info} child {said.trim()} gone {gone}")
     }
+}
+
+// The bytes as lower-case hex digits (the package `sg-lang.org/encoding` has `Hex`; a test of `std`
+// takes no package).
+string toHex(read byte[] data) {
+    var digits = "0123456789abcdef"
+    var text = string.withCapacity(data.length() * 2)
+    for b in data {
+        text.write((char)digits[(nint)(b >> 4)])
+        text.write((char)digits[(nint)(b & 15)])
+    }
+    return text
 }

@@ -187,6 +187,8 @@ EXAMPLES
      wrappingToByte keeps the low 8 bits of 300: 44.
 
    The bytes of a file
+         use encoding
+
          Result<void, IoError> main() {
              var folder = try Directory.createTemp()
              var path = Path.join(read folder, "notes.txt")

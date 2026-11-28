@@ -287,7 +287,7 @@ mod tests {
         assert!(error("requires xml github.com/ada/xml 1.4.0").contains("is not a line of `sg.project`"));
         assert!(error("package github.com/a/b\npackage github.com/a/c").contains("twice"));
         // A name of a type of the language is a type's, and the name suggested is not one.
-        assert!(error("require github.com/ada/Hex 1.0.0").contains("`Hex` is a type of the language, and a package cannot have its name; give the package a name in front of its address: `require hex github.com/ada/Hex 1.0.0`"));
+        assert!(error("require github.com/ada/Duration 1.0.0").contains("`Duration` is a type of the language, and a package cannot have its name; give the package a name in front of its address: `require duration github.com/ada/Duration 1.0.0`"));
         assert!(error("require string github.com/ada/x 1.0.0").contains("`require pstring github.com/ada/x 1.0.0`"));
         // A line with a character that is not seen as itself is not printed back.
         for line in ["require xml github.com/ada/xml 1.4.0 \u{202e}", "requir\u{1b}[2Ke xml", "local xml ../x\u{200b}ml"] {

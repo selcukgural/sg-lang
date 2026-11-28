@@ -198,16 +198,17 @@ added to a list that grew, and a new text and list for each value. What is still
 Korean, Japanese, Arabic, Devanagari, emoji and ASCII; 43% of the characters past ASCII), `category` counts
 the general category of each character; `nfc` writes each line of the text in NFD (made by Python's
 `unicodedata`, 121 MB) in NFC, and `nfd` each line of the text in NFD, each into a file that must be what
-Python makes; `check` asks of each line whether it is in NFC. Apple M3 Max, 21 November 2026:
+Python makes; `check` asks of each line whether it is in NFC. Apple M3 Max, 28 November 2026, with the normal forms
+in the official package `unicode` (slice 202):
 
 | Case | SG | SG, checked | Rust | Rust, `unicode-normalization` | Zig | Zig, safe |
 |---|---|---|---|---|---|---|
-| 100 MB, the category of each character | 0.464 s, 2.0 MB | 0.480 s, 2.0 MB | 0.491 s, 2.1 MB | 0.488 s, 2.1 MB | 0.499 s, 2.2 MB | 0.524 s, 2.3 MB |
-| 121 MB in NFD, each line into NFC | 0.755 s, 2.3 MB | 0.766 s, 2.3 MB | 0.932 s, 2.2 MB | 1.301 s, 2.3 MB | 1.008 s, 2.5 MB | 1.013 s, 2.6 MB |
-| 100 MB in NFC, each line into NFD | 0.650 s, 2.4 MB | 0.660 s, 2.4 MB | 0.657 s, 2.2 MB | 1.087 s, 2.2 MB | 0.753 s, 2.5 MB | 0.766 s, 2.6 MB |
-| 950,206 lines, each checked to be NFC | 0.308 s, 2.0 MB | 0.310 s, 2.0 MB | 0.428 s, 2.2 MB | 0.492 s, 2.1 MB | 0.378 s, 2.4 MB | 0.381 s, 2.6 MB |
-| Size, stripped | 179 KB | 179 KB | 450 KB | 498 KB | 362 KB | 442 KB |
-| Lines | 111 | 111 | 143 | 143 | 133 | 133 |
+| 100 MB, the category of each character | 0.465 s, 2.0 MB | 0.471 s, 1.9 MB | 0.461 s, 2.1 MB | 0.473 s, 2.1 MB | 0.492 s, 2.2 MB | 0.518 s, 2.4 MB |
+| 121 MB in NFD, each line into NFC | 0.830 s, 2.5 MB | 0.866 s, 2.6 MB | 0.935 s, 2.2 MB | 1.316 s, 2.3 MB | 1.014 s, 2.5 MB | 1.002 s, 2.6 MB |
+| 100 MB in NFC, each line into NFD | 0.715 s, 2.7 MB | 0.732 s, 2.6 MB | 0.664 s, 2.2 MB | 1.095 s, 2.3 MB | 0.761 s, 2.5 MB | 0.756 s, 2.6 MB |
+| 950,206 lines, each checked to be NFC | 0.338 s, 2.0 MB | 0.344 s, 2.0 MB | 0.426 s, 2.2 MB | 0.490 s, 2.1 MB | 0.378 s, 2.4 MB | 0.382 s, 2.6 MB |
+| Size, stripped | 196 KB | 197 KB | 450 KB | 498 KB | 362 KB | 442 KB |
+| Lines | 112 | 112 | 143 | 143 | 133 | 133 |
 
 Rust is ICU4X, `icu_properties` 2.4.0 and `icu_normalizer` 2.4.0, with their default features, writing into
 a text it keeps; built once more with the feature `unicode-normalization`, its normal forms are those of the
@@ -215,7 +216,15 @@ crate `unicode-normalization` 0.1.26, the one most used, and its categories stil
 neither, so the Zig program calls ICU4C 79.1, as the trial of compression calls zlib where Zig has no
 compressor: its normal forms take UTF-16, and each line is turned into UTF-16 and back, which is part of
 what is measured. ICU4C 79 has the tables of Unicode 18.0, SG and Python those of 17.0; no character of the
-text is new in 18.0, and every build writes the same bytes. Nothing had to be made faster for this table.
+text is new in 18.0, and every build writes the same bytes.
+
+Before the move, with the compiler's own normal forms in C (the same day, the same machine), SG took 0.760 s
+into NFC, 0.662 s into NFD and 0.310 s for `check`. The package written in SG first took 0.877, 0.844 and 0.375;
+what it took back was found with `sample`: `text.write(c)` of a character past ASCII went through a copy (the
+runtime writes it in place now), a small function that decodes a character was not put in the place of its call
+by the C compiler (the package decodes in place), each character of a decomposition was looked up for its class
+(the table holds it now), and the piece of each line grew from nothing (it has room from the start). NFD stays
+1.08 times ICU4X ([slower than C](slower-than-c.md)).
 
 ## time
 
@@ -435,7 +444,7 @@ looked at for the bytes it may hold, not for its whole form. A run takes about t
 python3 trials/server/http/conformance/compare.py
 ```
 
-## command_line
+## commandline
 
 `trials/std/command_line`: the front of a packer of files, `pack [OPTIONS] FORMAT FOLDER [FILES]...`, with
 four flags, three options (`--exclude` may be given again), two words in their places and the rest; it

@@ -1,3 +1,5 @@
 // The official packages this program uses, from the folder of the repository (choice 2267).
 require regex sg-lang.org/regex 0.1.0
+require commandline sg-lang.org/commandline 0.1.0
 local regex ../../../packages/regex
+local commandline ../../../packages/commandline

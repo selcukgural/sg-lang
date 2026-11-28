@@ -6,6 +6,7 @@
 // against Rust's `regex::bytes` and PCRE2 with `MATCH_INVALID_UTF`.
 
 use regex
+use encoding
 
 List<byte> bytesOf(read string hex) {
     return Hex.decode(read hex) ?? panic("hex")

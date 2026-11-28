@@ -4,7 +4,7 @@
 
 Result<void, IoError> send(TcpListener listener, string hex) {
     var conn = try listener.accept()
-    var bytes = Hex.decode(read hex) ?? panic("hex")
+    var bytes = fromHex(read hex) ?? panic("hex")
     try conn.send(read bytes)
     return Ok()
 }
@@ -19,7 +19,7 @@ Result<void, IoError> lines(read string address, nint limit) {
                 if !more {
                     break
                 }
-                print(Hex.encode(read line))
+                print(toHex(read line))
             }
             Error(cause) => {
                 print($"limit {limit}: {cause}")
@@ -35,7 +35,7 @@ async Result<void, IoError> linesAsync(string address) {
     var reader = conn.reader()
     var line = List<byte>()
     while try await reader.readLineBytesAsync(ref line) {
-        print($"async {Hex.encode(read line)}")
+        print($"async {toHex(read line)}")
     }
     return Ok()
 }
@@ -60,4 +60,50 @@ Result<void, IoError> main() {
     try linesAsync(address).wait()
     try server.wait()
     return Ok()
+}
+
+// The bytes as lower-case hex digits (the package `sg-lang.org/encoding` has `Hex`; a test of `std`
+// takes no package).
+string toHex(read byte[] data) {
+    var digits = "0123456789abcdef"
+    var text = string.withCapacity(data.length() * 2)
+    for b in data {
+        text.write((char)digits[(nint)(b >> 4)])
+        text.write((char)digits[(nint)(b & 15)])
+    }
+    return text
+}
+
+// The value of a hex digit, small or capital, or -1.
+int hexValue(byte b) {
+    if b >= 48 && b <= 57 {
+        return (int)b - 48
+    }
+    if b >= 97 && b <= 102 {
+        return (int)b - 87
+    }
+    if b >= 65 && b <= 70 {
+        return (int)b - 55
+    }
+    return -1
+}
+
+// The bytes of a text of hex digits, or null for one that is not.
+List<byte>? fromHex(read string text) {
+    var digits = text.asBytes()
+    if digits.length() % 2 != 0 {
+        return null
+    }
+    var bytes = List<byte>.withCapacity(digits.length() / 2)
+    nint i = 0
+    while i < digits.length() {
+        var high = hexValue(digits[i])
+        var low = hexValue(digits[i + 1])
+        if high < 0 || low < 0 {
+            return null
+        }
+        bytes.add((byte)(high * 16 + low))
+        i += 2
+    }
+    return bytes
 }
