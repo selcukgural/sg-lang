@@ -20,8 +20,8 @@ the ground as drawn, `favicon.png` and `apple-touch-icon.png`, in `website/plain
 card shown when a link is shared (`social-card.png`, 1200 x 630): the logo on the ground, the tagline under it
 in Outfit, and the address. The README of the repository shows the light and the dark logo of the site, and
 GitHub's preview of the repository is that card (uploaded by hand: Settings, Social preview; GitHub has no API
-for it). It does not yet read at 16 pixels, and it has no one-colour or vector form; the S-cat below stays
-only in the Docusaurus site, which is kept but not published.
+for it). It does not yet read at 16 pixels, and it has no one-colour or vector form. The S-cat below is no longer
+shown anywhere; its files stay here.
 
 ## Files
 
@@ -43,8 +43,6 @@ only in the Docusaurus site, which is kept but not published.
 | `mascot/pasha-badge.svg`, `pasha-badge-small.svg` | Pasha's badge, the mascot: Pasha's face in a cobalt circle with a nazar bead; the small cut is for 16 to 48 px |
 | `pasha.png` | The picture of Pasha |
 
-The site uses copies of the web files and of the mark (`website/static/`, where `web/hero.svg` is `img/logo-hero.svg`);
-copy them again after a rebuild.
 
 ## Colours
 

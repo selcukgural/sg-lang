@@ -19,7 +19,7 @@ and the background reading behind them.
 | [trials](https://github.com/selcukgural/sg-lang/blob/main/trials/README.md) | Programs people write (`grep`, `wc`, `jq`, ...) and the modules of the library in SG, Rust and Zig, measured against each other |
 | [topics](https://github.com/selcukgural/sg-lang/tree/main/topics) | Background: essays on C, Rust, Zig and Go, and on the problem SG sets out to solve |
 | [sources](https://github.com/selcukgural/sg-lang/blob/main/sources/reading-list.md) | Reading list: books, Hylo, Vale, Rust writings, tools |
-| [website](https://github.com/selcukgural/sg-lang/blob/main/website/README.md) | This site, built with Docusaurus |
+| [website](https://github.com/selcukgural/sg-lang/blob/main/website/README.md) | This site: plain pages made from Markdown by one script |
 | [editors](https://github.com/selcukgural/sg-lang/tree/main/editors) | The extension for VS Code, which runs `sg lsp` |
 | [brand](https://github.com/selcukgural/sg-lang/tree/main/brand) | The logo, its icons and how they are made; Pasha, the mascot, and Pasha's badge |
 

@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "build": "node ../scripts/sync-docs.mjs && node build.mjs",
-    "check": "node check.mjs",
+    "check": "node ../scripts/check-examples.mjs && node check.mjs",
     "serve": "python3 -m http.server 8044 --bind 127.0.0.1 --directory build"
   },
   "engines": {
