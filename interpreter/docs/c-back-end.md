@@ -169,6 +169,15 @@ Each function of SG is a `static` function of C with the place of its caller as 
 four statements and no loop is written `static inline`, so that clang puts it in the place of its calls, which
 at `-O2` it often does not do unasked (2297).
 
+Only what the program calls is written (`src/reach.rs`, 2300): the functions and methods reached from `main`, from
+each `export` function, from each `test` block in the program of tests and, without an operating system, from
+`onPanic`, `allocate` and `release`, which its runtime calls. A call by name, a function whose address is taken and
+the function that gives a static its value reach a function; of an `if` on the operating system only the branch
+written for this one counts. The methods the runtime calls by itself (`format`, `equals`, `compare`, `hash`,
+`dispose`, and `clone` for a copy the language makes) stay for every type that has them. What is left out takes
+with it what only it needed of the runtime and the functions of C only it called: a program that never calls an
+async function of a package is built without threads (`SG_THREADS 0`).
+
 A debug build (`sg build file.sg`) checks integer overflow and is not optimised; a release build
 (`sg build file.sg --release`) wraps on overflow and is optimised. The interpreter and `sg test` behave like a
 debug build; a cast that does not fit follows the same rule. An index or a range outside a text, division by

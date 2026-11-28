@@ -17151,7 +17151,10 @@ static int sg_run_tests(const sg_test* tests, int count, int argc, char** argv) 
 /// Writes the program as C. A panic message names the file its line is in. `checked`: a
 /// debug build, where `+`, `-`, `*` and unary `-` panic on overflow; without it, a release
 /// build, where they wrap. `tests`: the program that runs the `test` blocks instead of `main`.
-pub fn emit(prog: &Program, sources: &Sources, checked: bool, tests: bool) -> Res<String> {
+pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -> Res<String> {
+    // A function nothing calls is not written (see `reach`).
+    prog.left_out = crate::reach::left_out(prog, tests);
+    let prog: &Program = prog;
     let structs = prog.structs.iter().map(|decl| (decl.name.as_str(), decl)).collect();
     let enums = prog.enums.iter().map(|decl| (decl.name.as_str(), decl)).collect();
     let mut emitter = Emitter {

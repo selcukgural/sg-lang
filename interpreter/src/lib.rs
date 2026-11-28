@@ -20,6 +20,7 @@ pub mod link;
 pub mod net;
 pub mod parser;
 pub mod raw;
+pub mod reach;
 pub mod root;
 pub mod shortest;
 #[cfg(unix)]
@@ -365,8 +366,8 @@ pub fn emit_c(src: &str, path: &str, checked: bool) -> Result<String, Diag> {
 /// where integer overflow panics; a release build wraps.
 pub fn emit_c_sources(sources: &Sources, checked: bool) -> Result<String, Diag> {
     on_large_stack(|| {
-        let prog = check_all(sources, false)?;
-        emit_c::emit(&prog, sources, checked, false)
+        let mut prog = check_all(sources, false)?;
+        emit_c::emit(&mut prog, sources, checked, false)
     })
 }
 
@@ -386,7 +387,7 @@ pub fn emit_c_library(sources: &Sources, checked: bool, name: &str) -> Result<(S
                 })
             }
         }
-        let code = emit_c::emit(&prog, sources, checked, false)?;
+        let code = emit_c::emit(&mut prog, sources, checked, false)?;
         let links = emit_c::link_flags(&code);
         Ok((code, header::header(&prog, name, &links)))
     })
@@ -411,7 +412,7 @@ pub fn emit_c_freestanding_for(sources: &Sources, checked: bool, other_machine: 
                 None => diag,
             });
         }
-        emit_c::emit(&prog, sources, checked, false)
+        emit_c::emit(&mut prog, sources, checked, false)
     })
 }
 
@@ -419,8 +420,8 @@ pub fn emit_c_freestanding_for(sources: &Sources, checked: bool, other_machine: 
 /// process of its own, and reports them as the interpreter does.
 pub fn emit_c_tests(sources: &Sources, checked: bool) -> Result<String, Diag> {
     on_large_stack(|| {
-        let prog = check_all(sources, true)?;
-        emit_c::emit(&prog, sources, checked, true)
+        let mut prog = check_all(sources, true)?;
+        emit_c::emit(&mut prog, sources, checked, true)
     })
 }
 
@@ -431,6 +432,8 @@ pub fn missing_library(sources: &Sources, tests: bool, library: bool) -> Option<
         let mut prog = parse(sources, tests).ok()?;
         prog.library = library;
         check::check(&mut prog, &sources.text, tests).ok()?;
+        // What compiled code leaves out links nothing (see `reach`).
+        prog.left_out = reach::left_out(&prog, tests);
         let used = ffi::used(&prog, tests);
         let (blocks, _) = ffi::links(&prog, &used);
         link::missing(&prog, &blocks)

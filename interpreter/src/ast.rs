@@ -41,9 +41,10 @@ pub struct Program {
     /// Compiled for a machine other than this one (`--target`): a `const assert` that measures a
     /// type is left to the compiler of C, which knows that machine's layout.
     pub other_machine: bool,
-    /// The functions of the language's own module a program built without an operating system
-    /// leaves out: those that need a system, which nothing it calls reaches. Filled in by the
-    /// checker.
+    /// The functions and methods (`Owner.name`) compiled code leaves out. The checker fills in
+    /// those of the language's own module a program built without an operating system leaves
+    /// out: those that need a system, which nothing it calls reaches. Before the C is written,
+    /// every function nothing reaches from where the program starts is added (see `reach`).
     pub left_out: std::collections::BTreeSet<String>,
     /// The folders `-L` names, where the libraries the `extern` blocks name are looked for
     /// first: absolute, in the order they were given.
