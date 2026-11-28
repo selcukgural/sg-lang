@@ -1,0 +1,75 @@
+# The official packages
+
+The packages the language's authors write, test and keep in step with SG, and which a program takes on purpose:
+they left `std` in the two-hundred-and-first slice (choices 2266-2286,
+[decisions of 28 November 2026](../design/decisions/2026-11-28.md#slice-201)).
+
+| Folder | Address | What it gives | Page of the site |
+|---|---|---|---|
+| [`json/`](json/README.md) | `sg-lang.org/json` | JSON read strictly, looked into, built and written back; a reader of tokens | [JSON](https://sg-lang.org/library/packages/json) |
+| [`regex/`](regex/README.md) | `sg-lang.org/regex` | Regular expressions matched in a time that grows with the text and no more | [Regular expressions](https://sg-lang.org/library/packages/regex) |
+| [`compression/`](compression/README.md) | `sg-lang.org/compression` | DEFLATE, zlib and gzip, and zip archives over them | [Compression](https://sg-lang.org/library/packages/compression), [Zip archives](https://sg-lang.org/library/packages/zip) |
+| [`http/`](http/README.md) | `sg-lang.org/http` | The server's side of HTTP/1.1 | [HTTP](https://sg-lang.org/library/packages/http) |
+
+Each is at version 0.1.0.
+
+## Taking one in a program
+
+A program names the package in its `sg.project` and writes `use` in each file that names its types:
+
+```text
+require json sg-lang.org/json 0.1.0
+```
+
+```sg
+use json
+
+void main() {
+    var value = Json.parse("[1, 2]") ?? JsonValue.Null
+    print(value)
+}
+```
+
+`sg add sg-lang.org/json` writes the line and fetches the package; `sg lock` keeps the version in `sg.lock`. A
+program that names `Json` without the package is told which line brings it (choice 2273).
+
+Until the preview the packages are not fetched: they are kept here, and a program takes one from its folder
+with a `local` line beside the `require` line, the path from the program's `sg.project` to the folder:
+
+```text
+require json sg-lang.org/json 0.1.0
+local json ../sg-lang/packages/json
+```
+
+## In this repository
+
+Everything of the repository that uses a package takes it with a `local` line:
+
+- each package's own tests: `<package>/tests/` holds programs of one file, each with the `.out` file of what
+  it prints, as `interpreter/tests/cases` does, beside an `sg.project` with `local <package> ..`. `cargo test`
+  in `interpreter/` runs every one interpreted and compiled, under the sanitizers (`golden` and `compiled` in
+  `tests/golden.rs`); `sg ok_json.sg` in the folder runs one. The larger suites lie there too, each with its own
+  `sg.project`: `json/tests/json-suite`, `regex/tests/regex-suite` (and its differential test `differ/`) and
+  `compression/tests/zip-suite`, run by `tests/cli.rs`;
+- the trials (`trials/jq/sg`, `trials/grep/sg`, `trials/std/json/sg`, `trials/server/http/sg` and the others),
+  `interpreter/examples/zlib`, `interpreter/tests/packages/official`, and the fuzz targets `regex`, `inflate` and
+  `zip` (`fuzz/src/lib.rs`, `run_with_package`);
+- the pages of the site: a program on a page that writes `use json` is run with an `sg.project` that takes the
+  package from here (`website/scripts/check-examples.mjs`).
+
+The compiler knows the packages by name in one place only, `OFFICIAL_PACKAGES` in
+`interpreter/src/source.rs`, for the hint of a type named without its package; `tests/golden.rs`
+(`official_packages_are_as_the_compiler_says`) holds that table to the public types of each package, its
+`package` line and the rule that none writes `unsafe`.
+
+A package has no privilege of `std`: it reaches the system only through `std`'s public types, writes no `unsafe`,
+and a panic inside it is shown at the line of the program that called it, as it is for every package (choice
+2285).
+
+## At the preview
+
+Each folder becomes a repository of its own, `github.com/sg-language/<name>`, tagged `v0.1.0`, and the site's
+`_redirects` sends `sg-lang.org/<name>/info/refs` there, so that `git` and `sg add` find the package at its address
+(choice 2268). The `local` lines of the repository then point at a clone or are replaced by `sg.lock`.
+
+Licence: as the repository, MIT or Apache 2.0.

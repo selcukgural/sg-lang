@@ -696,11 +696,22 @@ file with no name that is gone when it is closed, also when its program is ended
 asks for between what is inside and links that lead out during a hundred thousand calls, send a gigabyte through a
 file with no name, and compare a file written and read at random places with what C's `"r+"` leaves.
 
+Slice 201 (2266-2286) takes JSON, regular expressions, compression with zip archives, and HTTP out of `std`: they
+are the official packages `sg-lang.org/json`, `regex`, `compression` and `http`, kept in
+[`packages/`](../../packages/README.md) until the preview, which a program takes with a `require` line and `use`
+like any other package. A type of one named without it is told the line that brings it. They lost what only
+`std` had: `char.foldCase()`, `UnicodeCategory.hides` and `escape`, and `Path.staysInside` became public for
+them; JSON goes on with its own list past 256 levels; `Regex` checks the index of its DFA, 3 to 6 per cent of a
+search that reads every byte; nothing runs when a program is compiled any more, so a wrong pattern of `Regex.of`
+and a wrong level of compression are panics. A panic inside any package is shown where the program called it,
+as one inside `std` is. JSON, compression and HTTP take the time they took. A compiled program on macOS loads
+CoreServices only when it first watches a folder, which took a millisecond from every start of one that could.
+
 ## Next
 
 Next come the heavy level of the stand and the whole table of the file server, run at night, and the time clang
 takes over a function with many formatted values, which Lox's trial found. XML is not in `std` (1551, in place of 1413)
-and will be a package of the language's own. After them come the reference of the language on the site
+and will be an official package, as JSON is since slice 201. After them come the reference of the language on the site
 (1394), the rest of the third stage of the generator of programs, which moves, and the preview (942) with
 `sg doc` (1392). The showcase is done; what it left for the language is its LZW encoder, 1.08 to 1.21 times gifsicle's
 because clang puts the lossy search inside the encoder's loop: a way for a program to keep a function apart, or

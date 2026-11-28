@@ -5,6 +5,8 @@
 // `foreach`, `limit` and `|=`. A call is a jump with a new chain of bindings and the same continuation,
 // so a call in tail position takes no room.
 
+use regex
+
 // A link of the chain of bindings: a variable, a function defined inside the filter, or a filter
 // argument with the bindings it was written in.
 struct Env {

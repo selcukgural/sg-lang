@@ -80,8 +80,9 @@ public struct Path {
     }
 
     // Whether one part of a name taken by `joinInside` names a file or a folder inside the one
-    // it is joined to, on every system.
-    bool staysInside(read string part) {
+    // it is joined to, on every system. Public, for a name from outside that is not joined yet, as
+    // that of an entry of a zip archive (choice 2284).
+    public bool staysInside(read string part) {
         if part.length() == 0 || part.endsWith('.') || part.endsWith(' ') {
             return false
         }

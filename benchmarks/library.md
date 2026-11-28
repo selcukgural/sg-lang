@@ -1,13 +1,32 @@
 # The library against Rust and Zig
 
-Each module of `std` measured against the crates Rust's people use for the job and against Zig's own
-library, as the trials are (1553, 1629-1637): the time, the best of five runs after one to warm up; the most
+Each module of `std`, and each file of an official package, measured against the crates Rust's people use for
+the job and against Zig's own library, as the trials are (1553, 1629-1637): the time, the best of five runs after one to warm up; the most
 memory held; the size of the program stripped; and its lines. SG is built with `--release` and once more with
 its arithmetic checked, Zig with `ReleaseFast` and `ReleaseSafe`. The machine, the compilers and the flags
 are in [How it is measured](method.md), and so are the rules of fairness (1554). `python3 trials/measure.py std/json`
 measures one module again.
 
 Not measured yet: `atomic`, `files`, `process`, `regex`, `signals`, `terminal`.
+
+JSON, regular expressions, compression, zip and HTTP were modules of `std` when they were measured; since the
+two-hundred-and-first slice (28 November 2026, choice 2266) they are the official packages `json`, `regex`,
+`compression` (with zip) and `http`, and the parts below keep their names of then. The move was measured
+against the build before it, the same trial programs compiled by both, best of five on macOS (choice 2275):
+
+| Trial | 1 MB | 10 MB | 100 MB |
+|---|---:|---:|---:|
+| `std/json`: `sum`, `copy`, `lines` | 1.04, 0.99, 0.99 | 1.02, 1.00, 0.97 | 1.00, 1.00, 1.00 |
+| `std/compression`: compress, open | 1.04, 1.04 | 1.01, 1.02 | 1.01, 1.00 |
+| `grep`: four patterns | 0.87 to 1.02 | 0.94 to 1.04 | 1.03 to 1.06 |
+
+The times are the new build's over the old one's. The HTTP server (`trials/server/measure.py --native`, the median
+of three) answered 111,095 requests a second against 112,357 on 50 connections, 110,392 against 110,687 on
+1,000, and 23,519 against 23,354 with a connection for each request. `grep` reads the DFA's table with the check of its index now
+([slower than C](slower-than-c.md)). Opening gzip first took a millisecond more at every size: the package
+brings the zip archives, whose files bring the watching of folders, and a program that could watch was linked
+with CoreServices on macOS, which costs every start a millisecond; since choice 2286 CoreServices is loaded when
+a folder is first watched, and the row above is after it.
 
 `process` and `terminal` were measured against C where they were built
 ([196](../design/decisions/2026-11-26.md#slice-196), [198](../design/decisions/2026-11-27.md#slice-198)), and

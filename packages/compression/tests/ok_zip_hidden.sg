@@ -1,0 +1,20 @@
+// Characters a reader does not see, or that turn or drive the text around them, are escaped in the
+// name of an entry of a zip archive shown in an error (`UnicodeCategory.hides`, as `Log` escapes
+// them). The folder is the first word of the command line.
+
+use compression
+
+Result<void, ZipError> main(List<string> args) {
+    var key = "a\u{61c}b\u{e0041}c\u{206a}d\u{ad}e\u{180e}f\u{fff9}g\u{34f}h\u{3164}i\u{2066}j\u{85}k\u{2028}l\u{263a}\u{fe0f}"
+    var text = $"{key}\u{1b}[2J".toString()
+    var path = Path.join(read args[0], "hidden.zip")
+    var zip = ZipWriter.create(File.createText(read path) ?? panic("cannot write the archive"))
+    var when = DateTime.fromUnixSeconds(0)
+    var name = $"x{text}".toString()
+    match zip.add(read name, "x".asBytes(), ZipMethod.Stored, when) {
+        Ok => print("added")
+        Error(e) => print(e)
+    }
+    try zip.close()
+    return Ok()
+}

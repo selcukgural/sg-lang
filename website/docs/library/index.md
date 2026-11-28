@@ -6,7 +6,7 @@ sidebar_position: 0
 
 # Library
 
-SG's library is small, and comes in two parts.
+SG's library is small, and comes in two parts, with the official packages beside it.
 
 **Built into the language** are the types the compiler knows by themselves: the numbers, `bool`, `char` and
 `string`; `T?` and `Result<T, E>`; arrays, slices, `List<T>`, `HashMap<K, V>` and `HashSet<T>`; `File`,
@@ -15,12 +15,17 @@ and cancellation; `Memory` and the types of C. Their methods are checked by the 
 it can say, for example, that `name.trim()` alone does nothing.
 
 **The module `std`** is the part written in SG: the clock (`Duration`, `Instant`, `DateTime`,
-`DateTimeOffset`), random numbers (`Random`, `SecureRandom`), hex and Base64 (`Hex`, `Base64`), CRC-32 and Adler-32 (`Crc32`, `Adler32`), compression (`Deflate`, `Zlib`, `Gzip`), zip archives (`ZipReader`, `ZipWriter`), SHA-256 and HMAC (`Sha256`, `Hmac`), the command line (`CommandLine`), JSON (`Json`, `JsonValue`), a log (`Log`), regular expressions (`Regex`), the general category of a character (`UnicodeCategory`), folders and paths (`Directory`, `DirectoryWatcher`, `Path`,
+`DateTimeOffset`), random numbers (`Random`, `SecureRandom`), hex and Base64 (`Hex`, `Base64`), CRC-32 and Adler-32 (`Crc32`, `Adler32`), SHA-256 and HMAC (`Sha256`, `Hmac`), the command line (`CommandLine`), a log (`Log`), the general category of a character (`UnicodeCategory`), folders and paths (`Directory`, `DirectoryWatcher`, `Path`,
 `FileInfo`), other programs (`Command`, `Process`, `Pipeline`), `Terminal`, `Environment`, `Signals`, `MemoryOrder`, and the network
 beyond a TCP connection. It comes with the compiler. A program gets it by naming one of its types, from every
 module, with nothing written: `use std` is an error whose hint is to take the line away. Only `std` itself can
 reach the calls of the system under it, so a program always goes through a type that gives the call its
 meaning.
+
+**The official packages** are JSON (`json`), regular expressions (`regex`), compression and zip archives
+(`compression`) and HTTP (`http`): written in SG by the language's authors like `std`, but each a package a
+program takes with a `require` line of its `sg.project` and a `use`, and with no privilege another package lacks
+(choice 2266). [Official packages](./packages/index.md) says how.
 
 ```sg
 void main() {
@@ -72,16 +77,21 @@ from each item to its source.
 - [CRC-32 and Adler-32](./checksum.md): `Crc32`, the checksum of gzip, PNG and ZIP, and `Adler32`, that of zlib.
 - [SHA-256 and HMAC](./hash.md): `Sha256`, `Hmac.sha256` and `Bytes.equalInConstantTime`.
 - [The command line](./command-line.md): `CommandLine` and `Arguments`, flags, options and words read the GNU way.
-- [JSON](./json.md): `Json`, `JsonValue` and `JsonObject`, JSON read strictly, looked into, built and written back.
 - [Log](./log.md): `Log` and `LogLevel`, lines of a log to the standard error, never read for anything in them.
-- [Regular expressions](./regex.md): `Regex`, `Match` and `Captures`, patterns matched in a time that grows with
-  the text and no more, a pattern of the program checked when it is compiled.
-- [Compression](./compression.md): `Deflate`, `Zlib` and `Gzip`, both ways, at once or as a stream; zlib's
-  bytes at every level, and a limit on what is opened.
-- [HTTP](./http.md): `HttpConnection`, `HttpRequest` and `HttpOptions`, the server's side of HTTP/1.1, each
-  request pulled and answered, read where it lies, and what is malformed or too large refused by the module.
-- [Zip archives](./zip.md): `ZipReader` and `ZipWriter`, archives checked for Zip Slip and bombs before anything
-  is read.
+
+The official packages, each taken with a `require` line ([how](./packages/index.md)):
+
+- [JSON](./packages/json.md) (`json`): `Json`, `JsonValue` and `JsonObject`, JSON read strictly, looked into,
+  built and written back.
+- [Regular expressions](./packages/regex.md) (`regex`): `Regex`, `Match` and `Captures`, patterns matched in a
+  time that grows with the text and no more.
+- [Compression](./packages/compression.md) (`compression`): `Deflate`, `Zlib` and `Gzip`, both ways, at once or
+  as a stream; zlib's bytes at every level, and a limit on what is opened.
+- [Zip archives](./packages/zip.md) (`compression`): `ZipReader` and `ZipWriter`, archives checked for Zip Slip
+  and bombs before anything is read.
+- [HTTP](./packages/http.md) (`http`): `HttpConnection`, `HttpRequest` and `HttpOptions`, the server's side of
+  HTTP/1.1, each request pulled and answered, read where it lies, and what is malformed or too large refused by
+  the package.
 
 The network (`TcpListener`, `TcpStream`, `UdpSocket`, `SocketAddress`, and `UnixListener` and `UnixStream`
 for sockets of the machine) does not have a page yet.

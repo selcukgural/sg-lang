@@ -1,0 +1,19 @@
+// Characters a reader does not see, or that turn or drive the text around them, are escaped in a
+// key of JSON shown in an error (`UnicodeCategory.hides`, as `Log` escapes them): those of format,
+// the fillers, and the control characters of C1; the selector of an emoji's look stays. A key holds
+// no control character of C0 unescaped; the others it may.
+
+use json
+
+void main() {
+    var key = "a\u{61c}b\u{e0041}c\u{206a}d\u{ad}e\u{180e}f\u{fff9}g\u{34f}h\u{3164}i\u{2066}j\u{85}k\u{2028}l\u{263a}\u{fe0f}"
+    var json = $"{{\"{key}\": 1, \"{key}\": 2}}".toString()
+    match Json.parse(read json) {
+        Ok(_) => print("parsed")
+        Error(e) => print(e)
+    }
+    match Json.parse("\u{2067}1") {
+        Ok(_) => print("parsed")
+        Error(e) => print(e)
+    }
+}

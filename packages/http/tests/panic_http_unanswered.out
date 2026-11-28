@@ -1,0 +1,5 @@
+/first
+panic: a request is answered before the next is received: `respondAsync`, or `endAsync` after `beginAsync`
+  --> http/tests/panic_http_unanswered.sg:8:21
+ 8 |     while try await conn.receiveHeadAsync() {
+   |                     ^^^^^^^^^^^^^^^^^^^^^^^

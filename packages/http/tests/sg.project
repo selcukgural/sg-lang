@@ -1,0 +1,4 @@
+// The programs that test the package, a program of one file each, with what each prints in its
+// `.out` file: `sg <name>.sg` here runs one, and the golden tests of the compiler run them all.
+require http sg-lang.org/http 0.1.0
+local http ..

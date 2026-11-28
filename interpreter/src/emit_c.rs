@@ -1090,15 +1090,6 @@ static void sg_start(int* argc, char*** argv) {
 #else
 #define sg_start(argc, argv) ((void)0)
 #endif
-/* `System.stackLow()` (choice 1833): whether no more than an eighth of this thread's stack is left,
-   where `std` goes on with a list of its own what it walked by calling itself. */
-static inline bool sg_stack_short(void) {
-#if SG_FREESTANDING
-    return false;
-#else
-    return (uintptr_t)__builtin_frame_address(0) < sg_stack_mark;
-#endif
-}
 #if !SG_FREESTANDING
 /* The program's `main` runs on a thread whose stack is 1 GB (choice 1821), as the interpreter runs
    it: the system takes a page of it when it is first touched, so a stack that is not used costs
@@ -8786,7 +8777,7 @@ static bool sg_sig_wait_ready(sg_sig_wait* x) {
 /// watcher has a queue of changes, each a kind (0 made, 1 deleted, 2 changed, 3 lost) and the
 /// bytes of a name under the folder, which the side of the system fills: on Linux a thread of its
 /// own that reads inotify, with a watch of each folder; on macOS FSEvents on a dispatch queue of
-/// its own, the program linked with CoreServices; on Windows a thread of
+/// its own, its functions taken from CoreServices at the first watch (2286); on Windows a thread of
 /// its own that waits for `ReadDirectoryChangesExW`. `next` waits on the condition of the
 /// watcher, and an awaiting task (with `SG_WATCH_ASYNC`) is woken as one waiting for a signal is.
 /// What every system is made to agree on is said in `watch.rs`, which does the same for the
@@ -9200,20 +9191,42 @@ static void sg_fw_system_stop(sg_fw* w) {
 #elif defined(__APPLE__)
 typedef void (*sg_fse_callback)(const void*, void*, size_t, void*, const uint32_t*, const uint64_t*);
 typedef struct { long version; void* info; const void* retain; const void* release; const void* describe; } sg_fse_context;
-/* FSEvents and the CoreFoundation values it takes, declared here as they are called: the program
-   is linked with CoreServices (`-framework CoreServices`, only a program that watches), which
-   costs less memory than loading it when the first watch starts. */
-struct sg_cf_array_callbacks;
-extern const struct sg_cf_array_callbacks kCFTypeArrayCallBacks;
-extern void* FSEventStreamCreate(const void* allocator, sg_fse_callback callback, const sg_fse_context* context, const void* paths, uint64_t since, double latency, uint32_t flags);
-extern void FSEventStreamSetDispatchQueue(void* stream, void* queue);
-extern unsigned char FSEventStreamStart(void* stream);
-extern void FSEventStreamStop(void* stream);
-extern void FSEventStreamInvalidate(void* stream);
-extern void FSEventStreamRelease(void* stream);
-extern const void* CFStringCreateWithFileSystemRepresentation(const void* allocator, const char* path);
-extern const void* CFArrayCreate(const void* allocator, const void** values, long count, const struct sg_cf_array_callbacks* callbacks);
-extern void CFRelease(const void* value);
+/* FSEvents and the CoreFoundation values it takes, taken by name from CoreServices when the first
+   watch starts, as the interpreter takes them (choice 2286): a program that could watch but does
+   not loads nothing more, where linking the framework cost every start about a millisecond. */
+#include <dlfcn.h>
+static struct {
+    void* (*create)(const void* allocator, sg_fse_callback callback, const sg_fse_context* context, const void* paths, uint64_t since, double latency, uint32_t flags);
+    void (*set_queue)(void* stream, void* queue);
+    unsigned char (*start)(void* stream);
+    void (*stop)(void* stream);
+    void (*invalidate)(void* stream);
+    void (*release)(void* stream);
+    const void* (*string)(const void* allocator, const char* path);
+    const void* (*array)(const void* allocator, const void** values, long count, const void* callbacks);
+    void (*cf_release)(const void* value);
+    const void* callbacks;
+    bool loaded;
+} sg_fse;
+static pthread_once_t sg_fse_once = PTHREAD_ONCE_INIT;
+static void sg_fse_load(void) {
+    void* services = dlopen("/System/Library/Frameworks/CoreServices.framework/CoreServices", RTLD_NOW);
+    void* foundation = dlopen("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", RTLD_NOW);
+    if (!services || !foundation) return;
+#define SG_FSE_FIND(field, handle, name) if (!(*(void**)&sg_fse.field = dlsym(handle, name))) return
+    SG_FSE_FIND(create, services, "FSEventStreamCreate");
+    SG_FSE_FIND(set_queue, services, "FSEventStreamSetDispatchQueue");
+    SG_FSE_FIND(start, services, "FSEventStreamStart");
+    SG_FSE_FIND(stop, services, "FSEventStreamStop");
+    SG_FSE_FIND(invalidate, services, "FSEventStreamInvalidate");
+    SG_FSE_FIND(release, services, "FSEventStreamRelease");
+    SG_FSE_FIND(string, foundation, "CFStringCreateWithFileSystemRepresentation");
+    SG_FSE_FIND(array, foundation, "CFArrayCreate");
+    SG_FSE_FIND(cf_release, foundation, "CFRelease");
+    SG_FSE_FIND(callbacks, foundation, "kCFTypeArrayCallBacks");
+#undef SG_FSE_FIND
+    sg_fse.loaded = true;
+}
 extern void* dispatch_queue_create(const char* label, void* attr);
 extern void dispatch_sync_f(void* queue, void* context, void (*work)(void*));
 extern void dispatch_release(void* object);
@@ -9379,21 +9392,23 @@ static int sg_fw_system(sg_fw* w) {
     w->dev = info.st_dev;
     w->ino = info.st_ino;
     /* What is there now is known before the stream starts: an event of it is no change. */
+    pthread_once(&sg_fse_once, sg_fse_load);
+    if (!sg_fse.loaded) { free(w->real); return ENOTSUP; }
     (void)sg_fw_scan(w, "", 0, sg_fse_learn, w->all ? sg_fw_go_in : sg_fw_stay);
-    const void* name = CFStringCreateWithFileSystemRepresentation(NULL, w->real);
-    const void* paths = CFArrayCreate(NULL, &name, 1, &kCFTypeArrayCallBacks);
+    const void* name = sg_fse.string(NULL, w->real);
+    const void* paths = sg_fse.array(NULL, &name, 1, sg_fse.callbacks);
     sg_fse_context context = { 0, w, NULL, NULL, NULL };
     /* 10 ms of gathering, the first event after a quiet time told at once (`NoDefer`); the folder
        itself watched (`WatchRoot`); an event of each file (`FileEvents`). */
-    w->stream = FSEventStreamCreate(NULL, sg_fse_told, &context, paths, UINT64_MAX, 0.01, 0x02 | 0x04 | 0x10);
-    CFRelease(paths);
-    CFRelease(name);
+    w->stream = sg_fse.create(NULL, sg_fse_told, &context, paths, UINT64_MAX, 0.01, 0x02 | 0x04 | 0x10);
+    sg_fse.cf_release(paths);
+    sg_fse.cf_release(name);
     if (!w->stream) { sg_fse_forget(w, "", 0, true); free(w->known); free(w->real); return ENOMEM; }
     w->queue = dispatch_queue_create("sg.watch", NULL);
-    FSEventStreamSetDispatchQueue(w->stream, w->queue);
-    if (!FSEventStreamStart(w->stream)) {
-        FSEventStreamInvalidate(w->stream);
-        FSEventStreamRelease(w->stream);
+    sg_fse.set_queue(w->stream, w->queue);
+    if (!sg_fse.start(w->stream)) {
+        sg_fse.invalidate(w->stream);
+        sg_fse.release(w->stream);
         dispatch_release(w->queue);
         sg_fse_forget(w, "", 0, true);
         free(w->known);
@@ -9406,11 +9421,11 @@ static void sg_fw_system_stop(sg_fw* w) {
     sg_mtx_lock(&w->lock);
     w->stopped = true;
     sg_mtx_unlock(&w->lock);
-    FSEventStreamStop(w->stream);
-    FSEventStreamInvalidate(w->stream);
+    sg_fse.stop(w->stream);
+    sg_fse.invalidate(w->stream);
     /* Once the queue has run what it had, the callback runs no more. */
     dispatch_sync_f(w->queue, NULL, sg_fse_nothing);
-    FSEventStreamRelease(w->stream);
+    sg_fse.release(w->stream);
     dispatch_release(w->queue);
     sg_fse_forget(w, "", 0, true);
     free(w->known);
@@ -17233,13 +17248,13 @@ pub fn emit(prog: &Program, sources: &Sources, checked: bool, tests: bool) -> Re
         } else if func.is_async {
             let _ = writeln!(emitter.types, "typedef struct F_{name} F_{name};");
             emitter.made.insert("tasks".to_string());
-            if tracks(&func.name, None) {
+            if tracks(sources, &func.name, None) {
                 emitter.tracked.extend([format!("a_init_{name}"), format!("a_start_{name}")]);
             }
             emitter.sigs.insert(format!("a_init_{name}"), params.clone());
             emitter.sigs.insert(format!("a_start_{name}"), params);
         } else {
-            if tracks(&func.name, None) {
+            if tracks(sources, &func.name, None) {
                 emitter.tracked.insert(format!("f_{name}"));
             }
             emitter.sigs.insert(format!("f_{name}"), params);
@@ -17261,14 +17276,14 @@ pub fn emit(prog: &Program, sources: &Sources, checked: bool, tests: bool) -> Re
                 let _ = writeln!(emitter.types, "typedef struct F_{name} F_{name};");
                 emitter.made.insert("tasks".to_string());
                 emitter.async_methods.insert(format!("{owner}.{}", method.name));
-                if tracks(&method.name, Some(owner)) {
+                if tracks(sources, &method.name, Some(owner)) {
                     emitter.tracked.extend([format!("a_init_{name}"), format!("a_start_{name}")]);
                 }
                 emitter.sigs.insert(format!("a_init_{name}"), params.clone());
                 emitter.sigs.insert(format!("a_start_{name}"), params);
                 continue;
             }
-            if tracks(&method.name, Some(owner)) {
+            if tracks(sources, &method.name, Some(owner)) {
                 emitter.tracked.insert(format!("f_{}_{}", cname(owner), method.name));
             }
             emitter.sigs.insert(format!("f_{}_{}", cname(owner), method.name), params);
@@ -17615,11 +17630,9 @@ pub fn emit(prog: &Program, sources: &Sources, checked: bool, tests: bool) -> Re
     // The libraries to link, on the first line, where `link_flags` reads them.
     // `-lm` is given to every program already.
     libs.remove("m");
-    // A program that watches folders on macOS calls FSEvents (`WATCH_RUNTIME`).
-    let frameworks: &[&str] = match emitter.made.contains("watch") && cfg!(target_os = "macos") {
-        true => &["-framework", "CoreServices"],
-        false => &[],
-    };
+    // A program that watches folders on macOS takes FSEvents by name when it first watches
+    // (`WATCH_RUNTIME`, choice 2286): no framework is linked.
+    let frameworks: &[&str] = &[];
     if !libs.is_empty() || !frameworks.is_empty() {
         let mut flags: Vec<String> = libs.iter().map(|lib| format!("-l{lib}")).collect();
         flags.extend(frameworks.iter().map(|word| word.to_string()));
@@ -17912,13 +17925,13 @@ fn next_of(kind: TextIter) -> &'static str {
     }
 }
 
-/// The methods of `char` (and the ASCII ones of `byte`) that the back end writes inline.
 /// Whether a function takes where it was called from (see `Emitter::tracked`): every function
-/// of the language's own module but the methods the runtime calls with no place to give
+/// of the language's own module and of a package (choice 2285) but the methods the runtime calls
+/// with no place to give
 /// (`format` when a value is written, `equals`, `compare` and `hash` in a collection,
 /// `dispose` when a value ends).
-fn tracks(name: &str, owner: Option<&str>) -> bool {
-    module_of(owner.unwrap_or(name)) == crate::source::STD_MODULE && !(owner.is_some() && RUNTIME_METHODS.contains(&name))
+fn tracks(sources: &Sources, name: &str, owner: Option<&str>) -> bool {
+    sources.is_library(module_of(owner.unwrap_or(name))) && !(owner.is_some() && RUNTIME_METHODS.contains(&name))
 }
 
 /// The methods the runtime calls on its own (see `tracks`); the interpreter shows a panic in
@@ -17944,11 +17957,12 @@ fn mentions(code: &str, name: &str) -> bool {
     })
 }
 
+/// The methods of `char` (and the ASCII ones of `byte`) that the back end writes inline.
 fn is_char_method(name: &str) -> bool {
     name.starts_with("isAscii")
         || matches!(
             name,
-            "toAsciiUpper" | "toAsciiLower" | "isWhitespace" | "utf8Length" | "tryToChar" | "isLetter" | "isNumeric" | "isAlphanumeric" | "isUpper" | "isLower" | "isControl" | "toUpper" | "toLower"
+            "toAsciiUpper" | "toAsciiLower" | "isWhitespace" | "utf8Length" | "tryToChar" | "isLetter" | "isNumeric" | "isAlphanumeric" | "isUpper" | "isLower" | "isControl" | "toUpper" | "toLower" | "foldCase"
         )
 }
 
@@ -18953,7 +18967,8 @@ impl<'a> Emitter<'a> {
 
     /// The name of the C constant that holds where `span` is in the source.
     fn loc(&mut self, span: Span) -> String {
-        // In a function of the language's own module, the place is where the program called it.
+        // In a function of the language's own module or a package, the place is where the
+        // program called it.
         if self.at {
             return "sg_caller".to_string();
         }
@@ -18964,7 +18979,7 @@ impl<'a> Emitter<'a> {
         format!("sg_loc_{}", self.locs.len() - 1)
     }
 
-    /// The place given to a function of the language's own module that the program calls:
+    /// The place given to a function of the language's own module or a package that the program calls:
     /// a panic inside it is shown there, without a hint (see `sg_called`).
     fn called_loc(&mut self, span: Span) -> String {
         if self.at {
@@ -25370,14 +25385,9 @@ impl<'a> Emitter<'a> {
                 self.made.insert("io".to_string());
                 ("sg_system_colour", Vec::new(), "return sg_sys_colour();".to_string())
             }
-            SystemCall::StackLow => ("sg_system_stack_low", Vec::new(), "return sg_stack_short();".to_string()),
             SystemCall::CharCategory => {
                 self.made.insert("unicode".to_string());
                 ("sg_system_char_category", vec![Ty::Char], "return sg_uni_category(a0);".to_string())
-            }
-            SystemCall::CharFold => {
-                self.made.insert("unicode".to_string());
-                ("sg_system_char_fold", vec![Ty::Char], "return sg_uni_fold1(a0);".to_string())
             }
             // Names of the system as text and back (choices 1950 and 1952).
             SystemCall::NameBytes => (
@@ -26869,7 +26879,7 @@ impl<'a> Emitter<'a> {
                 Ok(if expr.ty.is_borrow() && !is_text_view(&expr.ty) && !is_window(&expr.ty) { format!("(*{field})") } else { field })
             }
             // An item of a list: the index is checked, and the item is used where it is.
-            ExprKind::Index { recv, index, kind: IndexKind::List, unchecked } => {
+            ExprKind::Index { recv, index, kind: IndexKind::List } => {
                 let Some((list, _)) = list_behind(&recv.ty) else { return Err(not_yet(expr.span, "this place")) };
                 let Ty::List(item) = list else { unreachable!("it is a list") };
                 let (name, held) = (mangle(list).ok_or_else(|| not_yet(expr.span, &format!("the type `{list}`")))?, self.ctype(item, expr.span)?);
@@ -26890,13 +26900,9 @@ impl<'a> Emitter<'a> {
                     from_end_at = Some(format!("sg_from_end({count}, {temp}->len, {})", self.loc(expr.span)));
                     address = temp;
                 }
-                // `getUnchecked` in the language's own module (1803): a release build reads the
-                // item without checking the index; a debug build checks it as `xs[i]` does.
-                let unchecked = *unchecked && !self.checked;
-                let sum = if unchecked || from_end_at.is_some() { None } else { self.index_sum(index)? };
+                let sum = if from_end_at.is_some() { None } else { self.index_sum(index)? };
                 let found = match sum {
                     _ if from_end_at.is_some() => format!("sg_at_{name}({address}, {}, {})", from_end_at.unwrap_or_default(), self.loc(expr.span)),
-                    _ if unchecked => format!("(&({address})->ptr[{}])", self.value(index)?),
                     Some((at, sum)) => format!("sg_ats_{name}({address}, {at}, &{sum}, {})", self.loc(expr.span)),
                     None => {
                         let at = self.value(index)?;
@@ -26915,7 +26921,7 @@ impl<'a> Emitter<'a> {
                 Ok(place(temp))
             }
             // An item of an array or of a window, where it is: the index is checked.
-            ExprKind::Index { recv, index, kind: IndexKind::Array, unchecked } => {
+            ExprKind::Index { recv, index, kind: IndexKind::Array } => {
                 let Some(items) = items_behind(&recv.ty) else { return Err(not_yet(expr.span, "this place")) };
                 let (Ty::Array(item, _) | Ty::Slice(item)) = items else { unreachable!("it is an array or a slice") };
                 let (name, held) = (mangle(items).ok_or_else(|| not_yet(expr.span, &format!("the type `{items}`")))?, self.ctype(item, expr.span)?);
@@ -26940,21 +26946,14 @@ impl<'a> Emitter<'a> {
                 };
                 let mut parts = vec![self.part(recv, &from_ty, from, before)];
                 let before = self.mark();
-                // See `getUnchecked` of a list (1803).
-                let unchecked = *unchecked && !self.checked;
                 let (at, sum) = match from_end(index) {
                     Some(count) => (format!("sg_from_end({}, {length}, {})", self.value(count)?, self.loc(expr.span)), None),
-                    None if unchecked => (self.value(index)?, None),
                     None => self.index_or_sum(index)?,
                 };
                 parts.push(self.part(index, &index.ty, at, before));
                 let (values, names) = self.in_order(parts)?;
                 let loc = self.loc(expr.span);
                 let found = match sum {
-                    _ if unchecked => {
-                        let reached = if matches!(items, Ty::Slice(_)) { ".ptr" } else { "->items" };
-                        sequence(&names, format!("(&({}){reached}[{}])", values[0], values[1]))
-                    }
                     Some(sum) => sequence(&names, format!("sg_ats_{name}({}, {}, &{sum}, {loc})", values[0], values[1])),
                     None => sequence(&names, format!("sg_at_{name}({}, {}, {loc})", values[0], values[1])),
                 };
@@ -29650,9 +29649,9 @@ impl<'a> Emitter<'a> {
                             };
                             format!("sg_uni_is({value}, {bits})")
                         }
-                        "toUpper" | "toLower" => {
+                        "toUpper" | "toLower" | "foldCase" => {
                             self.made.insert("unicode".to_string());
-                            format!("sg_uni_{}1({value})", if name == "toUpper" { "upper" } else { "lower" })
+                            format!("sg_uni_{}1({value})", match name.as_str() { "toUpper" => "upper", "toLower" => "lower", _ => "fold" })
                         }
                         "utf8Length" => {
                             let temp = self.temp();

@@ -2946,8 +2946,9 @@ pub fn run_program<'a>(prog: &'a Program, sources: &'a crate::source::Sources, o
     let io = shared(out, world, ffi, sources);
     let consts = Consts::given(prog);
     let windows = Windows::of(prog);
+    let libraries = libraries(prog);
     std::thread::scope(|scope| {
-        let mut interp = Interp { funcs, methods, structs, enums, src, io: &io, scope, me: 0, in_test: false, guards: Vec::new(), aliases, started: Vec::new(), plain: &prog.plain, foreign: &prog.foreign, std_from: std_from(prog), errno: [0; 2], locking: 0, atomics: 0, consts: &consts, windows: &windows, capture: std::ptr::null(), captured: None };
+        let mut interp = Interp { funcs, methods, structs, enums, src, io: &io, scope, me: 0, in_test: false, guards: Vec::new(), aliases, started: Vec::new(), plain: &prog.plain, foreign: &prog.foreign, libraries: &libraries, errno: [0; 2], locking: 0, atomics: 0, consts: &consts, windows: &windows, capture: std::ptr::null(), captured: None };
         // A fault of the interpreter itself still ends the tasks that wait, so that the scope
         // does not wait for their threads forever; then it goes on as the fault it is.
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_main(&mut interp)));
@@ -3013,8 +3014,9 @@ pub fn run_tests<'a>(prog: &'a Program, sources: &'a crate::source::Sources, out
     let io = shared(out, world, ffi, sources);
     let consts = Consts::given(prog);
     let windows = Windows::of(prog);
+    let libraries = libraries(prog);
     std::thread::scope(|scope| {
-        let mut interp = Interp { funcs, methods, structs, enums, src, io: &io, scope, me: 0, in_test: true, guards: Vec::new(), aliases, started: Vec::new(), plain: &prog.plain, foreign: &prog.foreign, std_from: std_from(prog), errno: [0; 2], locking: 0, atomics: 0, consts: &consts, windows: &windows, capture: std::ptr::null(), captured: None };
+        let mut interp = Interp { funcs, methods, structs, enums, src, io: &io, scope, me: 0, in_test: true, guards: Vec::new(), aliases, started: Vec::new(), plain: &prog.plain, foreign: &prog.foreign, libraries: &libraries, errno: [0; 2], locking: 0, atomics: 0, consts: &consts, windows: &windows, capture: std::ptr::null(), captured: None };
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_each_test(&mut interp, prog, sources)));
         interp.end_fibers();
         result.unwrap_or_else(|crash| std::panic::resume_unwind(crash))
@@ -3173,9 +3175,9 @@ struct Interp<'a, 'e> {
     plain: &'a crate::raw::PlainTypes,
     /// What each function of C takes and gives (see `Program::foreign`).
     foreign: &'a HashMap<String, (Vec<Ty>, Ty)>,
-    /// Where the files of the language's own module start in the text: they come after the
-    /// program's. A panic in them is shown at the call that came from outside (see `call`).
-    std_from: usize,
+    /// Where the files of the language's own module and of the packages are in the text: a panic
+    /// in them is shown at the call of the program's own code that led there (see `call`).
+    libraries: &'a [(usize, usize)],
     /// The `errno` of this fiber and, on Windows, its last error of the system
     /// (`GetLastError`): what the last call of C left, and what the next one starts with
     /// (`C.errno()`, `C.setErrno(n)`, `C.lastError()`, `C.setLastError(n)`). Kept here, since
@@ -3221,9 +3223,6 @@ pub struct Consts<'a> {
     cells: RefCell<HashMap<String, Cell>>,
     /// The consts being found, the outer first: one that needs itself is found here.
     finding: RefCell<Vec<String>>,
-    /// While a const that calls functions is found when the program is compiled: the steps it
-    /// may still take (each block run and each call is one).
-    steps: Option<std::cell::Cell<u64>>,
     /// The statics: the value of each that the checker found, and the function that finds each
     /// of the others.
     static_values: HashMap<&'a str, &'a ConstVal>,
@@ -3245,7 +3244,7 @@ impl<'a> Consts<'a> {
     fn given(prog: &'a Program) -> Consts<'a> {
         let static_values = prog.statics.iter().filter_map(|decl| decl.value.as_ref().map(|value| (decl.name.as_str(), value))).collect();
         let static_inits = prog.statics.iter().map(|decl| (decl.name.as_str(), decl.init.as_str())).collect();
-        Consts { inits: HashMap::new(), given: &prog.const_values, embeds: &prog.embeds, cells: RefCell::new(HashMap::new()), finding: RefCell::new(Vec::new()), steps: None, static_values, static_inits, statics: RefCell::new(HashMap::new()), static_waits: RefCell::new(HashMap::new()) }
+        Consts { inits: HashMap::new(), given: &prog.const_values, embeds: &prog.embeds, cells: RefCell::new(HashMap::new()), finding: RefCell::new(Vec::new()), static_values, static_inits, statics: RefCell::new(HashMap::new()), static_waits: RefCell::new(HashMap::new()) }
     }
 
     /// The statics are let go, as if never used: before each test, and when a program or a
@@ -3255,16 +3254,6 @@ impl<'a> Consts<'a> {
         drop(gone);
     }
 }
-
-/// How many steps a check of the language's own module may take when the program is compiled
-/// (`run_std`): a count, not a time, so that every machine finds the same or stops at the same
-/// place.
-#[cfg(not(fuzzing))]
-pub const CONST_STEPS: u64 = 100_000_000;
-/// Fewer when the front end is fuzzed (`fuzz/`, choice 1352): the fuzzer counts a slow input as
-/// one that hangs, and a hundred million steps take seconds.
-#[cfg(fuzzing)]
-pub const CONST_STEPS: u64 = 1_000_000;
 
 /// A value of a const as the interpreter holds it.
 fn value_of(found: &ConstVal) -> Value {
@@ -3323,32 +3312,23 @@ fn const_of(found: &Value) -> ConstVal {
 pub fn find_consts(prog: &Program, src: &str, only: &std::collections::HashSet<String>) -> Result<BTreeMap<String, ConstVal>, Diag> {
     let none = BTreeMap::new();
     let decls: Vec<&ConstDecl> = prog.consts.iter().filter(|decl| only.contains(&decl.name)).collect();
-    run_consts(prog, src, &none, &decls, false)
+    run_consts(prog, src, &none, &decls)
 }
 
 /// Finds the value of `decl`, made as a const is, once every const is found (`given`): a side
 /// of a `const assert`, the value of a static known when the program is compiled.
 pub fn find_value(prog: &Program, src: &str, given: &BTreeMap<String, (Ty, ConstVal)>, decl: &ConstDecl) -> Result<ConstVal, Diag> {
-    let found = run_consts(prog, src, given, &[decl], false)?;
+    let found = run_consts(prog, src, given, &[decl])?;
     Ok(found.into_values().next().expect("the one value asked for"))
 }
 
-/// Runs `decl`, a call of the language's own module that checks what the program wrote (a
-/// pattern for a `Regex`, choices 1463 and 1607), when the program is compiled: the only
-/// function that runs then. It may take `CONST_STEPS` steps.
-pub fn run_std(prog: &Program, src: &str, given: &BTreeMap<String, (Ty, ConstVal)>, decl: &ConstDecl) -> Result<ConstVal, Diag> {
-    let found = run_consts(prog, src, given, &[decl], true)?;
-    Ok(found.into_values().next().expect("the one call asked for"))
-}
-
-fn run_consts(prog: &Program, src: &str, given: &BTreeMap<String, (Ty, ConstVal)>, decls: &[&ConstDecl], counted: bool) -> Result<BTreeMap<String, ConstVal>, Diag> {
+fn run_consts(prog: &Program, src: &str, given: &BTreeMap<String, (Ty, ConstVal)>, decls: &[&ConstDecl]) -> Result<BTreeMap<String, ConstVal>, Diag> {
     let sources = crate::source::Sources::single(src, "");
     let mut sink = std::io::sink();
     let mut err = std::io::sink();
     let world = World { args: Vec::new(), input: Box::new(std::io::empty()), input_is_terminal: false, input_waits: false, err_colour: false, output_is_terminal: false, err_is_terminal: false, err: &mut err };
     let io = shared(&mut sink, world, crate::ffi::Library::default(), &sources);
-    let steps = counted.then(|| std::cell::Cell::new(CONST_STEPS));
-    let mut consts = Consts { inits: HashMap::new(), given, embeds: &prog.embeds, cells: RefCell::new(HashMap::new()), finding: RefCell::new(Vec::new()), steps, static_values: HashMap::new(), static_inits: HashMap::new(), statics: RefCell::new(HashMap::new()), static_waits: RefCell::new(HashMap::new()) };
+    let mut consts = Consts { inits: HashMap::new(), given, embeds: &prog.embeds, cells: RefCell::new(HashMap::new()), finding: RefCell::new(Vec::new()), static_values: HashMap::new(), static_inits: HashMap::new(), statics: RefCell::new(HashMap::new()), static_waits: RefCell::new(HashMap::new()) };
     consts.inits = decls.iter().map(|decl| (decl.name.as_str(), &decl.init)).collect();
     let funcs = prog.funcs.iter().map(|func| (func.name.as_str(), func)).collect();
     let mut methods: HashMap<&str, HashMap<&str, &Func>> = HashMap::new();
@@ -3362,8 +3342,9 @@ fn run_consts(prog: &Program, src: &str, given: &BTreeMap<String, (Ty, ConstVal)
     let enums = prog.enums.iter().map(|decl| (decl.name.as_str(), decl)).collect();
     let aliases = prog.aliases.iter().map(|alias| (alias.name.as_str(), &alias.ty)).collect();
     let windows = Windows::of(prog);
+    let libraries = libraries(prog);
     std::thread::scope(|scope| {
-        let mut interp = Interp { funcs, methods, structs, enums, src, io: &io, scope, me: 0, in_test: false, guards: Vec::new(), aliases, started: Vec::new(), plain: &prog.plain, foreign: &prog.foreign, std_from: std_from(prog), errno: [0; 2], locking: 0, atomics: 0, consts: &consts, windows: &windows, capture: std::ptr::null(), captured: None };
+        let mut interp = Interp { funcs, methods, structs, enums, src, io: &io, scope, me: 0, in_test: false, guards: Vec::new(), aliases, started: Vec::new(), plain: &prog.plain, foreign: &prog.foreign, libraries: &libraries, errno: [0; 2], locking: 0, atomics: 0, consts: &consts, windows: &windows, capture: std::ptr::null(), captured: None };
         let mut found = BTreeMap::new();
         for decl in decls {
             let name = decl.local.clone().unwrap_or_else(|| short_name(&decl.name).to_string());
@@ -3377,11 +3358,6 @@ fn run_consts(prog: &Program, src: &str, given: &BTreeMap<String, (Ty, ConstVal)
             match interp.const_cell(&decl.name, decl.name_span) {
                 Ok(slot) => {
                     found.insert(decl.name.clone(), const_of(&slot.borrow()));
-                }
-                Err(Unwind::Stop(stop)) if matches!(*stop, Stop::Diag(_)) && consts.steps.as_ref().is_some_and(|left| left.get() == 0) => {
-                    ENDING.with(|ending| ending.set(false));
-                    return Err(Diag::error(decl.init.span, format!("checking this takes more than {} steps", group_digits(CONST_STEPS)))
-                        .note("what the language's own module checks when the program is compiled takes at most that many steps, so that every machine finds the same"));
                 }
                 Err(Unwind::Stop(stop)) if matches!(*stop, Stop::Diag(_)) => {
                     let Stop::Diag(mut diag) = *stop else { unreachable!() };
@@ -3400,15 +3376,10 @@ fn run_consts(prog: &Program, src: &str, given: &BTreeMap<String, (Ty, ConstVal)
 }
 
 thread_local! {
-    /// The addresses on the stack of this thread of the interpreter below which a sixteenth and
-    /// an eighth of it are left (see `mark_stack`); 0 on a thread that did not mark its stack.
-    static STACK_MARKS: std::cell::Cell<(usize, usize)> = const { std::cell::Cell::new((0, 0)) };
+    /// The address on the stack of this thread of the interpreter below which a sixteenth of it
+    /// is left (see `mark_stack`); 0 on a thread that did not mark its stack.
+    static STACK_MARK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
-
-/// How many times `System.stackLow()` said yes, for the tests that make sure the deep paths of
-/// `std` are taken.
-#[cfg(test)]
-pub(crate) static STACK_LOW_SEEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// Marks the stack of this thread, `bytes` long, as beginning here: the first thing a thread of
 /// the interpreter does. A sixteenth of it is kept free at its end, which more than one step of
@@ -3416,7 +3387,7 @@ pub(crate) static STACK_LOW_SEEN: std::sync::atomic::AtomicUsize = std::sync::at
 pub(crate) fn mark_stack(bytes: usize) {
     let here = 0u8;
     let base = std::hint::black_box(&here) as *const u8 as usize;
-    STACK_MARKS.set((base.saturating_sub(bytes - bytes / 16), base.saturating_sub(bytes - bytes / 8)));
+    STACK_MARK.set(base.saturating_sub(bytes - bytes / 16));
 }
 
 /// The address of a local of the caller, a little below where its frame is.
@@ -3430,18 +3401,7 @@ fn stack_here() -> usize {
 /// did not mark where its stack begins.
 #[inline(always)]
 fn stack_spent() -> bool {
-    stack_here() < STACK_MARKS.get().0
-}
-
-/// Whether no more than an eighth of the stack of this thread is left, as compiled code tells it
-/// (`System.stackLow()`, choice 1833); never on a thread that did not mark where its stack begins.
-fn stack_low() -> bool {
-    let low = stack_here() < STACK_MARKS.get().1;
-    #[cfg(test)]
-    if low {
-        STACK_LOW_SEEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    }
-    low
+    stack_here() < STACK_MARK.get()
 }
 
 /// `100000000` as `100 000 000`.
@@ -3465,9 +3425,15 @@ const ATOMICS_PER_TURN: u64 = 64;
 /// program.
 const BUILT_IN_CALLS: [&str; 6] = ["print", "printError", "panic", "exit", "assert", "same"];
 
-/// Where the first file of the language's own module starts; the end of the text if none was read in.
-fn std_from(prog: &Program) -> usize {
-    prog.files.iter().filter(|file| file.module == crate::source::STD_MODULE).map(|file| file.start).min().unwrap_or(usize::MAX)
+/// Where each file of the language's own module and of the packages is in the text: the code of
+/// a library, which the program calls (choice 2285).
+fn libraries(prog: &Program) -> Vec<(usize, usize)> {
+    prog.files.iter().filter(|file| file.module == crate::source::STD_MODULE || !file.map.prefix.is_empty()).map(|file| (file.start, file.end)).collect()
+}
+
+/// Whether the place `at` is in the code of a library (see `libraries`).
+fn in_library(libraries: &[(usize, usize)], at: usize) -> bool {
+    libraries.iter().any(|&(start, end)| (start..end).contains(&at))
 }
 
 impl<'a, 'e> Interp<'a, 'e> {
@@ -4751,7 +4717,7 @@ impl<'a, 'e> Interp<'a, 'e> {
             started: Vec::new(),
             plain: self.plain,
             foreign: self.foreign,
-            std_from: self.std_from,
+            libraries: self.libraries,
             errno: [0; 2],
             locking: 0,
             atomics: 0,
@@ -4842,7 +4808,6 @@ impl<'a, 'e> Interp<'a, 'e> {
     }
 
     fn call(&mut self, func: &'a Func, this: Option<Value>, args: Vec<Value>, call_span: Span) -> Res<Value> {
-        self.step(call_span)?;
         // As deep as the stack of the thread holds (choice 1823), as in compiled code; the
         // panic says the same and adds the call.
         if stack_spent() {
@@ -4881,12 +4846,12 @@ impl<'a, 'e> Interp<'a, 'e> {
         match result {
             Ok(Flow::Return(value)) | Err(Unwind::Return(value)) => Ok(value),
             Ok(_) => Ok(Value::Void),
-            // A panic inside the language's own module is shown at the call of the program that
-            // led there, as `#[track_caller]` does in Rust: the line in the module says nothing
-            // to the one who called it.
+            // A panic inside the language's own module or a package is shown at the call of the
+            // program that led there, as `#[track_caller]` does in Rust: the line in the library
+            // says nothing to the one who called it (choice 2285).
             Err(Unwind::Stop(mut stop))
-                if matches!(&*stop, Stop::Diag(diag) if diag.kind == crate::diag::Kind::Panic && diag.span.start >= self.std_from)
-                    && call_span.start < self.std_from
+                if matches!(&*stop, Stop::Diag(diag) if diag.kind == crate::diag::Kind::Panic && in_library(self.libraries, diag.span.start))
+                    && !in_library(self.libraries, call_span.start)
                     && !(func.this.is_some() && crate::emit_c::RUNTIME_METHODS.contains(&func.name.as_str())) =>
             {
                 // A hint there would name code the caller cannot see.
@@ -4899,20 +4864,7 @@ impl<'a, 'e> Interp<'a, 'e> {
         }
     }
 
-    /// One step of a const found when the program is compiled; once they are all taken, the
-    /// run stops (the checker tells why).
-    fn step(&self, span: Span) -> Res<()> {
-        if let Some(steps) = &self.consts.steps {
-            match steps.get() {
-                0 => return Err(Diag::panic(span, "out of steps").into()),
-                left => steps.set(left - 1),
-            }
-        }
-        Ok(())
-    }
-
     fn block(&mut self, block: &'a Block, frame: &mut Frame) -> Res<Flow> {
-        self.step(block.first().map_or(Span::new(0, 0), |stmt| stmt.span))?;
         frame.scopes.push(Scope::default());
         let mut flow = Flow::Next;
         for stmt in block {
@@ -8253,9 +8205,6 @@ impl<'a, 'e> Interp<'a, 'e> {
         if call == SystemCall::ColourTerminal {
             return Ok(Value::Bool(self.io.world.borrow().err_colour));
         }
-        if call == SystemCall::StackLow {
-            return Ok(Value::Bool(stack_low()));
-        }
         if call == SystemCall::CharCategory {
             let Value::Char(c) = values[0] else { unreachable!("the checker makes it a `char`") };
             return Ok(Value::Int(IntTy::Int, i128::from(crate::unicode::category(c))));
@@ -8267,10 +8216,6 @@ impl<'a, 'e> Interp<'a, 'e> {
         }
         if call == SystemCall::Sha256Hardware {
             return Ok(Value::Bool(false));
-        }
-        if call == SystemCall::CharFold {
-            let Value::Char(c) = values[0] else { unreachable!("the checker makes it a `char`") };
-            return Ok(Value::Char(crate::unicode::simple_fold(c)));
         }
         // Names of the system as text and back (choices 1950 and 1952).
         if call == SystemCall::NameBytes {
@@ -8601,9 +8546,7 @@ impl<'a, 'e> Interp<'a, 'e> {
             | SystemCall::RootClose
             | SystemCall::OpenTemp
             | SystemCall::ColourTerminal
-            | SystemCall::StackLow
             | SystemCall::CharCategory
-            | SystemCall::CharFold
             | SystemCall::NameBytes
             | SystemCall::NameText
             | SystemCall::Normalize
@@ -11167,6 +11110,7 @@ fn method(recv: Value, name: &str, args: Vec<Value>) -> Value {
         }
         (Value::Char(value), "toUpper", []) => Value::Char(crate::unicode::upper(*value)),
         (Value::Char(value), "toLower", []) => Value::Char(crate::unicode::lower(*value)),
+        (Value::Char(value), "foldCase", []) => Value::Char(crate::unicode::simple_fold(*value)),
         (Value::Char(value), "utf8Length", []) => Value::Int(IntTy::Nint, value.len_utf8() as i128),
         (Value::Str(_), "clone", []) => recv,
         (Value::Str(text), "asBytes", []) => Value::Bytes(text.clone(), 0, text.len()),
@@ -11239,29 +11183,6 @@ pub(crate) fn lonely_hint(value: &str, name: &str, held: &Ty) -> String {
     match held {
         Ty::Struct(_) => format!("a task with no more to give says so inside the value before it lets it go, in a field such as `done`: `lock {value} as {name} {{ {name}.done = true }}`, and the condition looks at it: `when ... || {name}.done`"),
         _ => format!("a task with no more to give says so inside the value before it lets it go: make the locked value a struct with the `{held}` and a `bool done`, set `done` in a `lock` block, and look at it in the condition"),
-    }
-}
-
-#[cfg(test)]
-mod stack_low_tests {
-    use super::STACK_LOW_SEEN;
-    use std::sync::atomic::Ordering::Relaxed;
-
-    /// `ok_json_stack_low` on a stack of 16 MB in a debug build and 3 MB in a release build, where
-    /// `Json.parse` and `toJson` go on with a list of their own 300 to 400 and 450 to 700 levels
-    /// down (choices 1832, 1833), and the errors of the program are found further down than that: the output is the one the recursion gives on
-    /// the stack of 1 GB, byte for byte, and each of the 18 texts read or written past that depth
-    /// was taken over by the list, most of them twice (an array or an object empty beside it).
-    #[test]
-    fn json_goes_on_with_a_list_where_the_stack_runs_low() {
-        let before = STACK_LOW_SEEN.load(Relaxed);
-        let mut out = Vec::new();
-        let bytes = if cfg!(debug_assertions) { 16 << 20 } else { 3 << 20 };
-        let ran = crate::run_on_stack(include_str!("../tests/cases/ok_json_stack_low.sg"), &mut out, bytes);
-        let seen = STACK_LOW_SEEN.load(Relaxed) - before;
-        assert!(ran.is_ok(), "{:?}", ran.err());
-        assert_eq!(String::from_utf8(out).unwrap(), include_str!("../tests/cases/ok_json_stack_low.out"));
-        assert!(seen >= 18, "the stack was low {seen} times");
     }
 }
 

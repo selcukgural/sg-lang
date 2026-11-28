@@ -1,0 +1,3 @@
+// The package this program tests, from the folder it is in.
+require compression sg-lang.org/compression 0.1.0
+local compression ../..

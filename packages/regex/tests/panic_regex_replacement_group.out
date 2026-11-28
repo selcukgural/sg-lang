@@ -1,0 +1,5 @@
+1xa
+panic: the replacement "$3" names group 3, which the pattern (\w+)=(\w+) does not have
+  --> regex/tests/panic_regex_replacement_group.sg:9:11
+ 9 |     print(pair.replaceAll("a=1", "$3"))
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^

@@ -13,6 +13,8 @@
 // or Ctrl-C stops the server taking connections and gives those open that many milliseconds to
 // end (choice 1751).
 
+use http
+
 async Result<void, IoError> serve(TcpStream stream, HttpOptions options) {
     var conn = HttpConnection(stream, options)
     while try await conn.receiveHeadAsync() {

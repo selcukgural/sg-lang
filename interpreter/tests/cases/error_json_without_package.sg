@@ -1,0 +1,7 @@
+// `Json` was a type of the language's own module, and is a type of the official package `json`
+// now (choices 2266, 2269): a program that names it without the package is told the `require`
+// line that brings it and the `use` (choice 2273).
+void main() {
+    var value = Json.parse("[1]") ?? panic("not JSON")
+    print(value)
+}

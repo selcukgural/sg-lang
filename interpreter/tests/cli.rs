@@ -767,20 +767,22 @@ fn a_stack_that_overflows_is_told() {
 }
 
 /// Where the system gives no thread a stack of 1 GB, compiled code runs `main` on the stack it
-/// has; `ok_json_stack_low` on 1 MB of it reads and writes the deep part of its texts with the list
-/// of `Json.parse` and `toJson` (choices 1832, 1833), and prints what the recursion prints on 1 GB.
-/// That the stack is that small is seen from a recursion a million calls deep, which fits 1 GB.
+/// has; `ok_json_small_stack` of the package `json` on 1 MB of it reads and writes the deep part of
+/// its texts with the list of `Json.parse` and `toJson` (choices 1832, 2279), and prints what it
+/// prints on 1 GB. That the stack is that small is seen from a recursion a million calls deep,
+/// which fits 1 GB.
 #[cfg(target_os = "linux")]
 #[test]
-fn json_compiled_goes_on_with_a_list_where_the_stack_runs_low() {
+fn json_compiled_reads_deep_texts_on_a_small_stack() {
     if !has_compiler() {
         return;
     }
-    let dir = work("json_compiled_goes_on_with_a_list_where_the_stack_runs_low");
-    let cases = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cases");
-    let source = std::fs::read_to_string(cases.join("ok_json_stack_low.sg")).unwrap();
-    let expected = std::fs::read_to_string(cases.join("ok_json_stack_low.out")).unwrap();
+    let dir = work("json_compiled_reads_deep_texts_on_a_small_stack");
+    let tests = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("packages/json/tests");
+    let source = std::fs::read_to_string(tests.join("ok_json_small_stack.sg")).unwrap();
+    let expected = std::fs::read_to_string(tests.join("ok_json_small_stack.out")).unwrap();
     write(&dir, "json.sg", &source);
+    takes_package(&dir, "json");
     write(&dir, "fits.sg", "int sum(int n) {\n    if n == 0 {\n        return 0\n    }\n    return sum(n - 1) + 1\n}\n\nvoid main() {\n    print(sum(1000000))\n}\n");
     // 800 MB of address space leaves no room for a stack of 1 GB.
     let small = |stem: &str| {
@@ -1347,11 +1349,11 @@ fn a_command_line_read_or_exit() {
     }
 }
 
-/// Every parsing case of JSONTestSuite (`tests/json-suite`, choice 1442), read by `Json.parse`
+/// Every parsing case of JSONTestSuite (`packages/json/tests/json-suite`, choice 1442), read by `Json.parse`
 /// interpreted and compiled: each `y_` read, each `n_` refused, each `i_` as SG's rules decide.
 #[test]
 fn a_json_suite() {
-    let suite = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("json-suite");
+    let suite = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("packages/json/tests/json-suite");
     let cases = suite.join("test_parsing").to_string_lossy().into_owned();
     let check = suite.join("check.sg").to_string_lossy().into_owned();
     let dir = work("a_json_suite");
@@ -1365,11 +1367,11 @@ fn a_json_suite() {
     }
 }
 
-/// RE2's search tests (`tests/regex-suite`, choice 1468), run by `Regex` interpreted and
+/// RE2's search tests (`packages/regex/tests/regex-suite`, choice 1468), run by `Regex` interpreted and
 /// compiled: the leftmost match and the match of the whole text, with the groups.
 #[test]
 fn a_regex_suite() {
-    let suite = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("regex-suite");
+    let suite = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("packages/regex/tests/regex-suite");
     let cases = suite.join("re2-search.txt").to_string_lossy().into_owned();
     let check = suite.join("check.sg").to_string_lossy().into_owned();
     let dir = work("a_regex_suite");
@@ -1401,12 +1403,12 @@ fn a_normalization_suite() {
     }
 }
 
-/// The archives of `tests/zip-suite` (choice 1512): Go's `archive/zip/testdata`, archives made wrong
+/// The archives of `packages/compression/tests/zip-suite` (choice 1512): Go's `archive/zip/testdata`, archives made wrong
 /// on purpose by `make.py`, and archives of Python and Info-ZIP, read by `ZipReader` interpreted
 /// and compiled; what it prints is `expected.txt`.
 #[test]
 fn a_zip_suite() {
-    let suite = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("zip-suite");
+    let suite = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("packages/compression/tests/zip-suite");
     let check = suite.join("check.sg").to_string_lossy().into_owned();
     let folder = suite.to_string_lossy().into_owned();
     let expected = std::fs::read_to_string(suite.join("expected.txt")).unwrap();
@@ -1418,6 +1420,13 @@ fn a_zip_suite() {
         let run = Command::new(&out).arg(&folder).current_dir(&dir).stdin(Stdio::null()).finished();
         assert_eq!(ran(&run), (0, expected, String::new()), "compiled");
     }
+}
+
+/// Gives the program in `dir` the official package `name` from `packages/` of the repository: an
+/// `sg.project` with its `require` line and a `local` line to its folder.
+fn takes_package(dir: &Path, name: &str) {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("packages").join(name);
+    write(dir, "sg.project", &format!("require {name} sg-lang.org/{name} 0.1.0\nlocal {name} {}\n", folder.display()));
 }
 
 const LOGS: &str = "void main() {\n    print(Log.level())\n    Log.debug(\"debug\")\n    Log.warn(\"warn\")\n}\n";
@@ -1507,7 +1516,9 @@ fn a_regex_dfa_that_gives_up() {
     if !has_compiler() {
         return;
     }
-    const PROGRAM: &str = r#"void main() {
+    const PROGRAM: &str = r#"use regex
+
+void main() {
     var text = string.withCapacity(60000)
     uint x = 1
     for _ in 0..60000 {
@@ -1529,6 +1540,7 @@ fn a_regex_dfa_that_gives_up() {
 "#;
     let dir = work("a_regex_dfa_that_gives_up");
     write(&dir, "many.sg", PROGRAM);
+    takes_package(&dir, "regex");
     let out = program(&dir, "many").to_string_lossy().into_owned();
     assert_eq!(ran(&sg(&dir, &["build", "many.sg", "--release", "-o", &out])), (0, String::new(), String::new()));
     let run = Command::new(&out).current_dir(&dir).stdin(Stdio::null()).finished();
@@ -2661,9 +2673,10 @@ fn a_client_out_of_local_ports() {
 /// What `net address` prints of the addresses of `the_trial_of_net`, as Rust and Zig print it.
 const ADDRESSES: &str = "addresses 5\nv6 3\nports 74138\ncharacters 75\nsum 299\ninvalid 3\n";
 
-/// Every module of `std` is measured against Rust and Zig before it is done (1553, 1636): it has a
-/// part of its own (`## json`) in `benchmarks/library.md`, which holds the measurements, or is named
-/// in its list of those not measured yet, which the slices empty.
+/// Every module of `std`, and every file of an official package (choice 2266), is measured against
+/// Rust and Zig before it is done (1553, 1636): it has a part of its own (`## json`) in
+/// `benchmarks/library.md`, which holds the measurements, or is named in its list of those not
+/// measured yet, which the slices empty.
 #[test]
 fn every_module_of_std_is_measured() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -2673,8 +2686,12 @@ fn every_module_of_std_is_measured() {
         .find_map(|line| line.strip_prefix("Not measured yet: "))
         .expect("the section names the modules not measured yet");
     let waiting: Vec<&str> = waiting.trim_end_matches('.').split(", ").map(|name| name.trim_matches('`')).collect();
-    let mut modules: Vec<String> = std::fs::read_dir(root.join("src").join("std"))
-        .unwrap()
+    let packages = root.join("..").join("packages");
+    let mut folders: Vec<PathBuf> = std::fs::read_dir(&packages).unwrap().map(|entry| entry.unwrap().path()).filter(|path| path.is_dir()).collect();
+    folders.push(root.join("src").join("std"));
+    let mut modules: Vec<String> = folders
+        .iter()
+        .flat_map(|folder| std::fs::read_dir(folder).unwrap())
         .map(|entry| entry.unwrap().path())
         .filter(|path| path.extension().is_some_and(|e| e == "sg"))
         .map(|path| path.file_stem().unwrap().to_string_lossy().into_owned())
@@ -2685,12 +2702,12 @@ fn every_module_of_std_is_measured() {
         let listed = waiting.contains(&module.as_str());
         assert!(
             measured != listed,
-            "std/{module}.sg: {}",
+            "{module}.sg: {}",
             if measured { "measured, and still in the list of those not measured yet" } else { "neither measured nor in the list of those not measured yet" }
         );
     }
     for name in &waiting {
-        assert!(modules.iter().any(|m| m == name), "`{name}` in the list is not a module of std");
+        assert!(modules.iter().any(|m| m == name), "`{name}` in the list is not a module of std or a file of an official package");
     }
 }
 

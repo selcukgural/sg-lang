@@ -279,8 +279,15 @@ impl Names {
         let module = modules.into_iter().find(|module| {
             let full = format!("{module}.{written}");
             self.known(&full) && self.public.contains(&full) && !file.uses.iter().any(|(used, _)| used == *module)
-        })?;
-        Some(format!("`use {}` at the top of the file", file.map.written(module)))
+        });
+        match module {
+            Some(module) => Some(format!("`use {}` at the top of the file", file.map.written(module))),
+            // A type of an official package the program does not take (choice 2273).
+            None => crate::source::official_package(written).map(|package| {
+                let version = crate::source::OFFICIAL_VERSION;
+                format!("`{written}` is in the official package `{package}`: add `require {package} sg-lang.org/{package} {version}` to `sg.project` and `use {package}` at the top of the file")
+            }),
+        }
     }
 }
 
@@ -348,23 +355,7 @@ fn std_makers(short: &str) -> &'static str {
         "Bytes" => "nothing is made: the function is called on the type, `Bytes.equalInConstantTime(read a, read b)`",
         "CommandLine" => "`CommandLine(\"name\", \"what it does\")`, then `cl.flag(...)`, `cl.option(...)`, `cl.positional(...)`",
         "Arguments" => "`cl.parse(read args)` or `cl.parseOrExit(read args)` of a `CommandLine` gives one",
-        "Json" => "nothing is made: the function is called on the type, `Json.parse(text)`",
-        "JsonObject" => "`JsonObject()`, then `o.add(\"name\", value)`",
-        "JsonError" => "`Json.parse(text)` gives one for a text that is not JSON",
-        "JsonReader" => "`JsonReader()`, then `reader.next(read text)` gives the tokens of the text one after another",
-        "Regex" => "`Regex.of(\"pattern\")` for a pattern written in the program, `Regex.compile(pattern)` for one made when it runs",
-        "Match" => "`regex.find(text)` gives one, and `regex.findAll(text)` a list of them",
-        "Captures" => "`regex.captures(text)` gives one",
-        "RegexError" => "`Regex.compile(pattern)` gives one for a pattern that is not a regular expression",
         "Adler32" => "`Adler32()`, then `a.update(read bytes)` and `a.value()`; or `Adler32.of(read bytes)` at once",
-        "Deflate" => "nothing is made: the functions are called on the type, `Deflate.compress(read bytes, 6)`, `Deflate.decompress(read bytes, limit)`",
-        "Zlib" => "nothing is made: the functions are called on the type, `Zlib.compress(read bytes, 6)`, `Zlib.decompress(read bytes, limit)`",
-        "Gzip" => "nothing is made: the functions are called on the type, `Gzip.compress(read bytes, 6)`, `Gzip.decompress(read bytes, limit)`",
-        "Compressor" => "`Gzip.writer(target, level)` gives one, and `Zlib.writer` and `Deflate.writer`",
-        "Decompressor" => "`Gzip.reader(source, limit)` gives one, and `Zlib.reader` and `Deflate.reader`",
-        "ZipReader" => "`ZipReader.open(read path)` gives one, or `ZipReader.of(source)` for a reader of a file",
-        "ZipWriter" => "`ZipWriter.create(target)` gives one, then `zip.add(name, read bytes, ZipMethod.Deflated, modified)`",
-        "ZipEntry" => "`reader.entries()` of a `ZipReader` gives one for each entry of the archive",
         "DateTime" => "`DateTime.utc(year, month, day, hour, minute, second)`, `DateTime.fromUnixSeconds(n)`",
         _ => "nothing is made: the functions are called on the type",
     }
@@ -547,7 +538,7 @@ const ASCII_TESTS: &[&str] = &["isAscii", "isAsciiDigit", "isAsciiLetter", "isAs
 const CHAR_METHODS: &[&str] = &[
     "isAscii", "isAsciiDigit", "isAsciiLetter", "isAsciiAlphanumeric", "isAsciiUpper", "isAsciiLower", "isAsciiWhitespace",
     "toAsciiUpper", "toAsciiLower", "isWhitespace", "utf8Length", "toString", "equals", "compare",
-    "isLetter", "isNumeric", "isAlphanumeric", "isUpper", "isLower", "isControl", "toUpper", "toLower", "category",
+    "isLetter", "isNumeric", "isAlphanumeric", "isUpper", "isLower", "isControl", "toUpper", "toLower", "foldCase", "category",
 ];
 /// The methods of `char` that need the Unicode tables.
 const UNICODE_TESTS: &[&str] = &["isLetter", "isNumeric", "isAlphanumeric", "isUpper", "isLower", "isControl"];
@@ -994,7 +985,6 @@ pub fn check(prog: &mut Program, src: &str, tests: bool) -> Res<()> {
     LOCKED.with(|found| found.borrow_mut().clear());
     RAW.with(|found| found.borrow_mut().clear());
     CFUNCS.with(|found| found.borrow_mut().clear());
-    PATTERNS.with(|found| found.borrow_mut().clear());
     WINDOWS.with(|found| found.borrow_mut().clear());
     let mut names = Names { files: prog.files.clone(), ..Names::default() };
     names.modules = prog.files.iter().filter(|file| !file.module.is_empty()).map(|file| file.module.clone()).collect();
@@ -1947,7 +1937,6 @@ pub fn check(prog: &mut Program, src: &str, tests: bool) -> Res<()> {
     prog.plain = plain_types(&structs);
     crate::waits::check(prog)?;
     statics_found(prog, src, &structs, &enums)?;
-    patterns_checked(prog, src)?;
     // A program without an operating system is held to the rule of its own.
     if prog.freestanding {
         // The types the program writes in its signatures and its fields.
@@ -1996,32 +1985,6 @@ pub fn check(prog: &mut Program, src: &str, tests: bool) -> Res<()> {
     // A static whose value was found here needs no function to find it.
     let found: HashSet<String> = prog.statics.iter().filter(|decl| decl.value.is_some()).map(|decl| decl.init.clone()).collect();
     prog.funcs.retain(|func| !found.contains(&func.name));
-    Ok(())
-}
-
-/// Each pattern written in the program for a `Regex`, read by the language's own module when the
-/// program is compiled (`Regex.problem`, as a const is found): a pattern that is not a regular
-/// expression is a compile error (choices 1463, 1469).
-fn patterns_checked(prog: &Program, src: &str) -> Res<()> {
-    let found = PATTERNS.with(|found| std::mem::take(&mut *found.borrow_mut()));
-    for (span, text) in found.into_values() {
-        let ty = Ty::Read(Box::new(Ty::Str));
-        let pattern = Expr { kind: ExprKind::Str(text), span, ty, moved: false };
-        let recv = Expr { kind: ExprKind::Var(STD_MODULE.to_string()), span, ty: Ty::Void, moved: false };
-        let callee = Callee::Static { owner: format!("{STD_MODULE}.Regex"), name: "problem".to_string() };
-        let call = ExprKind::Method { recv: Box::new(recv), name: "problem".to_string(), name_span: span, args: vec![pattern], callee };
-        let init = Expr { kind: call, span, ty: Ty::Str, moved: false };
-        let text_type = TypeExpr { mode: None, holder: None, checked: false, locked: false, atomic: None, raw: 0, name: "string".to_string(), args: Vec::new(), suffixes: Vec::new(), span };
-        let decl = ConstDecl { public: false, name: format!("pattern#{}", span.start), name_span: span, ty: text_type, init, local: None, visible: Vec::new(), assert: None };
-        match crate::interp::run_std(prog, src, &prog.const_values, &decl)? {
-            ConstVal::Str(problem) if problem.is_empty() => {}
-            ConstVal::Str(problem) => {
-                return Err(Diag::error(span, format!("this pattern is not a regular expression: {problem}"))
-                    .note("a pattern written in the program is checked when the program is compiled"));
-            }
-            _ => unreachable!("`Regex.problem` gives a text"),
-        }
-    }
     Ok(())
 }
 
@@ -3519,9 +3482,6 @@ thread_local! {
     /// Where each `use` that brought a name is written: the others are shown dimmed by the
     /// editor (choice 2256).
     static USED: std::cell::RefCell<HashSet<usize>> = std::cell::RefCell::new(HashSet::new());
-    /// Each pattern written in the program and given to `Regex.compile` or `Regex.of`, and
-    /// where: checked once every body is (choices 1463, 1469).
-    static PATTERNS: std::cell::RefCell<std::collections::BTreeMap<usize, (Span, String)>> = const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
     /// The borrows of items held apart when the program runs (choices 2011-2015), for
     /// `Program::windows`.
     static WINDOWS: std::cell::RefCell<std::collections::BTreeMap<(usize, usize), Vec<WindowCheck>>> = const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
@@ -3722,20 +3682,6 @@ fn bare_slice(span: Span, slice: &Ty) -> Diag {
     let Ty::Slice(item) = slice else { unreachable!("called for a slice") };
     Diag::error(span, format!("`{slice}` is not a type on its own: a slice only looks at items that something else owns"))
         .hint(format!("`List<{item}>` to own the items, `read {slice}` for a window onto them"))
-}
-
-/// The level of `Gzip.compress(data, level)` and of the other formats: one written in the program
-/// is 0 to 9, or a compile error (choice 1484); one made when the program runs is checked then.
-fn level_written(arg: &Expr) -> Res<()> {
-    let level = match &unwidened(arg).kind {
-        ExprKind::Unary(UnOp::Neg, inner) => known_int(inner).map(|value| -value),
-        _ => known_int(arg),
-    };
-    match level {
-        Some(level) if !(0..=9).contains(&level) => Err(Diag::error(arg.span, format!("compression level {level}: a level is 0 (stored as it is) to 9 (smallest)"))
-            .hint("6 is zlib's default, 1 the fastest that compresses")),
-        _ => Ok(()),
-    }
 }
 
 /// `n` of an index written `^n`, read as `End - n` (1921).
@@ -5661,7 +5607,7 @@ impl<'a> Checker<'a> {
         if is_var && self.names.cvars.contains(name.as_str()) {
             let name = name.clone();
             let at = |kind| Box::new(Expr { kind, span, ty: Ty::Void, moved: false });
-            expr.kind = ExprKind::Index { recv: at(ExprKind::CVar(name)), index: at(ExprKind::Int(0, IntTy::Nint)), kind: IndexKind::Raw, unchecked: false };
+            expr.kind = ExprKind::Index { recv: at(ExprKind::CVar(name)), index: at(ExprKind::Int(0, IntTy::Nint)), kind: IndexKind::Raw };
             return Ok(());
         }
         // An alias of a struct or an enum builds it under the other name.
@@ -9843,7 +9789,6 @@ impl<'a> Checker<'a> {
     fn expr(&mut self, expr: &mut Expr, expected: Option<&Ty>) -> Res<Ty> {
         let mark = self.borrows.touched.len();
         let ty = self.expr_untyped(expr, expected)?;
-        unchecked_index(expr);
         expr.ty = ty.clone();
         if let Some(mut window) = self.taken(expr) {
             // The touches of the place itself, not of what the index or the ends read.
@@ -13560,34 +13505,10 @@ impl<'a> Checker<'a> {
             true => diag.hint("`SecureRandom.nextUlong()` gives 64 random bits; `nextLong(low, high)` a number in a range"),
             false => diag,
         })?;
-        if owner == format!("{STD_MODULE}.Regex") && matches!(name, "compile" | "of") {
-            self.pattern_written(name, &args[0])?;
-        }
-        let compressing = ["Deflate", "Zlib", "Gzip"].iter().any(|format| owner == format!("{STD_MODULE}.{format}"));
-        if compressing && matches!(name, "compress" | "writer") {
-            level_written(&args[1])?;
-        }
         *callee = Callee::Static { owner: owner.to_string(), name: name.to_string() };
         self.method_gives(name, sig, None, args, span, awaited)
     }
 
-    /// The pattern of `Regex.compile(pattern)` or `Regex.of(pattern)`: a text written in the
-    /// program is kept to be checked once every body is; `Regex.of` takes nothing else.
-    fn pattern_written(&self, name: &str, arg: &Expr) -> Res<()> {
-        let mut inner = peel_widen(arg);
-        while let ExprKind::Borrow { expr, .. } = &inner.kind {
-            inner = peel_widen(expr);
-        }
-        match &inner.kind {
-            ExprKind::Str(text) => {
-                PATTERNS.with(|found| found.borrow_mut().insert(arg.span.start, (arg.span, text.clone())));
-                Ok(())
-            }
-            _ if name == "of" => Err(Diag::error(arg.span, "`Regex.of` takes a pattern written in the program, which is checked when the program is compiled")
-                .hint("a pattern made when the program runs goes to `Regex.compile(pattern)`, which gives a `Result<Regex, RegexError>`")),
-            _ => Ok(()),
-        }
-    }
 
     /// `ulong.fromLittleEndian(bytes)`: the integer that exactly as many bytes as the type
     /// takes write. Where the program shows how many bytes the window has, another number is
@@ -14901,9 +14822,7 @@ impl<'a> Checker<'a> {
             "unmap" => (SystemCall::Unmap, vec![Ty::Raw(Box::new(Ty::Int(IntTy::Byte))), Ty::Int(IntTy::Long)], Ty::Void),
             "variable" => (SystemCall::Variable, vec![text(), Ty::Ref(Box::new(Ty::List(Box::new(Ty::Int(IntTy::Byte)))))], Ty::Bool),
             "colourTerminal" => (SystemCall::ColourTerminal, Vec::new(), Ty::Bool),
-            "stackLow" => (SystemCall::StackLow, Vec::new(), Ty::Bool),
             "charCategory" => (SystemCall::CharCategory, vec![Ty::Char], Ty::Int(IntTy::Int)),
-            "charFold" => (SystemCall::CharFold, vec![Ty::Char], Ty::Char),
             "nameBytes" => (SystemCall::NameBytes, vec![text(), Ty::Ref(Box::new(Ty::List(Box::new(Ty::Int(IntTy::Byte)))))], Ty::Void),
             "nameText" => (SystemCall::NameText, vec![bytes()], Ty::Str),
             "normalize" => (SystemCall::Normalize, vec![text(), Ty::Bool, Ty::Bool], Ty::Str),
@@ -16208,7 +16127,7 @@ impl<'a> Checker<'a> {
         // change the order of the items, and the one that copies over them, none changing how
         // many there are.
         if let Ty::Array(item, _) | Ty::Slice(item) = target {
-            if !matches!(name, "length" | "get" | "getUnchecked" | "indexOf" | "contains" | "binarySearch" | "lowerBound" | "upperBound" | "sort" | "reverse" | "copyFrom") {
+            if !matches!(name, "length" | "get" | "indexOf" | "contains" | "binarySearch" | "lowerBound" | "upperBound" | "sort" | "reverse" | "copyFrom") {
                 let diag = Diag::error(name_span, format!("`{target}` has no method `{name}`"));
                 return Err(match name {
                     "add" | "addAll" | "removeLast" | "clear" => diag.note(format!("`{target}` has a fixed number of items; a `List<{item}>` grows and shrinks")),
@@ -16318,8 +16237,10 @@ impl<'a> Checker<'a> {
                 self.coerce(recv, recv_ty.clone(), target)?;
                 Ok(Ty::Bool)
             }
-            // The simple case mapping: one character for one (`'ß'.toUpper()` is `'ß'`).
-            (Ty::Char, "toUpper" | "toLower") => {
+            // The simple case mapping: one character for one (`'ß'.toUpper()` is `'ß'`). `foldCase`
+            // is the simple case folding of CaseFolding.txt, by which two characters are compared
+            // without case (choice 2278): `'K'` (the Kelvin sign) and `'K'` both fold to `'k'`.
+            (Ty::Char, "toUpper" | "toLower" | "foldCase") => {
                 arity(0)?;
                 self.coerce(recv, recv_ty.clone(), target)?;
                 Ok(Ty::Char)
@@ -16955,26 +16876,6 @@ impl<'a> Checker<'a> {
                 arity(1)?;
                 self.index(&mut args[0], "an index")?;
                 Ok(Ty::Read(Box::new(nullable(item.strip_borrow()))))
-            }
-            // `xs[i]` without the check of the index in a release build (1803): only the
-            // language's own module writes it, inside `unsafe`, where a loop has made sure of the
-            // index another way (the moves of the DFA of `Regex`). The interpreter and a debug
-            // build check it all the same. The checker then makes it the item itself
-            // (`unchecked_index`).
-            (Ty::List(item), "getUnchecked") => {
-                if self.module != STD_MODULE {
-                    let list = &self.src[recv.span.start..recv.span.end];
-                    return Err(Diag::error(name_span, "`getUnchecked` is for the language's own module only")
-                        .note("it reads an item without checking its index, which only `std` does, where the index is known to be inside")
-                        .hint(format!("`{list}[i]`, which checks the index, or `{list}.get(i)`, which gives `null` past the end")));
-                }
-                arity(1)?;
-                if item.is_borrow() || !item.is_copyable(self.copyable) {
-                    return Err(Diag::error(span, format!("`getUnchecked` gives an item of a `Copyable` type, and this one is `{item}`")));
-                }
-                self.index(&mut args[0], "an index")?;
-                self.needs_unsafe(span, "this reads an item without checking its index")?;
-                Ok((**item).clone())
             }
             (Ty::List(item), "removeLast") => {
                 arity(0)?;
@@ -17827,22 +17728,6 @@ fn char_pattern(pattern: &mut Pattern, subject: &Ty) -> Res<Binds> {
 
 /// Replaces `expr` with a node built around it.
 /// `unsafe e`, once checked, is `e`: what `unsafe` allowed is decided.
-/// `xs.getUnchecked(i)` of a list, an array or a slice, checked: made the item `xs[i]`, marked to
-/// be read without checking the index (1803). A method of the program's own of that name stays one.
-fn unchecked_index(expr: &mut Expr) {
-    let ExprKind::Method { recv, name, callee: Callee::Plain, .. } = &expr.kind else { return };
-    if name != "getUnchecked" {
-        return;
-    }
-    let kind = match recv.ty.strip_borrow() {
-        Ty::List(_) => IndexKind::List,
-        Ty::Array(..) | Ty::Slice(_) => IndexKind::Array,
-        _ => return,
-    };
-    let ExprKind::Method { recv, mut args, .. } = std::mem::replace(&mut expr.kind, ExprKind::Null) else { unreachable!("just matched") };
-    expr.kind = ExprKind::Index { recv, index: Box::new(args.remove(0)), kind, unchecked: true };
-}
-
 fn unwrap_unsafe(expr: &mut Expr) {
     if let ExprKind::Unsafe(inner) = std::mem::replace(&mut expr.kind, ExprKind::Null) {
         expr.moved = inner.moved;

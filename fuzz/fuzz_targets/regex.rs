@@ -1,4 +1,4 @@
-//! `Regex` of the language's own module, on any pattern and text (choice 1468): the input up to its
+//! `Regex` of the official package `regex`, on any pattern and text (choice 1468): the input up to its
 //! first line break is the pattern, the rest the text. The pattern is compiled when the program
 //! runs, and a regular expression is then matched every way there is. Each ends with a result
 //! or a `RegexError`, never a panic of SG or of Rust, a hang or a stack run out.
@@ -21,7 +21,9 @@ fuzz_target!(|data: &[u8]| {
     let Ok(input) = std::str::from_utf8(data) else { return };
     let (pattern, text) = input.split_once('\n').unwrap_or((input, ""));
     let program = format!(
-        "void main() {{
+        "use regex
+
+void main() {{
     var pattern = {}
     var text = {}
     match Regex.compile(read pattern) {{
@@ -40,11 +42,7 @@ fuzz_target!(|data: &[u8]| {
         literal(pattern),
         literal(text)
     );
-    let mut out = std::io::sink();
-    if let Err(stop) = sg::run(&program, &mut out) {
-        match stop {
-            sg::Stop::Diag(diag) => panic!("{}", diag.render(&program, sg_fuzz::PATH)),
-            _ => panic!("the program stopped"),
-        }
+    if sg_fuzz::run_with_package(&program, "regex").is_err() {
+        panic!("the program stopped");
     }
 });

@@ -1,0 +1,4 @@
+panic: invalid pattern (\d+: column 1: missing closing )
+  --> regex/tests/panic_regex_of_pattern.sg:6:24
+ 6 | static Regex Numbers = Regex.of("""(\d+""")
+   |                        ^^^^^^^^^^^^^^^^^^^^

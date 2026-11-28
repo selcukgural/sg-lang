@@ -8,6 +8,8 @@
 // What `write` and `read` print: how many entries and their bytes. An archive that cannot be read
 // is told on the standard error, with exit code 1; a wrong use, with 2.
 
+use compression
+
 Result<void, ZipError> write(read string path, read string out) {
     var data = try File.readBytes(read path)
     var when = DateTime.utc(2026, 11, 20, 13, 45, 30) ?? panic("a time of 2026")

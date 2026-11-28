@@ -4,7 +4,7 @@
 # (`trials/`: Rust's `regex`, `serde_json` and `indexmap` for `jq`, `crc32fast` for `kv`, `crossbeam-channel` and `sha2` for
 # `hashsum`, the crates the
 # library is measured against, `tokio` and hyper for the servers, with `tokio-util` for the file server; the Zig versions use only Zig's library and PCRE2 of the system), the Rust side of the
-# differential test of `Regex` (`interpreter/tests/regex-suite/differ/rust`, `regex`), and the
+# differential test of `Regex` (`packages/regex/tests/regex-suite/differ/rust`, `regex`), and the
 # interpreter, which has no dependencies today and is watched for the day it gets one.
 version: 2
 updates:
@@ -49,6 +49,6 @@ updates:
       - /trials/std/unicode/rust
       - /trials/std/zip/rust
       - /trials/wc/rust
-      - /interpreter/tests/regex-suite/differ/rust
+      - /packages/regex/tests/regex-suite/differ/rust
     schedule:
       interval: weekly

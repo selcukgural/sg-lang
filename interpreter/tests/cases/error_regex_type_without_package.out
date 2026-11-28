@@ -1,0 +1,5 @@
+error: there is no type named `Regex`
+  --> error_regex_type_without_package.sg:3:12
+ 3 | void count(read Regex pattern) {
+   |            ^^^^^^^^^^
+  hint: `Regex` is in the official package `regex`: add `require regex sg-lang.org/regex 0.1.0` to `sg.project` and `use regex` at the top of the file

@@ -174,9 +174,11 @@ $ sg main.sg
 changes it only through `add`, which passes over an amount below zero. Had `Ledger` been a file of `accounts`,
 `transfer.sg` could write `book.cents = -500`.
 
-### The library shows its `public` names
+### A library shows its `public` names
 
 ```sg
+use json
+
 void main() {
     var options = JsonOptions { indent = 2 }
     options.maxDepth = 16
@@ -191,7 +193,8 @@ void main() {
 90000
 ```
 
-The fields of `JsonOptions` are public, so a program builds it field by field and changes it. A `Duration` keeps
+The fields of `JsonOptions`, of the official package `json`, are public, so a program builds it field by field
+and changes it. A `Duration` keeps
 its count of nanoseconds to itself: it is made by its functions and read through its methods.
 
 ### An enum, a const and an alias

@@ -1,0 +1,3 @@
+// The official packages this program uses, from the folder of the repository (choice 2267).
+require json sg-lang.org/json 0.1.0
+local json ../../../../packages/json

@@ -5,10 +5,11 @@
 // `main` that ends with an error); for both the ```text after it is how the output starts. ```sg test runs
 // its tests (`sg test`). ```sg nocheck is not run: a part of a program, or one that needs files beside it
 // (modules, a C file); keep those few. The program is written as `example.sg` in a folder of its own,
-// so the messages name that file. The root README of the repository is held to the same rules. `plain/check.mjs`
+// so the messages name that file. A program that writes `use json` (or another official package) is given
+// an `sg.project` that takes the package from `packages/` of the repository by a `local` line. The root README of the repository is held to the same rules. `plain/check.mjs`
 // runs the pages of the words and the front page. `SG` names the sg program (../interpreter/target/release/sg by default).
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +17,20 @@ import { fileURLToPath } from 'node:url';
 const site = join(dirname(fileURLToPath(import.meta.url)), '..');
 const sg = process.env.SG || join(site, '..', 'interpreter', 'target', 'release', 'sg');
 const work = mkdtempSync(join(tmpdir(), 'sg-site-'));
+const packages = join(site, '..', 'packages');
+const official = readdirSync(packages).filter((name) => existsSync(join(packages, name, 'sg.project')));
+
+/** The `sg.project` of a program: the official packages it names with `use`, from their folders. */
+function project(body) {
+  const used = official.filter((name) => new RegExp(`^use ${name}$`, 'm').test(body));
+  const file = join(work, 'sg.project');
+  if (used.length === 0) {
+    rmSync(file, { force: true });
+    return;
+  }
+  const lines = used.flatMap((name) => [`require ${name} sg-lang.org/${name} 0.1.0`, `local ${name} ${join(packages, name)}`]);
+  writeFileSync(file, `${lines.join('\n')}\n`);
+}
 
 function pages(folder) {
   return readdirSync(folder).flatMap((name) => {
@@ -41,6 +56,7 @@ for (const page of [...pages(join(site, 'docs')), join(site, '..', 'README.md')]
     if (block.lang !== 'sg') return;
     programs += 1;
     writeFileSync(join(work, 'example.sg'), block.body);
+    project(block.body);
     const kind = block.meta.split(/\s+/)[0];
     if (kind === 'nocheck') return;
     const result = run(kind === 'test' ? ['test', 'example.sg'] : ['example.sg']);

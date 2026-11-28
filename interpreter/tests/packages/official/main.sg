@@ -1,0 +1,20 @@
+// A program takes an official package as any other (choice 2269): `use json` brings its types, and
+// a type of the program's own of the same name comes first (choice 1456), the package's then
+// reached through the name of its module. A panic inside the package is shown at the call of the
+// program (choice 2285): see the `panic_` programs of `packages/json/tests`.
+use json
+
+struct Json {
+    string text
+}
+
+void main() {
+    var own = Json { text = "the program's own" }
+    print(own.text)
+    var value = json.Json.parse("[1, {\"a\": true}]") ?? JsonValue.Null
+    print(value)
+    match json.Json.parse("[1,]") {
+        Ok(_) => print("parsed")
+        Error(e) => print(e)
+    }
+}

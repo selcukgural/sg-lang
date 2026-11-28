@@ -15,6 +15,8 @@
 // away from zero, so that SG, `serde_json` and Zig's `std.json`, which write `1e-7`, `1e+16` and
 // `2.0` each its own way, write it back the same (choice 1634).
 
+use json
+
 List<string> words() {
     return List<string> {
         "alpha", "beta", "gamma", "delta", "cache", "order", "payment", "queue", "café", "şehir",

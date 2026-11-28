@@ -58,18 +58,18 @@ void main() {
     var timeout = Duration.fromMilliseconds(1500)
     print(timeout)
     print(Hex.encode("SG".asBytes()))
-    var value = Json.parse("[10, 20, 30]") ?? JsonValue.Null
-    print(value.at(1)?.asLong() ?? 0)
+    print(Path.join("logs", "today.txt"))
 }
 ```
 
 ```text
 1.5s
 5347
-20
+logs/today.txt
 ```
 
-`Duration`, `Hex` and `Json` are types of the library, seen from every file.
+`Duration`, `Hex` and `Path` are types of `std`, seen from every file. A type of an official package, `Json`
+of `json`, needs its `require` line in `sg.project` and `use json` (choice 2269).
 
 ### A name of your own, and the library's by its full name
 

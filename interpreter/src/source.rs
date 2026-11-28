@@ -37,14 +37,27 @@ const STD_FILES: &[(&str, &str, &[&str])] = &[
     ("checksum.sg", include_str!("std/checksum.sg"), &["Crc32", "Adler32"]),
     ("hash.sg", include_str!("std/hash.sg"), &["Sha256", "Hmac", "Bytes"]),
     ("command_line.sg", include_str!("std/command_line.sg"), &["CommandLine", "Arguments", "CommandLineError"]),
-    ("json.sg", include_str!("std/json.sg"), &["Json", "JsonValue", "JsonObject", "JsonOptions", "JsonError", "JsonErrorKind", "JsonReader", "JsonToken"]),
     ("log.sg", include_str!("std/log.sg"), &["Log", "LogLevel"]),
     ("unicode.sg", include_str!("std/unicode.sg"), &["UnicodeCategory", "NormalizationForm"]),
-    ("regex.sg", include_str!("std/regex.sg"), &["Regex", "RegexError", "RegexErrorKind", "Match", "Captures"]),
-    ("compression.sg", include_str!("std/compression.sg"), &["Deflate", "Zlib", "Gzip", "Compressor", "Decompressor", "CompressError"]),
-    ("zip.sg", include_str!("std/zip.sg"), &["ZipReader", "ZipWriter", "ZipEntry", "ZipMethod", "ZipError"]),
-    ("http.sg", include_str!("std/http.sg"), &["HttpConnection", "HttpRequest", "HttpOptions"]),
 ];
+
+/// The official packages (choice 2266): once in the language's own module, now each a package of
+/// its own at `sg-lang.org/<name>`, with the types it gives. A program that names one of these types
+/// and has no such package is told which `require` line brings it (choice 2273).
+pub const OFFICIAL_PACKAGES: &[(&str, &[&str])] = &[
+    ("json", &["Json", "JsonValue", "JsonObject", "JsonOptions", "JsonError", "JsonErrorKind", "JsonReader", "JsonToken"]),
+    ("regex", &["Regex", "RegexError", "RegexErrorKind", "Match", "Captures"]),
+    ("compression", &["Deflate", "Zlib", "Gzip", "Compressor", "Decompressor", "CompressError", "ZipReader", "ZipWriter", "ZipEntry", "ZipMethod", "ZipError"]),
+    ("http", &["HttpConnection", "HttpRequest", "HttpOptions"]),
+];
+
+/// The version of the official packages a hint writes on the `require` line it gives.
+pub const OFFICIAL_VERSION: &str = "0.1.0";
+
+/// The official package that gives the type `name`.
+pub fn official_package(name: &str) -> Option<&'static str> {
+    OFFICIAL_PACKAGES.iter().find(|(_, types)| types.contains(&name)).map(|(package, _)| *package)
+}
 
 /// The functions of the built-in `File` that the language's own module does the work of
 /// (`File.info(path)` and `File.createTemp()` are `FileInfo`'s, and their async versions): a program
@@ -153,6 +166,12 @@ pub struct Sources {
 }
 
 impl Sources {
+    /// Whether `module` is the code of a library: the language's own module or a module of a
+    /// package, whose functions a panic inside is shown at the call of the program (choice 2285).
+    pub fn is_library(&self, module: &str) -> bool {
+        module == STD_MODULE || !self.map.package_of(module).is_empty()
+    }
+
     /// A program that is one text.
     pub fn single(src: &str, path: &str) -> Sources {
         let file = SourceFile { path: path.to_string(), module: String::new(), start: 0, end: src.len(), tested: true, map: Arc::default() };
@@ -277,8 +296,8 @@ impl Sources {
 }
 
 /// Each folder of `module` is there under `base` with its name written as the module writes it:
-/// on a system whose names ignore case (macOS, Windows), `Zlib.compress` of the language's own
-/// `Zlib` is not the folder `zlib`.
+/// on a system whose names ignore case (macOS, Windows), `Hex.encode` of the language's own
+/// `Hex` is not the folder `hex`.
 fn spelled_as(base: &Path, module: &str) -> bool {
     let mut dir = base.to_path_buf();
     for part in module.split('.') {

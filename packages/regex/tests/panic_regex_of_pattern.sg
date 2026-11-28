@@ -1,0 +1,10 @@
+// `Regex.of` of a pattern that is not a regular expression is a panic when the program runs, here
+// as the static is found (choice 2270): a pattern that may be wrong goes to `Regex.compile`.
+
+use regex
+
+static Regex Numbers = Regex.of("""(\d+""")
+
+void main() {
+    print(Numbers.isMatch("12"))
+}
