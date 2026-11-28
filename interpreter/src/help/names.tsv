@@ -120,10 +120,11 @@ JSON	module	Modules of the library	json, JsonValue and JsonObject, JSON read str
 Log	module	Modules of the library	log and LogLevel, lines of a log written to the standard error, a level that is off costing almost nothing, and a message never read for anything in it		https://sg-lang.org/library/log
 Normal forms of Unicode	module	Modules of the library	unicode.normalize and Unicode.isNormalized, a text in NFC, NFD, NFKC or NFKD		https://sg-lang.org/library/packages/unicode
 Numbers	module	Modules of the library	the integer and fractional types, their constants, conversions, arithmetic that cannot panic, bits, math and parsing		https://sg-lang.org/library/numbers
-Programs and the system	module	Modules of the library	command, Process, Pipeline and ExitStatus to run other programs, jobs and the terminal, a terminal of its own and a raw one, Environment, and Signals		https://sg-lang.org/library/process
+Programs and the system	module	Modules of the library	command, Process, Pipeline and ExitStatus to run other programs, a raw terminal, Environment, and Signals		https://sg-lang.org/library/process
 Random numbers	module	Modules of the library	random, a fast generator that a seed sets, and SecureRandom, the random bytes of the system		https://sg-lang.org/library/random
 Regular expressions	module	Modules of the library	regex, Match and Captures, patterns matched in a time that grows with the text and no more, in the official package regex		https://sg-lang.org/library/packages/regex
 SHA-256 and HMAC	module	Modules of the library	sha256, Hmac.sha256 and Bytes.equalInConstantTime, the hash and the keyed tag of the standards		https://sg-lang.org/library/hash
+Shells and terminals	module	Modules of the library	groups and sessions, a job put in front at the terminal, what became of a program with waitChange, and a program started at a pseudo terminal of its own		https://sg-lang.org/library/shells
 Tasks	module	Modules of the library	task, TaskGroup, Channel and Sender, shared locked values, atomics and cancellation, with their signatures		https://sg-lang.org/library/tasks
 Text	module	Modules of the library	string, read string and char, with every method they have		https://sg-lang.org/library/string
 The command line	module	Modules of the library	CommandLine and Arguments, the flags, options and words a program takes, read the GNU way		https://sg-lang.org/library/packages/commandline

@@ -63,7 +63,7 @@ const UnicodeCategory[29] Categories = {
 }
 
 Result<void, IoError> category(read string path) {
-    var reader = try File.openText(read path)
+    var reader = try File.open(read path)
     string line = ""
     var counts = long[29]
     while try reader.readLine(ref line) {
@@ -78,8 +78,8 @@ Result<void, IoError> category(read string path) {
 }
 
 Result<void, IoError> normalize(read string path, read string out, NormalizationForm form) {
-    var reader = try File.openText(read path)
-    var target = try File.createText(read out)
+    var reader = try File.open(read path)
+    var target = try File.create(read out)
     string line = ""
     long lines = 0
     while try reader.readLine(ref line) {
@@ -92,7 +92,7 @@ Result<void, IoError> normalize(read string path, read string out, Normalization
 }
 
 Result<void, IoError> check(read string path) {
-    var reader = try File.openText(read path)
+    var reader = try File.open(read path)
     string line = ""
     long lines = 0
     long normalized = 0

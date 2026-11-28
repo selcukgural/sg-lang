@@ -412,7 +412,7 @@ public struct Arguments {
     }
 
     // The value the option was given last, `null` when it was not given.
-    public read string? option(read this, read string name) from this {
+    public read string? option(read this, read string name) {
         var given = read this.values[this.find(name, ArgumentKind.Option, "option")]
         if given.length() == 0 {
             return null
@@ -421,17 +421,17 @@ public struct Arguments {
     }
 
     // Every value the option was given, in order.
-    public read List<string> options(read this, read string name) from this {
+    public read List<string> options(read this, read string name) {
         return this.values[this.find(name, ArgumentKind.Option, "options")]
     }
 
     // The word given in the place of `name`.
-    public read string positional(read this, read string name) from this {
+    public read string positional(read this, read string name) {
         return this.values[this.find(name, ArgumentKind.Positional, "positional")][0]
     }
 
     // The words left after the declared ones.
-    public read List<string> rest(read this) from this {
+    public read List<string> rest(read this) {
         nint? at = this.kinds.indexOf(ArgumentKind.Rest)
         if at is null {
             panic("`rest()` with no `rest` declared: declare it with `cl.rest(\"name\", \"help\")`")

@@ -446,7 +446,7 @@ Entry? parseLine(read string line) from line {
 }
 
 Result<HashMap<string, Stats>, LogError> summarize(read string path) {
-    var reader = try File.openText(path) // StreamReader : Disposable
+    var reader = try File.open(path) // StreamReader : Disposable
     var stats = HashMap<string, Stats>()
     string line = ""                     // capacity 0, grows on the first read
     long number = 0
@@ -462,7 +462,7 @@ Result<HashMap<string, Stats>, LogError> summarize(read string path) {
 }                                        // reader is closed on every exit, including an exit through try
 
 Result<void, IoError> writeReport(read HashMap<string, Stats> stats, read string path) {
-    var writer = try File.createText(path)   // StreamWriter : Closable
+    var writer = try File.create(path)   // StreamWriter : Closable
     for item in stats {
         try writer.writeLine($"{item.key}: {item.value.count} lines, {item.value.totalMs} ms")
     }
@@ -503,7 +503,7 @@ while try reader.readLine(ref line) {
 print(last)
 
 Result<void, IoError> save(read string path) {
-    var writer = try File.createText(path)
+    var writer = try File.create(path)
     try writer.writeLine("done")
     return Ok()                          // error: writer was not closed, a write error would be lost. Hint: try writer.close()
 }
@@ -1046,7 +1046,7 @@ public struct Warehouse {
         return Ok()
     }
 
-    public read Product? get(read this, read string code) from this {
+    public read Product? get(read this, read string code) {
         var i = indexOf(read this.products, code) ?? return null
         return read this.products[i]
     }

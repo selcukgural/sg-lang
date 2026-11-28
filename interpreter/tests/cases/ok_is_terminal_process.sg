@@ -25,12 +25,12 @@ Result<void, IoError> main(List<string> args) {
     print($"asked again: {Stdin.isTerminal()} {Stdout.isTerminal()} {Stderr.isTerminal()}")
 
     var path = Path.join(read args[0], "terminal.txt")
-    var w = try File.createText(read path)
+    var w = try File.create(read path)
     try w.write("first ")
     tellWriter("a file written", read w)
     try w.writeLine("second")
     try w.close()
-    var r = try File.openText(read path)
+    var r = try File.open(read path)
     var line = ""
     _ = try r.readLine(ref line)
     tell("a file read", read r)

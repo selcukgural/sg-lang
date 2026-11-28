@@ -1,0 +1,16 @@
+// The result of a method that borrows `this` with no `from` borrows `this` (choice 2303): `this`
+// is not changed while the result is used.
+struct Shelf {
+    string name
+
+    read string label(read this, read string prefix) {
+        return read this.name
+    }
+}
+
+void main() {
+    var shelf = Shelf { name = "a".clone() }
+    var label = shelf.label(read "x")
+    shelf.name = "b".clone()
+    print(label)
+}

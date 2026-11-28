@@ -1,7 +1,7 @@
 // Links under a root (choice 2067): a chain of links is followed as far as forty, a longer one
 // and a ring are errors, and a link is followed by what it says from the folder it lies in.
 Result<string, IoError> textOf(read DirectoryRoot root, read string path) {
-    var reader = try root.openText(path)
+    var reader = try root.open(path)
     return reader.readText()
 }
 

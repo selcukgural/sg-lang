@@ -94,7 +94,7 @@ void main(List<string> args) {
         }
     }
     for name in read files {
-        match File.openText(read name) {
+        match File.open(read name) {
             Ok(reader) => {
                 match search(ref reader, read regex, options, read name) {
                     Ok(n) => found += n

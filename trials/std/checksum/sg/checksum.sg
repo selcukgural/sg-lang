@@ -10,7 +10,7 @@
 // error, with exit code 1; a wrong use, with 2.
 
 Result<void, IoError> whole(read string path, bool crc) {
-    var source = try File.openText(read path)
+    var source = try File.open(read path)
     var buffer = byte[65536]
     var c = Crc32()
     var a = Adler32()
@@ -34,7 +34,7 @@ Result<void, IoError> whole(read string path, bool crc) {
 }
 
 Result<void, IoError> lines(read string path) {
-    var reader = try File.openText(read path)
+    var reader = try File.open(read path)
     string line = ""
     long count = 0
     uint all = 0

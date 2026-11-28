@@ -94,13 +94,13 @@ Result<void, IoError> main(List<string> args) {
 
     // A stream: written in pieces, read back by lines, as text, by bytes.
     var path = Path.join(read args[0], "lines.gz")
-    var writer = Gzip.writer(try File.createText(read path), 6)
+    var writer = Gzip.writer(try File.create(read path), 6)
     for i in 0..600 {
         try writer.writeBytes($"line {i}\r\n".toString().asBytes())
     }
     try writer.close()
     print(File.exists(read path))
-    var reader = Gzip.reader(try File.openText(read path), 1 << 20)
+    var reader = Gzip.reader(try File.open(read path), 1 << 20)
     var line = string.withCapacity(16)
     nint count = 0
     while true {
@@ -121,12 +121,12 @@ Result<void, IoError> main(List<string> args) {
         }
     }
     print(count)
-    var whole = Gzip.reader(try File.openText(read path), 1 << 20)
+    var whole = Gzip.reader(try File.open(read path), 1 << 20)
     match whole.readText() {
         Ok(all) => print($"{all.length()} {all.endsWith("line 599\r\n")}")
         Error(cause) => print(cause)
     }
-    var small = Gzip.reader(try File.openText(read path), 1000)
+    var small = Gzip.reader(try File.open(read path), 1000)
     var buffer = byte[600]
     match small.readBytes(ref buffer) {
         Ok(n) => print($"{n} {buffer[0]}")
@@ -139,11 +139,11 @@ Result<void, IoError> main(List<string> args) {
 
     // Text that is not UTF-8 says where, counted in the opened bytes.
     var notText = Path.join(read args[0], "bytes.gz")
-    var bytesWriter = Zlib.writer(try File.createText(read notText), 1)
+    var bytesWriter = Zlib.writer(try File.create(read notText), 1)
     try bytesWriter.writeBytes("ab\ncd".asBytes())
     try bytesWriter.writeBytes(read List<byte> { 0xFF, 10 })
     try bytesWriter.close()
-    var bytesReader = Zlib.reader(try File.openText(read notText), 100)
+    var bytesReader = Zlib.reader(try File.open(read notText), 100)
     for _ in 0..3 {
         match bytesReader.readLine(ref line) {
             Ok(more) => print($"{more} [{line}]")

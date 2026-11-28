@@ -23,7 +23,7 @@ async Result<int, IoError> words(ref StreamReader reader) {
 async Result<void, IoError> main(List<string> args) {
     var path = Path.join(read args[0], "words.txt")
     try await File.writeTextAsync(read path, "one two three four")
-    var reader = try await File.openTextAsync(read path)
+    var reader = try await File.openAsync(read path)
     var inFile = try await words(ref reader)
     print($"words in the file: {inFile}")
     var typed = try await words(ref Stdin)
@@ -31,7 +31,7 @@ async Result<void, IoError> main(List<string> args) {
     // A cancelled token reads nothing.
     var source = CancellationSource()
     source.cancel()
-    var again = try await File.openTextAsync(read path)
+    var again = try await File.openAsync(read path)
     match await again.fillAsync(read source.token()) {
         Ok(more) => print($"filled: {more}")
         Error(cause) => print($"not filled: {cause}")

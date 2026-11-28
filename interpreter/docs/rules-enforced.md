@@ -162,9 +162,14 @@ behind them is in [`design/decisions/`](../../design/decisions/README.md).
   borrow, lent or written into, is a borrow of the list (195).
 - A function that returns a borrow returns one that comes from a borrowed parameter. With one borrowed
   parameter nothing is written; with more, `from a, b` after the parameters says which, and leaving it out is
-  an error that shows what to write. Returning a borrow of a local, of a parameter taken by value, or from a
+  an error that shows what to write. A method that borrows `this` and writes no `from` returns from `this`, and a
+  body that returns a borrow of another parameter then is an error whose hint is the `from` to write (2303). Returning a borrow of a local, of a parameter taken by value, or from a
   parameter `from` does not name is an error. With no borrowed parameter only a constant can be returned.
 - A borrow kept in a variable cannot outlive the block of what it borrowed from.
+- `.clone()` of a single `shared` value is an error whose hint is `share x`; of a list, map or set of `shared`
+  values it gives one more owner of each (2304).
+- `File.openText`, `File.createText` and `File.createTemp`, their async forms, and `openText` and `createText` of
+  a root folder are errors whose hint is the new name: `open`, `create`, `createTempPath` (2305).
 - A struct or an enum with a field that borrows names its source (`struct Token<from source>`), and so does
   one that holds such a type; the errors show what to write. A value of such a type keeps what it borrowed
   from, like a `read` variable does. A function that returns one always says `from`.

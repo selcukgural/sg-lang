@@ -1,5 +1,5 @@
 // Seeking in a file: a reader and a writer move with `SeekFrom`, `File.openWrite` writes over what a
-// file holds, and `File.createTemp` makes a file of its own. The folder is the first word of the
+// file holds, and `File.createTempPath` makes a file of its own. The folder is the first word of the
 // command line.
 void show(read string what, Result<long, IoError> at) {
     match at {
@@ -20,7 +20,7 @@ Result<void, IoError> main(List<string> args) {
     var path = Path.join(read args[0], "data.txt")
 
     // A header written last: the writer goes back over what it wrote.
-    var writer = try File.createText(read path)
+    var writer = try File.create(read path)
     try writer.write("size=????\n")
     try writer.write("first line\nsecond line\nthird\n")
     show("end of what was written", writer.seek(SeekFrom.End(0)))
@@ -33,7 +33,7 @@ Result<void, IoError> main(List<string> args) {
     print(try File.readText(read path))
 
     // A reader: from the start, from where it stands, from the end; inside its block and outside.
-    var reader = try File.openText(read path)
+    var reader = try File.open(read path)
     string line = ""
     show("second line", reader.seek(SeekFrom.Start(21)))
     _ = try reader.readLine(ref line)
@@ -62,7 +62,7 @@ Result<void, IoError> main(List<string> args) {
     var bad = Path.join(read args[0], "bad.txt")
     var bytes = List<byte> { 104, 105, 10, 111, 107, 255, 10 }
     try File.writeBytes(read bad, read bytes)
-    var text = try File.openText(read bad)
+    var text = try File.open(read bad)
     _ = try text.seek(SeekFrom.Start(3))
     match text.readLine(ref line) {
         Ok(more) => print($"line: {more}")
@@ -94,7 +94,7 @@ Result<void, IoError> main(List<string> args) {
     print(try File.readText(read path))
 
     // A temporary file: new, empty, in the folder for such files; removing it is the program's work.
-    var temp = try File.createTemp()
+    var temp = try File.createTempPath()
     var folder = Directory.temp()
     var inside = temp.startsWith(read folder)
     print($"in the folder: {inside}")
@@ -102,7 +102,7 @@ Result<void, IoError> main(List<string> args) {
     print($"named: {named}")
     var info = try File.info(read temp)
     print($"size: {info.size}")
-    var other = try File.createTemp()
+    var other = try File.createTempPath()
     print($"another: {other != temp}")
     try File.delete(read temp)
     try File.delete(read other)

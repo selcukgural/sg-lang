@@ -1,0 +1,6 @@
+error: `File` has no function `createTemp`
+  `createTemp` was renamed on 29 November 2026: it gives a path, where `openTemp` gives a stream
+  --> error_file_create_temp_renamed.sg:4:25
+ 4 |     var path = try File.createTemp()
+   |                         ^^^^^^^^^^
+  hint: `createTempPath`

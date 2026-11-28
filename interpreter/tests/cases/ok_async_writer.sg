@@ -2,7 +2,7 @@
 // methods without `Async`, awaited where they are written.
 async Result<void, IoError> main(List<string> args) {
     var path = $"{args[0]}/notes.txt".toString()
-    var w = try await File.createTextAsync(read path)
+    var w = try await File.createAsync(read path)
     try await w.writeLineAsync("one")
     try await w.writeAsync(2)
     try await w.writeAsync('\n')
@@ -27,7 +27,7 @@ async Result<void, IoError> main(List<string> args) {
     try await more.writeLineAsync("last")
     try await more.closeAsync()
 
-    var reader = try await File.openTextAsync(read path)
+    var reader = try await File.openAsync(read path)
     var text = try await reader.readTextAsync()
     var count = 0
     nint longest = 0
@@ -51,7 +51,7 @@ async Result<void, IoError> main(List<string> args) {
     source.cancel()
     var token = source.token()
     var other = $"{args[0]}/other.txt".toString()
-    var o = try await File.createTextAsync(read other)
+    var o = try await File.createAsync(read other)
     if await o.writeLineAsync("never", read token) is Error(cause) {
         print(cause)
     }
@@ -67,10 +67,10 @@ async Result<void, IoError> main(List<string> args) {
 
     // A missing folder.
     var missing = $"{args[0]}/no/such.txt".toString()
-    if await File.createTextAsync(read missing) is Error(cause) {
+    if await File.createAsync(read missing) is Error(cause) {
         print(cause)
     }
-    if await File.openTextAsync(read missing) is Error(cause) {
+    if await File.openAsync(read missing) is Error(cause) {
         print(cause)
     }
 

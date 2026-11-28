@@ -1,0 +1,9 @@
+error: `shelf.name` cannot be changed here: `label` borrows from it and is used again later
+  --> error_borrow_from_this_default_kept.sg:14:5
+ 14 |     shelf.name = "b".clone()
+    |     ^^^^^^^^^^
+  `label` borrowed it here:
+  --> error_borrow_from_this_default_kept.sg:13:17
+ 13 |     var label = shelf.label(read "x")
+    |                 ^^^^^
+  hint: finish with `label` before this line: a borrow ends at its last use

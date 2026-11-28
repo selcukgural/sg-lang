@@ -1,5 +1,5 @@
-// Files read and written piece by piece: `File.createText` gives a `StreamWriter`, and
-// `File.openText` a `StreamReader`. The folder is the first word of the command line.
+// Files read and written piece by piece: `File.create` gives a `StreamWriter`, and
+// `File.open` a `StreamReader`. The folder is the first word of the command line.
 
 struct Point : Formattable {
     int x
@@ -29,7 +29,7 @@ Result<void, IoError> main(List<string> args) {
     var path = $"{args[0]}/notes.txt".toString()
 
     // Whatever `print` takes is written, with or without a line end.
-    var out = try File.createText(read path)
+    var out = try File.create(read path)
     try header(ref out, "notes")
     try out.write("number ")
     try out.writeLine(42)
@@ -43,7 +43,7 @@ Result<void, IoError> main(List<string> args) {
     try finish(out)
 
     // Line by line into one text, without the line ends.
-    var reader = try File.openText(read path)
+    var reader = try File.open(read path)
     string line = ""
     int count = 0
     while try reader.readLine(ref line) {
@@ -53,7 +53,7 @@ Result<void, IoError> main(List<string> args) {
     print(try reader.readLine(ref line))
 
     // `lines()` gives each line as a text of its own.
-    var again = try File.openText(read path)
+    var again = try File.open(read path)
     for item in again.lines() {
         var text = try item
         if text.startsWith("number") {
@@ -62,7 +62,7 @@ Result<void, IoError> main(List<string> args) {
     }
 
     // `readText()` gives what is left, and `next()` goes one line at a time.
-    var third = try File.openText(read path)
+    var third = try File.open(read path)
     var lines = third.lines()
     showLine(lines.next())
     showLine(lines.next())
@@ -71,7 +71,7 @@ Result<void, IoError> main(List<string> args) {
 
     // What waits in the buffer is not in the file yet; `flush` writes it.
     var other = $"{args[0]}/other.txt".toString()
-    var w = try File.createText(read other)
+    var w = try File.create(read other)
     try w.write("waiting")
     var seen = try File.readText(read other)
     print($"before flush: [{seen}]")
@@ -94,7 +94,7 @@ Result<void, IoError> main(List<string> args) {
     // A writer in a struct writes its buffer when the struct ends.
     var kept = $"{args[0]}/kept.txt".toString()
     if true {
-        var log = Log { out = try File.createText(read kept), lines = 0 }
+        var log = Log { out = try File.create(read kept), lines = 0 }
         try log.out.writeLine("kept in a field")
         log.lines += 1
     }
@@ -105,7 +105,7 @@ Result<void, IoError> main(List<string> args) {
     var many = List<StreamWriter> {}
     for i in 0..3 {
         var name = $"{args[0]}/part{i}.txt".toString()
-        var made = try File.createText(read name)
+        var made = try File.create(read name)
         many.add(made)
     }
     for part in ref many {
@@ -116,18 +116,18 @@ Result<void, IoError> main(List<string> args) {
     print($"part1: [{seen}]")
 
     // The errors a program tells apart.
-    show(File.openText(read $"{args[0]}/missing.txt".toString()))
-    show(File.openText(read args[0]))
-    show(File.openText("a\0b"))
-    showWriter(File.createText(read $"{args[0]}/no/such/folder.txt".toString()))
-    showWriter(File.createText(read args[0]))
+    show(File.open(read $"{args[0]}/missing.txt".toString()))
+    show(File.open(read args[0]))
+    show(File.open("a\0b"))
+    showWriter(File.create(read $"{args[0]}/no/such/folder.txt".toString()))
+    showWriter(File.create(read args[0]))
     return Ok()
 }
 
 void show(Result<StreamReader, IoError> opened) {
     match opened {
         Ok(_) => print("opened")
-        Error(cause) => print($"openText: {cause}")
+        Error(cause) => print($"open: {cause}")
     }
 }
 
@@ -137,7 +137,7 @@ void showWriter(Result<StreamWriter, IoError> made) {
             _ = writer.close()
             print("made")
         }
-        Error(cause) => print($"createText: {cause}")
+        Error(cause) => print($"create: {cause}")
     }
 }
 

@@ -42,7 +42,7 @@ Result<void, IoError> main(List<string> args) {
     data[140000] = 255
     var path = Path.join(read args[0], "data")
     try File.writeBytes(read path, data[0..150000])
-    var reader = try File.openText(read path)
+    var reader = try File.open(read path)
     try afterIt(ref reader)
 
     // The input, the same bytes.

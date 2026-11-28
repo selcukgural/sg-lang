@@ -123,8 +123,8 @@ Result<void, IoError> main() {
     whole("after the writer is closed", reader.readText())
 
     // Only a file opened to be read too gives a reader.
-    var plain = try File.createText(read Path.join(read folder, "plain.txt"))
-    print($"createText gives no reader: {plain.openReader() is Error(InvalidInput)}")
+    var plain = try File.create(read Path.join(read folder, "plain.txt"))
+    print($"create gives no reader: {plain.openReader() is Error(InvalidInput)}")
     at("but has a place", plain.position())
     try plain.write("abc")
     at("which counts what it holds", plain.position())
@@ -138,9 +138,9 @@ Result<void, IoError> main() {
     at("a writer at the end has no place", after.position())
     try after.close()
 
-    // A reader of `File.openText`.
-    var text = try File.openText(read Path.join(read folder, "plain.txt"))
-    at("openText starts at", text.position())
+    // A reader of `File.open`.
+    var text = try File.open(read Path.join(read folder, "plain.txt"))
+    at("open starts at", text.position())
     var two = byte[2]
     _ = try text.readBytes(ref two)
     at("after two bytes", text.position())

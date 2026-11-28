@@ -257,7 +257,7 @@ Result<void, string> readMore(ref Reader r) {
                 r.stdinOpen = true
                 continue
             }
-            match File.openText(read name) {
+            match File.open(read name) {
                 Ok(f) => r.file = f
                 Error(cause) => {
                     printError($"jq: error: Could not open {name}: {cause}")

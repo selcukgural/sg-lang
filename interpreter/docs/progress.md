@@ -733,6 +733,15 @@ file falls from 2.3 MB to 0.9 MB, sg-gifsicle's from 4.0 MB to 3.4 MB; the progr
 those functions before, but a program that has no task is no longer built for several threads because a package it
 uses has an async function.
 
+In the two-hundred-and-fifth slice (choices 2302-2306) the rules of ownership are said with fewer words: the page opens
+with four core rules and what follows from them, twelve rows that recorded how the rules are compiled and run moved to
+[ownership, as built](ownership-as-built.md), a `weak` value has one rule, and the form `(ref T)?`, never built, is gone.
+Three things are written one way: a method that borrows `this` returns from `this` without writing `from this`; one more
+owner of a `shared` value is `share x`, `x.clone()` on one being an error that says so; and a file is opened with
+`File.open` and `File.create`, which read and write bytes as well as text, where `openText` and `createText` said
+otherwise (and `File.createTempPath` gives the path that `createTemp` gave). The old names are errors whose hint is the
+new one. The job control and the pseudo terminals got a page of their own on the site.
+
 ## Next
 
 Next come the heavy level of the stand and the whole table of the file server, run at night, and the time clang

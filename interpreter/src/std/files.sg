@@ -1,5 +1,5 @@
 // Folders, and what the system knows of a file: `Directory`, `DirectoryEntry`, `FileInfo` and
-// `FileKind`; `File.info(path)`, `File.linkInfo(path)`, `File.exists(path)`, `File.createTemp()`,
+// `FileKind`; `File.info(path)`, `File.linkInfo(path)`, `File.exists(path)`, `File.createTempPath()`,
 // `File.openTemp()` and `File.mapRead(path)` (`MappedFile`) are done here too, and `SeekFrom`, which
 // `seek` takes, is here; `DirectoryRoot` is a folder that paths from outside do not lead out of.
 // Written in SG and brought
@@ -75,7 +75,7 @@ public struct FileInfo : Copyable, Equatable, Formattable {
         return Ok(infoOf(read fields))
     }
 
-    // `File.createTemp()`: a new empty file with a name nobody else has, inside `Directory.temp()`, that
+    // `File.createTempPath()`: a new empty file with a name nobody else has, inside `Directory.temp()`, that
     // only the user of the program can read and write, and gives its path. Removing it is the
     // program's work (`File.delete`).
     Result<string, IoError> makeTemp() {
@@ -100,7 +100,7 @@ public struct FileInfo : Copyable, Equatable, Formattable {
         return isKind(path, 0)
     }
 
-    // `File.infoAsync(path)`, `File.existsAsync(path)` and `File.createTempAsync()`: the same, for an
+    // `File.infoAsync(path)`, `File.existsAsync(path)` and `File.createTempPathAsync()`: the same, for an
     // async function, the system asked on a thread of input and output while the task waits (1871).
     async Result<FileInfo, IoError> ofAsync(read string path, read CancellationToken token = CancellationToken.None) {
         var fields = long[4]
@@ -171,7 +171,7 @@ public struct MappedFile : Disposable, unsafe Sendable {
     }
 
     // The bytes of the file, as long as this value lives.
-    public read byte[] bytes(read this) from this {
+    public read byte[] bytes(read this) {
         return unsafe Memory.view(this.data, (nint)this.length)
     }
 
@@ -589,8 +589,8 @@ public struct DirectoryRoot : Disposable {
         return true
     }
 
-    // A reader of the file, as `File.openText` gives.
-    public Result<StreamReader, IoError> openText(read this, read string path) {
+    // A reader of the file, as `File.open` gives.
+    public Result<StreamReader, IoError> open(read this, read string path) {
         try DirectoryRoot.named(path)
         return System.rootReader(this.handle, path, false)
     }
@@ -602,8 +602,8 @@ public struct DirectoryRoot : Disposable {
         return System.rootReader(this.handle, path, true)
     }
 
-    // A writer of the file, which is made or emptied, as `File.createText` gives.
-    public Result<StreamWriter, IoError> createText(read this, read string path) {
+    // A writer of the file, which is made or emptied, as `File.create` gives.
+    public Result<StreamWriter, IoError> create(read this, read string path) {
         try DirectoryRoot.named(path)
         return System.rootWriter(this.handle, path, 1)
     }
@@ -682,7 +682,7 @@ public struct DirectoryRoot : Disposable {
     // The same for an async function: the system is asked on a thread of input and output
     // while the task waits, and a token cancelled before gives `IoError.Cancelled`.
 
-    public async Result<StreamReader, IoError> openTextAsync(read this, read string path, read CancellationToken token = CancellationToken.None) {
+    public async Result<StreamReader, IoError> openAsync(read this, read string path, read CancellationToken token = CancellationToken.None) {
         try DirectoryRoot.named(path)
         return await System.rootReaderAsync(this.handle, path, false, read token)
     }
@@ -692,7 +692,7 @@ public struct DirectoryRoot : Disposable {
         return await System.rootReaderAsync(this.handle, path, true, read token)
     }
 
-    public async Result<StreamWriter, IoError> createTextAsync(read this, read string path, read CancellationToken token = CancellationToken.None) {
+    public async Result<StreamWriter, IoError> createAsync(read this, read string path, read CancellationToken token = CancellationToken.None) {
         try DirectoryRoot.named(path)
         return await System.rootWriterAsync(this.handle, path, 1, read token)
     }

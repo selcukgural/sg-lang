@@ -7,7 +7,7 @@ enum SaveError : Formattable {
 
 // Closed on both paths of an `if`.
 Result<void, IoError> both(read string path, bool short) {
-    var w = try File.createText(path)
+    var w = try File.create(path)
     if short {
         try w.close()
     } else {
@@ -19,7 +19,7 @@ Result<void, IoError> both(read string path, bool short) {
 
 // An exit with an error lets the writer go: it writes its buffer as it ends.
 Result<void, SaveError> early(read string path, read string text) {
-    var w = File.createText(path) ?? return Error(SaveError.Empty)
+    var w = File.create(path) ?? return Error(SaveError.Empty)
     if text.length() == 0 {
         return Error(SaveError.Empty)
     }
@@ -30,7 +30,7 @@ Result<void, SaveError> early(read string path, read string text) {
 
 // Given back to the caller, who closes it.
 Result<StreamWriter, IoError> open(read string path) {
-    var w = try File.createText(path)
+    var w = try File.create(path)
     try w.writeLine("opened")
     return Ok(w)
 }
@@ -38,7 +38,7 @@ Result<StreamWriter, IoError> open(read string path) {
 // One writer for each round of a loop, closed in each round.
 Result<void, IoError> rounds(read string dir) {
     for i in 0..3 {
-        var w = try File.createText(read $"{dir}/round{i}.txt".toString())
+        var w = try File.create(read $"{dir}/round{i}.txt".toString())
         try w.writeLine(i)
         if i == 1 {
             try w.close()
@@ -51,7 +51,7 @@ Result<void, IoError> rounds(read string dir) {
 
 // Closed in each arm of a `match`.
 Result<void, IoError> arms(read string path, int which) {
-    var w = try File.createText(path)
+    var w = try File.create(path)
     match which {
         0 => try w.close()
         _ => {

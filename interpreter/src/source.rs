@@ -61,9 +61,9 @@ pub fn official_package(name: &str) -> Option<&'static str> {
 }
 
 /// The functions of the built-in `File` that the language's own module does the work of
-/// (`File.info(path)` and `File.createTemp()` are `FileInfo`'s, and their async versions): a program
+/// (`File.info(path)` and `File.createTempPath()` are `FileInfo`'s, and their async versions): a program
 /// that names `File` and one of them gets the file of `FileInfo`.
-pub const STD_FILE_CALLS: &[&str] = &["info", "exists", "createTemp", "infoAsync", "existsAsync", "createTempAsync", "linkInfo", "linkInfoAsync", "mapRead", "mapReadAsync", "openTemp", "openTempAsync"];
+pub const STD_FILE_CALLS: &[&str] = &["info", "exists", "createTempPath", "infoAsync", "existsAsync", "createTempPathAsync", "linkInfo", "linkInfoAsync", "mapRead", "mapReadAsync", "openTemp", "openTempAsync"];
 
 /// `reader.info()` gives a `FileInfo` (1873), and `stream.lockAsync()` is done by `FileLock` (1983): a
 /// program that names one and a stream (`File`, which opens one, or `StreamReader` and `StreamWriter`,

@@ -1,0 +1,5 @@
+// `File.createTextAsync` is `File.createAsync` since 29 November 2026 (choice 2305).
+async Result<void, IoError> main() {
+    var writer = try await File.createTextAsync("data.txt")
+    return Ok()
+}

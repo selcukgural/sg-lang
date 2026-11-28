@@ -1,6 +1,6 @@
 // A length is a `long`, as the size of a file is.
 Result<void, IoError> main() {
-    var w = try File.createText("x")
+    var w = try File.create("x")
     try w.setLength("4")
     return Ok()
 }

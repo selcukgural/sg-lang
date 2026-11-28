@@ -109,7 +109,7 @@ Result<void, IoError> recover(ref Store store) {
     }
     var info = try File.info(read store.logPath)
     long size = info.size
-    var reader = try File.openText(read store.logPath)
+    var reader = try File.open(read store.logPath)
     byte[13] header = byte[13]
     var bytes = List<byte>()
     long at = 0
@@ -188,7 +188,7 @@ Result<void, IoError> compact(ref Store store) {
     }
     entries.sort()
     var fresh = Path.join(read store.folder, "log.new")
-    var log = try File.createText(read fresh)
+    var log = try File.create(read fresh)
     long length = 0
     for entry in read entries {
         try writeRecord(ref log, OpSet, read entry.key, read entry.value)

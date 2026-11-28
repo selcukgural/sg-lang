@@ -22,7 +22,7 @@ fuzz_target!(|data: &[u8]| {
     let round = match data.len() <= 2048 {
         true => format!(
             "    var data = {bytes}
-    var target = File.createText({output:?}) ?? panic(\"cannot write\")
+    var target = File.create({output:?}) ?? panic(\"cannot write\")
     var writer = ZipWriter.create(target)
     var when = DateTime.fromUnixSeconds(1700000000)
     if writer.add(\"a/stored\", read data, ZipMethod.Stored, when) is Error(_) {{

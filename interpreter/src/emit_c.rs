@@ -14151,7 +14151,7 @@ static int sg_root_open(int64_t root, sg_str path, int64_t* out) {
 /* `System.rootReader`: with `regular`, only a regular file is opened, asked before it is, so that
    a pipe is never opened and no writer that waits on it is let go; opened without waiting and
    looked at again, as `File.openRegular` does (1873). In a call tried on the task's own thread
-   only a regular file is opened at all, as `File.openTextAsync` does. */
+   only a regular file is opened at all, as `File.openAsync` does. */
 static int sg_root_reader(int64_t root, sg_str path, bool regular, sg_reader* out) {
     int code = 0;
     char* name = sg_path(path, &code);
@@ -16201,7 +16201,7 @@ static int sg_writer_pieces(sg_writer* w, const sg_wpiece* p, int64_t count) {
     if (code) w->failed = code;
     return code;
 }
-/* `File.createText` (`how` 1) makes or empties the file; `File.openAppend` (2) makes a missing one
+/* `File.create` (`how` 1) makes or empties the file; `File.openAppend` (2) makes a missing one
    and writes after what it holds; `File.openWrite` (3) makes a missing one and writes from its
    start over what it holds; `File.openUpdate` (4) opens one that is there, to be read too, and
    writes from its start over what it holds (2073). */
@@ -16248,7 +16248,7 @@ static int sg_seek_place(int64_t base, int64_t offset, int64_t* to) {
     if (__builtin_add_overflow(base, offset, to) || *to < 0) return SG_INVALID_INPUT;
     return 0;
 }
-/* `reader.seek(from)`. Only a file `File.openText` opened seeks: not the input of the program,
+/* `reader.seek(from)`. Only a file `File.open` opened seeks: not the input of the program,
    nor the reader of a connection or of a pipe (`sock`). The block holds the bytes of the file
    from `done - at` on, so a place inside it is reached without the system; elsewhere the block
    is let go. What is known to be UTF-8 starts again from the place. */
@@ -25553,12 +25553,12 @@ impl<'a> Emitter<'a> {
                     ),
                 )
             }
-            IoCall::OpenText | IoCall::OpenRegular | IoCall::CreateText | IoCall::OpenAppend | IoCall::OpenWrite | IoCall::OpenUpdate => {
+            IoCall::Open | IoCall::OpenRegular | IoCall::Create | IoCall::OpenAppend | IoCall::OpenWrite | IoCall::OpenUpdate => {
                 let (fname, open, ctype) = match call {
                     IoCall::OpenUpdate => ("sg_file_open_update", "sg_open_writer(a0, 4, ", "sg_writer"),
-                    IoCall::OpenText => ("sg_file_open_text", "sg_open_reader(a0, ", "sg_reader"),
+                    IoCall::Open => ("sg_file_open", "sg_open_reader(a0, ", "sg_reader"),
                     IoCall::OpenRegular => ("sg_file_open_regular", "sg_open_regular(a0, ", "sg_reader"),
-                    IoCall::CreateText => ("sg_file_create_text", "sg_open_writer(a0, 1, ", "sg_writer"),
+                    IoCall::Create => ("sg_file_create", "sg_open_writer(a0, 1, ", "sg_writer"),
                     IoCall::OpenAppend => ("sg_file_open_append", "sg_open_writer(a0, 2, ", "sg_writer"),
                     _ => ("sg_file_open_write", "sg_open_writer(a0, 3, ", "sg_writer"),
                 };
@@ -26622,7 +26622,7 @@ impl<'a> Emitter<'a> {
             // output only when it would wait (1872; `sg_nowait` in `IO_RUNTIME`). Not the input,
             // which a thread of its own may be filling, nor a connection, read on the loop.
             let tried = match (fname, &reader) {
-                ("sg_system_status" | "sg_file_open_text" | "sg_file_open_regular" | "sg_system_root_status" | "sg_system_root_reader", _) => format!(
+                ("sg_system_status" | "sg_file_open" | "sg_file_open_regular" | "sg_system_root_status" | "sg_system_root_reader", _) => format!(
                     "\n#if defined(__linux__)\n {{ sg_nowait = true; sg_would_wait = false; x->r = {fname}({gets}); sg_nowait = false; \
                      if (!sg_would_wait) {{ x->io.done = 1; return; }} }}\n#endif\n"
                 ),

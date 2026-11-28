@@ -290,7 +290,7 @@ List<byte> made(nint end, int whole, ulong seed) {
 }
 
 Result<void, CompressError> streamed(read string path, ref Crc32 crc) {
-    var reader = Deflate.reader(File.openText(read path) ?? panic("cannot open"), 1 << 30)
+    var reader = Deflate.reader(File.open(read path) ?? panic("cannot open"), 1 << 30)
     var buffer = byte[65536]
     while true {
         nint count = try reader.readSome(ref buffer)
@@ -310,10 +310,10 @@ Result<void, IoError> main(List<string> args) {
     }
     var texts = List<string> { "abc", "abc\ndef", $"one\r\n{longLine}\r\nthree".toString(), $"one\n{longLine}".toString() }
     for text in texts {
-        var writer = Gzip.writer(try File.createText(read lines), 6)
+        var writer = Gzip.writer(try File.create(read lines), 6)
         try writer.writeBytes(text.asBytes())
         try writer.close()
-        var reader = Gzip.reader(try File.openText(read lines), 1 << 20)
+        var reader = Gzip.reader(try File.open(read lines), 1 << 20)
         var line = string.withCapacity(16)
         var lengths = List<nint>()
         while true {
@@ -340,17 +340,17 @@ Result<void, IoError> main(List<string> args) {
         cut.write("€")
     }
     var cutPath = Path.join(read args[0], "cut.gz")
-    var cutWriter = Gzip.writer(try File.createText(read cutPath), 0)
+    var cutWriter = Gzip.writer(try File.create(read cutPath), 0)
     try cutWriter.writeBytes(cut.asBytes())
     try cutWriter.close()
-    var cutReader = Gzip.reader(try File.openText(read cutPath), 1 << 20)
+    var cutReader = Gzip.reader(try File.open(read cutPath), 1 << 20)
     match cutReader.readText() {
         Ok(text) => print($"{text.length()} {text == cut}")
         Error(cause) => print(cause)
     }
 
     // The largest limit a long holds.
-    var unbounded = Gzip.reader(try File.openText(read lines), long.MaxValue)
+    var unbounded = Gzip.reader(try File.open(read lines), long.MaxValue)
     match unbounded.readText() {
         Ok(text) => print(text.length())
         Error(cause) => print(cause)

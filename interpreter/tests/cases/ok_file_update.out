@@ -31,14 +31,14 @@ after a hundred thousand bytes: 100000
 the reader finds the last ten: 10
 the reader past them: 100000
 after the writer is closed: xx
-createText gives no reader: true
+create gives no reader: true
 but has a place: 0
 which counts what it holds: 3
 openWrite gives no reader: true
 openWrite starts at: 0
 openAppend gives no reader: true
 a writer at the end has no place: (cannot seek)
-openText starts at: 0
+open starts at: 0
 after two bytes: 2
 at the end: 3
 async: ASYNC line, the writer at 5, the reader at 11

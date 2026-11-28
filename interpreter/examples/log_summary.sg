@@ -1,6 +1,6 @@
-// The log summary from the design: a log read line by line with `File.openText` into one
+// The log summary from the design: a log read line by line with `File.open` into one
 // text, a `HashMap` from the level to what was counted for it, and a report written with
-// `File.createText`. The command line names the log, a log with a bad line, and the report
+// `File.create`. The command line names the log, a log with a bad line, and the report
 // (see `log_summary.args`).
 
 struct Entry<from line> {
@@ -28,7 +28,7 @@ Entry? parseLine(read string line) from line {
 }
 
 Result<HashMap<string, Stats>, LogError> summarize(read string path) {
-    var reader = try File.openText(path)
+    var reader = try File.open(path)
     var stats = HashMap<string, Stats>()
     string line = ""                     // capacity 0, grows on the first read
     int number = 0
@@ -43,7 +43,7 @@ Result<HashMap<string, Stats>, LogError> summarize(read string path) {
 }                                        // reader is closed on every exit, including an exit through try
 
 Result<void, IoError> writeReport(read HashMap<string, Stats> stats, read string path) {
-    var writer = try File.createText(path)
+    var writer = try File.create(path)
     for item in stats {
         try writer.writeLine($"{item.key}: {item.value.count} lines, {item.value.totalMs} ms")
     }

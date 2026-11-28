@@ -14,7 +14,7 @@ async Result<void, IoError> run(string path) {
         Error(cause) => print(cause)
     }
     try await w.closeAsync()
-    var r = try await File.openTextAsync(read path)
+    var r = try await File.openAsync(read path)
     _ = try r.seek(SeekFrom.Start(1))
     print(try await r.readTextAsync())
     return Ok()

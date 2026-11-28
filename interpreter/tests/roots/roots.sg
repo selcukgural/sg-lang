@@ -11,7 +11,7 @@
 //                        says the sum of what it read and the size of the file
 
 Result<string, IoError> textOf(read DirectoryRoot root, read string path) {
-    var reader = try root.openText(path)
+    var reader = try root.open(path)
     return reader.readText()
 }
 
@@ -82,7 +82,7 @@ Result<void, IoError> race(read string folder, long count) {
         // Nothing is made outside either: a file made through the name that is swapped lands in
         // the folder inside, or is refused.
         if round % 16 == 0 {
-            match root.createText("flip/made.txt") {
+            match root.create("flip/made.txt") {
                 Ok(writer) => {
                     var out = writer
                     _ = out.close()

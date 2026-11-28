@@ -1,0 +1,5 @@
+error: this returns a borrow that comes from `other`, and a method that borrows `this` with no `from` gives a borrow of `this`
+  --> error_borrow_from_this_by_default.sg:10:16
+ 10 |         return other
+    |                ^^^^^
+  hint: `from this, other`

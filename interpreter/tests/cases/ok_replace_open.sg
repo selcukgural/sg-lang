@@ -6,10 +6,10 @@ Result<void, IoError> main(List<string> args) {
     var fresh = Path.join(read args[0], "log.new")
 
     // A writer holds the file it writes at the end of.
-    var w = try File.createText(read path)
+    var w = try File.create(read path)
     try w.write("old\n")
     try w.flush()
-    var n = try File.createText(read fresh)
+    var n = try File.create(read fresh)
     try n.write("new\n")
     try n.close()
     try File.replace(read fresh, read path)
@@ -19,8 +19,8 @@ Result<void, IoError> main(List<string> args) {
     print(try File.readText(read path))
 
     // A reader holds it: the name is the new file's, and the reader reads the old one.
-    var r = try File.openText(read path)
-    var m = try File.createText(read fresh)
+    var r = try File.open(read path)
+    var m = try File.create(read fresh)
     try m.write("newer\n")
     try m.close()
     try File.replace(read fresh, read path)

@@ -58,7 +58,7 @@ of the buffer and gives how many bytes it put there, 0 at the end of the file:
 use encoding
 
 Result<string, IoError> hashOf(read string path) {
-    var reader = try File.openText(path)
+    var reader = try File.open(path)
     var buffer = byte[65536]
     var h = Sha256()
     while true {

@@ -1,0 +1,17 @@
+// A method that borrows `this` and writes no `from` gives a borrow of `this` (choice 2303); a
+// body that gives a borrow of another parameter is told the `from` to write.
+struct Shelf {
+    string name
+
+    read string either(read this, read string other, bool mine) {
+        if mine {
+            return read this.name
+        }
+        return other
+    }
+}
+
+void main() {
+    var shelf = Shelf { name = "a".clone() }
+    print(shelf.either(read "b", false))
+}

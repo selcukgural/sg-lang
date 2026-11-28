@@ -1,0 +1,6 @@
+error: `.clone()` of a `shared checked Counter` would not copy what it points to, only add an owner
+  one more owner of a `shared` value is written with `share`, so that the count going up is seen
+  --> error_shared_checked_clone_is_share.sg:7:25
+ 7 |     var other = counter.clone()
+   |                         ^^^^^
+  hint: `share counter`

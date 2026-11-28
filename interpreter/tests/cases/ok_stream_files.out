@@ -21,8 +21,8 @@ kept: [kept in a field
 ]
 part1: [part
 ]
-openText: not found
-openText: is a folder
-openText: not found
-createText: not found
-createText: is a folder
+open: not found
+open: is a folder
+open: not found
+create: not found
+create: is a folder

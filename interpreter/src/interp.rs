@@ -1192,7 +1192,7 @@ pub struct Reader {
     /// The bytes given out so far: where an `InvalidText` lies. For a file it is where the
     /// reader stands, also after a `seek`.
     done: u64,
-    /// A file `File.openText` opened: `seek` moves it.
+    /// A file `File.open` opened: `seek` moves it.
     seekable: bool,
 }
 
@@ -1415,7 +1415,7 @@ pub struct Writer {
     buffer: Vec<u8>,
     /// The first error writing met: every later call gives it again.
     failed: Option<Value>,
-    /// A file `File.createText` or `File.openWrite` opened: `seek` moves it.
+    /// A file `File.create` or `File.openWrite` opened: `seek` moves it.
     seekable: bool,
     /// The input of another program: it cannot be put on the disk, nor given a length.
     pipe: bool,
@@ -6643,7 +6643,7 @@ impl<'a, 'e> Interp<'a, 'e> {
             Callee::IoAsync(call) => {
                 let mut values = self.values(args, frame)?;
                 let params = match call {
-                    IoCall::ReadText | IoCall::ReadBytes | IoCall::OpenText | IoCall::OpenRegular | IoCall::CreateText | IoCall::OpenAppend | IoCall::OpenWrite | IoCall::OpenUpdate => 1,
+                    IoCall::ReadText | IoCall::ReadBytes | IoCall::Open | IoCall::OpenRegular | IoCall::Create | IoCall::OpenAppend | IoCall::OpenWrite | IoCall::OpenUpdate => 1,
                     IoCall::WriteText | IoCall::WriteBytes | IoCall::AppendText => 2,
                 };
                 let source = match values.len() > params {
@@ -8111,7 +8111,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                 done(write_file(&name, &bytes, false).map(|()| Value::Void))
             }
             // A folder opens, but cannot be read: it is told at once, as compiled code does.
-            IoCall::OpenText => done(std::fs::File::open(&name).and_then(|file| match file.metadata()?.is_dir() {
+            IoCall::Open => done(std::fs::File::open(&name).and_then(|file| match file.metadata()?.is_dir() {
                 true => Err(std::io::Error::from_raw_os_error(crate::sys::IS_DIR)),
                 false => Ok(Value::Reader(Rc::new(RefCell::new(Reader { file: Some(FileBlock::new(file)), net: None, pipe: None, done: 0, seekable: true })))),
             })),
@@ -8121,9 +8121,9 @@ impl<'a, 'e> Interp<'a, 'e> {
                 Ok(None) => failed(io_not_a_file()),
                 Err(error) => done(Err(error)),
             },
-            IoCall::CreateText | IoCall::OpenAppend | IoCall::OpenWrite | IoCall::OpenUpdate => {
+            IoCall::Create | IoCall::OpenAppend | IoCall::OpenWrite | IoCall::OpenUpdate => {
                 let opened = match call {
-                    IoCall::CreateText => std::fs::File::create(&name),
+                    IoCall::Create => std::fs::File::create(&name),
                     // The file must be there, and is read as well as written (2073).
                     IoCall::OpenUpdate => std::fs::OpenOptions::new().read(true).write(true).open(&name),
                     IoCall::OpenWrite => std::fs::OpenOptions::new().write(true).create(true).truncate(false).open(&name),

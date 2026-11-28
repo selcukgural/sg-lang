@@ -406,7 +406,7 @@ public struct Regex : Formattable {
     }
 
     // The pattern as it was written.
-    public read string pattern(read this) from this {
+    public read string pattern(read this) {
         return read this.source
     }
 

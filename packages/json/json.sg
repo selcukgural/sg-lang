@@ -34,7 +34,7 @@ public enum JsonValue : Equatable, Formattable {
     Object(JsonObject members)
 
     // The member named `name` of an object; `null` when there is none or this is not an object.
-    public read JsonValue? get(read this, read string name) from this {
+    public read JsonValue? get(read this, read string name) {
         match this {
             Object(members) => return members.get(name)
             _ => return null
@@ -42,7 +42,7 @@ public enum JsonValue : Equatable, Formattable {
     }
 
     // The item at `index` of an array; `null` when there is none or this is not an array.
-    public read JsonValue? at(read this, nint index) from this {
+    public read JsonValue? at(read this, nint index) {
         match this {
             Array(items) => {
                 if index < 0 || index >= items.length() {
@@ -55,7 +55,7 @@ public enum JsonValue : Equatable, Formattable {
     }
 
     // The text of a string; `null` for anything else.
-    public read string? asString(read this) from this {
+    public read string? asString(read this) {
         match this {
             String(value) => return value
             _ => return null
@@ -88,7 +88,7 @@ public enum JsonValue : Equatable, Formattable {
     }
 
     // The items of an array; `null` for anything else.
-    public read List<JsonValue>? asArray(read this) from this {
+    public read List<JsonValue>? asArray(read this) {
         match this {
             Array(items) => return items
             _ => return null
@@ -96,7 +96,7 @@ public enum JsonValue : Equatable, Formattable {
     }
 
     // The members of an object; `null` for anything else.
-    public read JsonObject? asObject(read this) from this {
+    public read JsonObject? asObject(read this) {
         match this {
             Object(members) => return members
             _ => return null
@@ -296,7 +296,7 @@ public struct JsonObject : Equatable {
     }
 
     // The value of the member named `name`, `null` when there is none.
-    public read JsonValue? get(read this, read string name) from this {
+    public read JsonValue? get(read this, read string name) {
         var place = this.find(name)
         var inner = read this.inner
         if place is null || inner is null {
@@ -319,7 +319,7 @@ public struct JsonObject : Equatable {
     }
 
     // The names of the members, in order.
-    public read List<string> names(read this) from this {
+    public read List<string> names(read this) {
         var inner = read this.inner
         if inner is null {
             return read JsonNoNames
@@ -329,7 +329,7 @@ public struct JsonObject : Equatable {
 
     // The values of the members, in the order of `names()`: `values()[i]` is the value of
     // `names()[i]`, so an object is walked without looking each name up (choice 1640).
-    public read List<JsonValue> values(read this) from this {
+    public read List<JsonValue> values(read this) {
         var inner = read this.inner
         if inner is null {
             return read JsonNoValues

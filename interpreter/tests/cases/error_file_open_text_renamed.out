@@ -1,0 +1,6 @@
+error: `File` has no function `openText`
+  `openText` was renamed on 29 November 2026: it reads and writes bytes as well as text
+  --> error_file_open_text_renamed.sg:3:27
+ 3 |     var reader = try File.openText("data.txt")
+   |                           ^^^^^^^^
+  hint: `open`

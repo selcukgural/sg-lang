@@ -64,7 +64,7 @@ python3 trials/server/files/check.py --stand sg=trials/target/server-bin-darwin/
 - The scan of which function holds its thread missed a static function written `Type.f(...)`, so a function
   calling `File.exists` or `SocketAddress.lookup` was not found holding; and a task started inside `std` by
   another function of `std` was placed where the program called it, which C could not take as a constant.
-- For a file of 1 KB SG made twice C's calls of the system: `File.infoAsync` and then `File.openTextAsync` each
+- For a file of 1 KB SG made twice C's calls of the system: `File.infoAsync` and then `File.openAsync` each
   looked at the path through a descriptor of its own before the file was opened, so that no FIFO would be.
   `File.openRegular` and `reader.info()` (1873) take one walk of the path and one close away: 0.71 times C's answers of 1 KB with 50 connections where it was 0.66, and 0.63 with 1,000 where it was 0.52.
 - Rust and Zig served a target with a byte that is not ASCII, which HTTP does not allow; SG accepted the last

@@ -14,7 +14,7 @@ learn: ../docs/learn/book/07-ownership.md#several-owners-shared-t-and-weak-t
 | `share w` | an owner from a `weak` look, or `null` once the value is gone |
 | `share x`, with `x` `null` | `null`: the result of `share` on a `T?` is a `T?` |
 | `share this` | in a method that takes `read shared T this`: an owner of the value it was called on |
-| `x.clone()` | of a `shared T`: the same as `share x`, nothing is copied |
+| `x.clone()` | of a single `shared T`: an error whose hint is `share x`; `.clone()` copies on every other type. Of a `List<shared T>` (and a map or a set) it gives one more owner of each item |
 
 ## What it means
 

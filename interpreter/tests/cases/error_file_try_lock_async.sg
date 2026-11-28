@@ -1,6 +1,6 @@
 // A lock tried does not wait, so it has no async version.
 async Result<void, IoError> guarded(string path) {
-    var file = try await File.openTextAsync(read path)
+    var file = try await File.openAsync(read path)
     _ = try await file.tryLockAsync()
     return Ok()
 }

@@ -1,0 +1,11 @@
+// One more owner of a single `shared` value is written `share x` (choice 2304): `.clone()` copies
+// on every other type, and here it would not.
+struct Node {
+    int value
+}
+
+void main() {
+    var first = new shared Node { value = 1 }
+    var second = first.clone()
+    print(second.value)
+}

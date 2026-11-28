@@ -42,7 +42,7 @@ arm64: the best of five runs, `-O2` for all three, the C written by hand with no
 | `floats`: a million fractional numbers, every other one of seventeen digits, written into a text with `$"{x}\n"` three times over and read back once (the C writes each with `%.17g`, always seventeen digits) | 0.176 s | 0.179 s | 0.777 s | 0.23 |
 | `fields`: a million lines like ` Ada17 , 120, -45 ,6789` gone over twenty times with `lines`, `split`, `trim`, `long.parse` and `chars` | 1.228 s | 1.259 s | 1.202 s | 1.02 |
 | `lines`: two million lines of a log (125 MB) read from the input with `Stdin.readLine`, each checked to be UTF-8, and counted | 0.070 s | 0.070 s | 0.089 s | 0.79 |
-| `copy`: the same log read from a file with `File.openText` and written to another, each line with its number in front, through `File.createText` | 0.155 s | 0.160 s | 0.285 s | 0.54 |
+| `copy`: the same log read from a file with `File.open` and written to another, each line with its number in front, through `File.create` | 0.155 s | 0.160 s | 0.285 s | 0.54 |
 | `bytes`: the same log read in pieces of 4 KB with `readBytes` and written with `writeBytes` through a writer from `File.openAppend` | 0.030 s | 0.030 s | 0.032 s | 0.94 |
 | `table`: two million lines printed with widths, hex, binary and two digits after the point (`{i:x8} {a,10}  {name,-8}\|{x,10:F3}  {mask:b16} {code:X6}`) | 0.287 s | 0.296 s | 0.547 s | 0.52 |
 | `blocks`: eight million pieces of 1 to 255 bytes (about a gigabyte) gathered with `addAll` into a `List<byte>` that is emptied at 64 MB | 0.035 s | 0.035 s | 0.035 s | 1.00 |
@@ -279,9 +279,9 @@ at a time while they are ASCII brought it to 1.08 (choice 202), and checking a b
 
 ### `copy`
 
-`copy` reads the same log from a file, opened with `File.openText` and read with `readLine` into one
+`copy` reads the same log from a file, opened with `File.open` and read with `readLine` into one
 text, and writes each line with its number in front (`17: INFO 350 ...`) with `writeLine` through a
-writer from `File.createText`, 140 MB in all. The C program reads with `getline` and writes with
+writer from `File.create`, 140 MB in all. The C program reads with `getline` and writes with
 `fprintf` into a `FILE*` with a buffer of 64 KB. SG takes 0.54 times its time (0.155 s against 0.285 s;
 0.93 before the check of a block at a time, 0.83 before the runtime wrote its lines itself, choice 1336): it
 checks every line and still reads faster, as `lines` showed, and the writing is the runtime's own few

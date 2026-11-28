@@ -6,7 +6,7 @@ Result<void, IoError> main(List<string> args) {
     var path = $"{args[0]}/data.bin".toString()
 
     // Bytes go out as they are, through the same buffer as text.
-    var out = try File.createText(read path)
+    var out = try File.create(read path)
     byte[4] head = byte[4] { 0x47, 0x49, 0x46, 0x00 }
     try out.writeBytes(read head)
     var values = List<byte> {}
@@ -21,7 +21,7 @@ Result<void, IoError> main(List<string> args) {
     print($"written: {whole.length()} bytes, first {whole[0]} {whole[1]} {whole[2]} {whole[3]}")
 
     // `readBytes` fills the buffer unless the end comes first, and says how many it put in.
-    var reader = try File.openText(read path)
+    var reader = try File.open(read path)
     byte[100] buffer = byte[100]
     nint total = 0
     var pieces = 0
@@ -39,7 +39,7 @@ Result<void, IoError> main(List<string> args) {
     print($"at the end: {last}")
 
     // Into a part of a list: what is read lands in the list.
-    var again = try File.openText(read path)
+    var again = try File.open(read path)
     var into = List<byte> { 9, 9, 9, 9, 9, 9 }
     var got = try again.readBytes(ref into[1..5])
     print($"into a range: {got} {into}")
@@ -51,7 +51,7 @@ Result<void, IoError> main(List<string> args) {
     // Bytes and lines from one reader: a line starts where the bytes stopped.
     var text = $"{args[0]}/mixed.txt".toString()
     try File.writeText(read text, "ab\ncd\nef\n")
-    var mixed = try File.openText(read text)
+    var mixed = try File.open(read text)
     byte[4] four = byte[4]
     _ = try mixed.readBytes(ref four)
     print($"four bytes: {four}")
@@ -64,7 +64,7 @@ Result<void, IoError> main(List<string> args) {
     var bad = $"{args[0]}/bad.txt".toString()
     byte[6] badBytes = byte[6] { 0x61, 0x62, 0x0a, 0x63, 0xff, 0x0a }
     try File.writeBytes(read bad, read badBytes)
-    var badReader = try File.openText(read bad)
+    var badReader = try File.open(read bad)
     byte[3] skip = byte[3]
     _ = try badReader.readBytes(ref skip)
     match badReader.readLine(ref line) {
@@ -91,7 +91,7 @@ Result<void, IoError> main(List<string> args) {
 
     // 64 KB and more at once: what waits in the buffer goes first.
     var big = $"{args[0]}/big.bin".toString()
-    var large = try File.createText(read big)
+    var large = try File.create(read big)
     try large.write("<")
     var lots = List<byte> {}
     for i in 0..70000 {
@@ -102,7 +102,7 @@ Result<void, IoError> main(List<string> args) {
     try large.close()
     var back = try File.readBytes(read big)
     print($"big: {back.length()} bytes, {back[0]} {back[1]} {back[70000]} {back[70001]}")
-    var bigReader = try File.openText(read big)
+    var bigReader = try File.open(read big)
     var bigBuffer = List<byte> {}
     for _ in 0..70005 {
         bigBuffer.add(0)

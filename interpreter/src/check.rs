@@ -967,6 +967,12 @@ fn func_sig(func: &Func, names: &Names, owner: Option<&str>) -> Res<FuncSig> {
             return Err(Diag::error(func.name_span, format!("`{}` returns a `{ret}`, which carries a borrow, so it says where that comes from", func.name))
                 .hint(format!("after the parameters: `from {list}`")));
         }
+        // A method that borrows `this` gives a borrow of `this` unless `from` says otherwise, as
+        // Rust's third rule of elision (choice 2303).
+        if matches!(func.this, Some(This::Read | This::Ref)) {
+            sources = borrowed.into_iter().filter(|source| source.param == "this").collect();
+            return Ok(FuncSig { public: func.public, is_async: func.is_async, this: func.this, holder, params, param_names, defaults, ret, sources, foreign: func.foreign.is_some(), export: func.export, variadic: func.variadic });
+        }
         if borrowed.len() > 1 {
             return Err(Diag::error(func.name_span, format!("`{}` returns a borrow and borrows {} parameters, so it says which of them the result comes from", func.name, borrowed.len()))
                 .hint(format!("after the parameters: `from {list}`, or only the ones it can come from")));
@@ -975,6 +981,9 @@ fn func_sig(func: &Func, names: &Names, owner: Option<&str>) -> Res<FuncSig> {
     }
     Ok(FuncSig { public: func.public, is_async: func.is_async, this: func.this, holder, params, param_names, defaults, ret, sources, foreign: func.foreign.is_some(), export: func.export, variadic: func.variadic })
 }
+
+/// Why `openText` and `createText` of a root folder have new names (choice 2305).
+const RENAMED_OPENER: &str = "the openers were renamed on 29 November 2026, as `File`'s: they read and write bytes as well as text";
 
 /// With `tests` the `test` blocks are checked too and `main` may be missing: that is what the
 /// test command compiles. A normal run leaves the tests out.
@@ -1731,6 +1740,7 @@ pub fn check(prog: &mut Program, src: &str, tests: bool) -> Res<()> {
             nulls: Vec::new(),
             ret: Ty::Void,
             sources: Vec::new(),
+            from_this_by_default: false,
             func_name: decl.name.clone(),
             in_test: false,
             is_names: Vec::new(),
@@ -1826,6 +1836,7 @@ pub fn check(prog: &mut Program, src: &str, tests: bool) -> Res<()> {
             nulls: Vec::new(),
             ret: sig.ret.clone(),
             sources: sig.sources.clone(),
+            from_this_by_default: func.from.is_empty() && matches!(func.this, Some(This::Read | This::Ref)),
             func_name: func.name.clone(),
             in_test: false,
             is_names: Vec::new(),
@@ -2699,6 +2710,7 @@ fn check_tests(
             nulls: Vec::new(),
             ret: Ty::Void,
             sources: Vec::new(),
+            from_this_by_default: false,
             func_name: "test".to_string(),
             in_test: true,
             is_names: Vec::new(),
@@ -4785,6 +4797,8 @@ struct Checker<'a> {
     ret: Ty,
     /// Where a returned borrow may come from.
     sources: Vec<Source>,
+    /// The sources are `this` because a method that borrows it wrote no `from` (choice 2303).
+    from_this_by_default: bool,
     func_name: String,
     /// A `test` block is being checked: `try` passes any error on, and the test fails with it.
     in_test: bool,
@@ -6586,6 +6600,7 @@ impl<'a> Checker<'a> {
                 let all: Vec<String> = self.sources.iter().filter(|source| source.param != *name).map(&written).chain([wanted.clone()]).collect();
                 let diag = match said.is_empty() {
                     true => Diag::error(value.span, format!("this returns a borrow that comes from `{wanted}`, and the function does not say so")),
+                    false if self.from_this_by_default => Diag::error(value.span, format!("this returns a borrow that comes from `{wanted}`, and a method that borrows `this` with no `from` gives a borrow of `this`")),
                     false => Diag::error(value.span, format!("this returns a borrow that comes from `{wanted}`, and `from` names only {}", said.join(", "))),
                 };
                 return Err(diag.hint(format!("`from {}`", all.join(", "))));
@@ -14640,9 +14655,9 @@ impl<'a> Checker<'a> {
             ("File", "writeText") => (IoCall::WriteText, vec![text(), text()], Ty::Void),
             ("File", "writeBytes") => (IoCall::WriteBytes, vec![text(), bytes], Ty::Void),
             ("File", "appendText") => (IoCall::AppendText, vec![text(), text()], Ty::Void),
-            ("File", "openText") => (IoCall::OpenText, vec![text()], Ty::Reader(false)),
+            ("File", "open") => (IoCall::Open, vec![text()], Ty::Reader(false)),
             ("File", "openRegular") => (IoCall::OpenRegular, vec![text()], Ty::Reader(false)),
-            ("File", "createText") => (IoCall::CreateText, vec![text()], Ty::Writer),
+            ("File", "create") => (IoCall::Create, vec![text()], Ty::Writer),
             ("File", "openAppend") => (IoCall::OpenAppend, vec![text()], Ty::Writer),
             ("File", "openWrite") => (IoCall::OpenWrite, vec![text()], Ty::Writer),
             ("File", "openUpdate") => (IoCall::OpenUpdate, vec![text()], Ty::Writer),
@@ -14683,9 +14698,9 @@ impl<'a> Checker<'a> {
                 return self.method_gives(name, sig, None, args, span, awaited);
             }
             // Done in the language's own module: `File.info(path)` is `FileInfo.of(path)`, and
-            // `File.createTemp()` is `FileInfo.makeTemp()`; `File.infoAsync(path)` is
+            // `File.createTempPath()` is `FileInfo.makeTemp()`; `File.infoAsync(path)` is
             // `FileInfo.ofAsync(path)` (1871), and `File.linkInfo(path)` `FileInfo.ofLink(path)` (1976).
-            ("File", "info" | "exists" | "createTemp" | "linkInfo" | "openTemp") => {
+            ("File", "info" | "exists" | "createTempPath" | "linkInfo" | "openTemp") => {
                 let owner = format!("{STD_MODULE}.FileInfo");
                 let inner = match (base, is_async) {
                     ("info", false) => "of",
@@ -14708,17 +14723,22 @@ impl<'a> Checker<'a> {
             _ => {
                 let known: &[&str] = match is_async {
                     true => &[
-                        "readTextAsync", "readBytesAsync", "writeTextAsync", "writeBytesAsync", "appendTextAsync", "openTextAsync", "openRegularAsync", "createTextAsync", "openAppendAsync", "openWriteAsync", "openUpdateAsync", "openTempAsync", "deleteAsync", "moveAsync", "replaceAsync", "copyAsync", "infoAsync", "existsAsync", "createTempAsync",
+                        "readTextAsync", "readBytesAsync", "writeTextAsync", "writeBytesAsync", "appendTextAsync", "openAsync", "openRegularAsync", "createAsync", "openAppendAsync", "openWriteAsync", "openUpdateAsync", "openTempAsync", "deleteAsync", "moveAsync", "replaceAsync", "copyAsync", "infoAsync", "existsAsync", "createTempPathAsync",
                         "createLinkAsync", "createHardLinkAsync", "readLinkAsync", "linkInfoAsync", "setPermissionsAsync", "mapReadAsync",
                     ],
                     false => &[
-                        "readText", "readBytes", "writeText", "writeBytes", "appendText", "openText", "openRegular", "createText", "openAppend", "openWrite", "openUpdate", "openTemp", "delete", "move", "replace", "copy", "info", "exists", "createTemp", "createLink",
+                        "readText", "readBytes", "writeText", "writeBytes", "appendText", "open", "openRegular", "create", "openAppend", "openWrite", "openUpdate", "openTemp", "delete", "move", "replace", "copy", "info", "exists", "createTempPath", "createLink",
                         "createHardLink", "readLink", "linkInfo", "setPermissions", "mapRead",
                     ],
                 };
                 let diag = Diag::error(name_span, format!("`{owner}` has no function `{name}`"));
                 // Names other languages give the same calls.
                 let other = match base {
+                    // The names these functions had until 29 November 2026 (choice 2305): `openText`
+                    // and `createText` read and write bytes too, and `createTemp` gives a path.
+                    "openText" => Some("open"),
+                    "createText" => Some("create"),
+                    "createTemp" => Some("createTempPath"),
                     "readAll" | "readAllText" | "readToString" | "readFile" | "readString" => Some("readText"),
                     "readAllBytes" | "readFileBytes" => Some("readBytes"),
                     "writeAll" | "writeAllText" | "writeFile" | "writeString" => Some("writeText"),
@@ -14734,6 +14754,11 @@ impl<'a> Checker<'a> {
                 };
                 if let Some(other) = other {
                     let suffix = if is_async { "Async" } else { "" };
+                    let diag = match base {
+                        "openText" | "createText" => diag.note(format!("`{base}` was renamed on 29 November 2026: it reads and writes bytes as well as text")),
+                        "createTemp" => diag.note("`createTemp` was renamed on 29 November 2026: it gives a path, where `openTemp` gives a stream"),
+                        _ => diag,
+                    };
                     return Err(diag.hint(format!("`{other}{suffix}`")));
                 }
                 return Err(match nearest(name, known.iter().copied()) {
@@ -15321,12 +15346,12 @@ impl<'a> Checker<'a> {
         if let ExprKind::Var(var) = &recv.kind {
             if let Some(what) = std_stream(var) {
                 return Err(Diag::error(recv.span, format!("`{var}` is {what} of the program, not a file it opened"))
-                    .note("a reader of `File.openText(path)` or `File.openRegular(path)` has `info()`"));
+                    .note("a reader of `File.open(path)` or `File.openRegular(path)` has `info()`"));
             }
         }
         if *target == Ty::Reader(true) {
             return Err(Diag::error(recv.span, "the reader of a connection reads the network, not a file")
-                .note("a reader of `File.openText(path)` or `File.openRegular(path)` has `info()`"));
+                .note("a reader of `File.open(path)` or `File.openRegular(path)` has `info()`"));
         }
         self.touch(recv, Access::Read);
         let owner = format!("{STD_MODULE}.FileInfo");
@@ -15775,15 +15800,15 @@ impl<'a> Checker<'a> {
         if *recv_ty.strip_borrow() == Ty::Group {
             return self.group_method(recv, &recv_ty, is_place, name, name_span, args, callee, span, awaited || when);
         }
-        // `.clone()` of a `shared` value is one more owner, as `share` is: what it points to
-        // is not copied.
+        // One more owner of a `shared` value is written `share x` (choice 2304): `.clone()` copies
+        // on every other type, and here it would not. `.clone()` of a list of `shared` values, or
+        // of a struct with a `shared` field, still gives one more owner of each.
         if name == "clone" {
             if let Ty::Shared(..) = recv_ty.strip_borrow() {
-                if !args.is_empty() {
-                    return Err(Diag::error(span, format!("`clone` takes 0 arguments, {} given", args.len())));
-                }
-                *callee = Callee::Plain;
-                return Ok(recv_ty.strip_borrow().clone());
+                let text = &self.src[recv.span.start..recv.span.end];
+                return Err(Diag::error(name_span, format!("`.clone()` of a `{}` would not copy what it points to, only add an owner", recv_ty.strip_borrow()))
+                    .note("one more owner of a `shared` value is written with `share`, so that the count going up is seen")
+                    .hint(format!("`share {text}`")));
             }
         }
         // `x.makeUnique()` of a `shared T` (choice 1813): `ref T`, the value itself when `x` is its
@@ -16688,6 +16713,15 @@ impl<'a> Checker<'a> {
                 if structs.get(owner).is_some_and(|info| info.fields.iter().any(|(field, _)| field == name)) {
                     return Err(diag.hint(format!("`{name}` is a field; read it without the parentheses")));
                 }
+                // The names of a root folder's openers until 29 November 2026, as `File`'s (choice 2305).
+                if owner == &format!("{STD_MODULE}.DirectoryRoot") {
+                    let suffix = if name.ends_with("Async") { "Async" } else { "" };
+                    match name.strip_suffix("Async").unwrap_or(name) {
+                        "openText" => return Err(diag.note(RENAMED_OPENER).hint(format!("`open{suffix}`"))),
+                        "createText" => return Err(diag.note(RENAMED_OPENER).hint(format!("`create{suffix}`"))),
+                        _ => {}
+                    }
+                }
                 Err(match nearest(name, self.methods_of(owner).keys().map(String::as_str)) {
                     Some(close) => diag.hint(format!("`{close}`")),
                     None => diag,
@@ -17076,8 +17110,8 @@ impl<'a> Checker<'a> {
                 return Err(match (target, name) {
                     (Ty::Reader(_), "close") => diag.note("a reader has nothing to lose: its file is closed when it ends"),
                     (Ty::Reader(_), "openReader") => diag.note("the writer of a file gives a reader of it: one of `File.openUpdate(path)` or `File.openTemp()`"),
-                    (Ty::Reader(_), "write" | "writeLine" | "writeBytes" | "writePieces" | "flush" | "syncData" | "sync" | "setLength") => diag.note("a `StreamReader` reads; `Stdout`, `Stderr`, `File.createText(path)`, `File.openWrite(path)` and `File.openAppend(path)` give a `StreamWriter`"),
-                    (Ty::Writer, "readLine" | "readLineBytes" | "readText" | "lines" | "readBytes" | "readSome" | "fill" | "buffered" | "consume") => diag.note("a `StreamWriter` writes; `Stdin` and `File.openText(path)` give a `StreamReader`"),
+                    (Ty::Reader(_), "write" | "writeLine" | "writeBytes" | "writePieces" | "flush" | "syncData" | "sync" | "setLength") => diag.note("a `StreamReader` reads; `Stdout`, `Stderr`, `File.create(path)`, `File.openWrite(path)` and `File.openAppend(path)` give a `StreamWriter`"),
+                    (Ty::Writer, "readLine" | "readLineBytes" | "readText" | "lines" | "readBytes" | "readSome" | "fill" | "buffered" | "consume") => diag.note("a `StreamWriter` writes; `Stdin` and `File.open(path)` give a `StreamReader`"),
                     _ => diag,
                 });
             }
@@ -17104,14 +17138,14 @@ impl<'a> Checker<'a> {
             let (can, cannot) = if call == StreamCall::Seek { ("can seek", "cannot seek") } else { ("has a place", "has no place in a file") };
             if let ExprKind::Var(var) = &recv.kind {
                 if let Some(what) = std_stream(var) {
-                    let opened = if var == "Stdin" { "`File.openText(path)`" } else { "`File.createText(path)` or `File.openWrite(path)`" };
+                    let opened = if var == "Stdin" { "`File.open(path)`" } else { "`File.create(path)` or `File.openWrite(path)`" };
                     return Err(Diag::error(recv.span, format!("`{var}` is {what} of the program, which goes only forward"))
                         .note(format!("a file opened with {opened} {can}")));
                 }
             }
             if *target == Ty::Reader(true) {
                 return Err(Diag::error(recv.span, format!("the reader of a connection {cannot}: what has come over the network goes only forward"))
-                    .note(format!("a file opened with `File.openText(path)` {can}")));
+                    .note(format!("a file opened with `File.open(path)` {can}")));
             }
         }
         // Only a file opened to be read and written gives a reader of itself (2074).
@@ -17134,8 +17168,8 @@ impl<'a> Checker<'a> {
                         _ => "is not a file the program can put on the disk",
                     };
                     let can = match call.locks() {
-                        true => "a file opened with `File.openText(path)`, `File.openWrite(path)` or the other functions of `File` that open one can be locked",
-                        false => "a file opened with `File.createText(path)`, `File.openWrite(path)` or `File.openAppend(path)` can",
+                        true => "a file opened with `File.open(path)`, `File.openWrite(path)` or the other functions of `File` that open one can be locked",
+                        false => "a file opened with `File.create(path)`, `File.openWrite(path)` or `File.openAppend(path)` can",
                     };
                     return Err(Diag::error(recv.span, format!("`{var}` is {what} of the program, which {does}")).note(can));
                 }
@@ -17143,7 +17177,7 @@ impl<'a> Checker<'a> {
         }
         if call.locks() && *target == Ty::Reader(true) {
             return Err(Diag::error(recv.span, "the reader of a connection has no file to lock")
-                .note("a file opened with `File.openText(path)` or `File.openWrite(path)` can be locked"));
+                .note("a file opened with `File.open(path)` or `File.openWrite(path)` can be locked"));
         }
         if call == StreamCall::Buffered {
             arity(0)?;

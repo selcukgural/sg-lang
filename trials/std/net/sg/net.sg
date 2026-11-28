@@ -468,7 +468,7 @@ Result<long, IoError> udpBlocking(nint size, int clients, int rounds) {
 // ---- addresses
 
 Result<void, IoError> addresses(read string path) {
-    var reader = try File.openText(path)
+    var reader = try File.open(path)
     var line = ""
     var text = string.withCapacity(64)
     long count = 0
@@ -498,8 +498,8 @@ Result<void, IoError> addresses(read string path) {
 }
 
 Result<void, IoError> printAddresses(read string path, read string out) {
-    var reader = try File.openText(path)
-    var writer = try File.createText(out)
+    var reader = try File.open(path)
+    var writer = try File.create(out)
     var line = ""
     while try reader.readLine(ref line) {
         match SocketAddress.parse(read line) {
