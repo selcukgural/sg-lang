@@ -522,8 +522,11 @@ pub fn c_values(prog: &Program, tests: bool) -> CValues {
 /// Shows `each` every expression in the bodies of the program, and of its tests with `tests`;
 /// of an `if` on the operating system only the branch of this one.
 fn each_expr<'p>(prog: &'p Program, tests: bool, each: &mut dyn FnMut(&'p crate::ast::Expr)) {
-    let methods = prog.structs.iter().flat_map(|decl| &decl.methods).chain(prog.enums.iter().flat_map(|decl| &decl.methods));
-    for func in prog.funcs.iter().chain(methods) {
+    // A body compiled code leaves out (`Program::left_out`) calls nothing of C.
+    let funcs = prog.funcs.iter().filter(|func| !prog.left_out.contains(&func.name));
+    let typed = prog.structs.iter().map(|decl| (&decl.name, &decl.methods)).chain(prog.enums.iter().map(|decl| (&decl.name, &decl.methods)));
+    let methods = typed.flat_map(|(owner, methods)| methods.iter().filter(move |method| !prog.left_out.contains(&format!("{owner}.{}", method.name))));
+    for func in funcs.chain(methods) {
         for stmt in &func.body {
             crate::waits::walk_here(stmt, each);
         }

@@ -36,6 +36,7 @@ while the slice was built and how it was tested. This folder is that record, one
 | [26 November 2026](2026-11-26.md) | 186, 187, 188, 189, 190, 191, 192, 193, 194, 195, 196, 197 | A static program with musl linked in, measured against glibc and set aside; the descriptors a started program must not get, also with musl and an older glibc; flags of C on every build; a compiled program in the debugger, on the lines of SG; names of the system that are not text; sockets of the machine, the options of a connection, one side closed, pieces written to a file; links, permissions, the lock of a file and a file in memory; `select`, waiting on several channels at once; the panic of a program whose every task waits, compiled too; two `ref` windows of one list at once; four places the borrow check let through, closed; the streams of a program, programs joined by pipes, a look without waiting, a program let go of, programs by their numbers; groups, sessions, the signals of job control and a job in front at the terminal. |
 | [27 November 2026](2026-11-27.md) | 198, 199, 200 | A program at a terminal made for it, the raw mode of a terminal, and its size; issues 10 and 7: a pipe of another program read and written at once in the interpreter, and the writers of the standard streams into a pipe no one reads; watching a folder; a folder as the root of paths from outside, one file read and written through one opening, and a file with no name |
 | [28 November 2026](2026-11-28.md) | fixes of issues, 201, 202, 203 | The open `bug` issues fixed, with their tests, documents and pages: messages that name the way out, and the rules they found (#15–#51); JSON, regular expressions, compression and HTTP leave `std` as official packages, then hex and Base64, the command line and the normal forms of Unicode (202); small functions written `static inline` in C (203) |
+| [29 November 2026](2026-11-29.md) | 204 | What nothing calls is left out of the C: smaller C, and no threads for a program without tasks |
 
 ## Every slice
 
@@ -321,3 +322,9 @@ while the slice was built and how it was tested. This folder is that record, one
 | [The official packages (slice 201)](2026-11-28.md#slice-201) | JSON, regular expressions, compression with zip, and HTTP leave `std` as packages taken with `require`; what they needed of `std` made public or gone | 2266–2286 |
 | [More of the library leaves `std` (slice 202)](2026-11-28.md#slice-202) | Hex, Base64 and percent, the command line, and the normal forms of Unicode become official packages; the log stays | 2287–2296 |
 | [Small functions offered to the C compiler (slice 203)](2026-11-28.md#slice-203) | A function of at most four statements and no loop is written `static inline`; measured before and after; `unicode` still decodes in place | 2297–2299 |
+
+### 29 November
+
+| Slice | What it decided | Choices |
+|---|---|---|
+| [What nothing calls is left out of the C (slice 204)](2026-11-29.md#slice-204) | Only the functions reached from `main`, `export` functions, tests and the runtime's hooks are written; the C of a package user shrinks to less than half, and a program without tasks loses its threads | 2300–2301 |

@@ -694,6 +694,37 @@ fn emit_c_names_its_own_command() {
     assert!(err.ends_with("is printed with `sg emit-c <folder> --freestanding`\n"), "{err}");
 }
 
+/// A function or a method nothing calls is not in the C, nor what of the runtime only it needs: a
+/// program whose only async function is never called is built without threads. What the
+/// runtime calls on its own (`format`), an `export` function and what a `test` block calls stay.
+#[test]
+fn what_nothing_calls_is_left_out_of_the_c() {
+    let dir = work("what_nothing_calls_is_left_out_of_the_c");
+    let program = "struct Point : Formattable {\n    int x\n\n    int doubled(read this) {\n        return this.x * 2\n    }\n\n    int neverCalled(read this) {\n        return this.x\n    }\n\n    void format(read this, ref Formatter f) {\n        f.write(\"point\")\n    }\n}\n\nasync int later() {\n    return 1\n}\n\nasync int waits() {\n    return await later()\n}\n\nint helper() {\n    return 2\n}\n\nvoid main() {\n    var p = Point { x = helper() }\n    print(p.doubled())\n    print(p)\n}\n\ntest \"waits\" {\n    assert(Point { x = 1 }.neverCalled() == 1)\n}\n";
+    write(&dir, "p.sg", program);
+    let (code, c, err) = ran(&sg(&dir, &["emit-c", "p.sg"]));
+    assert_eq!((code, err.as_str()), (0, ""));
+    for kept in ["f_helper(", "f_Point_doubled(", "f_Point_format(", "f_main("] {
+        assert!(c.contains(kept), "{kept} is in the C");
+    }
+    for gone in ["f_Point_neverCalled", "a_start_later", "a_start_waits", "F_waits"] {
+        assert!(!c.contains(gone), "{gone} is not in the C");
+    }
+    assert!(c.contains("#define SG_THREADS 0\n"), "no threads without a task");
+    let (code, tests, _) = ran(&sg(&dir, &["emit-c", "p.sg", "--test"]));
+    assert_eq!(code, 0);
+    assert!(tests.contains("f_Point_neverCalled(") && !tests.contains("a_start_waits"), "a test reaches what it calls");
+    write(&dir, "lib.sg", "export long twice(long n) {\n    return helper(n) * 2\n}\n\nlong helper(long n) {\n    return n\n}\n\nlong unused(long n) {\n    return n\n}\n");
+    let (code, library, err) = ran(&sg(&dir, &["emit-c", "lib.sg", "--library"]));
+    assert_eq!((code, err.as_str()), (0, ""));
+    assert!(library.contains("f_twice(") && library.contains("f_helper(") && !library.contains("f_unused"), "an export function is where C starts");
+    if has_compiler() {
+        assert_eq!(ran(&sg(&dir, &["build", "p.sg", "-o", "p"])).0, 0);
+        let (code, out, _) = ran(&Command::new(dir.join("p")).finished());
+        assert_eq!((code, out.as_str()), (0, "4\npoint\n"));
+    }
+}
+
 /// What the C compiler refuses is told by whose mistake it is (choice 2230): a C file of the
 /// program's own, with the compiler's first error said again; a compiler that names no error, or
 /// ends with 0 and writes nothing, as one that may not be a C compiler.

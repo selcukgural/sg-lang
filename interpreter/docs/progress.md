@@ -727,6 +727,12 @@ times slower. The C compiler takes up to 3.5 per cent longer, and sg-gifsicle gr
 `unicode` keeps decoding a character in place: the same decoding as a function, put in place, still took a tenth
 more.
 
+In the two-hundred-and-fourth slice (choices 2300-2301) compiled code writes only the functions and methods reached
+from `main`, the `export` functions, the tests and the hooks the runtime calls. The C of a program that compresses a
+file falls from 2.3 MB to 0.9 MB, sg-gifsicle's from 4.0 MB to 3.4 MB; the programs are the same, since clang dropped
+those functions before, but a program that has no task is no longer built for several threads because a package it
+uses has an async function.
+
 ## Next
 
 Next come the heavy level of the stand and the whole table of the file server, run at night, and the time clang

@@ -25,8 +25,10 @@ learn: ../docs/learn/book/14-building.md#the-c-that-sg-writes
 compile with the same flags. Nothing is compiled and no file is written: the C goes where the command line
 sends it, `> main.c` or a pipe. A reader that closes early, such as `head`, ends it quietly.
 
-The C is plain C11 and the whole program: the runtime of SG first, then the program's types and functions. The
-lines at its top (`#define SG_THREADS 0`) choose the parts of the runtime the program uses. A function of SG
+The C is plain C11 and the whole program: the runtime of SG first, then the program's types and the functions it
+calls. A function or a method that nothing reaches from `main`, from an `export` function or from a `test` block
+is left out, of the program and of the packages it uses, and so is what only such a function needs of the
+runtime. The lines at its top (`#define SG_THREADS 0`) choose the parts of the runtime the program uses. A function of SG
 keeps its name with `f_` before it, a variable with `v_`, so the C can be read beside the source. Before each
 function and statement a `#line` names its line of the `.sg` file, by the file's absolute path, so a debugger
 and the C compiler's own messages point at SG; a C file named by an `extern "./native.c"` block is included
