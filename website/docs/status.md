@@ -45,7 +45,7 @@ the first; `jq` came next, held byte for byte to jq 1.8.2 and pushed as far as t
 100 MB, ten million members, 10,001 levels, bad UTF-8, numbers past a `double`), and it brought the
 language a reader of JSON's tokens, `Clonable`, copy on write for `shared` values and a stack of 1 GB that
 says when it overflows. The
-[trials](https://github.com/selcukgural/sg-lang/blob/main/trials/README.md) keep the programs, and
+[trials](https://github.com/sg-language/sg-lang/blob/main/trials/README.md) keep the programs, and
 [Benchmarks](./benchmarks/index.md) their numbers.
 
 Each module of the library is measured the same way, against the crates Rust's people use and Zig's own
@@ -82,12 +82,12 @@ Generics of your own and a full standard library. Closures are left out on purpo
 function value is the address of a named function. On this site, the reference of
 the language is still to be written, and the pages of the library are written by hand until `sg doc` makes them
 from the source. The repository keeps the full list:
-[Not here yet](https://github.com/selcukgural/sg-lang/blob/main/interpreter/docs/not-here-yet.md).
+[Not here yet](https://github.com/sg-language/sg-lang/blob/main/interpreter/docs/not-here-yet.md).
 
 ## What comes next
 
 A well-known program written in SG, one that has not been rewritten in Rust yet, is done:
 [gifsicle](https://www.lcdf.org/gifsicle/) 1.99, translated file by file into
-[sg-gifsicle](https://github.com/selcukgural/sg-gifsicle), writes the same bytes as gifsicle and takes 1.01 to
+[sg-gifsicle](https://github.com/sg-language/sg-gifsicle), writes the same bytes as gifsicle and takes 1.01 to
 1.31 times its time ([the measurements](./benchmarks/programs.md#gifsicle);
 [how it got here](./about/history.md#what-comes-next)).

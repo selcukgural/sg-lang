@@ -21,7 +21,7 @@
                 "wellKnown": "https://sg-lang.org/.well-known/funding-manifest-urls"
             },
             "repositoryUrl": {
-                "url": "https://github.com/selcukgural/sg-lang"
+                "url": "https://github.com/sg-language/sg-lang"
             },
             "licenses": ["spdx:MIT", "spdx:Apache-2.0"],
             "tags": ["programming-language", "compiler", "interpreter", "memory-safety", "systems-programming"]

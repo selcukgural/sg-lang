@@ -58,7 +58,7 @@ it all along. A function lent it with `read` that tries to write to it does not 
 You need Rust to build `sg`, and a C compiler (`cc`, clang or gcc) to compile programs.
 
 ```bash
-git clone https://github.com/selcukgural/sg-lang
+git clone https://github.com/sg-language/sg-lang
 cd sg-lang/interpreter
 cargo build --release              # the command is target/release/sg
 ```

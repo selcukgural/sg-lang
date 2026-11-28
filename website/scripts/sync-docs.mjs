@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const site = join(dirname(fileURLToPath(import.meta.url)), '..');
 const repo = join(site, '..');
-const github = 'https://github.com/selcukgural/sg-lang/blob/main';
+const github = 'https://github.com/sg-language/sg-lang/blob/main';
 
 const benchmark = (from, to, title, description, position) => ({
   from: `benchmarks/${from}`,

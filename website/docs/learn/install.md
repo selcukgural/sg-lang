@@ -18,7 +18,7 @@ Running a program in the interpreter (`sg file.sg`) needs no C compiler.
 ## Build it
 
 ```bash
-git clone https://github.com/selcukgural/sg-lang
+git clone https://github.com/sg-language/sg-lang
 cd sg-lang/interpreter
 cargo build --release
 ```

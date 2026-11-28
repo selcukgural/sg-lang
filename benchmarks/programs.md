@@ -358,7 +358,7 @@ constants in one chunk), and `zoo_batch`, which counts the batches done in ten s
 ## gifsicle
 
 The showcase: gifsicle 1.99 translated file by file into SG, in [a repository of its
-own](https://github.com/selcukgural/sg-gifsicle) under gifsicle's license (choices 1895-1905), held to gifsicle
+own](https://github.com/sg-language/sg-gifsicle) under gifsicle's license (choices 1895-1905), held to gifsicle
 byte for byte by a differential test of 58,767 runs and gifsicle's own tests. Its `tests/measure.py` runs 24 cases
 in three sizes on GIFs made from a seed, against gifsicle as Homebrew builds it and as the same compiler builds it
 with `-O2` and the configuration of its `configure` (vector types and threads); the bytes each writes are held to

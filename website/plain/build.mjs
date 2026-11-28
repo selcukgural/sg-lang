@@ -25,7 +25,7 @@ const repo = resolve(site, '..');
 const docs = join(site, 'docs');
 const wordsDir = join(site, 'words');
 const out = join(plain, 'build');
-const github = 'https://github.com/selcukgural/sg-lang';
+const github = 'https://github.com/sg-language/sg-lang';
 const today = new Date().toISOString().slice(0, 10);
 
 // ---------------------------------------------------------------------------------------------------------
