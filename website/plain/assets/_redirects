@@ -5,6 +5,13 @@
 /docs/*      /:splat              301
 /search      /reference/          301
 
+# The pages of the modules that became official packages (choice 2276) moved under /library/packages/.
+/library/json          /library/packages/json          301
+/library/regex         /library/packages/regex         301
+/library/compression   /library/packages/compression   301
+/library/zip           /library/packages/zip           301
+/library/http          /library/packages/http          301
+
 # Package addresses: `sg` fetches the package `sg-lang.org/NAME` from `https://sg-lang.org/NAME`, and git's
 # first request there is led to the repository of the package (choice 2268); git takes the rest from it.
 # redirect-test is a test of this path and will be removed.

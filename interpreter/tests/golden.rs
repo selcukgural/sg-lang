@@ -107,6 +107,35 @@ fn given(path: &Path, work: &Path) -> Given {
     Given { args, input, dir }
 }
 
+/// The folder of the official packages (choice 2267). The `tests` folder of each holds programs of
+/// one file, as `tests/cases` does, which take the package by the `local` line of the `sg.project`
+/// beside them.
+fn packages_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("packages")
+}
+
+/// The programs of one file that test the official packages.
+fn package_cases() -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(packages_root()).unwrap() {
+        let Ok(tests) = std::fs::read_dir(entry.unwrap().path().join("tests")) else { continue };
+        for test in tests {
+            let path = test.unwrap().path();
+            if path.extension().is_some_and(|ext| ext == "sg") {
+                found.push(path);
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+/// Whether `path` is a program that tests an official package: read with its `sg.project`, and
+/// its paths written from the folder of the packages (`json/tests/ok_json.sg`, `json/json.sg`).
+fn in_package(path: &Path) -> bool {
+    path.starts_with(packages_root())
+}
+
 /// The output a program is held to: `name.out`, or on Windows `name.windows.out` where the output
 /// is not the same there (a path written with `\`).
 fn golden_of(out: &Path) -> PathBuf {
@@ -380,6 +409,28 @@ fn run_file(path: &Path) -> String {
     }
     let mut out = Vec::new();
     let mut err = Vec::new();
+    // A program that tests a package is read with its `sg.project`, and the packages it names.
+    if in_package(path) {
+        let mut sources = sg::load(path, false).unwrap();
+        if !name.starts_with("error_") {
+            sources.lib_dirs = test_lib_dirs();
+        }
+        let args = given.args.iter().map(|arg| arg.clone().into_bytes()).collect();
+        let world = sg::World { args, input: Box::new(std::io::Cursor::new(given.input)), input_is_terminal: false, input_waits: false, err_colour: false, output_is_terminal: false, err_is_terminal: false, err: &mut err };
+        let result = sg::run_sources_in(&sources, &mut out, world);
+        let mut text = String::from_utf8(out).unwrap();
+        text.push_str(&String::from_utf8(err).unwrap());
+        match result {
+            Ok(()) => {}
+            Err(sg::Stop::Diag(diag)) => text.push_str(&diag.render_in(&sources)),
+            Err(sg::Stop::Failed(error)) => text.push_str(&format!("error: {error}\n")),
+            Err(sg::Stop::Exit(code)) => text.push_str(&exit_line(Some(code as i32))),
+            Err(other) => text.push_str(&format!("{other:?}\n")),
+        }
+        let within = format!("{}/", packages_root().display());
+        let text = with_slashes(&text.replace(&given.dir.display().to_string(), "{dir}").replace(&within, ""));
+        return default_compiler(&log_times(&text));
+    }
     // A file named `tests_...` is run by the test command.
     let result = match name.starts_with("tests_") {
         true => sg::run_tests(&src, &name, &mut out).map(|_| ()),
@@ -675,6 +726,7 @@ fn golden() {
         }
     }
     files.sort();
+    files.extend(package_cases());
     assert!(!files.is_empty());
 
     let failures: Vec<String> = in_parallel(&files, |path| {
@@ -685,7 +737,7 @@ fn golden() {
             return None;
         }
         let expected = std::fs::read_to_string(golden_of(&golden)).unwrap_or_default();
-        (actual != expected).then(|| format!("--- {}\nexpected:\n{expected}\nactual:\n{actual}", path.strip_prefix(root).unwrap().display()))
+        (actual != expected).then(|| format!("--- {}\nexpected:\n{expected}\nactual:\n{actual}", path.strip_prefix(root).unwrap_or(path).display()))
     })
     .into_iter()
     .flatten()
@@ -722,6 +774,8 @@ fn compiled() {
         }
     }
     files.sort();
+    // The programs that test the official packages.
+    files.extend(package_cases().into_iter().filter(|path| !path.file_name().unwrap().to_string_lossy().starts_with("tests_")));
     // Programs with modules: the programs of one file next to the modules, and the folders
     // that are programs.
     let modules = root.join("tests/modules");
@@ -787,18 +841,19 @@ fn compiled() {
         let release = path.parent().is_some_and(|dir| dir.ends_with("release"));
         // A program with modules is read from its folder; the folder it is in is left out of
         // the paths in its panic messages, as in the `modules` test.
-        let with_modules = path.is_dir() || path.starts_with(&modules);
+        let with_modules = path.is_dir() || path.starts_with(&modules) || in_package(path);
         let (code, golden, within) = match with_modules {
             true => {
                 let sources = sg::load(path, false).unwrap();
                 let golden = if path.is_dir() { path.join("main.out") } else { path.with_extension("out") };
-                (sg::emit_c_sources(&sources, true), golden, format!("{}/", path.parent().unwrap().display()))
+                let within = if in_package(path) { packages_root() } else { path.parent().unwrap().to_path_buf() };
+                (sg::emit_c_sources(&sources, true), golden, format!("{}/", within.display()))
             }
             false => (sg::emit_c(&std::fs::read_to_string(path).unwrap(), &name, !release), path.with_extension("out"), String::new()),
         };
         let Ok(code) = code else { return done };
         let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
-        let stem = if with_modules { format!("modules-{stem}") } else { stem };
+        let stem = if in_package(path) { format!("package-{stem}") } else if with_modules { format!("modules-{stem}") } else { stem };
         let (c_file, binary) = (work.join(format!("{stem}.c")), program_at(&work, &stem));
         // A program with tasks or `locked` values runs on several threads, and so does one that
         // listens for signals (their relay is a thread).
@@ -2928,5 +2983,41 @@ impl Terminal {
         }
         let output = run.stdin(std::process::Stdio::null()).output().unwrap();
         String::from_utf8_lossy(&output.stdout).into_owned()
+    }
+}
+
+/// The official packages (choices 2266-2275): the table of the compiler that says which package a
+/// type is in (`OFFICIAL_PACKAGES`, for the hint of 2273) names each package of `packages/` and
+/// exactly the public types of its root files; each has the `package` line of its address; and none
+/// writes `unsafe`, so that a program takes them without allowing it.
+#[test]
+fn official_packages_are_as_the_compiler_says() {
+    let root = packages_root();
+    let mut folders: Vec<String> = std::fs::read_dir(&root).unwrap().map(|entry| entry.unwrap().path()).filter(|path| path.is_dir()).map(|path| path.file_name().unwrap().to_string_lossy().into_owned()).collect();
+    folders.sort();
+    let mut listed: Vec<String> = sg::source::OFFICIAL_PACKAGES.iter().map(|(name, _)| name.to_string()).collect();
+    listed.sort();
+    assert_eq!(folders, listed, "the folders of `packages/` and `OFFICIAL_PACKAGES`");
+    for (name, types) in sg::source::OFFICIAL_PACKAGES {
+        let folder = root.join(name);
+        let project = std::fs::read_to_string(folder.join("sg.project")).unwrap();
+        assert!(project.lines().any(|line| line == format!("package sg-lang.org/{name}")), "{name}: {project}");
+        let mut public = Vec::new();
+        for entry in std::fs::read_dir(&folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_none_or(|ext| ext != "sg") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            assert!(!text.split(|c: char| !c.is_alphanumeric()).any(|word| word == "unsafe"), "{} writes `unsafe`", path.display());
+            for line in text.lines() {
+                let Some(rest) = line.strip_prefix("public struct ").or_else(|| line.strip_prefix("public enum ")) else { continue };
+                public.push(rest.split(|c: char| !c.is_alphanumeric()).next().unwrap().to_string());
+            }
+        }
+        public.sort();
+        let mut types: Vec<String> = types.iter().map(|ty| ty.to_string()).collect();
+        types.sort();
+        assert_eq!(public, types, "the public types of the package `{name}`");
     }
 }

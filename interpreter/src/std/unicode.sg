@@ -138,8 +138,9 @@ public enum UnicodeCategory : Copyable, Equatable, Hashable, Formattable {
 
     // Whether `code` is a character a reader does not see, or that turns or drives the text
     // around it (`UnicodeHiddenRanges`). A text from outside shown to a person (a line of `Log`,
-    // the name of an entry of a zip archive, a key of JSON in an error) has them escaped.
-    bool hides(int code) {
+    // the name of an entry of a zip archive, a key of JSON in an error) has them escaped. Public, so
+    // that a package escapes them as `std` does (choice 2283).
+    public bool hides(int code) {
         if code < 0x80 {
             return code < 32 || code == 127
         }
@@ -155,8 +156,8 @@ public enum UnicodeCategory : Copyable, Equatable, Hashable, Formattable {
     }
 
     // `code` escaped: `\n`, `\r` and `\t` by their letter, others as `\u001b`, or `\u{e0041}`
-    // past U+FFFF.
-    void escape(ref string out, int code) {
+    // past U+FFFF. Public, as `hides` is (choice 2283).
+    public void escape(ref string out, int code) {
         if code == '\n' {
             out.write("\\n")
         } else if code == '\r' {

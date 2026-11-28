@@ -1,0 +1,3 @@
+// The package this program tests, from the folder it is in.
+require json sg-lang.org/json 0.1.0
+local json ../..

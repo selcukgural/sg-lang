@@ -12,3 +12,28 @@ pub fn on_large_stack(work: impl FnOnce() + Send) {
         std::thread::Builder::new().stack_size(1 << 30).spawn_scoped(scope, work).expect("could not start a thread").join().expect("the work panicked");
     });
 }
+
+/// Runs `program`, which writes `use <package>`, with the official package `package` taken from
+/// `packages/` of this repository (choice 2275): the program is the file `main.sg` of a folder of
+/// this process in the temporary folder, whose `sg.project` takes the package by a `local` line,
+/// and is given as text, never written. Its other files are not there, as for `PATH`.
+pub fn run_with_package(program: &str, package: &str) -> Result<(), sg::Stop> {
+    let folder = std::env::temp_dir().join(format!("sg-fuzz-{package}-{}", std::process::id()));
+    let project = folder.join("sg.project");
+    if !project.exists() {
+        let packages = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("the repository").join("packages");
+        std::fs::create_dir_all(&folder).expect("a folder of the fuzzed program");
+        let text = format!("require {package} sg-lang.org/{package} 0.1.0\nlocal {package} {}\n", packages.join(package).display());
+        std::fs::write(&project, text).expect("the sg.project of the fuzzed program");
+    }
+    let main = folder.join("main.sg");
+    let open = std::collections::HashMap::from([(main.clone(), program.to_string())]);
+    let sources = sg::load_over(&main, false, &open).map_err(sg::Stop::Failed)?;
+    let mut err = std::io::sink();
+    let world = sg::World { args: Vec::new(), input: Box::new(std::io::empty()), input_is_terminal: false, input_waits: false, err_colour: false, output_is_terminal: false, err_is_terminal: false, err: &mut err };
+    let mut out = std::io::sink();
+    match sg::run_sources_in(&sources, &mut out, world) {
+        Err(sg::Stop::Diag(diag)) => panic!("{}", diag.render_in(&sources)),
+        other => other,
+    }
+}

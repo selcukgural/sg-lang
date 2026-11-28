@@ -1,0 +1,3 @@
+// An official package taken from the folder of the repository, as any other package (choice 2269).
+require json sg-lang.org/json 0.1.0
+local json ../../../../packages/json

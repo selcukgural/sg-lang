@@ -22,7 +22,10 @@ that keep it fair, in [How it is measured](../benchmarks/method.md). This folder
 | [lox](lox) | An interpreter of Lox after clox, the bytecode interpreter of *Crafting Interpreters*: compiler, machine, closures, classes and a collector over a heap of handles, NaN boxing; held byte for byte to clox on the book's 246 tests and 5,000 programs from a seed, and measured against it (choices 1883-1894); SG and clox only | 181 |
 
 The modules of `std` are measured the same way, each in `trials/std/<module>` (choices 1553, 1629-1637),
-and their tables are in [The library against Rust and Zig](../benchmarks/library.md):
+and their tables are in [The library against Rust and Zig](../benchmarks/library.md). `std/json`,
+`std/compression` and `std/zip` keep their names, though JSON, compression and zip are official packages since
+slice 201 (choice 2266): their SG versions, and `jq`, `grep` and the HTTP server, take the package from
+[`packages/`](../packages/README.md) by a `local` line of the `sg.project` beside them:
 
 | Module | What it is | Slice |
 |---|---|---|
@@ -59,8 +62,8 @@ language could spare. The trials before it keep theirs.
 - The three give the same output, byte for byte, on the same input; their errors are worded each in its
   own language's way. `tests/cli.rs` (`the_trials`) runs the SG versions interpreted and compiled on a
   megabyte and holds them to what Rust and Zig print, and `grep` to the bytes of lines that are not
-  UTF-8; `the_trial_of_jq` holds `jq` to what jq 1.8.2 prints. `Regex`, which `grep` leans on, is held
-  to Rust's `regex` and PCRE2 by `interpreter/tests/regex-suite/differ` (1841). A trial written in
+  UTF-8; `the_trial_of_jq` holds `jq` to what jq 1.8.2 prints. `Regex` of the package `regex`, which `grep` leans on, is held
+  to Rust's `regex` and PCRE2 by `packages/regex/tests/regex-suite/differ` (1841). A trial written in
   several files has its SG version as a folder, `sg/`, built whole.
 - The trials are ruthless: each pushes the language as far as the world will (a text of 100 MB, ten
   million members, 10,000 levels and one more, bad UTF-8 of each kind, numbers past a `double`, a million

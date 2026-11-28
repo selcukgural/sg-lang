@@ -9,7 +9,7 @@
 // Then every manual page in build/man is read by mandoc's lint, where mandoc is installed.
 // `SG` names the sg program (../../interpreter/target/release/sg by default).
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +18,17 @@ const plain = dirname(fileURLToPath(import.meta.url));
 const site = join(plain, '..');
 const sg = process.env.SG || join(site, '..', 'interpreter', 'target', 'release', 'sg');
 const work = mkdtempSync(join(tmpdir(), 'sg-plain-'));
+// A program that writes `use json` (or another official package) is given an `sg.project` that takes the
+// package from `packages/` of the repository, as `../scripts/check-examples.mjs` does.
+const packages = join(site, '..', 'packages');
+const official = readdirSync(packages).filter((name) => existsSync(join(packages, name, 'sg.project')));
+function project(body) {
+  const used = official.filter((name) => new RegExp(`^use ${name}$`, 'm').test(body));
+  const file = join(work, 'sg.project');
+  if (used.length === 0) return rmSync(file, { force: true });
+  const lines = used.flatMap((name) => [`require ${name} sg-lang.org/${name} 0.1.0`, `local ${name} ${join(packages, name)}`]);
+  writeFileSync(file, `${lines.join('\n')}\n`);
+}
 
 function run(args) {
   try {
@@ -32,6 +43,7 @@ let programs = 0;
 function check(name, file, body, kind, shown) {
   programs += 1;
   writeFileSync(join(work, file), body);
+  project(body);
   const result = run(kind === 'test' ? ['test', file] : [file]);
   const fail = (why) => {
     failures += 1;

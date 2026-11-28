@@ -7,7 +7,7 @@
 # `interpreter/tests/cases` and `interpreter/examples`, or, for `regex`, from the patterns of
 # RE2's search tests, each with a line break after it, or, for `inflate`, from those programs
 # compressed by gzip, each after the byte that says gzip, or, for `zip`, from the archives of
-# `interpreter/tests/zip-suite`. JOBS sets how many run at once (6).
+# `packages/compression/tests/zip-suite`. JOBS sets how many run at once (6).
 set -euo pipefail
 target=${1:?the target: parse, check, regex, inflate or zip}
 seconds=${2:-3600}
@@ -25,14 +25,14 @@ mkdir -p "$corpus" /data/artifacts/$TARGET
 if [ -z "$(ls -A "$corpus")" ] && [ "$TARGET" = regex ]; then
   i=0
   while IFS= read -r line; do i=$((i + 1)); printf "%s\nabc 123 aaa\n" "${line:1:${#line}-2}" > "$corpus/seed-$i"; done \
-    < <(grep "^\"" /work/interpreter/tests/regex-suite/re2-search.txt)
+    < <(grep "^\"" /work/packages/regex/tests/regex-suite/re2-search.txt)
 elif [ -z "$(ls -A "$corpus")" ] && [ "$TARGET" = inflate ]; then
   i=0
   while IFS= read -r -d "" file; do i=$((i + 1)); { printf "\\002"; gzip -9c "$file"; } > "$corpus/seed-$i"; done \
     < <(find /work/interpreter/tests/cases -name "ok_*.sg" -size -8k -print0)
 elif [ -z "$(ls -A "$corpus")" ] && [ "$TARGET" = zip ]; then
-  cp /work/interpreter/tests/zip-suite/go/*.zip /work/interpreter/tests/zip-suite/made/*.zip \
-    /work/interpreter/tests/zip-suite/others/*.zip "$corpus/"
+  cp /work/packages/compression/tests/zip-suite/go/*.zip /work/packages/compression/tests/zip-suite/made/*.zip \
+    /work/packages/compression/tests/zip-suite/others/*.zip "$corpus/"
 elif [ -z "$(ls -A "$corpus")" ]; then
   i=0
   while IFS= read -r -d "" file; do i=$((i + 1)); cp "$file" "$corpus/seed-$i.sg"; done \

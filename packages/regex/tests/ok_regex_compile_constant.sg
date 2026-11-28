@@ -1,0 +1,12 @@
+// `Regex.compile` of a pattern that is not a regular expression gives the error when the program
+// runs, a pattern written in the program as well: a package is not run when the program is
+// compiled (choice 2270).
+
+use regex
+
+void main() {
+    match Regex.compile("a**") {
+        Ok(re) => print(re)
+        Error(e) => print(e)
+    }
+}

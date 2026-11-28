@@ -16,6 +16,8 @@
 // follow such a link, as nginx does, and `check.py` holds them to that; this way is measured
 // beside them (`sg-root` in `measure.py`).
 
+use http
+
 // The most bytes read and sent at a time.
 const nint Piece = 65536
 

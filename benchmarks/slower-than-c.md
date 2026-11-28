@@ -58,7 +58,10 @@ without one has not been looked at since 27 November 2026.
   0.018 s), 1.4 times on `[a-z]+ [a-z]+`, whose inner text, a space, is almost everywhere (0.259 s against
   0.181 s), 1.55 times on `(?i)error [a-z]+` (0.039 s against 0.025 s) and 1.15 times on the address (0.102 s
   against 0.089 s). The candidate is a cheaper loop of the DFA; for `日本`, whose inner text is rare, where
-  the time goes is not looked into yet.
+  the time goes is not looked into yet. Since the package `regex` left `std` (slice 201, choice 2280) the DFA's table is read with the
+  check of its index, which `std` alone could leave out (1803): `grep` over 100 MB takes 3 to 6 per cent more
+  (`-c ERROR` 0.040 s against 0.039, the address 0.138 against 0.133, `日本` 0.054 against 0.051, best of five on
+  macOS); **a check safety needs** until the compiler can see that `row + b` stays inside the row.
 - **A text in any case found nowhere** (`findAll` of `(?i)qz` over 100 MB, 1.22 times Rust's `regex`, slice
   174): 0.0061 s against 0.0050 s. The search holds sixteen places at a time to the two rarest bytes of the
   text, read from two slices made for each block; read from one window, the release build took Rust's time,

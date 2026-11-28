@@ -1,0 +1,5 @@
+error: there is no variable or type named `Json`
+  --> error_json_without_package.sg:5:17
+ 5 |     var value = Json.parse("[1]") ?? panic("not JSON")
+   |                 ^^^^
+  hint: `Json` is in the official package `json`: add `require json sg-lang.org/json 0.1.0` to `sg.project` and `use json` at the top of the file

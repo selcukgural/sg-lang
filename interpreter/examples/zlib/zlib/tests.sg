@@ -1,3 +1,5 @@
+use compression
+
 test "what is compressed comes back" {
     var text = "abc".repeat(1000)
     var packed = try compress(text.asBytes())
@@ -54,7 +56,7 @@ test "a deflater that is not closed gives back what zlib holds" {
     try kept[0].write("never closed".asBytes())
 }
 
-// The language's own zlib (`Zlib` of `std`, written in SG) against zlib itself (choices 1485 and
+// The zlib of the official package `compression` (`Zlib`, written in SG) against zlib itself (choices 1485 and
 // 1492): at every level the same bytes, and each opens what the other made.
 string sample(nint lines) {
     var text = string.withCapacity(lines * 40)

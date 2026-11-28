@@ -1,0 +1,12 @@
+// zlib's -1 for "the default" is no level here: the default is written, 6 (choice 1484). A level
+// written in the program is checked when it runs, as one made then is (choice 2271). The folder is
+// the first word of the command line.
+
+use compression
+
+Result<void, IoError> main(List<string> args) {
+    var path = Path.join(read args[0], "x.z")
+    var writer = Zlib.writer(try File.createText(read path), -1)
+    try writer.close()
+    return Ok()
+}

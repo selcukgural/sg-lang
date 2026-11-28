@@ -2988,7 +2988,7 @@ impl<'a> Parser<'a> {
                             .hint("the last item is `^1`; `^0` is written as the end of a range: `[a..^0]`"));
                     }
                 }
-                return Ok(ExprKind::Index { recv, index, kind: IndexKind::Text, unchecked: false });
+                return Ok(ExprKind::Index { recv, index, kind: IndexKind::Text });
             }
             let to = match p.peek() {
                 Tok::RBracket => None,

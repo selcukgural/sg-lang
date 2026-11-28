@@ -1,0 +1,5 @@
+[1]
+panic: JSON cannot be indented by -1 spaces
+  --> json/tests/panic_json_options_indent.sg:11:11
+ 11 |     match Json.parse("[1]", JsonOptions { indent = -1 }) {
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

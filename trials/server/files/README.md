@@ -6,7 +6,7 @@ of [`c/files.c`](c/files.c); the numbers are in [Servers against Rust, Zig and C
 
 | Folder | What it is |
 |---|---|
-| [sg](sg/files.sg) | On `HttpConnection` of `std/http`: the disk asked as tasks (`File.openRegularAsync`, which opens only a regular file, and `readSomeAsync`), the size and the time asked of the open file (`reader.info()`), each connection a task, a body begun with its length (`beginAsync(status, type, length)`) and sent in pieces of 64 KB |
+| [sg](sg/files.sg) | On `HttpConnection` of the package `http`: the disk asked as tasks (`File.openRegularAsync`, which opens only a regular file, and `readSomeAsync`), the size and the time asked of the open file (`reader.info()`), each connection a task, a body begun with its length (`beginAsync(status, type, length)`) and sent in pieces of 64 KB |
 | [rust](rust) | hyper 1 on tokio with `tokio::fs` and `tokio-util`'s `ReaderStream`, written by hand and not with `tower-http`'s `ServeDir`, whose own ways (a folder listed, its own 404s and ranges) would keep the four from being held to one another |
 | [zig](zig/files.zig) | `std.http.Server` on `Io.Threaded`, a thread for each connection; the file read with `readPositional` into a buffer of 64 KB and written, never with `sendFile` |
 | [c](c/files.c) | epoll, a loop on each core, `stat`, `open` and `pread` in the loop as nginx does without `aio threads`; with `-DSENDFILE` the body goes out with `sendfile`, measured beside the four as what the copy of the other four costs (1864) |

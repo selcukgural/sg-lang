@@ -89,4 +89,4 @@ It prints:
 11e60398
 ```
 
-[Compression](./compression.md) computes both for the formats that need them.
+[Compression](./packages/compression.md), an official package, computes both for the formats that need them.

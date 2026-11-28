@@ -42,7 +42,7 @@ Then, from the folder of the repository, without the network:
 The corpus and what is found are kept in the podman volume `sg-fuzz-data`, not in the repository:
 `/data/corpus/<target>` and `/data/artifacts/<target>`. The first run starts the corpus from the
 programs of `interpreter/tests/cases` and `interpreter/examples` (for `inflate`, the small programs of
-`tests/cases` compressed by gzip; for `zip`, the archives of `tests/zip-suite`); `sg.dict` gives the fuzzer the
+`tests/cases` compressed by gzip; for `zip`, the archives of `packages/compression/tests/zip-suite`); `sg.dict` gives the fuzzer the
 words and marks of the language.
 
 An input that fails is made smaller with `cargo fuzz tmin` and becomes a test in

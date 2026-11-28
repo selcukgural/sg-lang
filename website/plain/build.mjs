@@ -139,6 +139,10 @@ for (const id of ['library', 'benchmarks', 'about']) {
   const folder = join(docs, id);
   if (existsSync(folder)) for (const src of ordered(folder)) sectionPages[id].push(addDoc(src, id));
 }
+// The official packages (choice 2266): a group of their own in the library, each taken by a `require`.
+if (existsSync(join(docs, 'library/packages'))) {
+  sectionPages.library.push({ group: 'Official packages', pages: ordered(join(docs, 'library/packages')).map((src) => addDoc(src, 'library')) });
+}
 const statusPage = addDoc(join(docs, 'status.md'), null);
 
 // ---------------------------------------------------------------------------------------------------------
@@ -199,8 +203,8 @@ for (const page of wordPages) {
 }
 
 // The types of the library: every heading of a library page that names a type, as ## `List<T>`.
-for (const page of sectionPages.library) {
-  if (page.url === 'library/index.html') {
+for (const page of sectionPages.library.flatMap((entry) => (entry.group ? entry.pages : [entry]))) {
+  if (page.url === 'library/index.html' || page.url === 'library/packages/index.html') {
     continue;
   }
   names.push({ name: page.title, kind: 'module', summary: page.description, url: page.url });

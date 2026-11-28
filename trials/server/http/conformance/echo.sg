@@ -5,6 +5,8 @@
 //
 //     echo PORT
 
+use http
+
 async Result<void, IoError> serve(TcpStream stream) {
     var conn = HttpConnection(stream, HttpOptions { headTimeout = 5000, idleTimeout = 5000 })
     while try await conn.receiveHeadAsync() {

@@ -9,6 +9,8 @@
 // order they come. A file that cannot be read or is not JSON is told on the standard error, with
 // exit code 1; a wrong use, with 2.
 
+use json
+
 struct Counts {
     long values
     long nulls

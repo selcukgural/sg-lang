@@ -1,0 +1,11 @@
+// `Regex.of` takes a pattern made when the program runs too (choice 2270), and panics on one that
+// is not a regular expression; `Regex.compile` gives a `Result` for it. The pattern is the first
+// word of the command line.
+
+use regex
+
+void main(List<string> args) {
+    var re = Regex.of(read args[0])
+    print(re.isMatch("x"))
+    print(re.isMatch("y"))
+}

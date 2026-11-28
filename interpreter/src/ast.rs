@@ -199,7 +199,7 @@ pub fn window_step(borrow: &Expr) -> Option<WindowStep<'_>> {
                 }
                 at = recv;
             }
-            let ExprKind::Index { recv, index, kind: IndexKind::List | IndexKind::Array, unchecked: false } = &at.kind else { return None };
+            let ExprKind::Index { recv, index, kind: IndexKind::List | IndexKind::Array } = &at.kind else { return None };
             if !items(recv) {
                 return None;
             }
@@ -1103,15 +1103,9 @@ pub enum SystemCall {
     /// `System.colourTerminal()`: the standard error is a terminal that shows colours (on Windows,
     /// a console that takes the escape sequences, turned on if it was not), for `Log` (choice 1455).
     ColourTerminal,
-    /// `System.stackLow()`: no more than an eighth of this thread's stack is left (choice 1833),
-    /// where `std` goes on with a list of its own what it walked by calling itself (1832).
-    StackLow,
     /// `System.charCategory(c)`: the general category of a character, its place among the
     /// variants of `UnicodeCategory` (choice 1476), from the Unicode tables.
     CharCategory,
-    /// `System.charFold(c)`: the simple case folding of a character (the C and S lines of
-    /// CaseFolding.txt), by which `(?i)` of a `Regex` compares (choice 1477).
-    CharFold,
     /// `System.nameBytes(name, ref bytes)`: the bytes the system is given for a name (choice
     /// 1952), each character from U+10FF80 to U+10FFFF the byte it stands for.
     NameBytes,
@@ -1643,10 +1637,8 @@ pub enum ExprKind {
     Binary(BinOp, Box<Expr>, Box<Expr>),
     Call { name: String, name_span: Span, args: Vec<Expr>, callee: Callee },
     Method { recv: Box<Expr>, name: String, name_span: Span, args: Vec<Expr>, callee: Callee },
-    /// `text[i]`, `xs[i]`, `map[key]`. `kind` is set by the checker. `unchecked`: made by the
-    /// checker of `xs.getUnchecked(i)` in the language's own module (1803), read in a release
-    /// build without checking the index.
-    Index { recv: Box<Expr>, index: Box<Expr>, kind: IndexKind, unchecked: bool },
+    /// `text[i]`, `xs[i]`, `map[key]`. `kind` is set by the checker.
+    Index { recv: Box<Expr>, index: Box<Expr>, kind: IndexKind },
     /// `List<int>()`, `List<int> { 1, 2 }`, `HashMap<string, int> { {"x", 10} }`. `items` is
     /// `None` when no braces were written.
     Collection { ty: TypeExpr, args: Vec<Expr>, items: Option<Vec<Item>> },
