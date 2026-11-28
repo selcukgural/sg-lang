@@ -18777,6 +18777,32 @@ struct NamedLoop {
 /// `sg_probe_stack`: the smallest page a system leaves free below a stack.
 const PROBE_FROM: u64 = 4096;
 
+/// The most statements of a function written `inline` for the C compiler (choice 2297).
+const INLINE_STATEMENTS: usize = 4;
+
+/// Whether a function is small enough to be offered to the C compiler to inline (choice 2297):
+/// no loop and no `lock` (whose work is in the loop, or waits), and few statements, counted
+/// through the blocks of `if`, `unsafe` and `as`.
+fn small_body(body: &Block) -> bool {
+    fn count(block: &Block, total: &mut usize) -> bool {
+        for stmt in block {
+            *total += 1;
+            let fits = match &stmt.kind {
+                StmtKind::While { .. } | StmtKind::For { .. } | StmtKind::ForEach { .. } | StmtKind::Lock { .. } => false,
+                StmtKind::If { then, els, .. } => count(then, total) && els.as_ref().is_none_or(|els| count(els, total)),
+                StmtKind::Unsafe(block) | StmtKind::As { body: block, .. } => count(block, total),
+                _ => true,
+            };
+            if !fits || *total > INLINE_STATEMENTS {
+                return false;
+            }
+        }
+        true
+    }
+    let mut total = 0;
+    count(body, &mut total)
+}
+
 /// The most bytes the values of a function may take of its stack in compiled code: what Windows
 /// on Arm unwinds (LLVM refuses a larger frame there), so a program builds on every machine or on
 /// none (choice 1346); the stacks of 1 GB (1821) would hold three such frames.
@@ -21809,7 +21835,11 @@ impl<'a> Emitter<'a> {
         let params_c: Vec<String> = params.iter().filter_map(|param| param.rsplit(' ').next().map(str::to_string)).collect();
         let params = if params.is_empty() { "void".to_string() } else { params.join(", ") };
         let ret_c = self.ctype(&ret, func.ret.span)?;
-        let head = format!("static {ret_c} {name}({params})");
+        // A small function is offered to the C compiler to put in the place of its calls, which
+        // it may still not do (choice 2297): clang at `-O2` leaves a function called from a few
+        // places apart unless it is told, even one of four lines.
+        let inline = if small_body(&func.body) { "inline " } else { "" };
+        let head = format!("static {inline}{ret_c} {name}({params})");
         let _ = writeln!(protos, "{head};");
         let mut text = String::new();
         self.ret = ret;

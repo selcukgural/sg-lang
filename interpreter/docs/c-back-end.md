@@ -165,6 +165,10 @@ pool are not counted, only its threads. The thread that takes the last one off g
 (399), at the wait of the task started last; a call of C, a call of the system and the threads of a program that
 loaded a library are never counted down, so they never end in it.
 
+Each function of SG is a `static` function of C with the place of its caller as one more argument; one of at most
+four statements and no loop is written `static inline`, so that clang puts it in the place of its calls, which
+at `-O2` it often does not do unasked (2297).
+
 A debug build (`sg build file.sg`) checks integer overflow and is not optimised; a release build
 (`sg build file.sg --release`) wraps on overflow and is optimised. The interpreter and `sg test` behave like a
 debug build; a cast that does not fit follows the same rule. An index or a range outside a text, division by

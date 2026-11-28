@@ -719,6 +719,14 @@ C](../../benchmarks/slower-than-c.md)); run by the interpreter, the forms take f
 replace, the price of writing them once. On the way, `text.write(c)` of a character past ASCII writes it
 straight into the text, where it went through a copy.
 
+In the two-hundred-and-third slice (choices 2297-2299) a small function, of at most four statements and no loop,
+is written `static inline` in the C, which clang at `-O2` otherwise often keeps apart. Measured with the compiler
+before and after on eleven trials, nothing is slower beyond the noise; NFD takes 1.03 times ICU4X's time where it
+took 1.08, and NFC and the check gain as much. Eight statements were tried first and made one case of Lox 1.08
+times slower. The C compiler takes up to 3.5 per cent longer, and sg-gifsicle grows by 32 KB. The package
+`unicode` keeps decoding a character in place: the same decoding as a function, put in place, still took a tenth
+more.
+
 ## Next
 
 Next come the heavy level of the stand and the whole table of the file server, run at night, and the time clang

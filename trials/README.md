@@ -108,6 +108,7 @@ python3 trials/measure.py               # every trial: checked, then measured
 python3 trials/measure.py grep          # one trial
 python3 trials/measure.py std/json      # one module of std
 python3 trials/measure.py --check       # only that the outputs are the same
+SG_COMPILER=path python3 trials/measure.py --only sg grep   # another build of sg, only the builds of SG
 ```
 
 How the time, the memory, the size and the lines are taken, and how each language is built, is in
