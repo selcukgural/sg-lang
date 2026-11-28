@@ -199,14 +199,15 @@ Korean, Japanese, Arabic, Devanagari, emoji and ASCII; 43% of the characters pas
 the general category of each character; `nfc` writes each line of the text in NFD (made by Python's
 `unicodedata`, 121 MB) in NFC, and `nfd` each line of the text in NFD, each into a file that must be what
 Python makes; `check` asks of each line whether it is in NFC. Apple M3 Max, 28 November 2026, with the normal forms
-in the official package `unicode` (slice 202):
+in the official package `unicode` (slice 202); the columns of SG measured again the same night with small functions
+written `static inline` (slice 203):
 
 | Case | SG | SG, checked | Rust | Rust, `unicode-normalization` | Zig | Zig, safe |
 |---|---|---|---|---|---|---|
-| 100 MB, the category of each character | 0.465 s, 2.0 MB | 0.471 s, 1.9 MB | 0.461 s, 2.1 MB | 0.473 s, 2.1 MB | 0.492 s, 2.2 MB | 0.518 s, 2.4 MB |
-| 121 MB in NFD, each line into NFC | 0.830 s, 2.5 MB | 0.866 s, 2.6 MB | 0.935 s, 2.2 MB | 1.316 s, 2.3 MB | 1.014 s, 2.5 MB | 1.002 s, 2.6 MB |
-| 100 MB in NFC, each line into NFD | 0.715 s, 2.7 MB | 0.732 s, 2.6 MB | 0.664 s, 2.2 MB | 1.095 s, 2.3 MB | 0.761 s, 2.5 MB | 0.756 s, 2.6 MB |
-| 950,206 lines, each checked to be NFC | 0.338 s, 2.0 MB | 0.344 s, 2.0 MB | 0.426 s, 2.2 MB | 0.490 s, 2.1 MB | 0.378 s, 2.4 MB | 0.382 s, 2.6 MB |
+| 100 MB, the category of each character | 0.465 s, 2.0 MB | 0.482 s, 2.0 MB | 0.461 s, 2.1 MB | 0.473 s, 2.1 MB | 0.492 s, 2.2 MB | 0.518 s, 2.4 MB |
+| 121 MB in NFD, each line into NFC | 0.795 s, 2.6 MB | 0.826 s, 2.6 MB | 0.935 s, 2.2 MB | 1.316 s, 2.3 MB | 1.014 s, 2.5 MB | 1.002 s, 2.6 MB |
+| 100 MB in NFC, each line into NFD | 0.685 s, 2.8 MB | 0.706 s, 2.7 MB | 0.664 s, 2.2 MB | 1.095 s, 2.3 MB | 0.761 s, 2.5 MB | 0.756 s, 2.6 MB |
+| 950,206 lines, each checked to be NFC | 0.323 s, 2.0 MB | 0.328 s, 2.0 MB | 0.426 s, 2.2 MB | 0.490 s, 2.1 MB | 0.378 s, 2.4 MB | 0.382 s, 2.6 MB |
 | Size, stripped | 196 KB | 197 KB | 450 KB | 498 KB | 362 KB | 442 KB |
 | Lines | 112 | 112 | 143 | 143 | 133 | 133 |
 
@@ -223,8 +224,9 @@ into NFC, 0.662 s into NFD and 0.310 s for `check`. The package written in SG fi
 what it took back was found with `sample`: `text.write(c)` of a character past ASCII went through a copy (the
 runtime writes it in place now), a small function that decodes a character was not put in the place of its call
 by the C compiler (the package decodes in place), each character of a decomposition was looked up for its class
-(the table holds it now), and the piece of each line grew from nothing (it has room from the start). NFD stays
-1.08 times ICU4X ([slower than C](slower-than-c.md)).
+(the table holds it now), and the piece of each line grew from nothing (it has room from the start). NFD was then
+1.08 times ICU4X (0.715 s, NFC 0.830 s, `check` 0.338 s); with small functions written `static inline` it is 1.03
+times ([slower than C](slower-than-c.md)).
 
 ## time
 

@@ -64,15 +64,16 @@ void main() {
 ```text
 $ sg emit-c twice.sg > twice.c
 $ grep -E '^static .* f_[a-z]+\(.*\);$' twice.c
-static int32_t f_twice(int32_t v_x);
-static void f_main(void);
+static inline int32_t f_twice(int32_t v_x);
+static inline void f_main(void);
 $ cc -std=c11 -ffp-contract=off twice.c -o twice -lm -pthread
 $ ./twice
 42
 ```
 
-The two lines `grep` finds are the program's own functions, declared before the rest; everything else in
-`twice.c` is the runtime. Compiled by hand with those flags, it is the same program `sg build` makes.
+The two lines `grep` finds are the program's own functions, declared before the rest; a small one, of at most
+four statements and no loop, is `static inline`, offered to the C compiler to put in the place of its calls.
+Everything else in `twice.c` is the runtime. Compiled by hand with those flags, it is the same program `sg build` makes.
 
 ### What a debug build checks
 

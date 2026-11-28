@@ -56,8 +56,8 @@ public struct Unicode {
         var order = List<ulong>()
         nint at = start
         while at < bytes.length() {
-            // The character at `at`, decoded here and not by a function: the C compiler does not
-            // put a call of one in its place, and the call took a fifth of the time.
+            // The character at `at`, decoded here and not by a function: a call of one took a fifth of
+            // the time, and one small enough to be put in its place a tenth more (choice 2299).
             uint code = (uint)bytes[at]
             nint size = 1
             if code >= 0xF0 {

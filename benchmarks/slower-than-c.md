@@ -77,8 +77,9 @@ without one has not been looked at since 27 November 2026.
   text of the trial of `std/unicode` (choice 1662), each line of 100 MB decomposed on its own, SG took the
   time of ICU4X (0.650 s against 0.657 s). **Why: our code.** Since the normal forms are the package `unicode`,
   written in SG (slice 202, choice 2290), the class is kept with each character of a decomposition (the first
-  candidate, done), and the same text takes 0.715 s against 0.664 s, 1.08 times: the work is what the C did, and
-  the rest is what the compiler writes for it (the entry on a small function in Compiled code below).
+  candidate, done), and the same text took 0.715 s against 0.664 s, 1.08 times: the work is what the C did, and
+  the rest is what the compiler writes for it (the entry on a small function in Compiled code below). Since
+  small functions are written `static inline` (slice 203, choice 2297) it takes 0.685 s, 1.03 times.
 
 - **Hex and Base64** (`std/encoding`, choices 1660, 1664-1666): 1.54 times Zig on ten million values of 32
   bytes in hex and back (0.621 s against 0.402 s; Rust's `hex` takes 1.852 s), 1.37 times Rust and Zig on ten
@@ -240,9 +241,12 @@ without one has not been looked at since 27 November 2026.
   of a character decoded from three or four bytes, was called, not inlined, by the C compiler, at each character
   of the quick check of the normal forms, and the call took a fifth of the time. **Why: our code.** Each
   function of SG is a `static` function of C with the place of its caller as one more argument, and a body with
-  a check of each index is past what clang inlines at `-O2`. The package decodes in place, three times over;
-  candidates: emitting a small function so that the C compiler inlines it (`static inline`, or the checks of
-  its indexes out of line), the subject of a slice of its own.
+  a check of each index is past what clang inlines at `-O2`. Since slice 203 (choices 2297-2299) a function of
+  at most four statements and no loop is written `static inline`, and clang puts it in place: NFD 0.715 s →
+  0.685 s, NFC 0.830 s → 0.795 s. What is left: a larger function is still left to clang's own measure, since
+  eight statements made Lox's `equality` with `--ip-local` 1.08 times slower; and `codeAt` and `sizeOf` of two
+  lines, put in place, still take 1.08 to 1.10 times the decoding written out, so the package keeps decoding in
+  place. Not looked into yet: what the C of a `?:` and of the caller's place costs once inlined.
 
 - **Bytes read one index at a time** (`hash`, choice 136): `data[at] | data[at + 1] << 8 | ...` checks
   each index, the C compiler cannot join the reads, and the program takes 3.5 times the time of C. Cutting

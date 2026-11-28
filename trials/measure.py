@@ -14,6 +14,8 @@ them (choices 1418, 1525-1532, 1540-1542). The modules of `std` are measured the
     python3 trials/measure.py std/command_line std/environment std/path
     python3 trials/measure.py --check       only checked, nothing measured (what Linux runs)
     python3 trials/measure.py --runs 1      one run of each instead of the best of five
+    SG_COMPILER=path python3 trials/measure.py grep   the same with another build of sg, for a before and after
+    python3 trials/measure.py --only sg     only the builds of SG, checked against each other, for a before and after
 
 For each case the standard output and the exit code of the three must be the same, byte for byte;
 the standard error is not compared, since each language words its errors its own way. Where the
@@ -70,7 +72,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TRIALS = ROOT / "trials"
 OUT = TRIALS / "target"
-SG = ROOT / "interpreter" / "target" / "release" / "sg"
+# The compiler: the repository's own, or another one `SG_COMPILER` names, to measure one compiler against
+# another on the same programs and inputs (choice 2298).
+SG = Path(os.environ["SG_COMPILER"]) if os.environ.get("SG_COMPILER") else ROOT / "interpreter" / "target" / "release" / "sg"
 MACOS = sys.platform == "darwin"
 # Far longer than any case takes; a run still going then waits for something that never comes.
 HUNG_SECONDS = 300
@@ -1050,8 +1054,9 @@ def make_inputs():
     (OUT / "empty.txt").write_bytes(b"")
 
 
-def build(trial):
-    """The programs of a trial: name of the build -> path of its executable."""
+def build(trial, only_sg=False):
+    """The programs of a trial: name of the build -> path of its executable; with `only_sg`, the
+    builds of SG alone, without Rust, Zig and the references (choice 2298)."""
     folder = TRIALS / trial
     out = OUT / trial
     out.mkdir(parents=True, exist_ok=True)
@@ -1074,6 +1079,8 @@ def build(trial):
     for name, flags in BUILD_FLAGS.get(full, {}).items():
         built[name] = built["SG"]
         BUILD_ARGS[name] = flags
+    if only_sg:
+        return built
     # From slice 180 on a trial is written in SG alone, without `rust/` and `zig/`.
     if not (folder / "rust").exists():
         if full in REFERENCES:
@@ -1495,6 +1502,7 @@ def main():
     parser.add_argument("trials", nargs="*", help="the trials to run (all when none)")
     parser.add_argument("--check", action="store_true", help="only check that the outputs are the same")
     parser.add_argument("--runs", type=int, default=5, help="runs of each case, the best kept")
+    parser.add_argument("--only", choices=["sg"], help="only the builds of SG, to hold one compiler to another")
     a = parser.parse_args()
     trials = a.trials or list(TRIALS_CASES)
     os.environ["TZ"] = "Europe/Istanbul"
@@ -1507,7 +1515,7 @@ def main():
     all_ok = True
     for trial in trials:
         cases = TRIALS_CASES[trial]
-        built = build(trial)
+        built = build(trial, a.only == "sg")
         notes = {}
         all_ok &= check(trial, built, cases["check"] + cases["measure"], notes)
         if all_ok and not a.check:
