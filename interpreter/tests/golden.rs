@@ -427,8 +427,10 @@ fn run_file(path: &Path) -> String {
             Err(sg::Stop::Exit(code)) => text.push_str(&exit_line(Some(code as i32))),
             Err(other) => text.push_str(&format!("{other:?}\n")),
         }
-        let within = format!("{}/", packages_root().display());
-        let text = with_slashes(&text.replace(&given.dir.display().to_string(), "{dir}").replace(&within, ""));
+        // On Windows the folder is written with `\` (`D:\a\packages\`) and the place of a panic, after
+        // `with_slashes`, with `/`: both forms are taken away.
+        let within = format!("{}/", packages_root().display()).replace('\\', "/");
+        let text = with_slashes(&text.replace(&given.dir.display().to_string(), "{dir}")).replace(&within, "");
         return default_compiler(&log_times(&text));
     }
     // A file named `tests_...` is run by the test command.
