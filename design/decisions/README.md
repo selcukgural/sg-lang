@@ -294,7 +294,7 @@ while the slice was built and how it was tested. This folder is that record, one
 | [The rule of speed](2026-11-27.md#the-rule-of-speed) | SG is held to safe Rust doing the same work; C is the yardstick | 2078 |
 | [The sentence and the tagline](2026-11-27.md#the-sentence-and-the-tagline) | Small like C, readable like C#, fast and memory safe like Rust; "Plain to read. Fast to run. Memory safe by design." (replaced by 2080) | 2079 |
 | [The tagline, again](2026-11-27.md#the-tagline-again) | "Small enough to know by heart. Safe and fast by construction."; no other language named | 2080 |
-| [The plain site](2026-11-27.md#the-plain-site) | Plain pages made by one script, a page for each word, manual pages, the wildcat logo; Docusaurus kept | 2081 |
+| [The plain site](2026-11-27.md#the-plain-site) | Plain pages made by one script, a page for each word, manual pages, the wildcat logo; Docusaurus kept (taken out by 2263) | 2081 |
 | [Help in the terminal](2026-11-27.md#help-in-the-terminal) | `sg help <name>` prints the page of a word from `sg` itself, with no network; the packages of the preview install the manual pages | 2082-2083 |
 | [The README and the shared card](2026-11-27.md#the-readme-and-the-shared-card) | The README: a paragraph, one program, the steps to build; the wildcat in the README and in the card a shared link shows | 2084 |
 | [`return` as an arm of a `match`](2026-11-27.md#return-as-an-arm-of-a-match) | `return` inside an expression: on the right of `??`, and as an arm of a `match` that gives a value too | 2085 |
@@ -316,3 +316,4 @@ while the slice was built and how it was tested. This folder is that record, one
 | [The commands](2026-11-28.md#the-commands) | A failed build says whose mistake it is, a shared library is linked by its own name, `sg build .` names the program after the folder, the program of tests refuses what it cannot read | 2230–2242 |
 | [The names of the language a program may take, and `private`](2026-11-28.md#the-names-of-the-language-a-program-may-take-and-private) | Only the words, `Result`, `Task` and `Func` keep their names; `std.X` reaches the language's; no `private` | 2250–2254 |
 | [Hints for likely mistakes, rows that fell behind, and an integer division](2026-11-28.md#hints-for-likely-mistakes-rows-that-fell-behind-and-an-integer-division) | Seven likely mistakes hinted, an unused `use` dimmed, `await` on the right of `??` compiled, an integer division into a `double` refused | 2255–2262 |
+| [Docusaurus taken out](2026-11-28.md#docusaurus-taken-out) | The Docusaurus site that no longer published anything leaves the repository; the plain site runs every check | 2263 |

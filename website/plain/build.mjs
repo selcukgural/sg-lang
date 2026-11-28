@@ -1,5 +1,5 @@
 // Builds the web site of SG into `build/`: plain pages made from Markdown, one stylesheet, two small scripts,
-// and the manual pages. It reads the same pages as the Docusaurus site (`../docs/`), the pages of the words of
+// and the manual pages. It reads the pages of `../docs/`, the pages of the words of
 // the language (`../words/`) and the front page (`home.html`); nothing is copied by hand.
 //
 // What it makes:
@@ -91,7 +91,7 @@ function addDoc(src, section, extra = {}) {
   const text = readFileSync(src, 'utf8');
   const { meta, body } = frontMatter(text);
   const rel = posixPath(relative(docs, src)).replace(/\.md$/, '');
-  // `book/07-ownership` is `book/ownership.html`, as on the Docusaurus site.
+  // `book/07-ownership` is `book/ownership.html`, as on the old Docusaurus site.
   const url = rel.split('/').map((part) => part.replace(/^\d+-/, '')).join('/') + '.html';
   const h1 = body.match(/^# (.+)$/m);
   const page = {

@@ -2,7 +2,7 @@
 // leaves them (the rule of keeping everything in step): `design/06-rust-to-sg.md` becomes
 // `docs/learn/for-rust.md`, and the pages of `benchmarks/` become the section Benchmarks. A link to
 // another page copied here stays a link on the site; any other link into the repository is made a link
-// to it on GitHub. Run before `start` and `build` (package.json).
+// to it on GitHub. Run by `npm run build` in `plain/`, before the pages are made.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, normalize, posix, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';

@@ -1,13 +1,15 @@
 # The plain site
 
 The web site of SG, [sg-lang.org](https://sg-lang.org): plain pages made from Markdown by one script (`build.mjs`),
-with one stylesheet, two small scripts and no framework. It reads the same pages as the Docusaurus site beside it
-(`../docs/`), which published sg-lang.org until 27 November 2026 and is kept, not published.
+with one stylesheet, two small scripts and no framework. It reads the pages written in `../docs/` and
+`../words/`. A Docusaurus site published sg-lang.org until 27 November 2026; it was taken out of the repository
+on 28 November 2026 (choice 2263).
 
     npm ci --ignore-scripts      # Node 22; one package, marked, pinned in package-lock.json
     npm run build                # the site, in build/ (runs ../scripts/sync-docs.mjs first)
-    npm run check                # runs every program of the word pages and the front page (needs a built `sg`),
-                                 # and reads the manual pages with mandoc, where it is installed
+    npm run check                # runs every program of the pages of ../docs/ and of the root README
+                                 # (../scripts/check-examples.mjs), then of the word pages and the front page
+                                 # (check.mjs; both need a built `sg`), and reads the manual pages with mandoc
     npm run serve                # build/ at http://127.0.0.1:8044
 
 What it makes, and from what:
@@ -45,7 +47,7 @@ What it makes, and from what:
   nothing sent anywhere.
 - **Headers.** `assets/_headers` allows the site only its own files: no script or style is written into a page,
   and `build.mjs` fails if one is.
-- **Old addresses.** `assets/_redirects` sends the addresses of the Docusaurus site (`/docs/learn/tour`) to the
+- **Old addresses.** `assets/_redirects` sends the addresses of the old Docusaurus site (`/docs/learn/tour`) to the
   same pages here (`/learn/tour`). An address with no page gets `404.html`, with status 404; its links start at
   the root, since it is served at any depth.
 - **Logo.** The wildcat (`../../brand/wildcat/`), with its ground taken out: a light and a dark version, and the

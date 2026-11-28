@@ -5,7 +5,8 @@
 // `main` that ends with an error); for both the ```text after it is how the output starts. ```sg test runs
 // its tests (`sg test`). ```sg nocheck is not run: a part of a program, or one that needs files beside it
 // (modules, a C file); keep those few. The program is written as `example.sg` in a folder of its own,
-// so the messages name that file. The root README of the repository is held to the same rules. `SG` names the sg program (../interpreter/target/release/sg by default).
+// so the messages name that file. The root README of the repository is held to the same rules. `plain/check.mjs`
+// runs the pages of the words and the front page. `SG` names the sg program (../interpreter/target/release/sg by default).
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -69,28 +70,6 @@ for (const page of [...pages(join(site, 'docs')), join(site, '..', 'README.md')]
       console.error(`${name}: prints otherwise.\nshown:\n${shown}\ngiven:\n${result.text}`);
     }
   });
-}
-// The programs on the front page, in `src/pages/index.js`: the sample prints what is shown, and the two mistakes
-// are refused with the messages shown, written for a file named `main.sg`.
-const index = readFileSync(join(site, 'src', 'pages', 'index.js'), 'utf8');
-const literal = (name) => {
-  const found = index.match(new RegExp(`const ${name} = [\`']([\\s\\S]*?)[\`'];`));
-  return found ? found[1].replaceAll('\\`', '`').replaceAll('\\$', '$') : null;
-};
-for (const [code, shown, refused] of [['sample', 'sampleOutput', false], ['mistake', 'mistakeMessage', true], ['dangle', 'dangleMessage', true]]) {
-  const program = literal(code);
-  if (program === null) continue;
-  programs += 1;
-  writeFileSync(join(work, 'main.sg'), program);
-  const result = run(['main.sg']);
-  const expected = literal(shown);
-  if (refused ? result.code === 0 : result.code !== 0) {
-    failures += 1;
-    console.error(`src/pages/index.js, \`${code}\`: the program ended with code ${result.code}:\n${result.text}`);
-  } else if (expected !== null && (refused ? !result.text.startsWith(expected) : result.text.trimEnd() !== expected)) {
-    failures += 1;
-    console.error(`src/pages/index.js, \`${code}\`: prints otherwise.\nshown:\n${expected}\ngiven:\n${result.text}`);
-  }
 }
 console.log(`${programs} programs of SG on the pages, ${failures} wrong`);
 process.exit(failures === 0 ? 0 : 1);
