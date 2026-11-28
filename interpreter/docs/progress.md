@@ -574,7 +574,7 @@ the lookups of fields and methods take half the time (a hundred million lookups 
 from 0.49, Rust's std 0.39). What is left of the gap to clox is in [the tables](../../benchmarks/programs.md#lox).
 
 Then the showcase (1895-1900): gifsicle written in SG, file by file, in [a repository of its
-own](https://github.com/selcukgural/sg-gifsicle) under gifsicle's license; its core gives what gifsicle 1.99 gives.
+own](https://github.com/sg-language/sg-gifsicle) under gifsicle's license; its core gives what gifsicle 1.99 gives.
 Slice 182 (1901) is the first gap it found: `isTerminal()` of every reader and writer, so that a tool can refuse to
 write bytes to a terminal, as gifsicle does. The port was finished the same day (resizing, colors, `--lossy`,
 `--transform-colormap`; the same bytes as gifsicle in 54,356 runs) and measured against gifsicle: 1.03 to 1.19 times
@@ -674,8 +674,8 @@ terminal it is; `process.takeTerminalReader()` reads what it shows, `takeTermina
 slice (2054) Linux starts such a program with `posix_spawn`, as it starts any other: 21% faster than with `fork`,
 1.06 times C started the same way. In the interpreter an async read or write of such a terminal, or of a pipe
 of another program, no longer holds the other tasks while it waits ([issue
-10](https://github.com/selcukgural/sg-lang/issues/10)), and `Stdout` and `Stderr` written into a pipe no one reads end
-the program as `print` and `printError` do, every time (2055, [issue 7](https://github.com/selcukgural/sg-lang/issues/7)).
+10](https://github.com/sg-language/sg-lang/issues/10)), and `Stdout` and `Stderr` written into a pipe no one reads end
+the program as `print` and `printError` do, every time (2055, [issue 7](https://github.com/sg-language/sg-lang/issues/7)).
 
 Slice 199 (2056-2065) watches folders. `Directory.watch(path)` and `Directory.watchAll(path)` give a
 `DirectoryWatcher` whose `next` and `nextAsync` give each change after the call: `Created`, `Deleted`, `Changed` or

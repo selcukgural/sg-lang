@@ -185,6 +185,6 @@ and Zig's `std.compress.flate`, on 100 MB of a log at level 6, SG compresses in 
 and of Zig and opens faster than both, in the time of `flate2` with `zlib-rs`, which compresses 1.7 times
 faster, writing 3 per cent more bytes ([the tables](../benchmarks/library.md#compression)). A program that
 needs zlib's speed calls zlib through C, as the
-[zlib example](https://github.com/selcukgural/sg-lang/tree/main/interpreter/examples/zlib) does.
+[zlib example](https://github.com/sg-language/sg-lang/tree/main/interpreter/examples/zlib) does.
 
 [Zip archives](./zip.md) are built on `Deflate`.

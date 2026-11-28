@@ -16,7 +16,7 @@ SG is built from source for now. You need Rust (stable) to build the `sg` comman
 programs, since `sg build` compiles through C:
 
 ```bash
-git clone https://github.com/selcukgural/sg-lang
+git clone https://github.com/sg-language/sg-lang
 cd sg-lang/interpreter
 cargo build --release
 ```

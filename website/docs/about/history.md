@@ -25,7 +25,7 @@ The plan is to write a well-known, widely used program in SG, one that has not b
 see how the claim holds on real software. The program is [gifsicle](https://www.lcdf.org/gifsicle/), the C tool
 that shrinks and edits GIF images: its work is bytes and bits, so it can be measured against the C original,
 and it has had a heap overflow of the kind SG rules out. It was written on 25 November 2026, after the trials of
-a GIF tool and of Lox, in [a repository of its own](https://github.com/selcukgural/sg-gifsicle): every option of
+a GIF tool and of Lox, in [a repository of its own](https://github.com/sg-language/sg-gifsicle): every option of
 gifsicle 1.99, `-j` on several threads with no lock among them, the same bytes in 58,767 runs against it, and
 1.01 to 1.31 times its time
 ([the measurements](../benchmarks/programs.md#gifsicle)). It found one gap in the language on the way,
@@ -34,7 +34,7 @@ gifsicle 1.99, `-j` on several threads with no lock among them, the same bytes i
 ## The full record
 
 Every slice and every choice is written down in the repository:
-[next steps](https://github.com/selcukgural/sg-lang/blob/main/design/next-steps.md) tells the slices in order,
-[how far it has come](https://github.com/selcukgural/sg-lang/blob/main/interpreter/docs/progress.md) says what each one built, and
-[the choices of each slice](https://github.com/selcukgural/sg-lang/blob/main/design/decisions/README.md) keeps every choice, day by day, with
+[next steps](https://github.com/sg-language/sg-lang/blob/main/design/next-steps.md) tells the slices in order,
+[how far it has come](https://github.com/sg-language/sg-lang/blob/main/interpreter/docs/progress.md) says what each one built, and
+[the choices of each slice](https://github.com/sg-language/sg-lang/blob/main/design/decisions/README.md) keeps every choice, day by day, with
 its number.
