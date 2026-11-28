@@ -111,17 +111,13 @@ fn full(root: &std::path::Path, rel: &[u8]) -> std::path::PathBuf {
     root.join(unsafe { std::ffi::OsStr::from_encoded_bytes_unchecked(rel) })
 }
 
-/// The node of an entry of a folder, which tells one file from another at the same name; 0 on
-/// Windows, where nothing asks for it.
+/// The node of an entry of a folder, which tells one file from another at the same name (0 on
+/// Windows, where nothing asks for it: see `listed`).
 #[cfg(unix)]
 fn node(entry: &std::fs::DirEntry) -> u64 {
     std::os::unix::fs::DirEntryExt::ino(entry)
 }
 
-#[cfg(windows)]
-fn node(_: &std::fs::DirEntry) -> u64 {
-    0
-}
 
 /// What is in the folder `rel` and in every folder in it, each name with its node and whether it
 /// is a folder handed to `on_item`, in the order of the bytes of the names in each folder;
@@ -131,11 +127,7 @@ fn node(_: &std::fs::DirEntry) -> u64 {
 fn scan(root: &std::path::Path, rel: &[u8], on_item: &mut dyn FnMut(&[u8], u64, bool), on_folder: &mut dyn FnMut(&[u8]) -> std::io::Result<bool>) -> std::io::Result<()> {
     let mut folders = vec![rel.to_vec()];
     while let Some(dir) = folders.pop() {
-        let Ok(entries) = std::fs::read_dir(full(root, &dir)) else { continue };
-        let mut found: Vec<(Vec<u8>, u64, bool)> = entries
-            .filter_map(Result::ok)
-            .map(|entry| (entry.file_name().as_encoded_bytes().to_vec(), node(&entry), entry.file_type().is_ok_and(|kind| kind.is_dir())))
-            .collect();
+        let Some(mut found) = listed(&full(root, &dir)) else { continue };
         found.sort();
         for (name, node, folder) in found {
             let child = join(&dir, &name);
@@ -146,6 +138,22 @@ fn scan(root: &std::path::Path, rel: &[u8], on_item: &mut dyn FnMut(&[u8], u64, 
         }
     }
     Ok(())
+}
+
+/// The names in the folder at `path`, each with its node and whether it is a folder and no link.
+#[cfg(not(windows))]
+fn listed(path: &std::path::Path) -> Option<Vec<(Vec<u8>, u64, bool)>> {
+    let entries = std::fs::read_dir(path).ok()?;
+    Some(entries.filter_map(Result::ok).map(|entry| (entry.file_name().as_encoded_bytes().to_vec(), node(&entry), entry.file_type().is_ok_and(|kind| kind.is_dir()))).collect())
+}
+
+/// The same on Windows, where a link to a folder is made as a folder that becomes a link after,
+/// and its change may be told between the two: the folder is opened without following a link,
+/// looked at through that handle and listed through it, so one that became a link is not read
+/// through it, whenever it became one; `None` for a link or what is not a folder.
+#[cfg(windows)]
+fn listed(path: &std::path::Path) -> Option<Vec<(Vec<u8>, u64, bool)>> {
+    system::listed(path)
 }
 
 /// A watcher: what it shares, and the side of the system, which stops when it is dropped.
@@ -813,6 +821,7 @@ mod system {
     type ReadChanges = unsafe extern "system" fn(Handle, *mut c_void, u32, i32, u32, *mut u32, *mut Overlapped, *const c_void, i32) -> i32;
 
     extern "system" {
+        fn GetFileInformationByHandleEx(handle: Handle, class: i32, info: *mut c_void, size: u32) -> i32;
         fn CreateEventW(attributes: *const c_void, manual: i32, initial: i32, name: *const u16) -> Handle;
         fn SetEvent(event: Handle) -> i32;
         fn ResetEvent(event: Handle) -> i32;
@@ -924,6 +933,51 @@ mod system {
             // SAFETY: made in `start`.
             unsafe { CloseHandle(self.stop) };
         }
+    }
+
+    /// `FileIdBothDirectoryInfo`: the next names of a folder opened, each a `FILE_ID_BOTH_DIR_INFO`.
+    const ID_BOTH_DIRECTORY_INFO: i32 = 10;
+    const OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    const FILE_READ_ATTRIBUTES: u32 = 0x80;
+
+    /// See `super::listed`.
+    pub(super) fn listed(path: &std::path::Path) -> Option<Vec<(Vec<u8>, u64, bool)>> {
+        use std::os::windows::fs::MetadataExt;
+        let folder = std::fs::OpenOptions::new()
+            .access_mode(FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES)
+            .share_mode(7)
+            .custom_flags(BACKUP_SEMANTICS | OPEN_REPARSE_POINT)
+            .open(path)
+            .ok()?;
+        // The metadata of an open file is read through its handle.
+        let attributes = folder.metadata().ok()?.file_attributes();
+        if attributes & ATTRIBUTE_DIRECTORY == 0 || attributes & ATTRIBUTE_REPARSE != 0 {
+            return None;
+        }
+        let mut block = vec![0u64; BLOCK / 8];
+        let mut found = Vec::new();
+        // SAFETY: the block holds `BLOCK` bytes, and the handle is open.
+        while unsafe { GetFileInformationByHandleEx(folder.as_raw_handle(), ID_BOTH_DIRECTORY_INFO, block.as_mut_ptr().cast(), BLOCK as u32) } != 0 {
+            // SAFETY: the system wrote the names into the block.
+            let bytes = unsafe { std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), BLOCK) };
+            let mut at = 0usize;
+            loop {
+                // `FILE_ID_BOTH_DIR_INFO`: the offset of the next, the attributes at 56, the
+                // length of the name at 60 and the name at 104.
+                let word = |i: usize| u32::from_ne_bytes(bytes[at + i..at + i + 4].try_into().expect("four bytes"));
+                let (next, attributes, length) = (word(0) as usize, word(56), word(60) as usize);
+                let name: Vec<u16> = bytes[at + 104..at + 104 + length].as_chunks::<2>().0.iter().map(|pair| u16::from_ne_bytes(*pair)).collect();
+                if name != [u16::from(b'.')] && name != [u16::from(b'.'), u16::from(b'.')] {
+                    let folder = attributes & ATTRIBUTE_DIRECTORY != 0 && attributes & ATTRIBUTE_REPARSE == 0;
+                    found.push((std::ffi::OsString::from_wide(&name).as_encoded_bytes().to_vec(), 0, folder));
+                }
+                if next == 0 {
+                    break;
+                }
+                at += next;
+            }
+        }
+        Some(found)
     }
 
     /// Whether the path is a folder and no link (a symbolic link or a junction).
