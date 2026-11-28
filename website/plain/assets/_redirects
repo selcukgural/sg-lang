@@ -14,5 +14,4 @@
 
 # Package addresses: `sg` fetches the package `sg-lang.org/NAME` from `https://sg-lang.org/NAME`, and git's
 # first request there is led to the repository of the package (choice 2268); git takes the rest from it.
-# redirect-test is a test of this path and will be removed.
-/redirect-test/info/refs   https://github.com/sg-language/redirect-test/info/refs   302
+# A package gets its line here when it becomes a repository of its own, at the preview.
