@@ -1,0 +1,5 @@
+error: `+=` needs a number on the left, found `int?`
+  --> error_compound_not_narrowed.sg:12:5
+ 12 |     count += 1
+    |     ^^^^^^^^^^
+  hint: test it first: `if count is not null { count += 1 }`

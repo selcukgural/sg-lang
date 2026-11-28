@@ -1,0 +1,54 @@
+// `+=` and the other compound assignments on a `T?` that a test narrowed to a number work as on
+// the number, and the narrowing stays, inside a loop too (2265).
+int? find(int k) {
+    if k > 0 {
+        return k
+    }
+    return null
+}
+
+long? big(long k) {
+    return k
+}
+
+void takes(int n) {
+    print(n)
+}
+
+void main() {
+    int? count = find(3)
+    if count is not null {
+        count += 1
+        count -= 2
+        count *= 10
+        count <<= 1
+        count |= 1
+        count %= 7
+        takes(count)
+        count += count
+        takes(count)
+        for i in 0..4 {
+            count += i
+        }
+        takes(count)
+        while count < 100 {
+            count *= 3
+        }
+        takes(count)
+    }
+    print(count ?? 0)
+
+    double? half = 1.5
+    if half is not null {
+        half += 2.25
+        half /= 2.0
+        print(half)
+    }
+
+    long? total = big(5)
+    int step = 3
+    if total is not null {
+        total += step
+        print(total)
+    }
+}

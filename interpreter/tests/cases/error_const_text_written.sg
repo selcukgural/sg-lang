@@ -1,0 +1,6 @@
+// `write` changes the text, so a const text is not written into (2264).
+const string Greeting = "hello"
+
+void main() {
+    Greeting.write(", world")
+}

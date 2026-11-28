@@ -1,0 +1,6 @@
+// `sort` changes the array, so a const array is not sorted in place (2264).
+const int[3] Order = { 3, 1, 2 }
+
+void main() {
+    Order.sort()
+}

@@ -1755,6 +1755,7 @@ pub fn check(prog: &mut Program, src: &str, tests: bool) -> Res<()> {
             null_under_condition: Vec::new(),
             equals_made: false,
             settling_recv: false,
+            const_texts: HashMap::new(),
             writing: false,
             written: Vec::new(),
             extern_arg: false,
@@ -1849,6 +1850,7 @@ pub fn check(prog: &mut Program, src: &str, tests: bool) -> Res<()> {
             null_under_condition: Vec::new(),
             equals_made: false,
             settling_recv: false,
+            const_texts: HashMap::new(),
             writing: false,
             written: Vec::new(),
             extern_arg: false,
@@ -2748,6 +2750,7 @@ fn check_tests(
             null_under_condition: Vec::new(),
             equals_made: false,
             settling_recv: false,
+            const_texts: HashMap::new(),
             writing: false,
             written: Vec::new(),
             extern_arg: false,
@@ -4803,6 +4806,9 @@ struct Checker<'a> {
     /// Set while `settle` looks at what is written in front of a dot: there an alias of a
     /// built-in type stands for the type (`Count.parse(text)`).
     settling_recv: bool,
+    /// Where a const text was put in place of its name (`Name` in `Name.clear()`), by the span
+    /// it was written at: the text is the const still, and is not changed.
+    const_texts: HashMap<(usize, usize), String>,
     consts: &'a ConstTable,
     /// The initializer of a const is being checked: what it is made of is known when the
     /// program is compiled.
@@ -5307,6 +5313,7 @@ impl<'a> Checker<'a> {
         match &base.kind {
             ExprKind::Var(name) if name != "this" && self.var_named(name).is_none() => self.const_named(name, base.span).ok().flatten().map(|_| name.clone()),
             ExprKind::Const(full) => Some(full.split('#').next().map(|name| short_name(name).to_string()).unwrap_or_default()),
+            ExprKind::Str(_) => self.const_texts.get(&(base.span.start, base.span.end)).cloned(),
             _ => None,
         }
     }
@@ -5627,7 +5634,10 @@ impl<'a> Checker<'a> {
         if is_var {
             if let Some(full) = self.const_named(&written.clone(), span)? {
                 expr.kind = match (&self.consts.types.get(&full), self.consts.values.get(&full)) {
-                    (_, Some((_, ConstVal::Str(text)))) => ExprKind::Str(text.clone()),
+                    (_, Some((_, ConstVal::Str(text)))) => {
+                        self.const_texts.insert((span.start, span.end), written.clone());
+                        ExprKind::Str(text.clone())
+                    }
                     _ => ExprKind::Const(full),
                 };
                 return Ok(());
@@ -7348,6 +7358,21 @@ impl<'a> Checker<'a> {
                 // so a borrow that the right side reads last ends before the write (`b = Box { n
                 // = r.n + 1 }`), and a borrow the place goes through must outlive the right side.
                 let (first_use, first_clash) = (self.borrows.uses.len(), self.borrows.clashes.len());
+                // `count += 1` on a `T?` a test narrowed to a number `T` is `count = count + 1`,
+                // which keeps what the test said (choice 2265). C's own integers are left to the
+                // message below, which says why `+=` is not defined for them.
+                if let (Some(bin), ExprKind::Var(name)) = (*op, &target.kind) {
+                    let narrowed = self.find(name).is_some_and(|var| match &var.declared {
+                        Ty::Nullable(inner) => var.current == **inner && matches!(&**inner, Ty::Float(_) | Ty::Int(_)) && !matches!(&**inner, Ty::Int(ty) if ty.is_c()),
+                        _ => false,
+                    });
+                    if narrowed {
+                        let span = Span { start: target.span.start, end: value.span.end };
+                        let right = std::mem::replace(value, Expr { kind: ExprKind::Null, span: value.span, ty: Ty::Void, moved: false });
+                        *value = Expr { kind: ExprKind::Binary(bin, Box::new(target.clone()), Box::new(right)), span, ty: Ty::Void, moved: false };
+                        *op = None;
+                    }
+                }
                 if op.is_none() {
                     if let Some((_, path)) = path_of(target) {
                         self.borrows.replaced.push((target.span, path));
@@ -7387,6 +7412,9 @@ impl<'a> Checker<'a> {
                             Ty::Read(_) if op.is_some() => {
                                 return Err(Diag::error(target.span, format!("`{name}` is a `read` borrow and cannot be written through")))
                             }
+                            // `count += 1` on a narrowed `T?` that was not made `count = count +
+                            // 1` above (C's `CLong`, a text): the message is about the `T`.
+                            Ty::Nullable(inner) if op.is_some() && var.current == **inner => var.current.clone(),
                             declared => declared.clone(),
                         }
                     }
@@ -7522,6 +7550,11 @@ impl<'a> Checker<'a> {
                         Ty::Shared(held, false) if matches!(**held, Ty::Int(_) | Ty::Float(_)) => diag.note("what a `shared` value holds is only read; a number that changes is `shared checked`, or `shared locked` for several tasks"),
                         // A number behind `new` (#37).
                         Ty::Ptr(inner) if inner.is_number() => number_behind_new(diag, inner),
+                        // A number that may be `null` is changed once a test says it is not
+                        // (choice 2265).
+                        Ty::Nullable(inner) if (matches!(&**inner, Ty::Float(_)) || matches!(&**inner, Ty::Int(ty) if !ty.is_c())) && matches!(target.kind, ExprKind::Var(_)) => {
+                            diag.hint(format!("test it first: `if {text} is not null {{ {text} {symbol}= {value_text} }}`"))
+                        }
                         _ => diag,
                     });
                 }
@@ -15763,6 +15796,8 @@ impl<'a> Checker<'a> {
         }
         // `Task.whenAll(tasks).wait()`: waits for the task of the call where it is written.
         let when = name == "wait" && is_when(recv);
+        // Asked before the receiver is checked, since a const text then becomes the text itself.
+        let constant = self.const_root(recv).is_some();
         let (recv_ty, mut writable, is_place) = match &recv.kind {
             ExprKind::Slice { .. } if matches!(name, "sort" | "reverse" | "copyFrom") => (recv.ty.clone(), true, false),
             _ if when => {
@@ -15773,7 +15808,9 @@ impl<'a> Checker<'a> {
             }
             _ => match self.place(recv)? {
                 Some((ty, writable)) => (ty, writable, true),
-                None => (self.expr(recv, None)?, true, false),
+                // A value made for the call may be changed by it; a const may not: the
+                // method would change a copy and the const would read as before.
+                None => (self.expr(recv, None)?, !constant, false),
             },
         };
         // A method of a struct or an array is lent its receiver, and a place in raw memory is
@@ -17456,8 +17493,10 @@ fn changed_in<'b>(block: &'b Block, names: &mut Vec<&'b str>) {
     for stmt in block {
         match &stmt.kind {
             StmtKind::Let { init, .. } => taken_in(init, names),
-            StmtKind::Assign { target, value, .. } => {
-                if let ExprKind::Var(name) = &target.kind {
+            // `count += 1` leaves a number, never `null`: a narrowed `count` stays narrowed
+            // (choice 2265).
+            StmtKind::Assign { target, op, value, .. } => {
+                if let (ExprKind::Var(name), None) = (&target.kind, op) {
                     names.push(name);
                 }
                 taken_in(target, names);

@@ -1,0 +1,9 @@
+// A method that changes its receiver is not called on a const: it would change a copy, and the
+// const would read as before (2264). A const text is put in place of its name, and is still a
+// const there.
+const string Name = "hello"
+
+void main() {
+    Name.clear()
+    print(Name)
+}

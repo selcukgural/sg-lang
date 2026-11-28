@@ -1,0 +1,5 @@
+error: `sort` changes the array, but it is reached through the const `Order`
+  --> error_const_array_sorted.sg:5:5
+ 5 |     Order.sort()
+   |     ^^^^^
+  hint: change a copy of it: `var copy = Order`

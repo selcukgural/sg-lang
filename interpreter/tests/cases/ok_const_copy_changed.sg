@@ -1,0 +1,27 @@
+// A const is read by any method, and a copy of it is changed (2264). A text made for the call
+// may be changed by it: nothing reads it afterwards.
+const string Name = "hello"
+const int[3] Order = { 3, 1, 2 }
+
+string made() {
+    return "made"
+}
+
+void main() {
+    print(Name.length())
+    print(Name.toUpper())
+    var copy = Name
+    copy.clear()
+    copy.write("changed")
+    print(copy)
+    print(Name)
+
+    var sorted = Order
+    sorted.sort()
+    print($"{sorted[0]} {sorted[1]} {sorted[2]}")
+    print($"{Order[0]} {Order[1]} {Order[2]}")
+    print(Order.length())
+
+    made().clear()
+    print("done")
+}

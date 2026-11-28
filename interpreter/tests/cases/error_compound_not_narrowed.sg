@@ -1,0 +1,13 @@
+// A `T?` that may be `null` is not changed with `+=`; the hint is the test that makes it a number
+// (2265).
+int? find(int k) {
+    if k > 0 {
+        return k
+    }
+    return null
+}
+
+void main() {
+    int? count = find(3)
+    count += 1
+}

@@ -1,0 +1,11 @@
+// A narrowed `CLong?` keeps the message of C's integers: `+=` is not defined for them (2265).
+CLong? find(CLong k) {
+    return k
+}
+
+void main() {
+    CLong? count = find(3)
+    if count is not null {
+        count += 1
+    }
+}

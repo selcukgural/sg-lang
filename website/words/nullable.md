@@ -406,7 +406,8 @@ error: operator `+` is not defined for `int?` and `int`
 ```
 
 An assignment of `null`, or of any `T?`, ends what the test said: `count` is an `int?` again. One of a `T` keeps
-it: after `count = 9`, `count + 1` is taken.
+it: after `count = 9`, `count + 1` is taken. So does `count += 1`, which is `count = count + 1`; on a `count`
+that no test narrowed it is refused, with the test as its hint.
 
 ### A `T?` as a condition
 

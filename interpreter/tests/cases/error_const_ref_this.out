@@ -1,0 +1,5 @@
+error: `bump` takes `ref this`, but this value is reached through the const `Origin`
+  --> error_const_ref_this.sg:18:5
+ 18 |     Origin.bump()
+    |     ^^^^^^
+  hint: change a copy of it: `var copy = Origin`

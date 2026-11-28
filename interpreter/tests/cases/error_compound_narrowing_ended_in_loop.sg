@@ -1,0 +1,18 @@
+// A loop that may give the variable a `T?` ends what the test said before the loop: on the next
+// round `count` may be `null` (2130, 2265).
+int? find(int k) {
+    if k > 0 {
+        return k
+    }
+    return null
+}
+
+void main() {
+    int? count = find(1)
+    if count is not null {
+        for i in 0..2 {
+            count += 1
+            count = find(i)
+        }
+    }
+}

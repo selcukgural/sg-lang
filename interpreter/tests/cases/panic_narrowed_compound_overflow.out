@@ -1,0 +1,5 @@
+panic: overflow: 2147483647 + 1 does not fit in int
+  --> panic_narrowed_compound_overflow.sg:9:9
+ 9 |         count += 1
+   |         ^^^^^^^^^^
+  hint: `tryAdd` gives `null` instead, and `wrappingAdd` wraps around

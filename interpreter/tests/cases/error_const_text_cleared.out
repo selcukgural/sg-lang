@@ -1,0 +1,5 @@
+error: `clear` changes the text, but it is reached through the const `Name`
+  --> error_const_text_cleared.sg:7:5
+ 7 |     Name.clear()
+   |     ^^^^
+  hint: change a copy of it: `var copy = Name`
