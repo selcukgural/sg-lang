@@ -17195,6 +17195,8 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
         unchecked: Vec::new(),
         break_to: None,
         guards: Vec::new(),
+        stmt_scope: None,
+        in_arm: 0,
         guard_decls: Vec::new(),
         reserving: None,
         sites: Vec::new(),
@@ -18921,6 +18923,12 @@ struct Emitter<'a> {
     /// The borrows of `shared checked` values (`sg_guard`) the statements being written have
     /// made so far, innermost statement last; each is let go at the end of what lent it.
     guards: Vec<String>,
+    /// The scope the statement being written stands in: the `Local` that lets go of one of its
+    /// borrows on a way out goes there, so that it outlives the arms the borrow was made in.
+    stmt_scope: Option<usize>,
+    /// How many values of arms (of `match`, `?:`, `select`) are being written in the statement:
+    /// what they lend is let go where the statement ends, not where the arm does.
+    in_arm: usize,
     /// Every borrow of the function being written: they are declared at its start, so that a
     /// way out from anywhere in it can let them go.
     guard_decls: Vec<String>,
@@ -22148,7 +22156,8 @@ impl<'a> Emitter<'a> {
         self.guards.push(name.clone());
         let line = format!("sg_unlend(&{name});");
         self.post.insert(post_from.min(self.post.len()), line.clone());
-        if let Some(scope) = self.scopes.last_mut() {
+        let at = self.stmt_scope.filter(|at| *at < self.scopes.len()).unwrap_or(self.scopes.len().wrapping_sub(1));
+        if let Some(scope) = self.scopes.get_mut(at) {
             scope.push(Local { name: String::new(), cname: name.clone(), ty: Ty::Void, gone: false, drop: Some(line) });
         }
         name
@@ -22287,7 +22296,11 @@ impl<'a> Emitter<'a> {
             return Ok(value);
         }
         let pre: String = self.pre.drain(before.0..).map(|line| format!("{line} ")).collect();
-        let post: String = self.post.drain(before.1..).map(|line| format!("{line} ")).collect();
+        // A borrow made in the part is let go with the statement, as in the interpreter: what
+        // it lent may still be used by the rest of the statement.
+        let (lets_go, post): (Vec<String>, Vec<String>) = self.post.drain(before.1..).partition(|line| lets_go_of_borrow(line));
+        self.post.extend(lets_go);
+        let post: String = post.into_iter().map(|line| format!("{line} ")).collect();
         let (ctype, temp) = (self.ctype(ty, span)?, self.temp());
         Ok(format!("({{ {pre}{ctype} {temp} = {value}; {post}{temp}; }})"))
     }
@@ -22451,16 +22464,27 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// Writes the lines that go after the statement and forgets them. In the value of an arm,
+    /// the borrows of `shared checked` values are kept for the end of the statement.
     fn flush_post(&mut self, pad: &str, out: &mut String) {
+        let kept = self.in_arm > 0;
+        let mut later = Vec::new();
         for line in self.post.drain(..) {
-            let _ = writeln!(out, "{pad}{line}");
+            match kept && lets_go_of_borrow(&line) {
+                true => later.push(line),
+                false => {
+                    let _ = writeln!(out, "{pad}{line}");
+                }
+            }
         }
+        self.post = later;
     }
 
     /// A statement. What it lent of `shared checked` values is let go at its end (the lines
     /// in `post`); the borrows are then forgotten.
     fn stmt(&mut self, stmt: &'a Stmt, depth: usize, out: &mut String) -> Res<()> {
         let from = self.guards.len();
+        let outer = (std::mem::replace(&mut self.stmt_scope, self.scopes.len().checked_sub(1)), std::mem::take(&mut self.in_arm));
         self.reserving = None;
         self.line_mark(stmt.span, out);
         let start = out.len();
@@ -22473,8 +22497,15 @@ impl<'a> Emitter<'a> {
             _ => false,
         };
         let written = self.stmt_in(stmt, depth, out);
+        (self.stmt_scope, self.in_arm) = outer;
         if named {
             self.loop_names.pop();
+        }
+        // What an arm lent and kept for the end of the statement is let go here.
+        let pending: Vec<String> = self.guards[from.min(self.guards.len())..].iter().map(|name| format!("sg_unlend(&{name});")).filter(|line| self.post.contains(line)).collect();
+        if !pending.is_empty() {
+            self.post.retain(|line| !pending.contains(line));
+            let _ = writeln!(out, "{}{}", "    ".repeat(depth), pending.join(" "));
         }
         if let (Some(stmts), Some(text)) = (&mut self.written_stmts, out.get(start..)) {
             stmts.push((stmt.span, self.in_func.clone(), text.to_string()));
@@ -24076,6 +24107,13 @@ impl<'a> Emitter<'a> {
 
     /// The value an arm of a `match` ends with, sent where the value of the `match` goes.
     fn arm_value(&mut self, value: &'a Expr, dest: &Dest, depth: usize, out: &mut String) -> Res<()> {
+        self.in_arm += 1;
+        let written = self.arm_value_in(value, dest, depth, out);
+        self.in_arm -= 1;
+        written
+    }
+
+    fn arm_value_in(&mut self, value: &'a Expr, dest: &Dest, depth: usize, out: &mut String) -> Res<()> {
         let pad = "    ".repeat(depth);
         match dest {
             // A `match` or a `?:` on the last line of an arm gives its value to the same place.
@@ -27898,7 +27936,10 @@ impl<'a> Emitter<'a> {
                 if kept {
                     self.scopes.pop();
                 }
-                (self.pre, self.post) = (pre, post);
+                // What the arms lent is let go with the statement.
+                let arms = std::mem::replace(&mut self.post, post);
+                self.pre = pre;
+                self.post.extend(arms);
                 written?;
                 // A value that owns something and has no name yet would be left behind.
                 if self.ways_out > ways_out && !head {
@@ -30155,4 +30196,9 @@ pub(crate) fn holds_many(ty: &Ty) -> bool {
         Ty::Nullable(inner) => holds_many(inner),
         _ => matches!(ty, Ty::List(_) | Ty::Map(..) | Ty::Set(_) | Ty::Array(..)),
     }
+}
+
+/// Whether a line of `post` lets go of a borrow of a `shared checked` value (`new_guard`).
+fn lets_go_of_borrow(line: &str) -> bool {
+    line.starts_with("sg_unlend(&sg_g")
 }

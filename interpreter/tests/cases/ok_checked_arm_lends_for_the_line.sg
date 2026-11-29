@@ -1,0 +1,45 @@
+// What an arm lends is lent until its statement ends, and let go on every way out of it: a
+// statement that leaves by `try` after an arm lent leaves nothing lent behind, and a loop of
+// such statements lends and lets go each time.
+struct Folder {
+    string name
+    List<FolderRef> children
+}
+
+alias FolderRef = shared checked Folder
+
+FolderRef make(string name) {
+    return new FolderRef { name = name.clone(), children = List<FolderRef>() }
+}
+
+void show(read FolderRef child, nint extra) {
+    print($"{child.name} {extra}")
+}
+
+Result<nint, string> check(bool fail) {
+    if fail {
+        return Error("no".clone())
+    }
+    return Ok(1)
+}
+
+Result<nint, string> step(FolderRef f, FolderRef g, bool fail) {
+    show(f.children.length() > 0 ? read f.children[0] : read g.children[0], try check(fail))
+    return Ok(2)
+}
+
+void main() {
+    var f = make("a")
+    f.children.add(make("c"))
+    var g = make("b")
+    g.children.add(make("d"))
+    var other = share f
+    print(step(share f, share g, true) is Error(_))
+    other.children.add(make("e"))
+    print(step(share f, share g, false) is Ok(_))
+    for i in 0..3 {
+        show(i % 2 == 0 ? read f.children[0] : read g.children[0], i)
+        other.children.add(make("x"))
+    }
+    print(other.children.length())
+}

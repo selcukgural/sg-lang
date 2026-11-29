@@ -214,7 +214,7 @@ fn warnings(stem: &str) -> Vec<String> {
 }
 
 /// gcc's warnings that are not true of the program they are listed with, and why.
-const GCC_SEES_WHAT_IS_NOT_THERE: [(&str, &str); 5] = [
+const GCC_SEES_WHAT_IS_NOT_THERE: [(&str, &str); 6] = [
     // `free` on the bytes of a constant text (`"y"`): a text is freed only when its capacity is
     // above 0, and a constant's is 0 (`SG_LIT`); gcc warns on the `free` behind the test. In
     // `ok_with` since `main` runs on a thread of its own (choice 1821), which changed what gcc
@@ -224,6 +224,9 @@ const GCC_SEES_WHAT_IS_NOT_THERE: [(&str, &str); 5] = [
     // A borrow of a `shared checked` value puts its guard, on the stack, on the value's list,
     // and takes it off again (`sg_unlend`) before the block ends; gcc does not follow it off.
     ("ok_folders", "dangling-pointer"),
+    // The same, for what an arm of `?:` lends: it is taken off at the end of the statement, and
+    // on the way out of a `try` in it, after a call gcc cannot see into.
+    ("ok_checked_arm_lends_for_the_line", "dangling-pointer"),
     // A read of more than 64 KB straight into the buffer, never taken for the 3-byte array
     // the program reads into: the length of the read is the buffer's.
     ("ok_text_blocks", "stringop-overflow"),
