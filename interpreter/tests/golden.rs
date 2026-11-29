@@ -2994,7 +2994,8 @@ impl Terminal {
 /// The official packages (choices 2266-2275): the table of the compiler that says which package a
 /// type is in (`OFFICIAL_PACKAGES`, for the hint of 2273) names each package of `packages/` and
 /// exactly the public types of its root files; each has the `package` line of its address; and none
-/// writes `unsafe`, so that a program takes them without allowing it.
+/// writes `unsafe`, so that a program takes them without allowing it, but `netoptions`, which calls
+/// the system's functions of sockets on a socket's handle (choice 2323) and whose tests allow it.
 #[test]
 fn official_packages_are_as_the_compiler_says() {
     let root = packages_root();
@@ -3014,11 +3015,16 @@ fn official_packages_are_as_the_compiler_says() {
                 continue;
             }
             let text = std::fs::read_to_string(&path).unwrap();
-            assert!(!text.split(|c: char| !c.is_alphanumeric()).any(|word| word == "unsafe"), "{} writes `unsafe`", path.display());
+            let writes_unsafe = text.split(|c: char| !c.is_alphanumeric()).any(|word| word == "unsafe");
+            assert_eq!(writes_unsafe, *name == "netoptions", "{} writes `unsafe`: {writes_unsafe}", path.display());
             for line in text.lines() {
                 let Some(rest) = line.strip_prefix("public struct ").or_else(|| line.strip_prefix("public enum ")) else { continue };
                 public.push(rest.split(|c: char| !c.is_alphanumeric()).next().unwrap().to_string());
             }
+        }
+        if *name == "netoptions" {
+            let tests = std::fs::read_to_string(folder.join("tests/sg.project")).unwrap();
+            assert!(tests.lines().any(|line| line == "require netoptions sg-lang.org/netoptions 0.1.0 unsafe"), "{tests}");
         }
         public.sort();
         let mut types: Vec<String> = types.iter().map(|ty| ty.to_string()).collect();

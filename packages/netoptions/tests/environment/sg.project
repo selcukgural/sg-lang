@@ -1,0 +1,5 @@
+// What the network of the machine it runs on decides: broadcast, multicast and link-local addresses,
+// run by `tests/cli.rs` (`datagrams_on_this_machine`) with what this machine has, interpreted and
+// compiled. The package calls the system's functions of sockets, so its `require` line ends in `unsafe`.
+require netoptions sg-lang.org/netoptions 0.1.0 unsafe
+local netoptions ../..

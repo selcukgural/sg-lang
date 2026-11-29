@@ -1,0 +1,474 @@
+// What a datagram socket of `std` does not set itself: sending to every host of a network
+// (broadcast), the time to live of what it sends, the sizes of the system's buffers, a port that
+// several programs share, and multicast. Each is one call of the system on the socket's handle
+// (`socket.handle()`), so this package declares the system's functions of sockets and calls them
+// inside `unsafe`; a program that takes it ends its `require` line in `unsafe`. The numbers the
+// systems give the options differ, and are set apart here by `OperatingSystem`.
+
+// A socket is a `long` here, as `handle()` gives it: a descriptor (`int`) on Linux and macOS, which
+// the processor passes in a register where the low 32 bits are read, and a `SOCKET` of 64 bits on
+// Windows. The functions of Winsock are only called on Windows, which links its library for every
+// program; `socket` and `close` only elsewhere, since `socket` gives an `int` there.
+extern {
+    int setsockopt(long socket, int level, int name, raw void value, int length)
+    int getsockopt(long socket, int level, int name, raw void value, ref int length)
+    int bind(long socket, raw void address, int length)
+    int socket(int family, int kind, int protocol)
+    int close(int fd)
+    long WSASocketW(int family, int kind, int protocol, raw void info, uint group, uint flags)
+    int closesocket(long socket)
+    int WSAStartup(ushort version, raw void data)
+}
+
+// The options of a datagram socket that are not multicast.
+public struct UdpOptions {
+    // Whether the socket may send to an address of every host of a network (`255.255.255.255`, or
+    // the last address of a network): off when a socket is made, and a send to one then is
+    // `PermissionDenied` (`SO_BROADCAST`).
+    public Result<void, IoError> setBroadcast(read UdpSocket socket, bool on) {
+        var n = names()
+        return setInt(socket, n.socketLevel, n.broadcast, flagOf(on))
+    }
+
+    // How many routers what the socket sends may pass, 1 to 255, for a datagram to one host (`IP_TTL`,
+    // `IPV6_UNICAST_HOPS`); a socket of v6 sets both, since it sends to v4 hosts too. Anything else is
+    // `InvalidInput`.
+    public Result<void, IoError> setTimeToLive(read UdpSocket socket, int hops) {
+        if hops < 1 || hops > 255 {
+            return Error(IoError.InvalidInput)
+        }
+        var n = names()
+        if !socket.localAddress().isV6() {
+            return setInt(socket, IpLevel, n.timeToLive, hops)
+        }
+        try setInt(socket, V6Level, n.v6Hops, hops)
+        // A socket of only v6 has no v4 part to set, which is no error.
+        _ = setInt(socket, IpLevel, n.timeToLive, hops)
+        return Ok()
+    }
+
+    // How many bytes the system keeps for datagrams that came and were not received yet
+    // (`SO_RCVBUF`): what does not fit is lost. The system may give more or less than asked, as
+    // `receiveBufferSize` says (Linux gives twice, up to what the machine allows). 0 or less is
+    // `InvalidInput`.
+    public Result<void, IoError> setReceiveBufferSize(read UdpSocket socket, nint bytes) {
+        return setSize(socket, names().receiveBuffer, bytes)
+    }
+
+    // How many bytes the system keeps for datagrams that were sent and have not gone out yet
+    // (`SO_SNDBUF`), as `setReceiveBufferSize` does.
+    public Result<void, IoError> setSendBufferSize(read UdpSocket socket, nint bytes) {
+        return setSize(socket, names().sendBuffer, bytes)
+    }
+
+    // The size of the buffer for datagrams that came, as the system gives it.
+    public Result<nint, IoError> receiveBufferSize(read UdpSocket socket) {
+        var n = names()
+        return Ok((nint)(try getInt(socket, n.socketLevel, n.receiveBuffer)))
+    }
+
+    // The size of the buffer for datagrams that are sent, as the system gives it.
+    public Result<nint, IoError> sendBufferSize(read UdpSocket socket) {
+        var n = names()
+        return Ok((nint)(try getInt(socket, n.socketLevel, n.sendBuffer)))
+    }
+
+    // A socket at `host:port`, as `UdpSocket.bind` takes it, that other sockets of this program and
+    // of other programs may be bound to as well, each made by `bindShared`: each gets a copy of a
+    // datagram sent to a multicast group they joined (as several programs listen on port 5353 for
+    // mDNS); which one gets a datagram sent to one host, the system chooses. Linux sets
+    // `SO_REUSEADDR`, macOS `SO_REUSEADDR` and `SO_REUSEPORT`. On Windows `SO_REUSEADDR` also lets a
+    // program that is not this one take the port and the datagrams sent to it; `UdpSocket.bind`
+    // does not share its port.
+    public Result<UdpSocket, IoError> bindShared(read string address) {
+        var at = try addressOf(address)
+        var n = names()
+        var place = byte[28]
+        var length = writeAddress(ref place, 0, at, n)
+        var family = FamilyV4
+        if at.isV6() {
+            family = n.familyV6
+        }
+        long handle = -1
+        if OperatingSystem.isWindows() {
+            var data = byte[512]
+            _ = unsafe WSAStartup(0x0202, (raw void)data.pointer())
+            // WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT, as `std` makes a socket.
+            handle = unsafe WSASocketW(family, Datagram, UdpProtocol, null, 0, 0x81)
+        } else if OperatingSystem.isLinux() {
+            // SOCK_CLOEXEC: not handed to programs this one starts.
+            handle = (long)unsafe socket(family, Datagram | 0x80000, 0)
+        } else {
+            handle = (long)unsafe socket(family, Datagram, 0)
+        }
+        if handle == -1 {
+            return Error(lastError())
+        }
+        match shareAndBind(handle, ref place, length, at, n) {
+            Ok => {}
+            Error(cause) => {
+                closeHandle(handle)
+                return Error(cause)
+            }
+        }
+        return unsafe UdpSocket.fromHandle(handle)
+    }
+}
+
+// Multicast: a group of hosts that one datagram reaches (`224.0.0.0` to `239.255.255.255`, and the
+// v6 addresses that start with `ff`).
+public struct Multicast {
+    // Receives what is sent to `group` from now on, through the interface named (`"en0"`, or its
+    // number) or through the one the system chooses (`null`). The port of `group` is not looked at:
+    // the socket's own port is. An address that is not of a group is `InvalidInput`, an interface the
+    // machine has not `NotFound`. A v4 group on a socket bound to `[::]` is joined as the system
+    // allows (Linux and Windows do, macOS does not).
+    public Result<void, IoError> join(read UdpSocket socket, SocketAddress group, read string? throughInterface) {
+        return membership(socket, group, throughInterface, true)
+    }
+
+    // Receives no more of `group` through that interface, as `join` named them.
+    public Result<void, IoError> leave(read UdpSocket socket, SocketAddress group, read string? throughInterface) {
+        return membership(socket, group, throughInterface, false)
+    }
+
+    // How many routers what the socket sends to a group may pass, 0 to 255: 1 when a socket is made
+    // (the network it is on), 0 for this machine alone (`IP_MULTICAST_TTL`, `IPV6_MULTICAST_HOPS`).
+    public Result<void, IoError> setHops(read UdpSocket socket, int hops) {
+        if hops < 0 || hops > 255 {
+            return Error(IoError.InvalidInput)
+        }
+        var n = names()
+        return setBoth(socket, n.multicastHops, n.v6MulticastHops, hops)
+    }
+
+    // Whether what the socket sends to a group comes back to the sockets of this machine that joined
+    // it, this one too: on when a socket is made (`IP_MULTICAST_LOOP`, `IPV6_MULTICAST_LOOP`).
+    public Result<void, IoError> setLoop(read UdpSocket socket, bool on) {
+        var n = names()
+        return setBoth(socket, n.multicastLoop, n.v6MulticastLoop, flagOf(on))
+    }
+
+    // The interface what the socket sends to a group goes out through, by its name or its number;
+    // one the machine has not is `NotFound`. Without it the system chooses by its routes.
+    public Result<void, IoError> setInterface(read UdpSocket socket, read string name) {
+        var index = try interfaceOf(name)
+        var n = names()
+        var v6 = socket.localAddress().isV6()
+        if v6 {
+            try setInt(socket, V6Level, n.v6MulticastInterface, (int)index)
+        }
+        // v4 by the number of the interface: Linux takes a `struct ip_mreqn`, macOS has an option of
+        // its own (`IP_MULTICAST_IFINDEX`), Windows reads an address in 0.0.0.0/8 as the number.
+        Result<void, IoError> done = Ok()
+        if OperatingSystem.isLinux() {
+            var request = byte[12]
+            putInt(ref request, 8, (int)index)
+            done = setBytes(socket, IpLevel, n.multicastInterface, ref request, 12)
+        } else if OperatingSystem.isWindows() {
+            var value = byte[4]
+            putBigEndian(ref value, 0, index)
+            done = setBytes(socket, IpLevel, n.multicastInterface, ref value, 4)
+        } else {
+            done = setInt(socket, IpLevel, n.multicastInterface, (int)index)
+        }
+        if v6 {
+            // A socket of only v6 has no v4 part to set.
+            return Ok()
+        }
+        return done
+    }
+}
+
+// The levels and the numbers of the options, as each system gives them.
+struct Names : Copyable {
+    int socketLevel
+    int broadcast
+    int reuseAddress
+    // 0 where there is none (Linux shares a datagram port with `SO_REUSEADDR` alone, Windows has none).
+    int reusePort
+    int receiveBuffer
+    int sendBuffer
+    int timeToLive
+    int multicastInterface
+    int multicastHops
+    int multicastLoop
+    int v6Hops
+    int v6MulticastInterface
+    int v6MulticastHops
+    int v6MulticastLoop
+    int v6Only
+    // `MCAST_JOIN_GROUP` and `MCAST_LEAVE_GROUP`, for a v4 group through a named interface.
+    int joinGroup
+    int leaveGroup
+    // `IP_ADD_MEMBERSHIP` and `IP_DROP_MEMBERSHIP`, for a v4 group through the interface the system
+    // chooses: macOS refuses `MCAST_JOIN_GROUP` without an interface.
+    int addMembership
+    int dropMembership
+    // `IPV6_JOIN_GROUP` and `IPV6_LEAVE_GROUP` (Linux's `IPV6_ADD_MEMBERSHIP` and `IPV6_DROP_MEMBERSHIP`).
+    int v6Join
+    int v6Leave
+    int familyV6
+    // Where the address of a `struct group_req` starts, and how long one is: macOS packs it to 4 bytes.
+    nint groupAt
+    int groupLength
+}
+
+const int IpLevel = 0
+const int V6Level = 41
+const int FamilyV4 = 2
+const int Datagram = 2
+const int UdpProtocol = 17
+
+Names names() {
+    if OperatingSystem.isLinux() {
+        return Names {
+            socketLevel = 1, broadcast = 6, reuseAddress = 2, reusePort = 0, receiveBuffer = 8, sendBuffer = 7,
+            timeToLive = 2, multicastInterface = 32, multicastHops = 33, multicastLoop = 34,
+            v6Hops = 16, v6MulticastInterface = 17, v6MulticastHops = 18, v6MulticastLoop = 19, v6Only = 26,
+            joinGroup = 42, leaveGroup = 45, addMembership = 35, dropMembership = 36, v6Join = 20, v6Leave = 21,
+            familyV6 = 10, groupAt = 8, groupLength = 136,
+        }
+    }
+    if OperatingSystem.isMacOS() {
+        return Names {
+            socketLevel = 0xffff, broadcast = 0x20, reuseAddress = 4, reusePort = 0x200, receiveBuffer = 0x1002, sendBuffer = 0x1001,
+            timeToLive = 4, multicastInterface = 0x42, multicastHops = 10, multicastLoop = 11,
+            v6Hops = 4, v6MulticastInterface = 9, v6MulticastHops = 10, v6MulticastLoop = 11, v6Only = 27,
+            joinGroup = 80, leaveGroup = 81, addMembership = 12, dropMembership = 13, v6Join = 12, v6Leave = 13,
+            familyV6 = 30, groupAt = 4, groupLength = 132,
+        }
+    }
+    return Names {
+        socketLevel = 0xffff, broadcast = 0x20, reuseAddress = 4, reusePort = 0, receiveBuffer = 0x1002, sendBuffer = 0x1001,
+        timeToLive = 4, multicastInterface = 9, multicastHops = 10, multicastLoop = 11,
+        v6Hops = 4, v6MulticastInterface = 9, v6MulticastHops = 10, v6MulticastLoop = 11, v6Only = 27,
+        joinGroup = 41, leaveGroup = 42, addMembership = 12, dropMembership = 13, v6Join = 12, v6Leave = 13,
+        familyV6 = 23, groupAt = 8, groupLength = 136,
+    }
+}
+
+// The error the last call of the system left: Winsock's on Windows, `errno` elsewhere.
+IoError lastError() {
+    if OperatingSystem.isWindows() {
+        return IoError.fromCode(C.lastError())
+    }
+    return IoError.fromErrno(C.errno())
+}
+
+int flagOf(bool on) {
+    if on {
+        return 1
+    }
+    return 0
+}
+
+Result<void, IoError> setInt(read UdpSocket socket, int level, int name, int value) {
+    var cell = int[1]
+    cell[0] = value
+    var done = unsafe setsockopt(socket.handle(), level, name, (raw void)cell.pointer(), 4)
+    if done != 0 {
+        return Error(lastError())
+    }
+    return Ok()
+}
+
+Result<void, IoError> setBytes(read UdpSocket socket, int level, int name, ref byte[] value, int length) {
+    var done = unsafe setsockopt(socket.handle(), level, name, (raw void)value.pointer(), length)
+    if done != 0 {
+        return Error(lastError())
+    }
+    return Ok()
+}
+
+Result<int, IoError> getInt(read UdpSocket socket, int level, int name) {
+    var cell = int[1]
+    var length = 4
+    var done = unsafe getsockopt(socket.handle(), level, name, (raw void)cell.pointer(), ref length)
+    if done != 0 {
+        return Error(lastError())
+    }
+    return Ok(cell[0])
+}
+
+Result<void, IoError> setSize(read UdpSocket socket, int name, nint bytes) {
+    if bytes < 1 || bytes > 0x7fffffff {
+        return Error(IoError.InvalidInput)
+    }
+    return setInt(socket, names().socketLevel, name, (int)bytes)
+}
+
+// A multicast option of v4 and its v6 kin: a socket of v6 sets both, since it sends to v4 groups too.
+Result<void, IoError> setBoth(read UdpSocket socket, int v4, int v6, int value) {
+    if !socket.localAddress().isV6() {
+        return setInt(socket, IpLevel, v4, value)
+    }
+    try setInt(socket, V6Level, v6, value)
+    // A socket of only v6 has no v4 part to set, which is no error.
+    _ = setInt(socket, IpLevel, v4, value)
+    return Ok()
+}
+
+Result<void, IoError> membership(read UdpSocket socket, SocketAddress group, read string? throughInterface, bool join) {
+    if !isGroup(group) {
+        return Error(IoError.InvalidInput)
+    }
+    uint index = 0
+    if throughInterface is not null {
+        index = try interfaceOf(throughInterface)
+    }
+    var n = names()
+    var host = group.hostBytes()
+    if group.isV6() {
+        // `struct ipv6_mreq`: the group, then the number of the interface (0: the system chooses).
+        var request = byte[20]
+        for i in 0..16 {
+            request[i] = host[i]
+        }
+        putInt(ref request, 16, (int)index)
+        var option = n.v6Leave
+        if join {
+            option = n.v6Join
+        }
+        return setBytes(socket, V6Level, option, ref request, 20)
+    }
+    if index == 0 {
+        // `struct ip_mreq`: the group, then 0.0.0.0, any interface.
+        var request = byte[8]
+        for i in 0..4 {
+            request[i] = host[i]
+        }
+        var option = n.dropMembership
+        if join {
+            option = n.addMembership
+        }
+        return setBytes(socket, IpLevel, option, ref request, 8)
+    }
+    // `struct group_req`: the number of the interface, then the address of the group.
+    var request = byte[136]
+    putInt(ref request, 0, (int)index)
+    _ = writeAddress(ref request, n.groupAt, group, n)
+    var option = n.leaveGroup
+    if join {
+        option = n.joinGroup
+    }
+    return setBytes(socket, IpLevel, option, ref request, n.groupLength)
+}
+
+bool isGroup(SocketAddress at) {
+    var bytes = at.hostBytes()
+    if at.isV6() {
+        return bytes[0] == 0xff
+    }
+    return bytes[0] >= 224 && bytes[0] <= 239
+}
+
+// The number of the interface of that name, or the number written: the zone of a v6 address is
+// read by `std` the same way, from the name or the number.
+Result<uint, IoError> interfaceOf(read string name) {
+    if name.length() == 0 || name.contains(']') || name.contains('%') {
+        return Error(IoError.NotFound)
+    }
+    match SocketAddress.parse(read $"[fe80::1%{name}]:0".toString()) {
+        Ok(at) => return Ok(at.scope())
+        Error(_) => return Error(IoError.NotFound)
+    }
+}
+
+// `host:port` as `UdpSocket.bind` takes it: a number, `localhost` (the v4 loopback), or no host
+// (every v4 address of the machine); anything else is `HostNotFound`, as it is for `bind`.
+Result<SocketAddress, IoError> addressOf(read string address) {
+    var text = ""
+    if address.startsWith(':') {
+        text.write($"0.0.0.0{address}")
+    } else if address.startsWith("localhost:") {
+        text.write($"127.0.0.1{address[9..]}")
+    } else {
+        text.write(address)
+    }
+    match SocketAddress.parse(read text) {
+        Ok(at) => return Ok(at)
+        Error(_) => return Error(IoError.HostNotFound)
+    }
+}
+
+// The system's `struct sockaddr_in` or `sockaddr_in6` of an address, written at `at`: how long it is.
+int writeAddress(ref byte[] into, nint at, SocketAddress address, Names n) {
+    var length = 16
+    var family = FamilyV4
+    if address.isV6() {
+        length = 28
+        family = n.familyV6
+    }
+    if OperatingSystem.isMacOS() {
+        into[at] = (byte)length
+        into[at + 1] = (byte)family
+    } else {
+        into[at] = (byte)family
+        into[at + 1] = 0
+    }
+    var port = (uint)address.port()
+    into[at + 2] = (byte)(port >> 8)
+    into[at + 3] = (byte)(port & 0xff)
+    var host = address.hostBytes()
+    if !address.isV6() {
+        for i in 0..4 {
+            into[at + 4 + i] = host[i]
+        }
+        return length
+    }
+    for i in 0..16 {
+        into[at + 8 + i] = host[i]
+    }
+    putInt(ref into, at + 24, (int)address.scope())
+    return length
+}
+
+// A number of 32 bits as the processor keeps it: first byte lowest, on every machine SG runs on.
+void putInt(ref byte[] into, nint at, int value) {
+    var bits = (uint)value
+    for i in 0..4 {
+        into[at + i] = (byte)((bits >> (uint)(8 * i)) & 0xff)
+    }
+}
+
+void putBigEndian(ref byte[] into, nint at, uint value) {
+    for i in 0..4 {
+        into[at + i] = (byte)((value >> (uint)(24 - 8 * i)) & 0xff)
+    }
+}
+
+// Shares the port of the socket, takes v4 too on `[::]` (as `UdpSocket.bind` does), and binds it.
+Result<void, IoError> shareAndBind(long handle, ref byte[] place, int length, SocketAddress at, Names n) {
+    try setOn(handle, n.socketLevel, n.reuseAddress)
+    if n.reusePort != 0 {
+        try setOn(handle, n.socketLevel, n.reusePort)
+    }
+    if at.isV6() {
+        var off = int[1]
+        _ = unsafe setsockopt(handle, V6Level, n.v6Only, (raw void)off.pointer(), 4)
+    }
+    var done = unsafe bind(handle, (raw void)place.pointer(), length)
+    if done != 0 {
+        return Error(lastError())
+    }
+    return Ok()
+}
+
+Result<void, IoError> setOn(long handle, int level, int name) {
+    var one = int[1]
+    one[0] = 1
+    var done = unsafe setsockopt(handle, level, name, (raw void)one.pointer(), 4)
+    if done != 0 {
+        return Error(lastError())
+    }
+    return Ok()
+}
+
+void closeHandle(long handle) {
+    if OperatingSystem.isWindows() {
+        _ = unsafe closesocket(handle)
+    } else {
+        _ = unsafe close((int)handle)
+    }
+}

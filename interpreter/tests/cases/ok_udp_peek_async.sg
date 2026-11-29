@@ -1,0 +1,47 @@
+// `peekFrom` and `peek` give the next datagram and leave it in the socket (choice 2318): a receive
+// after gets the same bytes. One longer than the buffer is `MessageTooLong`, and stays too, for a
+// larger buffer to take; a receive with the small buffer then loses it, as a receive does. The
+// async versions wait, and a cancel ends the wait with nothing taken. (`ok_udp_peek` for the calls that
+// hold the thread.)
+async Result<void, IoError> main() {
+    var here = try UdpSocket.bind("127.0.0.1:0")
+    var there = try UdpSocket.bind("127.0.0.1:0")
+    var me = here.localAddress()
+    try await there.sendToAsync("first".asBytes(), me)
+    var small = byte[3]
+    var buffer = byte[16]
+    for _ in 0..2 {
+        match await here.peekFromAsync(ref small) {
+            Ok(got) => print($"small peek {got.count}")
+            Error(cause) => print($"small peek: {cause}")
+        }
+    }
+    var seen = try await here.peekFromAsync(ref buffer)
+    print($"{seen.count} {string.fromUtf8(buffer[..seen.count]) ?? "not text"} {seen.from == there.localAddress()}")
+    buffer = byte[16]
+    var taken = try await here.receiveFromAsync(ref buffer)
+    print($"{taken.count} {string.fromUtf8(buffer[..taken.count]) ?? "not text"} {taken.from == seen.from}")
+    var waiting = CancellationSource()
+    waiting.cancelAfter(100)
+    match await here.peekFromAsync(ref buffer, read waiting.token()) {
+        Ok(got) => print($"peeked {got.count} out of nothing")
+        Error(cause) => print($"nothing to peek: {cause}")
+    }
+    try await there.sendToAsync("long one".asBytes(), me)
+    match await here.receiveFromAsync(ref small) {
+        Ok(got) => print($"received {got.count}")
+        Error(cause) => print($"small receive: {cause}")
+    }
+    try await there.sendToAsync("".asBytes(), me)
+    var empty = try await here.peekAsync(ref buffer)
+    print($"empty peek {empty}")
+    empty = try await here.receiveAsync(ref buffer)
+    print($"empty receive {empty}")
+    try there.connect(me)
+    try here.connect(there.localAddress())
+    try await there.sendAsync("joined".asBytes())
+    var n = try await here.peekAsync(ref buffer)
+    var m = try await here.receiveAsync(ref buffer)
+    print($"connected {n} {m}")
+    return Ok()
+}

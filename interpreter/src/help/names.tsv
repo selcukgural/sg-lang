@@ -98,6 +98,7 @@ HttpRequest	library type	Types of the library	a type of the library, in HTTP		ht
 Instant	library type	Types of the library	a type of the library, in Time		https://sg-lang.org/library/time#instant
 IoError	library type	Types of the library	a type of the library, in Files and folders		https://sg-lang.org/library/files#ioerror
 List	library type	Types of the library	a list of items that grows, kept in one block of memory	list	https://sg-lang.org/reference/list
+Multicast	library type	Types of the library	a type of the library, in Socket options		https://sg-lang.org/library/packages/netoptions#multicast
 Path	library type	Types of the library	a type of the library, in Files and folders		https://sg-lang.org/library/files#path
 Percent	library type	Types of the library	a type of the library, in Hex, Base64 and percent		https://sg-lang.org/library/packages/encoding#percent
 Pipeline	library type	Types of the library	a type of the library, in Programs and the system		https://sg-lang.org/library/process#pipeline
@@ -110,6 +111,7 @@ StreamReader	library type	Types of the library	a type of the library, in Files a
 StreamWriter	library type	Types of the library	a type of the library, in Files and folders		https://sg-lang.org/library/files#streamwriter
 Task	library type	Types of the library	a type of the library, in Tasks		https://sg-lang.org/library/tasks#taskr
 TaskGroup	library type	Types of the library	a type of the library, in Tasks		https://sg-lang.org/library/tasks#taskgroup
+UdpOptions	library type	Types of the library	a type of the library, in Socket options		https://sg-lang.org/library/packages/netoptions#udpoptions
 Collections	module	Modules of the library	arrays, slices, List, HashMap and HashSet, with all their methods		https://sg-lang.org/library/collections
 Compression	module	Modules of the library	deflate, Zlib and Gzip, both ways, at once or as a stream; zlib's bytes at every level, and a limit on what is opened		https://sg-lang.org/library/packages/compression
 CRC-32 and Adler-32	module	Modules of the library	crc32, the checksum of gzip, PNG and ZIP, and Adler32, the checksum of zlib, at once or piece by piece		https://sg-lang.org/library/checksum
@@ -125,6 +127,7 @@ Random numbers	module	Modules of the library	random, a fast generator that a see
 Regular expressions	module	Modules of the library	regex, Match and Captures, patterns matched in a time that grows with the text and no more, in the official package regex		https://sg-lang.org/library/packages/regex
 SHA-256 and HMAC	module	Modules of the library	sha256, Hmac.sha256 and Bytes.equalInConstantTime, the hash and the keyed tag of the standards		https://sg-lang.org/library/hash
 Shells and terminals	module	Modules of the library	groups and sessions, a job put in front at the terminal, what became of a program with waitChange, and a program started at a pseudo terminal of its own		https://sg-lang.org/library/shells
+Socket options	module	Modules of the library	UdpOptions and Multicast, broadcast, the time to live, the buffers, a shared port and multicast of a datagram socket		https://sg-lang.org/library/packages/netoptions
 Tasks	module	Modules of the library	task, TaskGroup, Channel and Sender, shared locked values, atomics and cancellation, with their signatures		https://sg-lang.org/library/tasks
 Text	module	Modules of the library	string, read string and char, with every method they have		https://sg-lang.org/library/string
 The command line	module	Modules of the library	CommandLine and Arguments, the flags, options and words a program takes, read the GNU way		https://sg-lang.org/library/packages/commandline

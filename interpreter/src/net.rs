@@ -10,7 +10,7 @@
 use std::io;
 #[cfg(unix)]
 use std::net::ToSocketAddrs;
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV6, TcpListener, TcpStream, UdpSocket};
 #[cfg(unix)]
 use std::os::unix::io::AsRawFd;
 #[cfg(unix)]
@@ -226,21 +226,22 @@ pub fn unix_connect(path: &str) -> AtPath<TcpStream> {
 }
 
 /// An address as the language's own module gives it to the system: whether it is v6, the high and
-/// the low 64 bits of the host (a v4 host is the last 32 of `low`), and the port.
-pub fn address_of(v6: bool, high: u64, low: u64, port: u16) -> SocketAddr {
+/// the low 64 bits of the host (a v4 host is the last 32 of `low`), the port, and the zone of a v6
+/// host (the number of its interface, 0 for none).
+pub fn address_of(v6: bool, high: u64, low: u64, port: u16, scope: u32) -> SocketAddr {
     match v6 {
-        true => SocketAddr::new(IpAddr::V6(Ipv6Addr::from((u128::from(high) << 64) | u128::from(low))), port),
+        true => SocketAddr::V6(SocketAddrV6::new(Ipv6Addr::from((u128::from(high) << 64) | u128::from(low)), port, 0, scope)),
         false => SocketAddr::new(IpAddr::V4(Ipv4Addr::from(low as u32)), port),
     }
 }
 
-/// The four numbers of an address, as `address_of` takes them: v6 (1 or 0), high, low, port.
-pub fn bits_of(at: SocketAddr) -> [u64; 4] {
-    match at.ip() {
-        IpAddr::V4(ip) => [0, 0, u64::from(u32::from(ip)), u64::from(at.port())],
-        IpAddr::V6(ip) => {
-            let bits = u128::from(ip);
-            [1, (bits >> 64) as u64, bits as u64, u64::from(at.port())]
+/// The five numbers of an address, as `address_of` takes them: v6 (1 or 0), high, low, port, scope.
+pub fn bits_of(at: SocketAddr) -> [u64; 5] {
+    match at {
+        SocketAddr::V4(at) => [0, 0, u64::from(u32::from(*at.ip())), u64::from(at.port()), 0],
+        SocketAddr::V6(at) => {
+            let bits = u128::from(*at.ip());
+            [1, (bits >> 64) as u64, bits as u64, u64::from(at.port()), u64::from(at.scope_id())]
         }
     }
 }
@@ -257,6 +258,29 @@ pub fn udp_bind(at: SocketAddr) -> io::Result<UdpSocket> {
     let socket = crate::sys::net::udp(at)?;
     socket.set_nonblocking(true)?;
     Ok(socket)
+}
+
+/// `System.udpAdopt`: a socket a program made itself, taken as `udp_bind` makes one: it does not
+/// block, it is not handed to programs this one starts, and (on Windows) an unconnected one is not
+/// told of a datagram that came back undelivered. Whether it is v6; `InvalidInput` for a handle that
+/// is not a datagram socket of v4 or v6, which is left as it was.
+pub fn udp_adopt(fd: crate::sys::RawFd) -> io::Result<bool> {
+    let invalid = || io::Error::from(io::ErrorKind::InvalidInput);
+    if !crate::sys::is_datagram_socket(fd) {
+        return Err(invalid());
+    }
+    // SAFETY: the program gives the socket up to the `UdpSocket` it makes of it (`unsafe` in the
+    // program); it is not closed here, whatever happens.
+    let socket = std::mem::ManuallyDrop::new(unsafe { crate::sys::udp_of_fd(fd) });
+    let v6 = match socket.local_addr() {
+        Ok(SocketAddr::V6(_)) => true,
+        Ok(SocketAddr::V4(_)) => false,
+        // Windows gives no name to a socket not bound yet.
+        Err(_) => crate::sys::unbound_v6(fd).ok_or_else(invalid)?,
+    };
+    crate::sys::adopted(fd, socket.peer_addr().is_ok())?;
+    socket.set_nonblocking(true)?;
+    Ok(v6)
 }
 
 /// `System.lookup`: the addresses of a host name, in the order the system gives them; `None`

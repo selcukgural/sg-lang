@@ -7,7 +7,7 @@ its arithmetic checked, Zig with `ReleaseFast` and `ReleaseSafe`. The machine, t
 are in [How it is measured](method.md), and so are the rules of fairness (1554). `python3 trials/measure.py std/json`
 measures one module again.
 
-Not measured yet: `atomic`, `files`, `process`, `regex`, `signals`, `terminal`.
+Not measured yet: `atomic`, `files`, `netoptions`, `process`, `regex`, `signals`, `terminal`.
 
 <!-- site: leave out -->
 

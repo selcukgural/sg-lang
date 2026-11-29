@@ -5,18 +5,24 @@
 // the compiler's own, and only this module can call them.
 
 // Where a socket is: a v4 or a v6 address of a host, and a port. Written `1.2.3.4:53` and `[::1]:53`,
-// as `parse` reads it and as it is printed.
+// as `parse` reads it and as it is printed; a v6 host reached through one interface of the machine,
+// as a link-local one is, carries the number of the interface: `[fe80::1%3]:53`.
 public struct SocketAddress : Copyable, Equatable, Hashable, Formattable {
     // The 128 bits of a v6 address, the first 64 in `high`; a v4 address is the last 32 bits of `low`.
     ulong high
     ulong low
     // A v6 address: `[::ffff:1.2.3.4]:53` is not `1.2.3.4:53`, though it reaches the same host.
     bool v6
-    // 0 to 65535.
-    int number
+    // 0 to 65535, kept in 16 bits so that the address with its zone is 24 bytes.
+    ushort number
+    // The zone of a v6 host: the number of the interface it is reached through, 0 for none and for
+    // every v4 host.
+    uint zone
 
     // An address written as a number, with its port: `1.2.3.4:53` or `[::1]:53`. No name is looked
-    // up, so it never waits; anything else is `InvalidInput`. A name is looked up by `lookup`.
+    // up, so it never waits; anything else is `InvalidInput`. A name is looked up by `lookup`. A v6
+    // host may name its zone, by number or by the name of the interface: `[fe80::1%3]:53`,
+    // `[fe80::1%en0]:53`; the name is found on this machine, and one it has not is `InvalidInput`.
     public Result<SocketAddress, IoError> parse(read string text) {
         var colon = colonOf(text)
         if colon < 0 {
@@ -74,10 +80,40 @@ public struct SocketAddress : Copyable, Equatable, Hashable, Formattable {
 
     // The port: 0 to 65535.
     public int port(read this) {
-        return this.number
+        return (int)this.number
     }
 
-    // The host alone, without the port and without brackets: `1.2.3.4`, `::1`.
+    // Whether the host is a v6 address: `[::ffff:1.2.3.4]:53` is, `1.2.3.4:53` is not.
+    public bool isV6(read this) {
+        return this.v6
+    }
+
+    // The bytes of the host, first byte first, as they go over the network: 4 for a v4 address, 16
+    // for a v6 one.
+    public List<byte> hostBytes(read this) {
+        var bytes = List<byte>.withCapacity(16)
+        if !this.v6 {
+            for at in 0..4 {
+                bytes.add((byte)((this.low >> (ulong)(24 - 8 * at)) & 0xff))
+            }
+            return bytes
+        }
+        for at in 0..8 {
+            bytes.add((byte)((this.high >> (ulong)(56 - 8 * at)) & 0xff))
+        }
+        for at in 0..8 {
+            bytes.add((byte)((this.low >> (ulong)(56 - 8 * at)) & 0xff))
+        }
+        return bytes
+    }
+
+    // The zone of a v6 host, the number of the interface it is reached through (`3` of
+    // `[fe80::1%3]:53`): 0 when it has none, and for every v4 host.
+    public uint scope(read this) {
+        return this.zone
+    }
+
+    // The host alone, without the port and without brackets: `1.2.3.4`, `::1`, `fe80::1%3`.
     public string host(read this) {
         var host = Host { address = this }
         var text = ""
@@ -85,7 +121,7 @@ public struct SocketAddress : Copyable, Equatable, Hashable, Formattable {
         return text
     }
 
-    // `1.2.3.4:53`, `[::1]:53`.
+    // `1.2.3.4:53`, `[::1]:53`, `[fe80::1%3]:53`.
     public void format(read this, ref Formatter f) {
         if this.v6 {
             f.write('[')
@@ -97,12 +133,22 @@ public struct SocketAddress : Copyable, Equatable, Hashable, Formattable {
         }
     }
 
-    // The host, written where the address is written, so that nothing is made for it.
+    // The host, written where the address is written, so that nothing is made for it; the zone of a
+    // v6 host by its number, which is the same wherever the address is written (a name of an
+    // interface is asked of the system).
     void writeHost(read this, ref Formatter f) {
         if !this.v6 {
             writeDotted(this.low, ref f)
             return
         }
+        this.writeV6(ref f)
+        if this.zone != 0 {
+            f.write($"%{this.zone}")
+        }
+    }
+
+    // The groups of a v6 host.
+    void writeV6(read this, ref Formatter f) {
         // `::ffff:1.2.3.4`: a v4 address in a v6 one is written with its v4 part, as RFC 5952 asks.
         if this.high == 0 && this.low >> 32 == 0xffff {
             f.write("::ffff:")
@@ -148,14 +194,25 @@ public struct SocketAddress : Copyable, Equatable, Hashable, Formattable {
         }
     }
 
-    // A host written as a number: four parts of a v4 address, or the groups of a v6 one.
+    // A host written as a number: four parts of a v4 address, or the groups of a v6 one, which may
+    // name its zone after a `%`.
     Result<SocketAddress, IoError> numeric(read string host, int port) {
         var v4 = v4Of(host)
         if v4 >= 0 {
-            return Ok(SocketAddress { high = 0, low = (ulong)v4, v6 = false, number = port })
+            return Ok(SocketAddress { high = 0, low = (ulong)v4, v6 = false, number = (ushort)port, zone = 0 })
         }
         var groups = int[8]
-        if !v6Of(host, ref groups) {
+        uint zone = 0
+        var percent = host.indexOf('%') ?? -1
+        if percent >= 0 {
+            match zoneOf(host[percent + 1..]) {
+                Ok(found) => zone = found
+                Error(error) => return Error(error)
+            }
+            if !v6Of(host[..percent], ref groups) {
+                return Error(IoError.InvalidInput)
+            }
+        } else if !v6Of(host, ref groups) {
             return Error(IoError.InvalidInput)
         }
         ulong high = 0
@@ -164,24 +221,28 @@ public struct SocketAddress : Copyable, Equatable, Hashable, Formattable {
             high = high << 16 | (ulong)groups[at]
             low = low << 16 | (ulong)groups[at + 4]
         }
-        return Ok(SocketAddress { high = high, low = low, v6 = true, number = port })
+        return Ok(SocketAddress { high = high, low = low, v6 = true, number = (ushort)port, zone = zone })
     }
 
-    // The address the system gave, from `bits[at]` on: whether it is v6, its high and low bits, its port.
-    // A v4 address in a v6 one (`::ffff:1.2.3.4`), as a socket of every v6 address is given a v4 peer,
-    // is the v4 address it is (1969).
+    // The address the system gave, from `bits[at]` on: whether it is v6, its high and low bits, its port,
+    // its zone. A v4 address in a v6 one (`::ffff:1.2.3.4`), as a socket of every v6 address is given a
+    // v4 peer, is the v4 address it is (1969).
     SocketAddress given(read ulong[] bits, nint at) {
         if bits[at] == 1 && bits[at + 1] == 0 && bits[at + 2] >> 32 == 0xffff {
-            return SocketAddress { high = 0, low = bits[at + 2] & 0xffffffff, v6 = false, number = (int)bits[at + 3] }
+            return SocketAddress { high = 0, low = bits[at + 2] & 0xffffffff, v6 = false, number = (ushort)bits[at + 3], zone = 0 }
         }
-        return SocketAddress { high = bits[at + 1], low = bits[at + 2], v6 = bits[at] == 1, number = (int)bits[at + 3] }
+        uint zone = 0
+        if bits[at] == 1 {
+            zone = (uint)bits[at + 4]
+        }
+        return SocketAddress { high = bits[at + 1], low = bits[at + 2], v6 = bits[at] == 1, number = (ushort)bits[at + 3], zone = zone }
     }
 
     // The addresses `System.lookup` found, three numbers each (v6, high, low), with the port.
     void collect(read List<ulong> bits, int port, ref List<SocketAddress> found) {
         var at = 0
         while at + 2 < bits.length() {
-            found.add(SocketAddress { high = bits[at + 1], low = bits[at + 2], v6 = bits[at] == 1, number = port })
+            found.add(SocketAddress { high = bits[at + 1], low = bits[at + 2], v6 = bits[at] == 1, number = (ushort)port, zone = 0 })
             at += 3
         }
     }
@@ -189,7 +250,7 @@ public struct SocketAddress : Copyable, Equatable, Hashable, Formattable {
     // `stream.remoteAddress()` of a `TcpStream`: the address of the other side, which the system no
     // longer knows once that side has broken the connection off (`ConnectionReset`).
     Result<SocketAddress, IoError> remoteOf(read TcpStream stream) {
-        var bits = ulong[4]
+        var bits = ulong[5]
         if !System.streamAddress(stream, true, ref bits) {
             return Error(IoError.ConnectionReset)
         }
@@ -198,7 +259,7 @@ public struct SocketAddress : Copyable, Equatable, Hashable, Formattable {
 
     // `stream.localAddress()` of a `TcpStream`: the address of this side.
     SocketAddress localOf(read TcpStream stream) {
-        var bits = ulong[4]
+        var bits = ulong[5]
         _ = System.streamAddress(stream, false, ref bits)
         return SocketAddress.given(read bits, 0)
     }
@@ -243,18 +304,13 @@ public struct SocketAddress : Copyable, Equatable, Hashable, Formattable {
         return System.streamOption(stream, 2, ms)
     }
 
-    // Whether it is a v6 address, as the calls of the system are given it.
-    bool isV6(read this) {
-        return this.v6
-    }
-
     // The address as a v6 socket sends to it: a v4 one in a v6 one (`::ffff:1.2.3.4`), since a socket
     // of every v6 address gives its v4 peers as v4 (1969).
     SocketAddress inV6(read this) {
         if this.v6 {
             return this
         }
-        return SocketAddress { high = 0, low = 0xffff00000000 | this.low, v6 = true, number = this.number }
+        return SocketAddress { high = 0, low = 0xffff00000000 | this.low, v6 = true, number = this.number, zone = 0 }
     }
 }
 
@@ -285,16 +341,16 @@ public struct UdpSocket : Disposable {
         }
         var port = portOf(address, colon)
         var host = hostOf(address, colon)
-        var at = SocketAddress { high = 0, low = 0, v6 = false, number = port }
+        var at = SocketAddress { high = 0, low = 0, v6 = false, number = (ushort)port, zone = 0 }
         if host == "localhost" {
-            at = SocketAddress { high = 0, low = 0x7f000001, v6 = false, number = port }
+            at = SocketAddress { high = 0, low = 0x7f000001, v6 = false, number = (ushort)port, zone = 0 }
         } else if host.length() > 0 {
             match SocketAddress.numeric(host, port) {
                 Ok(found) => at = found
                 Error(_) => return Error(IoError.HostNotFound)
             }
         }
-        var fd = try System.udpBind(at.isV6(), at.high, at.low, at.number)
+        var fd = try System.udpBind(at.isV6(), at.high, at.low, (int)at.number, at.zone)
         return Ok(UdpSocket { fd = fd, v6 = at.isV6() })
     }
 
@@ -313,14 +369,14 @@ public struct UdpSocket : Disposable {
 
     // The address the socket is bound to: `0.0.0.0:5353` when it was bound to every address.
     public SocketAddress localAddress(read this) {
-        var bits = ulong[4]
+        var bits = ulong[5]
         _ = System.socketAddress(this.fd, false, ref bits)
         return SocketAddress.given(read bits, 0)
     }
 
     // The address `connect` gave the socket, or `null` when it has none.
     public SocketAddress? remoteAddress(read this) {
-        var bits = ulong[4]
+        var bits = ulong[5]
         if !System.socketAddress(this.fd, true, ref bits) {
             return null
         }
@@ -331,14 +387,14 @@ public struct UdpSocket : Disposable {
     // and nothing of it is sent.
     public Result<void, IoError> sendTo(read this, read byte[] bytes, SocketAddress to) {
         var at = this.target(to)
-        return System.udpSend(this.fd, bytes, true, at.isV6(), at.high, at.low, at.number)
+        return System.udpSend(this.fd, bytes, true, at.isV6(), at.high, at.low, (int)at.number, at.zone)
     }
 
     // The next datagram, into the buffer, with who sent it. A datagram longer than the buffer is
     // `MessageTooLong`, and is gone: the buffer is made as long as the longest message can be.
     public Result<Received, IoError> receiveFrom(read this, ref byte[] buffer) {
-        var bits = ulong[5]
-        try System.udpReceive(this.fd, ref buffer, ref bits)
+        var bits = ulong[6]
+        try System.udpReceive(this.fd, ref buffer, ref bits, false)
         return Ok(Received { count = (nint)bits[0], from = SocketAddress.given(read bits, 1) })
     }
 
@@ -348,18 +404,18 @@ public struct UdpSocket : Disposable {
     // it never waits. A second `connect` takes the place of the first.
     public Result<void, IoError> connect(read this, SocketAddress to) {
         var at = this.target(to)
-        return System.udpConnect(this.fd, at.isV6(), at.high, at.low, at.number)
+        return System.udpConnect(this.fd, at.isV6(), at.high, at.low, (int)at.number, at.zone)
     }
 
     // `sendTo` the address of `connect`.
     public Result<void, IoError> send(read this, read byte[] bytes) {
-        return System.udpSend(this.fd, bytes, false, false, 0, 0, 0)
+        return System.udpSend(this.fd, bytes, false, false, 0, 0, 0, 0)
     }
 
     // `receiveFrom` the address of `connect`: how many bytes came.
     public Result<nint, IoError> receive(read this, ref byte[] buffer) {
-        var bits = ulong[5]
-        try System.udpReceive(this.fd, ref buffer, ref bits)
+        var bits = ulong[6]
+        try System.udpReceive(this.fd, ref buffer, ref bits, false)
         return Ok((nint)bits[0])
     }
 
@@ -367,32 +423,109 @@ public struct UdpSocket : Disposable {
     // sends nothing.
     public async Result<void, IoError> sendToAsync(read this, read byte[] bytes, SocketAddress to, read CancellationToken token = CancellationToken.None) {
         var at = this.target(to)
-        return await System.udpSendAsync(this.fd, bytes, true, at.isV6(), at.high, at.low, at.number, read token)
+        return await System.udpSendAsync(this.fd, bytes, true, at.isV6(), at.high, at.low, (int)at.number, at.zone, read token)
     }
 
     // `receiveFrom` without holding the thread, for an async function. A cancel ends the wait at once;
     // a datagram that comes later stays for the next receive.
     public async Result<Received, IoError> receiveFromAsync(read this, ref byte[] buffer, read CancellationToken token = CancellationToken.None) {
-        var bits = ulong[5]
-        try await System.udpReceiveAsync(this.fd, ref buffer, ref bits, read token)
+        var bits = ulong[6]
+        try await System.udpReceiveAsync(this.fd, ref buffer, ref bits, false, read token)
         return Ok(Received { count = (nint)bits[0], from = SocketAddress.given(read bits, 1) })
     }
 
     // `send` without holding the thread, for an async function.
     public async Result<void, IoError> sendAsync(read this, read byte[] bytes, read CancellationToken token = CancellationToken.None) {
-        return await System.udpSendAsync(this.fd, bytes, false, false, 0, 0, 0, read token)
+        return await System.udpSendAsync(this.fd, bytes, false, false, 0, 0, 0, 0, read token)
     }
 
     // `receive` without holding the thread, for an async function.
     public async Result<nint, IoError> receiveAsync(read this, ref byte[] buffer, read CancellationToken token = CancellationToken.None) {
-        var bits = ulong[5]
-        try await System.udpReceiveAsync(this.fd, ref buffer, ref bits, read token)
+        var bits = ulong[6]
+        try await System.udpReceiveAsync(this.fd, ref buffer, ref bits, false, read token)
         return Ok((nint)bits[0])
+    }
+
+    // `receiveFrom` that leaves the datagram in the socket, for the next receive or peek to take
+    // again. One longer than the buffer is `MessageTooLong`, and stays.
+    public Result<Received, IoError> peekFrom(read this, ref byte[] buffer) {
+        var bits = ulong[6]
+        try System.udpReceive(this.fd, ref buffer, ref bits, true)
+        return Ok(Received { count = (nint)bits[0], from = SocketAddress.given(read bits, 1) })
+    }
+
+    // `receive` that leaves the datagram in the socket, as `peekFrom` does.
+    public Result<nint, IoError> peek(read this, ref byte[] buffer) {
+        var bits = ulong[6]
+        try System.udpReceive(this.fd, ref buffer, ref bits, true)
+        return Ok((nint)bits[0])
+    }
+
+    // `peekFrom` without holding the thread, for an async function.
+    public async Result<Received, IoError> peekFromAsync(read this, ref byte[] buffer, read CancellationToken token = CancellationToken.None) {
+        var bits = ulong[6]
+        try await System.udpReceiveAsync(this.fd, ref buffer, ref bits, true, read token)
+        return Ok(Received { count = (nint)bits[0], from = SocketAddress.given(read bits, 1) })
+    }
+
+    // `peek` without holding the thread, for an async function.
+    public async Result<nint, IoError> peekAsync(read this, ref byte[] buffer, read CancellationToken token = CancellationToken.None) {
+        var bits = ulong[6]
+        try await System.udpReceiveAsync(this.fd, ref buffer, ref bits, true, read token)
+        return Ok((nint)bits[0])
+    }
+
+    // The socket of the system, for a function of C to set what this type does not: a descriptor on
+    // Linux and macOS, a `SOCKET` on Windows. The `UdpSocket` still owns it and closes it where it
+    // ends; whatever is done with the number is done inside `unsafe`, by the code that does it.
+    public long handle(read this) {
+        return this.fd
+    }
+
+    // The datagram socket of the system that `handle` names, made by a function of C, as this
+    // program's own: it closes it where it ends, so nothing else may use or close it after. Written
+    // `unsafe UdpSocket.fromHandle(handle)`. A handle that is not a datagram socket of v4 or v6 is
+    // `InvalidInput`, and is left as it was, open.
+    public Result<UdpSocket, IoError> fromHandle(long handle) {
+        var v6 = try System.udpAdopt(handle)
+        return Ok(UdpSocket { fd = handle, v6 = v6 })
     }
 
     void dispose(ref this) {
         System.closeSocket(this.fd)
     }
+}
+
+// The zone written after the `%` of a v6 host: a number (`3`), or the name of an interface of this
+// machine (`en0`); none, a number past 32 bits, and a name the machine has not are `InvalidInput`.
+Result<uint, IoError> zoneOf(read string text) {
+    if text.length() == 0 {
+        return Error(IoError.InvalidInput)
+    }
+    var digits = true
+    for at in 0..text.length() {
+        if text[at] < '0' || text[at] > '9' {
+            digits = false
+        }
+    }
+    if !digits {
+        var found = System.interfaceIndex(text)
+        if found == 0 {
+            return Error(IoError.InvalidInput)
+        }
+        return Ok(found)
+    }
+    if text.length() > 10 {
+        return Error(IoError.InvalidInput)
+    }
+    ulong value = 0
+    for at in 0..text.length() {
+        value = value * 10 + (ulong)(text[at] - '0')
+    }
+    if value > 0xffffffff {
+        return Error(IoError.InvalidInput)
+    }
+    return Ok((uint)value)
 }
 
 // The position of the `:` before the port of `host:port`, when the port is a number up to 65535 and

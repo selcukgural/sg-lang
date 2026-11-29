@@ -466,7 +466,7 @@ pub(crate) fn udp_fd(socket: std::net::UdpSocket) -> RawFd {
 pub(crate) unsafe fn udp_of_fd(fd: RawFd) -> std::net::UdpSocket {
     super::net::udp_of(fd)
 }
-pub(crate) use super::net::keep_alive;
+pub(crate) use super::net::{adopted, interface_index, is_datagram_socket, keep_alive, unbound_v6};
 
 /// Whether `path` is a point of Windows that is not followed (`ERROR_CANT_ACCESS_FILE`), as the
 /// file of a socket of the machine is: std gives what the folder says of it, a file.
@@ -717,8 +717,9 @@ pub(crate) fn io_kind(code: i32) -> usize {
         // ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ERROR_INVALID_DRIVE, ERROR_BAD_NETPATH,
         // ERROR_BAD_NET_NAME
         2 | 3 | 15 | 53 | 67 => 0,
-        // ERROR_ACCESS_DENIED, ERROR_WRITE_PROTECT, ERROR_PRIVILEGE_NOT_HELD
-        5 | 19 | 1314 => 1,
+        // ERROR_ACCESS_DENIED, ERROR_WRITE_PROTECT, ERROR_PRIVILEGE_NOT_HELD, WSAEACCES (a broadcast
+        // without `SO_BROADCAST`, or a port another socket holds alone; EACCES elsewhere)
+        5 | 19 | 1314 | 10013 => 1,
         336 => 2,
         // ERROR_HANDLE_DISK_FULL, ERROR_DISK_FULL, ERROR_DISK_QUOTA_EXCEEDED
         39 | 112 | 1295 => 3,

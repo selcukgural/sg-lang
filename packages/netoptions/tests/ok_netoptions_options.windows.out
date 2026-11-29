@@ -1,0 +1,42 @@
+broadcast on and off
+time to live 0: invalid input
+time to live 1: set
+time to live 64: set
+time to live 255: set
+time to live 256: invalid input
+time to live -1: invalid input
+true
+true
+buffer 0: invalid input
+send buffer 0: invalid input
+buffer -5: invalid input
+send buffer -5: invalid input
+buffer 2147483648: invalid input
+send buffer 2147483648: invalid input
+v6: time to live, hops and loop set
+hops -1: invalid input
+hops 0: set
+hops 255: set
+hops 256: invalid input
+true
+UdpSocket.bind: address in use
+bindShared on a port of UdpSocket.bind: permission denied
+0.0.0.0
+127.0.0.1
+::
+example.com:53: host not found
+1.2.3.4: host not found
+:70000: host not found
+[::1]: host not found
+shared true
+a host is no group: invalid input
+a v6 host is no group: invalid input
+through no-such-interface0: not found
+sends through no-such-interface0: not found
+through %: not found
+sends through %: not found
+through ]: not found
+sends through ]: not found
+through 4294967296: not found
+sends through 4294967296: not found
+through no name: not found

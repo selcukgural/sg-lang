@@ -62,6 +62,7 @@ extern "system" {
     fn WSAGetLastError() -> c_int;
     fn WSASocketW(family: c_int, kind: c_int, protocol: c_int, info: *mut c_void, group: u32, flags: u32) -> Socket;
     fn setsockopt(s: Socket, level: c_int, name: c_int, value: *const c_char, len: c_int) -> c_int;
+    fn getsockopt(s: Socket, level: c_int, name: c_int, value: *mut c_char, len: *mut c_int) -> c_int;
     fn bind(s: Socket, name: *const u8, len: c_int) -> c_int;
     fn listen(s: Socket, backlog: c_int) -> c_int;
     fn accept(s: Socket, address: *mut u8, len: *mut c_int) -> Socket;
@@ -218,6 +219,67 @@ fn socket_of(number: i32) -> Socket {
 /// SAFETY: as `FromRawSocket`: the number is that of a socket open now, which the caller owns.
 pub(crate) unsafe fn udp_of(number: i32) -> UdpSocket {
     UdpSocket::from_raw_socket(socket_of(number) as u64)
+}
+
+#[link(name = "kernel32")]
+extern "system" {
+    fn SetHandleInformation(handle: *mut c_void, mask: u32, flags: u32) -> i32;
+}
+
+#[link(name = "iphlpapi")]
+extern "system" {
+    fn if_nametoindex(name: *const c_char) -> u32;
+}
+
+/// Whether `fd` is an open socket of datagrams (`SO_TYPE` is `SOCK_DGRAM`), for `System.udpAdopt`.
+pub(crate) fn is_datagram_socket(fd: i32) -> bool {
+    /// `SO_TYPE`.
+    const SO_TYPE: c_int = 0x1008;
+    start();
+    let (mut kind, mut len): (c_int, c_int) = (0, 4);
+    // SAFETY: `kind` is a whole `int` that lives across the call, and `len` says so.
+    let got = unsafe { getsockopt(socket_of(fd), SOL_SOCKET, SO_TYPE, (&mut kind as *mut c_int).cast(), &mut len) };
+    got == 0 && kind == SOCK_DGRAM
+}
+
+/// Whether a socket not bound yet, which has no name on Windows, is of v6 (`Some(true)`) or v4: the
+/// family in what Winsock says of its protocol (`SO_PROTOCOL_INFOW`); `None` for another.
+pub(crate) fn unbound_v6(fd: i32) -> Option<bool> {
+    /// `SO_PROTOCOL_INFOW`, which gives a `WSAPROTOCOL_INFOW` of 628 bytes, its `iAddressFamily` at 76.
+    const SO_PROTOCOL_INFOW: c_int = 0x2005;
+    let mut info = [0u8; 628];
+    let mut len: c_int = 628;
+    // SAFETY: `info` holds the 628 bytes `len` says.
+    if unsafe { getsockopt(socket_of(fd), SOL_SOCKET, SO_PROTOCOL_INFOW, info.as_mut_ptr().cast(), &mut len) } != 0 {
+        return None;
+    }
+    match i32::from_le_bytes([info[76], info[77], info[78], info[79]]) {
+        AF_INET6 => Some(true),
+        AF_INET => Some(false),
+        _ => None,
+    }
+}
+
+/// A socket the program made itself, taken by a `UdpSocket` as `udp` makes one: not handed to
+/// programs this one starts, and, unless it is connected, not told of a datagram that came back.
+pub(crate) fn adopted(fd: i32, connected: bool) -> io::Result<()> {
+    /// `HANDLE_FLAG_INHERIT`.
+    const INHERIT: u32 = 1;
+    let socket = socket_of(fd);
+    // SAFETY: the socket is open (its kind was just read); a socket is a handle of the kernel.
+    if unsafe { SetHandleInformation(socket as *mut c_void, INHERIT, 0) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    tell(socket, SIO_UDP_CONNRESET, connected);
+    tell(socket, SIO_UDP_NETRESET, false);
+    Ok(())
+}
+
+/// `System.interfaceIndex`: the number of the network interface of that name, 0 for none.
+pub(crate) fn interface_index(name: &str) -> u32 {
+    let Ok(name) = std::ffi::CString::new(name) else { return 0 };
+    // SAFETY: a text ended by a zero byte, which lives across the call.
+    unsafe { if_nametoindex(name.as_ptr()) }
 }
 
 /// A socket of the machine at a path (`AF_UNIX`, Windows 10 1803 and later): a listener of

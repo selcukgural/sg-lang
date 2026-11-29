@@ -95,6 +95,8 @@ The official packages, each taken with a `require` line ([how](./packages/index.
   and words read the GNU way.
 - [Normal forms of Unicode](./packages/unicode.md) (`unicode`): `Unicode.normalize` and `Unicode.isNormalized`,
   a text in NFC, NFD, NFKC or NFKD.
+- [Socket options](./packages/netoptions.md) (`netoptions`): `UdpOptions` and `Multicast`, broadcast, the time to
+  live, the buffers, a shared port and multicast of a datagram socket.
 
 The network (`TcpListener`, `TcpStream`, `UdpSocket`, `SocketAddress`, and `UnixListener` and `UnixStream`
 for sockets of the machine) does not have a page yet.

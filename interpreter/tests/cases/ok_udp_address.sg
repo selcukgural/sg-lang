@@ -1,15 +1,17 @@
 // A `SocketAddress` is read and written in SG: a v4 address, a v6 one with the longest run of
 // groups that are 0 written `::` (the first of the longest, and never one group alone), a v4
-// address inside a v6 one, and what is not an address. Two that are equal are the same in a set.
+// address inside a v6 one, a v6 one with the zone of its interface (by number; a name the machine
+// has not is no address), and what is not an address. Two that are equal are the same in a set, and
+// two zones are two addresses. The bytes of the host, first byte first.
 void main() {
-    var texts = "1.2.3.4:53 0.0.0.0:0 255.255.255.255:65535 [::1]:53 [::]:0 [2001:DB8::8a2e:370:7334]:443 [::ffff:10.0.0.1]:1 [1:0:0:2:0:0:0:3]:9 [1:0:0:2:2:0:0:3]:9 [1:2:3:4:5:6:7::]:1 [::1.2.3.4]:2 [1::]:5"
+    var texts = "1.2.3.4:53 0.0.0.0:0 255.255.255.255:65535 [::1]:53 [::]:0 [2001:DB8::8a2e:370:7334]:443 [::ffff:10.0.0.1]:1 [1:0:0:2:0:0:0:3]:9 [1:0:0:2:2:0:0:3]:9 [1:2:3:4:5:6:7::]:1 [::1.2.3.4]:2 [1::]:5 [fe80::1%3]:53 [FE80::2%4294967295]:7 [::ffff:1.2.3.4%2]:9"
     for text in texts.split(' ') {
         match SocketAddress.parse(text) {
             Ok(address) => print($"{text} -> {address}, host {address.host()}, port {address.port()}")
             Error(cause) => print($"{text} -> {cause}")
         }
     }
-    var wrong = "01.2.3.4:5 1.2.3:4 1.2.3.4.5:6 256.1.1.1:1 1.2.3.4:65536 1.2.3.4: 1.2.3.4 ::1:53 [1::2::3]:4 [1:2:3:4:5:6:7:8:9]:1 [12345::]:1 [::1.2.3]:1 [fe80::1%en0]:1 x:1 :53 [::1:53"
+    var wrong = "01.2.3.4:5 1.2.3:4 1.2.3.4.5:6 256.1.1.1:1 1.2.3.4:65536 1.2.3.4: 1.2.3.4 ::1:53 [1::2::3]:4 [1:2:3:4:5:6:7:8:9]:1 [12345::]:1 [::1.2.3]:1 [fe80::1%nosuch-interface]:1 [fe80::1%]:1 [fe80::1%4294967296]:1 [fe80::1%-1]:1 [1.2.3.4%1]:1 1.2.3.4%1:1 [%1]:1 x:1 :53 [::1:53"
     for text in wrong.split(' ') {
         match SocketAddress.parse(text) {
             Ok(address) => print($"{text} -> {address}")
@@ -28,6 +30,18 @@ void main() {
     print(seen.add(c))
     print(seen.add(d))
     print(seen.length())
+    var zoned = SocketAddress.parse("[fe80::1%3]:53") ?? panic("an address")
+    var other = SocketAddress.parse("[fe80::1%4]:53") ?? panic("an address")
+    var bare = SocketAddress.parse("[fe80::1]:53") ?? panic("an address")
+    print(zoned == other)
+    print(zoned == bare)
+    print(seen.add(zoned))
+    print(seen.add(other))
+    print(seen.add(bare))
+    print($"{zoned.scope()} {bare.scope()} {d.scope()} {zoned.isV6()} {d.isV6()} {c.isV6()}")
+    print(d.hostBytes())
+    print(zoned.hostBytes())
+    print(c.hostBytes())
     // A host written as a number is found without asking the system.
     match SocketAddress.lookup("[::1]:80") {
         Ok(found) => print($"{found}")

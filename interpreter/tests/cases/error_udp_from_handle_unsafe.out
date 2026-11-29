@@ -1,0 +1,5 @@
+error: `UdpSocket.fromHandle` takes the socket of the handle as its own and closes it when it ends, and the checker cannot see that nothing else uses or closes it, so it is written inside `unsafe`
+  --> error_udp_from_handle_unsafe.sg:5:21
+ 5 |     var other = try UdpSocket.fromHandle(socket.handle())
+   |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  hint: `unsafe UdpSocket.fromHandle(socket.handle())`, or `unsafe { ... }` around several statements
