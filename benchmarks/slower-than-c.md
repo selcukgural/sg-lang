@@ -210,7 +210,7 @@ without one has not been looked at since 27 November 2026.
   pointer local in safe code, and loads the list of frames, the frame and its `ip` at each byte. With `ip` in a
   local in both (choice 1894) the two take the same time.
 - **`lox`: calls and objects** (slice 181): `fib(35)` 0.820 s against 0.658, `trees` 1.597 against 1.129 in 100.7 MB
-  against 84.2: the checks, and an object as large as the largest variant of the enum `Obj`.
+  against 84.2: the checks, and an object as large as the largest variant of the enum `Obj`. What would fix the second: the large payloads of `Obj` (a class's and an instance's `HashMap`) held behind a `T*` in the program; values stored at the size of their own variant are not taken into the language (choice 2311).
 - **`gifsicle`: the LZW encoder** (sg-gifsicle, choices 1895-1905): reading and writing again, without
   options, against gifsicle 1.99 as Homebrew builds it (median of seven): a 4000 by 4000 GIF 0.108 s against
   0.096, 3000 by 3000 of noise 0.295 against 0.244, blocks 0.088 against 0.081; reading alone is at C's time

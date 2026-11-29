@@ -31,7 +31,9 @@ the enum's name: `Rect(w, h)`.
 
 An enum takes the room of its largest variant plus a small tag that says which one it holds. It lives
 where its variable is, with no allocation. So an enum cannot hold itself directly: a variant that carries the
-same enum points to it, `Expr* left`, or holds it in a `List`.
+same enum points to it, `Expr* left`, or holds it in a `List`. For the same reason, when one variant carries
+much more than the others, every value pays for it; holding that payload behind a pointer, `Table* methods`,
+keeps them all small.
 
 An enum has one owner and is moved like a struct, unless it is marked `Copyable`. It is printed only when it is
 `Formattable`, and compared with `==` only when it is `Equatable`. An enum may have methods, as a struct does,
