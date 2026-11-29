@@ -16,6 +16,10 @@ choice 2078). So an entry also says **why** SG is slower, one of:
 - **our library**: the way `std` or the runtime does the work costs more than it has to. Ours to mend;
 - **the system or the tools**: another C compiler, another kernel, a call the system does not have.
 
+Which bounds checks the C compiler left in a program, and on which lines of SG, is listed by
+`interpreter/bench/checks_left.py` ([how](method.md#the-checks-left)); before it, that took reading the assembly or
+timing a copy of the C without checks.
+
 An entry gets its **Why** when it is next looked at; nothing was measured again to give it one, and an entry
 without one has not been looked at since 27 November 2026.
 

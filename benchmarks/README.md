@@ -17,7 +17,7 @@ wins ([the rules](method.md#fairness)).
 | [Servers against Rust, Zig and C](server.md) | A store that speaks Redis's protocol, an HTTP server and a server of files with nginx beside it, on Linux, under one load: answers a second, p99 and p99.9, memory for each connection, idle and under load, the breaking point, and a run of 30 minutes |
 | [What the servers stand](robustness.md) | The same servers against clients that reset, close half, send a byte at a time, do not read, send what is not the protocol, outnumber the descriptors, and SIGTERM |
 | [Slower than C, and could be better](slower-than-c.md) | Every place where SG was found slower, and what would fix it |
-| [How it is measured](method.md) | The rules of fairness, the machines, the compilers, and how to run it all again |
+| [How it is measured](method.md) | The rules of fairness, the machines, the compilers, how to find the bounds checks left, and how to run it all again |
 
 ## At a glance: against C
 
@@ -84,7 +84,7 @@ memory each held, the size of each program, and the builds with checks are on th
 
 | Folder | What is in it |
 |---|---|
-| [`interpreter/bench/`](../interpreter/bench) | The programs against C, `name.sg` and `name.c`, and `run.py`, which measures them |
+| [`interpreter/bench/`](../interpreter/bench) | The programs against C, `name.sg` and `name.c`, `run.py`, which measures them, and `checks_left.py`, which lists the bounds checks left in a release build by line of SG ([how](method.md#the-checks-left)) |
 | [`trials/`](../trials/README.md) | The programs and the modules of `std` in SG, Rust and Zig, and `measure.py`, which measures them |
 
 How to run them again is at the end of [How it is measured](method.md#running-them-again).

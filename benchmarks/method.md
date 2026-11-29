@@ -74,6 +74,30 @@ the system's `cc` (Apple clang 21), Rust by its own LLVM (23.1), Zig 0.17.1 (LLV
 The modules of `std` were measured on the same machine on 21 November 2026, with macOS 27.2, Apple clang
 21.0, rustc 1.99.1 and Zig 0.17.1.
 
+## The checks left
+
+Every index and every range end of SG is checked in every build, and the C compiler takes away the checks it can
+prove are never taken. Where SG is slower, the first question is often whether a check is left in the loop.
+`interpreter/bench/checks_left.py` answers it: it builds the program as `sg build --release` does, with debug
+information, and lists each check left in the machine code by its line of SG, with the kind of check, how many
+copies are left (a function inlined in several places can leave one in each) and the functions they ended up in.
+It does not say how hot a check is; a profiler says that. It says whether a change (an `assert`, a slice taken once
+before the loop, a `for` over the items) took a check away ([choice 2308](../design/decisions/2026-11-29.md#checks-left)).
+
+```
+$ python3 bench/checks_left.py ../trials/lox/sg
+../trials/lox/sg/compiler.sg:124  range         1 copy   in errorAt
+../trials/lox/sg/compiler.sg:177  index       15 copies  in declaration ×2, emitLoop ×3, ...
+...
+463 checks left on 166 lines (llvm-symbolizer)
+```
+
+It needs `objdump` and one of `llvm-symbolizer`, `atos` (on every Mac) or `addr2line`, and runs on Linux and
+macOS; `CC=gcc` or `CC=clang` picks the C compiler, as for `sg build`. Windows keeps its debug information as PDB,
+which these tools do not read. In its own build it keeps the call of each failing check apart: the C compiler
+otherwise makes one call of the calls of several checks, which has no line. That step comes after the checks
+are taken away, so the checks left are the same.
+
 ## Running them again
 
 From the `interpreter` folder, on Linux, macOS or Windows:
@@ -82,6 +106,8 @@ From the `interpreter` folder, on Linux, macOS or Windows:
 python3 bench/run.py                  # every program against C
 python3 bench/run.py fib nbody        # only these
 python3 bench/run.py --runs 1 spawn   # one run instead of the best of five
+python3 bench/checks_left.py prog.sg  # the bounds checks left in its release build, by line
+python3 bench/checks_left.py --self-test
 ```
 
 From the repository's root, with Rust, Zig 0.17, PCRE2 and a C compiler installed:
