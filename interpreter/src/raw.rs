@@ -25,6 +25,8 @@ const BLOCK_ALIGN: usize = 16;
 
 extern "C" {
     fn calloc(count: usize, size: usize) -> *mut c_void;
+    #[link_name = "realloc"]
+    fn c_realloc(p: *mut c_void, size: usize) -> *mut c_void;
     #[link_name = "free"]
     fn c_free(p: *mut c_void);
 }
@@ -101,6 +103,8 @@ struct Block {
     base: usize,
     size: usize,
     live: bool,
+    /// Given back by `Memory.reallocate`, which gave a new pointer for what it held.
+    moved: bool,
     /// The alignment it was made with, when that is more than `BLOCK_ALIGN`.
     aligned: Option<usize>,
 }
@@ -161,18 +165,61 @@ pub fn allocate(count: usize, size: usize, align: usize) -> Result<RawPtr, Alloc
         return Err(AllocError::OutOfMemory);
     }
     let mut blocks = BLOCKS.lock().unwrap();
-    let id = blocks.next;
-    blocks.next += 1;
-    blocks.by_id.insert(id, Block { base, size: bytes, live: true, aligned });
-    blocks.live.insert(base, id);
-    blocks.dead.remove(&base);
-    Ok(RawPtr { addr: base, block: Some(id) })
+    Ok(blocks.made(base, bytes, aligned))
+}
+
+impl Blocks {
+    /// A new block of `size` bytes at `base`, and a pointer to it.
+    fn made(&mut self, base: usize, size: usize, aligned: Option<usize>) -> RawPtr {
+        let id = self.next;
+        self.next += 1;
+        self.by_id.insert(id, Block { base, size, live: true, moved: false, aligned });
+        self.live.insert(base, id);
+        self.dead.remove(&base);
+        RawPtr { addr: base, block: Some(id) }
+    }
+
+    /// The live block `p` is the start of, for `Memory.free` or `Memory.reallocate`, which give
+    /// back a block made for a type of alignment `align`: `None` for memory C gave.
+    fn starting(&self, p: RawPtr, align: usize) -> Result<Option<u64>, FreeError> {
+        match p.block {
+            Some(TOKEN) => return Err(FreeError::Token),
+            Some(UNKNOWN) => return Err(FreeError::Unknown),
+            _ => {}
+        }
+        let Some(id) = p.block.or_else(|| self.live.get(&p.addr).copied()) else { return Ok(None) };
+        let block = &self.by_id[&id];
+        if !block.live {
+            return Err(if block.moved { FreeError::Moved } else { FreeError::Twice });
+        }
+        if block.base != p.addr {
+            return Err(FreeError::Inside);
+        }
+        let given = (align > BLOCK_ALIGN).then_some(align);
+        if block.aligned != given {
+            return Err(FreeError::Aligned { made: block.aligned });
+        }
+        Ok(Some(id))
+    }
+
+    /// The block given back: a pointer to it is told it was, and one into a later block at the
+    /// same place is told apart from it.
+    fn ended(&mut self, id: u64, moved: bool) {
+        let block = self.by_id.get_mut(&id).expect("a pointer names a block that was made");
+        block.live = false;
+        block.moved = moved;
+        let base = block.base;
+        self.live.remove(&base);
+        self.dead.insert(base, id);
+    }
 }
 
 /// Why `Memory.free` could not give a pointer back.
 pub enum FreeError {
     /// The block was given back before.
     Twice,
+    /// `Memory.reallocate` gave the block back, and a new pointer for what it held.
+    Moved,
     /// The address lies inside a block, not where it starts.
     Inside,
     /// The block was made for a type aligned beyond `BLOCK_ALIGN` and is given back through a
@@ -191,40 +238,20 @@ pub fn free(p: RawPtr, align: usize) -> Result<(), FreeError> {
     if p.addr == 0 {
         return Ok(());
     }
-    match p.block {
-        Some(TOKEN) => return Err(FreeError::Token),
-        Some(UNKNOWN) => return Err(FreeError::Unknown),
-        _ => {}
-    }
     let mut blocks = BLOCKS.lock().unwrap();
-    let id = match p.block.or_else(|| blocks.live.get(&p.addr).copied()) {
-        Some(id) => id,
+    let Some(id) = blocks.starting(p, align)? else {
         // No block of `Memory.allocate` starts there: the memory is C's, given with `malloc`.
-        None => {
-            drop(blocks);
-            // SAFETY: the program says, inside `unsafe`, that C gave this address.
-            unsafe { c_free(p.addr as *mut c_void) };
-            return Ok(());
-        }
+        drop(blocks);
+        // SAFETY: the program says, inside `unsafe`, that C gave this address.
+        unsafe { c_free(p.addr as *mut c_void) };
+        return Ok(());
     };
-    let block = blocks.by_id.get_mut(&id).expect("a pointer names a block that was made");
-    if !block.live {
-        return Err(FreeError::Twice);
-    }
-    if block.base != p.addr {
-        return Err(FreeError::Inside);
-    }
-    let given = (align > BLOCK_ALIGN).then_some(align);
-    if block.aligned != given {
-        return Err(FreeError::Aligned { made: block.aligned });
-    }
-    block.live = false;
-    let base = block.base;
-    blocks.live.remove(&base);
-    blocks.dead.insert(base, id);
+    let aligned = blocks.by_id[&id].aligned;
+    let base = blocks.by_id[&id].base;
+    blocks.ended(id, false);
     // SAFETY: the block came from `calloc` or `aligned_alloc`, and has not been given back.
     unsafe {
-        match given {
+        match aligned {
             None => c_free(base as *mut c_void),
             Some(_) => aligned_free(base as *mut c_void),
         }
@@ -232,10 +259,81 @@ pub fn free(p: RawPtr, align: usize) -> Result<(), FreeError> {
     Ok(())
 }
 
+/// Why `Memory.reallocate` gave nothing.
+pub enum ReallocError {
+    Alloc(AllocError),
+    Free(FreeError),
+    /// The block holds this many bytes, not as many as the program said.
+    Count { had: usize },
+    /// `null`, with an old count that is not 0.
+    Null,
+}
+
+/// The block `p` starts, which holds `old` items of `size` bytes and alignment `align`, made to
+/// hold `new`: the first of them kept, the rest zero. The block is given back and a new pointer
+/// given, also when the memory stays where it was, so that a pointer kept from before is a
+/// panic. `null` is a block of no items; memory C gave is not checked.
+pub fn reallocate(p: RawPtr, old: usize, new: usize, size: usize, align: usize) -> Result<RawPtr, ReallocError> {
+    if p.addr == 0 {
+        if old != 0 {
+            return Err(ReallocError::Null);
+        }
+        return allocate(new, size, align).map_err(ReallocError::Alloc);
+    }
+    let bytes = new.checked_mul(size).filter(|bytes| *bytes <= isize::MAX as usize - BLOCK_ALIGN.max(align)).ok_or(ReallocError::Alloc(AllocError::TooLarge))?;
+    let mut blocks = BLOCKS.lock().unwrap();
+    let id = blocks.starting(p, align).map_err(ReallocError::Free)?;
+    let (had, aligned) = match id {
+        Some(id) => {
+            let block = &blocks.by_id[&id];
+            if old.checked_mul(size) != Some(block.size) {
+                return Err(ReallocError::Count { had: block.size });
+            }
+            (block.size, block.aligned)
+        }
+        // Memory C gave: the program says how much it holds.
+        None => (old.saturating_mul(size), (align > BLOCK_ALIGN).then_some(align)),
+    };
+    let kept = had.min(bytes);
+    let base = match aligned {
+        // SAFETY: the block came from `calloc` (or C's `malloc`) and is live; at least one byte
+        // is asked for, so that it keeps an address of its own.
+        None => (unsafe { c_realloc(p.addr as *mut c_void, bytes.max(1)) }) as usize,
+        Some(align) => {
+            let base = aligned_alloc(bytes.max(1), align);
+            if !base.is_null() {
+                // SAFETY: both blocks hold at least `kept` bytes, and they are not the same.
+                unsafe {
+                    std::ptr::copy_nonoverlapping(p.addr as *const u8, base.cast::<u8>(), kept);
+                    match id {
+                        Some(_) => aligned_free(p.addr as *mut c_void),
+                        None => c_free(p.addr as *mut c_void),
+                    }
+                }
+            }
+            base as usize
+        }
+    };
+    if base == 0 {
+        return Err(ReallocError::Alloc(AllocError::OutOfMemory));
+    }
+    // SAFETY: the new block holds `bytes` bytes, at least one.
+    unsafe { std::ptr::write_bytes((base as *mut u8).add(kept), 0, bytes.max(1) - kept) };
+    match id {
+        Some(id) => {
+            blocks.ended(id, true);
+            Ok(blocks.made(base, bytes, aligned))
+        }
+        None => Ok(RawPtr { addr: base, block: None }),
+    }
+}
+
 /// What is wrong with reaching `size` bytes at a pointer.
 pub enum Fault {
     Null,
     Freed,
+    /// After `Memory.reallocate` gave a new pointer for what the block held.
+    Moved,
     /// Through an address `Memory.addressOf` gave.
     Token,
     /// Through a pointer made from a number the interpreter cannot place.
@@ -258,7 +356,7 @@ pub fn check(p: RawPtr, size: usize) -> Result<(), Fault> {
     let blocks = BLOCKS.lock().unwrap();
     let block = &blocks.by_id[&id];
     if !block.live {
-        return Err(Fault::Freed);
+        return Err(if block.moved { Fault::Moved } else { Fault::Freed });
     }
     let at = p.addr as i128 - block.base as i128;
     if at < 0 || at + size as i128 > block.size as i128 {
@@ -280,7 +378,7 @@ pub fn text_length(p: RawPtr) -> Result<usize, Fault> {
     let blocks = BLOCKS.lock().unwrap();
     let block = &blocks.by_id[&id];
     if !block.live {
-        return Err(Fault::Freed);
+        return Err(if block.moved { Fault::Moved } else { Fault::Freed });
     }
     let at = p.addr as i128 - block.base as i128;
     if at < 0 || at >= block.size as i128 {

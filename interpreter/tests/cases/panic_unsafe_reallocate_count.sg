@@ -1,0 +1,6 @@
+// The old count is the one the block holds. Compiled code does not check it.
+void main() {
+    var numbers = Memory.allocate<int>(4)
+    numbers = unsafe Memory.reallocate(numbers, 3, 8)
+    print(numbers == null)
+}

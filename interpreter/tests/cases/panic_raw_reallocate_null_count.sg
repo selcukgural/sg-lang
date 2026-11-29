@@ -1,0 +1,6 @@
+// `null` holds no items: an old count above 0 with it stops the program, compiled too.
+void main() {
+    raw int none = null
+    var numbers = unsafe Memory.reallocate(none, 3, 8)
+    print(numbers == null)
+}

@@ -21,8 +21,8 @@ p[0]`). It is needed for:
 - a cast between raw pointers, from a number to one, from a `raw void` to a `CFunc`, and `(ref T)p` or
   `(read T)p` of an address `Memory.addressOf` gave;
 - reading a field of a union;
-- `Memory.free`, `Memory.copy`, `Memory.view`, `Memory.viewRef`, `Memory.addressOf`, volatile reads and
-  writes, and `Memory.readUnaligned` and `Memory.writeUnaligned`;
+- `Memory.free`, `Memory.reallocate`, `Memory.copy`, `Memory.view`, `Memory.viewRef`, `Memory.addressOf`,
+  volatile reads and writes, and `Memory.readUnaligned` and `Memory.writeUnaligned`;
 - `File.mapRead`;
 - a call of a function of C, a call through a `CFunc`, a variable of C, and `string.fromCString`.
 
@@ -115,6 +115,34 @@ It prints:
 when the two overlap), and `Memory.readUnaligned(p)` and `Memory.writeUnaligned(p, v)` reach an item at an
 address that is not aligned for its type. `Memory.sizeOf<T>()` and `Memory.alignOf<T>()` give what C has.
 `Memory.free` also gives back memory that C allocated with `malloc`.
+
+`Memory.reallocate(p, oldCount, newCount)` makes a block hold another count of items, as C's `realloc` does,
+and gives a new pointer: the first items are kept and the new ones are zero. It is told how many items the
+block holds, so that it can zero the new ones and keep a type aligned beyond 16 bytes aligned. The old pointer
+reaches nothing after it, so the new one takes its place at once:
+
+```sg
+void main() {
+    var numbers = Memory.allocate<int>(2)
+    unsafe {
+        numbers[0] = 10
+        numbers[1] = 20
+        numbers = Memory.reallocate(numbers, 2, 5)
+    }
+    var all = unsafe Memory.view(numbers, 5)
+    print(all)
+    unsafe Memory.free(numbers)
+}
+```
+
+It prints:
+
+```text
+[10, 20, 0, 0, 0]
+```
+
+`null` holds no items, so a buffer can start as `null` and grow with `Memory.reallocate(p, 0, n)`; a count of 0
+leaves a block of no items, which is still given back with `Memory.free`.
 
 A raw pointer does not go to another task, since the checker cannot tell whether two tasks would reach what it
 points at. A struct that keeps that safe itself says so with `: unsafe Sendable`, a promise of its writer.

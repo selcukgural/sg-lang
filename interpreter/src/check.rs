@@ -14458,6 +14458,30 @@ impl<'a> Checker<'a> {
                 *callee = Callee::Memory(MemoryCall::Free);
                 Ok(Ty::Void)
             }
+            // `Memory.reallocate(p, oldCount, newCount)`: C's `realloc`, told how many items the
+            // block holds, so that the new ones are zero as `Memory.allocate` gives them.
+            "reallocate" => {
+                if args.len() != 3 {
+                    return Err(Diag::error(span, format!("`reallocate` takes 3 arguments, {} given", args.len()))
+                        .note("`Memory.reallocate(p, oldCount, newCount)` makes the block of `p`, which holds `oldCount` items, hold `newCount`"));
+                }
+                let found = pointer(self, &mut args[0], "what `Memory.reallocate` makes room for")?;
+                let Ty::Raw(item) = &found else { unreachable!("`pointer` gives a raw pointer") };
+                if **item == Ty::Void {
+                    let text = &self.src[args[0].span.start..args[0].span.end];
+                    return Err(Diag::error(args[0].span, "a `raw void` points at memory of no known type, so `Memory.reallocate` cannot count its items")
+                        .hint(format!("say what lies there with a cast: `Memory.reallocate((raw byte){text}, oldCount, newCount)`")));
+                }
+                if matches!(&**item, Ty::Struct(name) if self.structs[name].opaque) {
+                    return Err(Diag::error(args[0].span, format!("a `{found}` points at a type of C whose size SG does not know, so `Memory.reallocate` cannot count its items"))
+                        .note("C makes and gives back memory of such a type"));
+                }
+                self.index(&mut args[1], "a count of items")?;
+                self.index(&mut args[2], "a count of items")?;
+                self.needs_unsafe(span, "`Memory.reallocate` may move the block, and a pointer to where it was may still be used")?;
+                *callee = Callee::Memory(MemoryCall::Reallocate);
+                Ok(found)
+            }
             "copy" => {
                 if args.len() != 3 {
                     return Err(Diag::error(span, format!("`copy` takes 3 arguments, {} given", args.len()))

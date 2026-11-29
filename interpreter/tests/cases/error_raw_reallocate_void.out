@@ -1,0 +1,5 @@
+error: a `raw void` points at memory of no known type, so `Memory.reallocate` cannot count its items
+  --> error_raw_reallocate_void.sg:5:35
+ 5 |         block = Memory.reallocate(block, 0, 16)
+   |                                   ^^^^^
+  hint: say what lies there with a cast: `Memory.reallocate((raw byte)block, oldCount, newCount)`

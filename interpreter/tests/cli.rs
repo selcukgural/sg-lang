@@ -3723,7 +3723,11 @@ fn waits_from_outside_are_counted() {
             said.push_str(&rest);
         } else {
             std::thread::sleep(late);
-            stdin.write_all(b"a late line\n").unwrap();
+            // `sleepy` reads no input and may have ended by now: a write would find the pipe
+            // closed.
+            if stem != "sleepy" {
+                stdin.write_all(b"a late line\n").unwrap();
+            }
             drop(stdin);
             std::io::Read::read_to_string(&mut stdout, &mut said).unwrap();
         }

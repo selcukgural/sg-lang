@@ -1,0 +1,4 @@
+panic: `Memory.reallocate` is asked for more memory than an address can count: 9223372036854775807 items of `long`
+  --> panic_raw_reallocate_huge.sg:5:15
+ 5 |     numbers = unsafe Memory.reallocate(numbers, 1, count)
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

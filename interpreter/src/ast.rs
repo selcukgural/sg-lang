@@ -779,6 +779,9 @@ pub enum ClockCall {
 pub enum MemoryCall {
     /// `Memory.free(p)`: gives back what `Memory.allocate` gave; `null` is let be.
     Free,
+    /// `Memory.reallocate(p, oldCount, newCount)`: the block of `p`, which holds `oldCount`
+    /// items, made to hold `newCount`; the items kept, the new ones zero, a new pointer given.
+    Reallocate,
     /// `Memory.copy(source, target, count)`: `count` items, also when the two overlap.
     Copy,
     /// `C.errno()`: what the last call of C on this thread left in `errno`.

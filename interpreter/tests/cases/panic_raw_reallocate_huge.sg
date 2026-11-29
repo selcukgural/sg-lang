@@ -1,0 +1,7 @@
+// More memory than an address can count stops the program, compiled too.
+void main() {
+    var numbers = Memory.allocate<long>(1)
+    nint count = 9223372036854775807
+    numbers = unsafe Memory.reallocate(numbers, 1, count)
+    print(numbers == null)
+}

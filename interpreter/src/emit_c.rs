@@ -1430,16 +1430,19 @@ static void sg_out_end(void) {
 #define sg_libc_calloc(count, size) calloc(count, size)
 #define sg_libc_aligned_alloc(align, size) aligned_alloc(align, size)
 #define sg_libc_free(p) free(p)
+#define sg_libc_realloc(p, size) realloc(p, size)
 #elif defined(_WIN32)
 /* Windows' C has no `aligned_alloc`: `_aligned_malloc`, whose block only `_aligned_free` gives
    back. */
 #define sg_libc_calloc(count, size) (calloc)(count, size)
 #define sg_libc_aligned_alloc(align, size) _aligned_malloc(size, align)
 #define sg_libc_free(p) (free)(p)
+#define sg_libc_realloc(p, size) (realloc)(p, size)
 #else
 #define sg_libc_calloc(count, size) (calloc)(count, size)
 #define sg_libc_aligned_alloc(align, size) (aligned_alloc)(align, size)
 #define sg_libc_free(p) (free)(p)
+#define sg_libc_realloc(p, size) (realloc)(p, size)
 #endif
 #if SG_COUNT
 static int64_t sg_blocks;
@@ -4074,6 +4077,28 @@ static void* sg_raw_alloc(int64_t n, size_t size, size_t align, const char* ty, 
     if (!p) sg_panicf(loc, "`Memory.allocate` found no memory for %lld items of `%s`", (long long)n, ty);
     if (align > 16) memset(p, 0, bytes);
     return p;
+}
+/* `Memory.reallocate`: the block at `p`, which holds `had` items, made to hold `n`, the first
+   of them kept and the rest zero. A type aligned beyond what `realloc` keeps is moved to a new
+   block made as `Memory.allocate` makes one. `null` is a block of no items; `realloc` is never
+   asked for 0 bytes, which C leaves to each library. */
+static void* sg_raw_realloc(void* p, int64_t had, int64_t n, size_t size, size_t align, const char* ty, const char* loc) {
+    if (had < 0) sg_panicf(loc, "`Memory.reallocate` is given a count below 0: %lld", (long long)had);
+    if (n < 0) sg_panicf(loc, "`Memory.reallocate` is given a count below 0: %lld", (long long)n);
+    if (!p && had) sg_panicf(loc, "`Memory.reallocate` is given `null` and an old count of %lld: `null` holds no items", (long long)had);
+    if (size != 0 && (uint64_t)n > (uint64_t)(PTRDIFF_MAX - (align > 16 ? align : 16)) / size)
+        sg_panicf(loc, "`Memory.reallocate` is asked for more memory than an address can count: %lld items of `%s`", (long long)n, ty);
+    size_t bytes = (size_t)n * size, kept = (size_t)(had < n ? had : n) * size;
+    size_t room = bytes ? bytes : 1;
+    void* q;
+    if (align <= 16) q = sg_libc_realloc(p, room);
+    else {
+        q = sg_libc_aligned_alloc(align, (room + align - 1) & ~(align - 1));
+        if (q && p) { memcpy(q, p, kept); sg_raw_aligned_free(p); }
+    }
+    if (!q) sg_panicf(loc, "`Memory.reallocate` found no memory for %lld items of `%s`", (long long)n, ty);
+    memset((char*)q + kept, 0, room - kept);
+    return q;
 }
 /* In a debug build an item of raw memory is reached only where its type may lie. */
 static inline void* sg_raw_aligned(const void* at, size_t align, const char* ty, const char* loc) {
@@ -17914,7 +17939,10 @@ fn freestanding_heap(heap: bool, runtime: &[&str], stmts: &[(Span, String, Strin
         uses.insert(cname.clone(), c_names(body));
         shown.insert(cname, name);
     }
-    let mut allocating: HashSet<String> = ["malloc", "calloc", "realloc", "aligned_alloc"].iter().map(|name| name.to_string()).collect();
+    // With the names raw memory calls them by (`sg_libc_calloc`), which are macros: the scan does
+    // not read the lines of the preprocessor.
+    let mut allocating: HashSet<String> =
+        ["malloc", "calloc", "realloc", "aligned_alloc", "sg_libc_calloc", "sg_libc_realloc", "sg_libc_aligned_alloc"].iter().map(|name| name.to_string()).collect();
     loop {
         let more: Vec<String> = uses
             .iter()
@@ -17926,7 +17954,7 @@ fn freestanding_heap(heap: bool, runtime: &[&str], stmts: &[(Span, String, Strin
         }
         allocating.extend(more);
     }
-    let note = "a program built with `--freestanding` takes memory from its `allocate` and gives it back through its `release`: a text that is made, a `List`, `new`, a `shared` value, `Memory.allocate`, and what writes a struct into a text take some";
+    let note = "a program built with `--freestanding` takes memory from its `allocate` and gives it back through its `release`: a text that is made, a `List`, `new`, a `shared` value, `Memory.allocate` and `Memory.reallocate`, and what writes a struct into a text take some";
     let mut first: Option<(Span, &str, Option<&str>)> = None;
     for (span, func, text) in stmts {
         let in_own = shown.get(func.as_str()).is_some_and(|name| !name.starts_with("std:"));
@@ -29615,6 +29643,25 @@ impl<'a> Emitter<'a> {
                     let align = if self.checked { format!("_Alignof({ctype})") } else { "1".to_string() };
                     let name = c_string(&item.to_string());
                     Ok(sequence(&names, format!("sg_raw_copy({}, {}, {}, sizeof({ctype}), {align}, {name}, {loc})", values[0], values[1], values[2])))
+                }
+                // `Memory.reallocate(p, old, new)`: C's `realloc` behind the tests `Memory.allocate`
+                // makes, and the new items zeroed (`sg_raw_realloc`).
+                Callee::Memory(MemoryCall::Reallocate) => {
+                    let Ty::Raw(item) = args[0].ty.strip_borrow() else { unreachable!("the checker gives `Memory.reallocate` a raw pointer") };
+                    let ctype = self.ctype(item, expr.span)?;
+                    let mut parts = Vec::new();
+                    let mut head = head;
+                    for arg in args {
+                        let before = self.mark();
+                        let value = self.first(arg, head)?;
+                        head = false;
+                        parts.push(self.part(arg, &arg.ty, value, before));
+                    }
+                    let (values, names) = self.in_order(parts)?;
+                    self.made.insert("raw".to_string());
+                    let loc = self.loc(expr.span);
+                    let name = c_string(&item.to_string());
+                    Ok(sequence(&names, format!("(({ctype}*)sg_raw_realloc({}, {}, {}, sizeof({ctype}), _Alignof({ctype}), {name}, {loc}))", values[0], values[1], values[2])))
                 }
                 // `Memory.view(p, n)`: the pointer and the count, after the count is checked.
                 Callee::Memory(call @ (MemoryCall::View | MemoryCall::ViewRef)) => {

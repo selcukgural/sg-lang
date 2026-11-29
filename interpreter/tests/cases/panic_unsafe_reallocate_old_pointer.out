@@ -1,0 +1,5 @@
+panic: raw memory is read through a pointer from before `Memory.reallocate`, which gave a new one for what the block held
+  the pointer `Memory.reallocate` gave reaches the items; a pointer from before reaches nothing, also when the block stayed where it was
+  --> panic_unsafe_reallocate_old_pointer.sg:7:11
+ 7 |     print(unsafe kept[0])
+   |           ^^^^^^^^^^^^^^

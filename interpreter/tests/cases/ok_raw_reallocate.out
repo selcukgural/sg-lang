@@ -1,0 +1,10 @@
+grown: 4 0 10
+shrunk and grown: 3 0 0
+to 0: false
+from 0: 0
+from null: false 0
+buffer: 10000 of 16384, 49995000
+wide: 0 20 -2 0
+wide shrunk: 0 0
+bytes: 0 255
+from C: 11 0

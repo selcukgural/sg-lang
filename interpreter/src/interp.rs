@@ -2282,6 +2282,28 @@ fn bytes_at(addr: usize, count: usize) -> Vec<u8> {
 
 /// Writes what the program changed in a window into the memory under it, and lets go of the
 /// windows nothing uses any more.
+/// Why `Memory.free` or `Memory.reallocate` (`call`) could not give back a block, given
+/// through a `ty`.
+fn free_error(call: &str, why: raw::FreeError, ty: &Ty) -> String {
+    match why {
+        raw::FreeError::Twice => format!("`{call}` is given memory that was given back already"),
+        raw::FreeError::Moved => format!("`{call}` is given a pointer from before `Memory.reallocate`, which gave a new one for what the block held"),
+        raw::FreeError::Inside => format!("`{call}` is given an address inside a block, not the one `Memory.allocate` gave"),
+        raw::FreeError::Token => format!("`{call}` is given the address `Memory.addressOf` gave, which is no block of raw memory"),
+        raw::FreeError::Unknown => format!("`{call}` is given a pointer made from a number that is no address the interpreter knows"),
+        raw::FreeError::Aligned { made } => format!(
+            "`{call}` is given a block made for a type aligned to {} through a `{ty}`: a block is given back through a pointer to the type it was made for",
+            match made {
+                Some(made) => format!("{made} bytes"),
+                None => "16 bytes or less".to_string(),
+            }
+        ),
+    }
+}
+
+/// Raw memory reached through a pointer from before `Memory.reallocate`; `{verb}` says how.
+const MOVED_NOTE: &str = "raw memory is {verb} through a pointer from before `Memory.reallocate`, which gave a new one for what the block held";
+
 fn windows_out(plain: &crate::raw::PlainTypes) {
     WINDOWS.with(|windows| {
         let mut windows = windows.borrow_mut();
@@ -6462,6 +6484,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                 let length = match raw::text_length(pointer) {
                     Ok(length) => length,
                     Err(raw::Fault::Freed) => return Err(Diag::panic(expr.span, "`string.fromCString` reads raw memory after it was given back with `Memory.free`").into()),
+                    Err(raw::Fault::Moved) => return Err(Diag::panic(expr.span, MOVED_NOTE.replace("{verb}", "read by `string.fromCString`")).into()),
                     Err(raw::Fault::Token) => return Err(Diag::panic(expr.span, "`string.fromCString` reads through the address `Memory.addressOf` gave, which in the interpreter names a value but is not where its bytes lie").into()),
                     Err(raw::Fault::Unknown) => return Err(Diag::panic(expr.span, "`string.fromCString` reads through a pointer made from a number that is no address the interpreter knows").into()),
                     Err(_) => return Err(Diag::panic(expr.span, "`string.fromCString` finds no zero byte before the end of the block").into()),
@@ -7437,6 +7460,9 @@ impl<'a, 'e> Interp<'a, 'e> {
             Ok(()) => return Ok(()),
             Err(raw::Fault::Null) => format!("raw memory is {verb} through a pointer that is `null`"),
             Err(raw::Fault::Freed) => format!("raw memory is {verb} after it was given back with `Memory.free`"),
+            Err(raw::Fault::Moved) => {
+                return Err(Diag::panic(span, MOVED_NOTE.replace("{verb}", verb)).note("the pointer `Memory.reallocate` gave reaches the items; a pointer from before reaches nothing, also when the block stayed where it was").into());
+            }
             Err(raw::Fault::Token) => {
                 return Err(Diag::panic(span, format!("raw memory is {verb} through the address `Memory.addressOf` gave, which in the interpreter names the value but is not where its bytes lie"))
                     .hint(format!("lend the value at the address with a cast: `unsafe (ref {ty})...` or `unsafe (read {ty})...`"))
@@ -7583,20 +7609,36 @@ impl<'a, 'e> Interp<'a, 'e> {
                 let Ty::Raw(item) = args[0].ty.strip_borrow() else { unreachable!("the checker gives `Memory.free` a raw pointer") };
                 let align = if **item == Ty::Void { 1 } else { raw::layout(item, self.plain).1 };
                 windows_out(self.plain);
-                let why = match raw::free(pointer, align) {
-                    Ok(()) => return Ok(Value::Void),
-                    Err(raw::FreeError::Twice) => "`Memory.free` is given memory that was given back already".to_string(),
-                    Err(raw::FreeError::Inside) => "`Memory.free` is given an address inside a block, not the one `Memory.allocate` gave".to_string(),
-                    Err(raw::FreeError::Token) => "`Memory.free` is given the address `Memory.addressOf` gave, which is no block of raw memory".to_string(),
-                    Err(raw::FreeError::Unknown) => "`Memory.free` is given a pointer made from a number that is no address the interpreter knows".to_string(),
-                    Err(raw::FreeError::Aligned { made }) => format!(
-                        "`Memory.free` is given a block made for a type aligned to {} through a `{}`: a block is given back through a pointer to the type it was made for",
-                        match made {
-                            Some(made) => format!("{made} bytes"),
-                            None => "16 bytes or less".to_string(),
-                        },
-                        args[0].ty.strip_borrow()
-                    ),
+                match raw::free(pointer, align) {
+                    Ok(()) => Ok(Value::Void),
+                    Err(why) => Err(Diag::panic(span, free_error("Memory.free", why, args[0].ty.strip_borrow())).into()),
+                }
+            }
+            MemoryCall::Reallocate => {
+                let pointer = raw_of(&strip(self.expr(&args[0], frame)?));
+                let old = self.int(&args[1], frame)?;
+                let new = self.int(&args[2], frame)?;
+                for count in [old, new] {
+                    if count < 0 {
+                        return Err(Diag::panic(span, format!("`Memory.reallocate` is given a count below 0: {count}")).into());
+                    }
+                }
+                let ty = args[0].ty.strip_borrow();
+                let Ty::Raw(item) = ty else { unreachable!("the checker gives `Memory.reallocate` a raw pointer") };
+                let (size, align) = raw::layout(item, self.plain);
+                // What the program wrote into a window of `Memory.viewRef` goes to the memory first.
+                windows_out(self.plain);
+                let (old, new) = (usize::try_from(old).unwrap_or(usize::MAX), usize::try_from(new).unwrap_or(usize::MAX));
+                let why = match raw::reallocate(pointer, old, new, size, align) {
+                    Ok(pointer) => return Ok(Value::Raw(pointer)),
+                    Err(raw::ReallocError::Free(why)) => free_error("Memory.reallocate", why, ty),
+                    Err(raw::ReallocError::Null) => format!("`Memory.reallocate` is given `null` and an old count of {old}: `null` holds no items"),
+                    Err(raw::ReallocError::Count { had }) => match had.checked_div(size) {
+                        Some(items) if had % size == 0 => format!("`Memory.reallocate` is told the block holds {old} items of `{item}`, and it holds {items}"),
+                        _ => format!("`Memory.reallocate` is told the block holds {old} items of `{item}`, and it holds {had} bytes"),
+                    },
+                    Err(raw::ReallocError::Alloc(raw::AllocError::TooLarge)) => format!("`Memory.reallocate` is asked for more memory than an address can count: {new} items of `{item}`"),
+                    Err(raw::ReallocError::Alloc(raw::AllocError::OutOfMemory)) => format!("`Memory.reallocate` found no memory for {new} items of `{item}`"),
                 };
                 Err(Diag::panic(span, why).into())
             }

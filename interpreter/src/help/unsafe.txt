@@ -41,9 +41,9 @@ DESCRIPTION
 
      - reading a field of a union;
 
-     - Memory.free, Memory.copy, Memory.view, Memory.viewRef,
-     Memory.addressOf, Memory.readVolatile, Memory.writeVolatile,
-     Memory.readUnaligned and Memory.writeUnaligned;
+     - Memory.free, Memory.reallocate, Memory.copy, Memory.view,
+     Memory.viewRef, Memory.addressOf, Memory.readVolatile,
+     Memory.writeVolatile, Memory.readUnaligned and Memory.writeUnaligned;
 
      - File.mapRead, the bytes of a file where the system keeps them;
 

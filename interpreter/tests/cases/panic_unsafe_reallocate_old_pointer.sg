@@ -1,0 +1,8 @@
+// A pointer from before `Memory.reallocate` reaches nothing, also when the block stayed where
+// it was. Compiled code does not check it.
+void main() {
+    var numbers = Memory.allocate<int>(4)
+    raw int kept = numbers
+    numbers = unsafe Memory.reallocate(numbers, 4, 2)
+    print(unsafe kept[0])
+}

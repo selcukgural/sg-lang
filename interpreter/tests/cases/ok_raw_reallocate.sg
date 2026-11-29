@@ -1,0 +1,139 @@
+// `Memory.reallocate(p, oldCount, newCount)`: the items kept, the new ones zero, a new pointer.
+// Grown and shrunk, to 0 and back, from `null`, a buffer of its own that doubles, a type
+// aligned to 32 bytes (moved to a new block), and memory C gave with `malloc`.
+
+extern {
+    raw void malloc(nuint size)
+}
+
+align(32) struct Wide {
+    long first
+    long second
+}
+
+// A list of numbers of its own, grown with `Memory.reallocate` from `null`.
+struct Numbers {
+    raw int items
+    nint count
+    nint capacity
+
+    void add(ref this, int value) {
+        if this.count == this.capacity {
+            nint larger = 4
+            if this.capacity > 0 {
+                larger = this.capacity * 2
+            }
+            this.items = unsafe Memory.reallocate(this.items, this.capacity, larger)
+            this.capacity = larger
+        }
+        unsafe {
+            this.items[this.count] = value
+        }
+        this.count += 1
+    }
+
+    void release(ref this) {
+        unsafe {
+            Memory.free(this.items)
+        }
+        this.items = null
+    }
+}
+
+long sum(raw int items, nint count) {
+    long total = 0
+    for i in 0..count {
+        total += unsafe items[i]
+    }
+    return total
+}
+
+void main() {
+    // Grown: the four items kept, the new ones zero.
+    var items = Memory.allocate<int>(4)
+    unsafe {
+        for i in 0..4 {
+            items[i] = (int)i + 1
+        }
+        items = Memory.reallocate(items, 4, 1000)
+    }
+    print($"grown: {unsafe items[3]} {unsafe items[999]} {sum(items, 1000)}")
+
+    // Shrunk to two, then grown again: what lay past the two before is zero now.
+    unsafe {
+        items[500] = 77
+        items = Memory.reallocate(items, 1000, 2)
+        items = Memory.reallocate(items, 2, 600)
+    }
+    print($"shrunk and grown: {sum(items, 600)} {unsafe items[2]} {unsafe items[500]}")
+
+    // To 0: the block lives on with no items, and grows again from there.
+    unsafe {
+        items = Memory.reallocate(items, 600, 0)
+    }
+    print($"to 0: {items == null}")
+    unsafe {
+        items = Memory.reallocate(items, 0, 3)
+    }
+    print($"from 0: {sum(items, 3)}")
+    unsafe {
+        Memory.free(items)
+    }
+
+    // From `null`: the same as `Memory.allocate`.
+    raw int none = null
+    var made = unsafe Memory.reallocate(none, 0, 5)
+    print($"from null: {made == null} {sum(made, 5)}")
+    unsafe {
+        Memory.free(made)
+    }
+
+    // A buffer of its own that doubles, from `null`.
+    var list = Numbers { items = null, count = 0, capacity = 0 }
+    for i in 0..10000 {
+        list.add((int)i)
+    }
+    print($"buffer: {list.count} of {list.capacity}, {sum(list.items, list.count)}")
+    list.release()
+
+    // Aligned beyond what `realloc` keeps: moved to a new block, at a multiple of 32.
+    var wide = Memory.allocate<Wide>(3)
+    unsafe {
+        for i in 0..3 {
+            wide[i] = Wide { first = (long)i * 10, second = -(long)i }
+        }
+        wide = Memory.reallocate(wide, 3, 100)
+    }
+    var at = (nuint)wide
+    print($"wide: {at % 32} {unsafe wide[2].first} {unsafe wide[2].second} {unsafe wide[99].first}")
+    unsafe {
+        wide = Memory.reallocate(wide, 100, 1)
+    }
+    print($"wide shrunk: {(nuint)wide % 32} {unsafe wide[0].first}")
+    unsafe {
+        Memory.free(wide)
+    }
+
+    // Bytes, from a `raw void` that says what lies there.
+    raw void untyped = unsafe (raw void)Memory.allocate<byte>(2)
+    var bytes = unsafe Memory.reallocate((raw byte)untyped, 2, 4)
+    unsafe {
+        bytes[3] = 255
+    }
+    print($"bytes: {unsafe bytes[0]} {unsafe bytes[3]}")
+    unsafe {
+        Memory.free(bytes)
+    }
+
+    // Memory C gave with `malloc`: the program says how many items it holds.
+    var given = unsafe (raw int)malloc(8)
+    unsafe {
+        given[0] = 5
+        given[1] = 6
+        given = Memory.reallocate(given, 2, 4)
+    }
+    print($"from C: {sum(given, 4)} {unsafe given[3]}")
+    unsafe {
+        Memory.free(given)
+    }
+}

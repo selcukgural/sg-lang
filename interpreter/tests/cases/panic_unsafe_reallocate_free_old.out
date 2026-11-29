@@ -1,0 +1,4 @@
+panic: `Memory.free` is given a pointer from before `Memory.reallocate`, which gave a new one for what the block held
+  --> panic_unsafe_reallocate_free_old.sg:8:9
+ 8 |         Memory.free(numbers)
+   |         ^^^^^^^^^^^^^^^^^^^^

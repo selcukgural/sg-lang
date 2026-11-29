@@ -1,0 +1,4 @@
+panic: `Memory.reallocate` is told the block holds 3 items of `int`, and it holds 4
+  --> panic_unsafe_reallocate_count.sg:4:15
+ 4 |     numbers = unsafe Memory.reallocate(numbers, 3, 8)
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
