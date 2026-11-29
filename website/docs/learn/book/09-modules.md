@@ -384,6 +384,10 @@ require zlib example.com/bo/zlib 1.2.0 unsafe
 `sg add` and `sg update` show which packages use `unsafe` and which libraries of C they link, and an update
 to a version that starts to use `unsafe` stops until you allow it.
 
+`sg` tells no one what you fetch or build: it sends no count and no telemetry, for the official packages
+too. How widely a package is used will be shown, once there is an index of packages, by how many published
+packages depend on it, beside signs of its quality, and not by a count of downloads.
+
 ## Type aliases: `alias`
 
 `alias Name = Type` gives a type a second name. It is the same type, not a new one, so values pass between the
