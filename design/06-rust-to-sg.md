@@ -238,6 +238,8 @@ Last brought up to date: 28 November 2026, the hundred-and-sixty-sixth slice (`d
 | `x.as_ref().map(\|p\| &p.name)`, `x.as_ref().and_then(\|p\| p.next.as_ref())` | `x?.name`, `x?.next?.name` | built | The rest of the chain does not run on `null`; a field that is not `Copyable` is lent (`read string?`), one that is copied (`int?`). `x?.name is not null` narrows `x` |
 | `if let Some(p) = &mut x { p.items.push(1) }` | `x?.items.add(1)` | built | `x` is lent as `ref` when the chain calls a method that changes it |
 | `x.take()`, `std::mem::replace(&mut x, v)` | `x.take()`, `x.replace(v)` | built | |
+| `std::mem::swap(&mut a, &mut b)` | `swap(ref a, ref b)` | built | A function of the language, on every type; the two have one type, with no widening (2330-2332) |
+| `v.swap(i, j)` | `swap(ref xs[i], ref xs[j])` | built | The same item twice changes nothing, as in Rust; the two places are found before anything is exchanged (2334, 2335) |
 
 ## Errors
 
@@ -270,7 +272,7 @@ Last brought up to date: 28 November 2026, the hundred-and-sixty-sixth slice (`d
 | two-phase borrows: `v.push(v.len())` is fine, `f(&v[0], g(&mut v))` is not | the same | built | What a part of a call lends lasts until the call runs; a later part may read it, not change or move it. The same for every value made of parts: a struct, `with`, a variant, a list, `==`, `??`, `$"..."` (1592) |
 | `f(&mut v[0..2], &v[2..4])` is an error | `f(ref xs[0..2], xs[2..4])` goes | built | Two windows of one place go together when they share no item (2011); ends written as numbers are told apart when the program is compiled, `f(ref xs[0..2], xs[1..3])` is an error (2013) |
 | `let (a, b) = v.split_at_mut(k)` | `var a = ref xs[..k]`, `var b = ref xs[k..]` | built | No pair: two windows of one place go together when they share no item, checked when the second is taken, a panic if they do; for `..k` beside `k..` the compiler of C leaves the check out (2011, 2012) |
-| `let [a, b] = v.get_disjoint_mut([i, j])?` | `swap(ref xs[i], ref xs[j])` | built | An item is a window of one; the same item twice is a panic, where Rust gives an error (2014) |
+| `let [a, b] = v.get_disjoint_mut([i, j])?` | `f(ref xs[i], ref xs[j])` | built | An item is a window of one; the same item twice is a panic, where Rust gives an error (2014). The built-in `swap` leaves it as it is instead (2334) |
 | `let (first, rest) = v.split_first_mut()?` | `var first = ref xs[0]`, `var rest = ref xs[1..]` | built | An empty list is a panic of the index, as `xs[0]` is (2014) |
 | `Box<T>`, `Box::new(x)` | `T*`, `new x` | built | `==` and `<` compare what two pointers own, as Rust's `PartialEq` for `Box` does; `*count + 1` has no form, and a number needs no `new` |
 | `Option<Box<T>>` | `T*?` | built | |

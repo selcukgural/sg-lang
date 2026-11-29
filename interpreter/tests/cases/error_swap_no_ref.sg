@@ -1,0 +1,6 @@
+// A place given to `swap` is written with `ref`, as for any `ref` parameter (choice 2332).
+void main() {
+    var a = 1
+    var b = 2
+    swap(a, ref b)
+}

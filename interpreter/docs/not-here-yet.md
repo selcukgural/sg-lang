@@ -181,7 +181,6 @@
   is not followed. A list of borrows is `List<read T>` only: no `List<ref T>`, and no borrows in a map, a
   set or an array (1732). A list of windows (`List<read byte[]>`) has no `get` and no `removeLast`, which
   would give a slice that may be missing (1743).
-- `swap(ref a, ref b)`.
 - A text constant has the type `string` here, not the design's `read string` (04, "String constant"). What the
   design wants of it is here all the same: it is not allocated or freed, has no capacity, and its first write or
   growth copies it, so a constant goes where a `string` or a `read string` goes with no `.clone()`. What differs:

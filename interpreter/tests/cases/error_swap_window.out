@@ -1,0 +1,5 @@
+error: `swap` exchanges two values, and a window is a view of items, whose count may differ from the other's
+  --> error_swap_window.sg:4:10
+ 4 |     swap(ref xs[0..2], ref xs[2..4])
+   |          ^^^^^^^^^^^^
+  hint: exchange the items one by one: `for i in 0..a.length() { swap(ref a[i], ref b[i]) }`

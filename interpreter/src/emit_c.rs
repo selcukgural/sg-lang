@@ -28577,6 +28577,19 @@ impl<'a> Emitter<'a> {
                     self.post.truncate(before.1);
                     Ok(if made.is_empty() { stop } else { format!("({{ {made}{stop}; }})") })
                 }
+                // `swap(ref a, ref b)`: a function of C for each type, which the C compiler puts
+                // in place; the arguments go as those of any call (choices 2334-2336). The same
+                // place twice is right too: `t` holds the value until it is written back.
+                Callee::Plain if name == "swap" => {
+                    let ty = args[0].ty.strip_borrow().clone();
+                    let swap = format!("sg_swap_{}", mangle(&ty).ok_or_else(|| not_yet(expr.span, &format!("`swap` of the type `{ty}`")))?);
+                    if self.made.insert(swap.clone()) {
+                        let ctype = self.ctype(&ty, expr.span)?;
+                        let _ = writeln!(self.glue, "static inline void {swap}({ctype}* a, {ctype}* b) {{ {ctype} t = *a; *a = *b; *b = t; }}");
+                        self.sigs.insert(swap.clone(), vec![Ty::Ref(Box::new(ty.clone())), Ty::Ref(Box::new(ty))]);
+                    }
+                    self.call(swap, None, args, head, &expr.ty)
+                }
                 Callee::Plain if matches!(name.as_str(), "print" | "printError" | "assert") => Err(not_yet(expr.span, &format!("`{name}` used as a value"))),
                 Callee::Cancel(CancelCall::New) => {
                     self.made.insert("tasks".to_string());

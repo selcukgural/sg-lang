@@ -1738,7 +1738,8 @@ buf[0..n].copyFrom(buf[k..k + n])                // two windows of one place: re
 var left = ref xs[..k]                           // two ref windows of one place that share no item: Rust's
 var right = ref xs[k..]                          // split_at_mut. Checked when the second is taken: a panic
 merge(ref xs[..mid], ref xs[mid..])              // if they share one. One call too
-swap(ref xs[i], ref xs[j])                       // an item is a window of one: i == j is a panic
+f(ref xs[i], ref xs[j])                          // an item is a window of one: i == j is a panic
+swap(ref xs[i], ref xs[j])                       // the built-in swap: i == j changes nothing
 var a = ref xs[0..3]
 var b = ref xs[2..5]                             // error: they share items every time; ends that are numbers
                                                  // are told apart when the program is compiled

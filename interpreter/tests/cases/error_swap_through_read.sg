@@ -1,0 +1,10 @@
+// A place reached through a `read` borrow is not changed by `swap` (choice 2332).
+void exchange(read int a, ref int b) {
+    swap(ref a, ref b)
+}
+
+void main() {
+    var x = 1
+    var y = 2
+    exchange(read x, ref y)
+}

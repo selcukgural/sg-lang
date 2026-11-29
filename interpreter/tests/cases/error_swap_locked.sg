@@ -1,0 +1,10 @@
+// What a `shared locked` value holds is swapped only inside `lock` (choice 2335).
+struct Account {
+    int balance
+}
+
+void main() {
+    var account = new shared locked Account { balance = 10 }
+    var x = 3
+    swap(ref account.balance, ref x)
+}

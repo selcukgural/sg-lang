@@ -81,12 +81,6 @@ EXAMPLES
      last is the last item itself, not a copy of it.
 
    Two parts of one list at once
-         void swap(ref int a, ref int b) {
-             var kept = a
-             a = b
-             b = kept
-         }
-
          void main() {
              var xs = List<int> { 1, 2, 3, 10, 20, 30 }
              var half = xs.length() / 2
@@ -103,7 +97,8 @@ EXAMPLES
      Two windows that share no item are two places, so both may be lent for
      changing. Whether they overlap is checked when the second is taken: where
      the ends are numbers, when the program compiles; otherwise when it runs,
-     as an index out of range is.
+     as an index out of range is. [swap](swap.md) exchanges the two items, one
+     from each window.
 
 WHAT THE COMPILER REFUSES
    A call that does not say ref
@@ -167,6 +162,6 @@ WHAT THE COMPILER REFUSES
            hint: finish with `other` before this line: a borrow ends at its last use
 
 SEE ALSO
-     sg help read, sg help shared, sg help checked, sg help list
+     sg help read, sg help shared, sg help checked, sg help list, sg help swap
 
      https://sg-lang.org/reference/ref.html

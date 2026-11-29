@@ -1,0 +1,5 @@
+// The same variable twice is lent twice as `ref` in one call (choice 2333).
+void main() {
+    var a = 1
+    swap(ref a, ref a)
+}

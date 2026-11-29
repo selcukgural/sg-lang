@@ -1,0 +1,4 @@
+error: `swap` is a built-in function and cannot be redefined
+  --> error_swap_defined.sg:2:6
+ 2 | void swap(ref int a, ref int b) {
+   |      ^^^^

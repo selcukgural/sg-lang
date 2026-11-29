@@ -1,0 +1,14 @@
+// After a swap each place holds what the other borrowed (choice 2333).
+struct View<from source> {
+    read string text
+}
+
+void main() {
+    var one = "one".clone()
+    var two = "two".clone()
+    var v = View { text = read one }
+    var w = View { text = read two }
+    swap(ref v, ref w)
+    two = "changed".clone()
+    print(v.text)
+}

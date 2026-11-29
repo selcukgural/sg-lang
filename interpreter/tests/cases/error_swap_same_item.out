@@ -1,0 +1,9 @@
+error: `xs[1]` shares items with `xs[1]` every time this runs, and a `ref` borrow must be the only one of its items
+  --> error_swap_same_item.sg:5:21
+ 5 |     swap(ref xs[1], ref xs[1])
+   |                     ^^^^^^^^^
+  the other borrow is here:
+  --> error_swap_same_item.sg:5:10
+ 5 |     swap(ref xs[1], ref xs[1])
+   |          ^^^^^^^^^
+  hint: lend items that do not overlap, as `ref xs[..k]` beside `ref xs[k..]` do

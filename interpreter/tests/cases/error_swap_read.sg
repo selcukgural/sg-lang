@@ -1,0 +1,6 @@
+// Both places are changed, so both are lent as `ref` (choice 2332).
+void main() {
+    var a = 1
+    var b = 2
+    swap(read a, ref b)
+}

@@ -1,0 +1,9 @@
+error: `two` cannot be changed here: `v` borrows from it and is used again later
+  --> error_swap_borrow_moves.sg:12:5
+ 12 |     two = "changed".clone()
+    |     ^^^
+  `v` borrowed it here:
+  --> error_swap_borrow_moves.sg:10:27
+ 10 |     var w = View { text = read two }
+    |                           ^^^^^^^^
+  hint: finish with `v` before this line: a borrow ends at its last use

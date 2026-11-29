@@ -274,8 +274,32 @@ void main() {
 
 The two windows are checked when the second is taken: if they share an item, the program stops with a panic, as
 it does for an index out of range. Where the ends are numbers (`ref xs[0..3]` beside `ref xs[2..5]`) the check is
-made when the program is compiled. An item is a window of one, so `swap(ref xs[i], ref xs[j])` stops the program
-when `i` and `j` are the same item. Rust writes the same with `split_at_mut` and `get_disjoint_mut`.
+made when the program is compiled. An item is a window of one, so a function given `ref xs[i]` and `ref xs[j]`
+stops the program when `i` and `j` are the same item. Rust writes the same with `split_at_mut` and
+`get_disjoint_mut`.
+
+`swap(ref a, ref b)` exchanges the values of two places of one type, whatever the type: nothing is copied or
+freed, each value only moves to the other place. It is the way to move a value out of a place that stays in use,
+as `take` and `replace` are. Given the same item twice it leaves the item as it is, so a shuffle needs no test:
+
+```sg
+void main() {
+    var names = List<string> { "ada".clone(), "grace".clone(), "alan".clone() }
+    var i = names.length() - 1
+    while i > 0 {
+        var j = (i * 5) % (i + 1)
+        swap(ref names[i], ref names[j])
+        i -= 1
+    }
+    print(names)
+}
+```
+
+It prints:
+
+```text
+["ada", "alan", "grace"]
+```
 
 ## `.clone()`
 

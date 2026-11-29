@@ -1,0 +1,5 @@
+error: what a `shared locked` value holds is reached only inside a `lock` block, where no other task reaches it
+  --> error_swap_locked.sg:9:14
+ 9 |     swap(ref account.balance, ref x)
+   |              ^^^^^^^
+  hint: `lock account as name { ... }`

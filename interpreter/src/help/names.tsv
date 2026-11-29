@@ -37,6 +37,7 @@ share	keyword	Keywords	makes one more owner of a shared value, or an owner from 
 shared	keyword	Keywords	shared T: a value on the heap with several owners, only read	shared	https://sg-lang.org/reference/shared
 static	keyword	Keywords	a value made once, the first time the program uses it	static	https://sg-lang.org/reference/static
 struct	keyword	Keywords	declares a type made of named fields, with the methods that work on them	struct	https://sg-lang.org/reference/struct
+swap	keyword	Keywords	swap(ref a, ref b): exchanges the values of two places of one type, of any type, with nothing copied	swap	https://sg-lang.org/reference/swap
 test	keyword	Keywords	a block of checks written next to the code, which only sg test compiles and runs	test	https://sg-lang.org/reference/test
 try	keyword	Keywords	opens a Result: its value, or the error handed to the caller	try	https://sg-lang.org/reference/try
 union	keyword	Keywords	a type whose fields all lie in the same bytes; it holds one of them at a time, read inside unsafe	union	https://sg-lang.org/reference/union

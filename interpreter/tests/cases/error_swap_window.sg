@@ -1,0 +1,5 @@
+// Windows are views whose counts may differ: their items are swapped one by one (choice 2332).
+void main() {
+    var xs = List<int> { 1, 2, 3, 4 }
+    swap(ref xs[0..2], ref xs[2..4])
+}

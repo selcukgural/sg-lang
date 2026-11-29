@@ -2,7 +2,7 @@
 name: ref
 kind: keyword
 summary: Lends a value to be changed in place; the only borrow of it while it lasts.
-see: read, shared, checked, List
+see: read, shared, checked, List, swap
 learn: ../docs/learn/book/07-ownership.md#borrowing-read-and-ref
 ---
 
@@ -93,12 +93,6 @@ void main() {
 ### Two parts of one list at once
 
 ```sg
-void swap(ref int a, ref int b) {
-    var kept = a
-    a = b
-    b = kept
-}
-
 void main() {
     var xs = List<int> { 1, 2, 3, 10, 20, 30 }
     var half = xs.length() / 2
@@ -117,7 +111,7 @@ void main() {
 
 Two windows that share no item are two places, so both may be lent for changing. Whether they overlap is checked
 when the second is taken: where the ends are numbers, when the program compiles; otherwise when it runs, as an
-index out of range is.
+index out of range is. [`swap`](swap.md) exchanges the two items, one from each window.
 
 ## What the compiler refuses
 

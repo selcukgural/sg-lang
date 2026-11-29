@@ -1,0 +1,26 @@
+2 1
+two one!
+-1 5
+r l
+4 3 1
+Square(2) Circle(1.5)
+two one
+b a
+2 1
+["c"] ["a", "b"]
+2 1
+[9, 8, 7] [1, 2, 3]
+20 10
+Account { owner = "ada", balance = 9 } Account { owner = "bob", balance = 5 }
+Account { owner = "bob", balance = 5 } Account { owner = "ada", balance = 9 }
+[4, 3, 2, 1]
+[10, 20, 30, 1, 2, 3]
+["a", "e", "c", "b", "d"]
+3 10
+eve dan dan
+1 2
+dan eve
+end
+crate ends with b and a
+b ends
+a ends
