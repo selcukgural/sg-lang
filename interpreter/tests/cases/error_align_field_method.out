@@ -1,0 +1,4 @@
+error: `align` is written on a field, not on a function
+  --> error_align_field_method.sg:5:5
+ 5 |     align(8) int twice() {
+   |     ^^^^^^^^

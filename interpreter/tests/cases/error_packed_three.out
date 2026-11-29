@@ -1,0 +1,5 @@
+error: `packed(N)` packs to 2, 4, 8 or 16 bytes, and this is 3
+  `packed` alone takes all the padding out; these are the packings every compiler of C takes
+  --> error_packed_three.sg:2:1
+ 2 | packed(3) struct Header {
+   | ^^^^^^^^^

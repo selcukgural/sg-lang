@@ -1,0 +1,5 @@
+error: a `packed(4)` struct holds no atomic value
+  in a `packed(4)` struct it may lie where an atomic operation cannot reach it in one step
+  --> error_packed_to_atomic.sg:4:5
+ 4 |     atomic long count
+   |     ^^^^^^^^^^^

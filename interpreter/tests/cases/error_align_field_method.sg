@@ -1,0 +1,11 @@
+// `align(N)` is written on a field, not on a function.
+struct Header {
+    byte kind
+
+    align(8) int twice() {
+        return 2
+    }
+}
+
+void main() {
+}

@@ -464,8 +464,9 @@ pub struct StructDecl {
 pub struct LayoutDecl {
     /// Written `union Bits { ... }`: every field starts where the value starts.
     pub union: bool,
-    /// Written `packed struct Header { ... }`: no padding, an alignment of 1.
-    pub packed: Option<Span>,
+    /// Written `packed struct Header { ... }` (1: no padding, an alignment of 1) or
+    /// `packed(2) struct Header { ... }` (each field aligned to at most that many bytes).
+    pub packed: Option<(u64, Span)>,
     /// Written `align(64) struct Slot { ... }`: at least that alignment.
     pub align: Option<(u64, Span)>,
     /// `uint _ : 4`: bits C leaves empty, before the field at `before` (the count of fields
@@ -521,6 +522,8 @@ pub struct FieldDecl {
     pub span: Span,
     /// `uint version : 4`: a field of that many bits, as C has it.
     pub bits: Option<(u64, Span)>,
+    /// `align(16) float[4] lanes`: the field starts at a multiple of that many bytes.
+    pub align: Option<(u64, Span)>,
     /// `int port = 80`: what a struct literal that leaves the field out gives it.
     pub default: Option<FieldDefault>,
 }

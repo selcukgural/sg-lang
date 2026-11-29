@@ -1,0 +1,8 @@
+// `packed(N)` takes the packings every compiler of C takes: 2, 4, 8 or 16.
+packed(3) struct Header {
+    byte kind
+    uint size
+}
+
+void main() {
+}

@@ -1,0 +1,5 @@
+error: `align(2)` asks for less than the 4 bytes an `int` asks for
+  `align(N)` makes the alignment larger; `packed(N)` on the struct makes it smaller
+  --> error_align_field_lower.sg:4:5
+ 4 |     align(2) int size
+   |     ^^^^^^^^

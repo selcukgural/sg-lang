@@ -48,8 +48,8 @@ fn cases() -> Vec<(&'static str, Plain)> {
         ("Truths", plain(&[(Ty::Bool, Some(1)), (Ty::Bool, Some(1)), f(int(Byte)), (Ty::Bool, Some(1))], &[])),
         ("Scalars", plain(&[f(Ty::Char), f(Ty::Float(FloatTy::Float)), f(Ty::Float(FloatTy::Double)), f(int(Byte)), f(Ty::Array(Box::new(int(Ushort)), 3))], &[])),
         ("Bits", Plain { union: true, ..plain(&[f(int(Uint)), f(Ty::Float(FloatTy::Float)), f(Ty::Array(Box::new(int(Byte)), 3)), f(named("Flags"))], &[]) }),
-        ("Header", Plain { packed: true, ..plain(&[f(int(Byte)), f(int(Uint)), f(Ty::Float(FloatTy::Double)), f(int(Ushort)), f(named("Scalars"))], &[]) }),
-        ("Narrow", Plain { union: true, packed: true, ..plain(&[f(int(Uint)), f(int(Byte))], &[]) }),
+        ("Header", Plain { pack: 1, ..plain(&[f(int(Byte)), f(int(Uint)), f(Ty::Float(FloatTy::Double)), f(int(Ushort)), f(named("Scalars"))], &[]) }),
+        ("Narrow", Plain { union: true, pack: 1, ..plain(&[f(int(Uint)), f(int(Byte))], &[]) }),
         ("Slot", Plain { align: 64, ..plain(&[f(int(Long)), f(Ty::Array(Box::new(int(Byte)), 3))], &[]) }),
         ("Holder", plain(&[f(int(Byte)), f(named("Slot"))], &[])),
         ("Nested", plain(&[f(int(Byte)), f(named("Bits")), f(named("Header")), b(Uint, 3)], &[])),
@@ -59,6 +59,14 @@ fn cases() -> Vec<(&'static str, Plain)> {
         // No fields: one byte, as C++ has it (choice 1335), and a struct that holds it.
         ("Empty", plain(&[], &[])),
         ("Marked", plain(&[f(named("Empty")), f(int(Int)), f(Ty::Array(Box::new(named("Empty")), 3)), f(int(Long))], &[])),
+        // `packed(N)`: each field aligned to at most N bytes (choice 2371), C's `long` too.
+        ("Pack2", Plain { pack: 2, ..plain(&[f(int(Byte)), f(int(Int)), f(Ty::Float(FloatTy::Double)), f(int(Short)), f(named("Scalars"))], &[]) }),
+        ("Pack4", Plain { pack: 4, ..plain(&[f(int(Byte)), f(int(CLong)), f(int(Ushort)), f(int(Long)), f(named("Pack2"))], &[]) }),
+        ("Pack8", Plain { union: true, pack: 8, ..plain(&[f(int(Byte)), f(named("Longs"))], &[]) }),
+        // `align(16)` on a field (choice 2374), and a struct that holds one.
+        ("Lanes", Plain { aligns: vec![0, 16, 0, 64], ..plain(&[f(int(Byte)), f(Ty::Array(Box::new(Ty::Float(FloatTy::Float)), 4)), f(int(Short)), f(int(Long))], &[]) }),
+        ("InLanes", plain(&[f(int(Byte)), f(named("Lanes"))], &[])),
+        ("Either", Plain { union: true, aligns: vec![0, 32], ..plain(&[f(int(Int)), f(int(Byte))], &[]) }),
     ]
 }
 

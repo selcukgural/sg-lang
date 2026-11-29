@@ -1,0 +1,8 @@
+// A bit field has no address, so it is not `align(N)`.
+struct Flags {
+    align(8) uint low : 3
+    uint high : 5
+}
+
+void main() {
+}

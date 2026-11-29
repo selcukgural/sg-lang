@@ -481,8 +481,11 @@ pub struct Plain {
     pub gaps: Vec<(usize, Ty, u32)>,
     /// `union`: every field starts where the value starts.
     pub union: bool,
-    /// `packed`: no padding, an alignment of 1.
-    pub packed: bool,
+    /// `packed` (1: no padding, an alignment of 1) or `packed(N)` (each field aligned to at
+    /// most N bytes); 0 when the type is not packed.
+    pub pack: usize,
+    /// For each field, the alignment `align(N)` written on it; 0 when none is written.
+    pub aligns: Vec<usize>,
     /// `align(N)`: at least this alignment; 0 when none is written.
     pub align: usize,
 }
@@ -605,7 +608,10 @@ pub fn shape_for(name: &str, plain: &PlainTypes, abi: Abi) -> Shape {
     let mut unit: Option<(usize, usize, usize)> = None;
     for (index, ty, width) in items {
         let (size, natural) = layout_for(ty, plain, abi);
-        let type_align = if decl.packed { 1 } else { natural };
+        // `align(16)` on a field makes its alignment larger, `packed(N)` makes it at most N; a
+        // packed struct has no field with an alignment of its own (the checker).
+        let natural = natural.max(index.and_then(|index| decl.aligns.get(index).copied()).unwrap_or(0));
+        let type_align = if decl.pack > 0 { natural.min(decl.pack) } else { natural };
         let at = match width {
             _ if decl.union => {
                 align = align.max(type_align);
@@ -685,19 +691,25 @@ pub fn c_definition(name: &str, decl: &Plain, c_type: &dyn Fn(&Ty) -> String, me
     for (index, field) in decl.fields.iter().enumerate() {
         members.extend(decl.gaps.iter().filter(|found| found.0 == index).map(gap));
         let named = member(index);
+        // `align(16)` on a field, never below the alignment of its type (the checker); C takes
+        // the largest of several `_Alignas`.
+        let aligned = match decl.aligns.get(index).copied().unwrap_or(0) {
+            0 => String::new(),
+            align => format!(" _Alignas({align})"),
+        };
         members.push_str(&match (field, decl.bits[index]) {
             (_, Some(width)) => format!(" {} {named} : {width};", c_type(field)),
             // An atomic value is aligned to its size, where its type may be aligned to less.
             (Ty::Array(item, length), None) if matches!(**item, Ty::Atomic(_)) => {
                 let ctype = c_type(item);
-                format!(" _Alignas(sizeof({ctype})) {ctype} {named}[{length}];")
+                format!("{aligned} _Alignas(sizeof({ctype})) {ctype} {named}[{length}];")
             }
             (Ty::Atomic(_), None) => {
                 let ctype = c_type(field);
-                format!(" _Alignas(sizeof({ctype})) {ctype} {named};")
+                format!("{aligned} _Alignas(sizeof({ctype})) {ctype} {named};")
             }
-            (Ty::Array(item, length), None) => format!(" {} {named}[{length}];", c_type(item)),
-            (other, None) => format!(" {} {named};", c_type(other)),
+            (Ty::Array(item, length), None) => format!("{aligned} {} {named}[{length}];", c_type(item)),
+            (other, None) => format!("{aligned} {} {named};", c_type(other)),
         });
     }
     members.extend(decl.gaps.iter().filter(|found| found.0 == decl.fields.len()).map(gap));
@@ -708,9 +720,9 @@ pub fn c_definition(name: &str, decl: &Plain, c_type: &dyn Fn(&Ty) -> String, me
     let kind = if decl.union { "union" } else { "struct" };
     let aligned = if decl.align > 0 { format!(" SG_ALIGNED({})", decl.align) } else { String::new() };
     let text = format!("typedef {kind}{aligned} {name} {{{members} }} {name};\n");
-    match decl.packed {
-        true => format!("#pragma pack(push, 1)\n{text}#pragma pack(pop)\n"),
-        false => text,
+    match decl.pack {
+        0 => text,
+        pack => format!("#pragma pack(push, {pack})\n{text}#pragma pack(pop)\n"),
     }
 }
 

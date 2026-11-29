@@ -1,0 +1,4 @@
+error: `packed(1)` is written `packed`
+  --> error_packed_one.sg:2:1
+ 2 | packed(1) struct Header {
+   | ^^^^^^^^^

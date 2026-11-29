@@ -1,0 +1,4 @@
+error: a bit field is not `align(N)`: it has no address of its own
+  --> error_align_field_bits.sg:3:5
+ 3 |     align(8) uint low : 3
+   |     ^^^^^^^^

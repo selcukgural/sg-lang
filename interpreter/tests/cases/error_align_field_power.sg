@@ -1,0 +1,8 @@
+// An alignment is a power of two.
+struct Header {
+    byte kind
+    align(24) int size
+}
+
+void main() {
+}

@@ -1,0 +1,9 @@
+// A field of a packed struct is not `align(N)`: Windows keeps the alignment there, the others
+// do not.
+packed(2) struct Header {
+    byte kind
+    align(8) long size
+}
+
+void main() {
+}

@@ -1,0 +1,5 @@
+error: a type is `packed(2)` or `align(N)`, not both
+  `packed(2)` makes the alignment at most 2; `align` makes it larger
+  --> error_packed_to_and_align.sg:2:1
+ 2 | packed(2) align(8) struct Header {
+   | ^^^^^^^^^^^^^^^^^^

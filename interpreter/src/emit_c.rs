@@ -21734,6 +21734,8 @@ impl<'a> Emitter<'a> {
                 self.type_decl(inner, done)?;
             }
             fields.push_str(&gaps_before(position));
+            // `align(16)` on a field (choice 2374); C takes the largest of several `_Alignas`.
+            let aligned = field.align.map(|(align, _)| format!("_Alignas({align}) ")).unwrap_or_default();
             match field.bits {
                 Some((width, _)) => {
                     let _ = writeln!(fields, "    {} m_{} : {width};", self.ctype(&ty, field.ty.span)?, field.name);
@@ -21741,10 +21743,10 @@ impl<'a> Emitter<'a> {
                 // An atomic value is aligned to its size, where its type may be aligned to less.
                 None if matches!(ty, Ty::Atomic(_)) => {
                     let ctype = self.ctype(&ty, field.ty.span)?;
-                    let _ = writeln!(fields, "    _Alignas(sizeof({ctype})) {ctype} m_{};", field.name);
+                    let _ = writeln!(fields, "    {aligned}_Alignas(sizeof({ctype})) {ctype} m_{};", field.name);
                 }
                 None => {
-                    let _ = writeln!(fields, "    {} m_{};", self.ctype(&ty, field.ty.span)?, field.name);
+                    let _ = writeln!(fields, "    {aligned}{} m_{};", self.ctype(&ty, field.ty.span)?, field.name);
                 }
             }
             if self.droppable(&ty) {
@@ -21779,8 +21781,8 @@ impl<'a> Emitter<'a> {
         let kind = if decl.layout.union { "union" } else { "struct" };
         let aligned = decl.layout.align.map(|(align, _)| format!(" SG_ALIGNED({align})")).unwrap_or_default();
         match decl.layout.packed {
-            Some(_) => {
-                let _ = writeln!(self.types, "#pragma pack(push, 1)\n{kind}{aligned} S_{name} {{\n{fields}}};\n#pragma pack(pop)");
+            Some((pack, _)) => {
+                let _ = writeln!(self.types, "#pragma pack(push, {pack})\n{kind}{aligned} S_{name} {{\n{fields}}};\n#pragma pack(pop)");
             }
             None => {
                 let _ = writeln!(self.types, "{kind}{aligned} S_{name} {{\n{fields}}};");
