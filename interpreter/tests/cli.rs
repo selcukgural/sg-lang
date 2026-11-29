@@ -763,6 +763,76 @@ fn a_c_compiler_that_fails_is_told_by_whose_mistake_it_is() {
     }
 }
 
+/// A C file is compiled with the program and sees its own struct, which C holds apart from the
+/// one of SG: a struct by value to or from one of its functions is refused (choice 2409), and an
+/// address of one, lent or raw, goes through `void*`, so that the file writes `const Pair*`
+/// and the C compiler warns of nothing (choice 2412). The interpreter runs the same program.
+#[test]
+fn a_struct_of_a_c_file_goes_by_its_address() {
+    let dir = work("a_struct_of_a_c_file_goes_by_its_address");
+    let pair = "struct Pair {\n    int a\n    int b\n}\n\n";
+    write(&dir, "native.c", "typedef struct { int a; int b; } Pair;\nstatic Pair kept = {7, 8};\nint sum(Pair p) { return p.a + p.b; }\nPair make(int a) { Pair p = {a, a}; return p; }\nint sump(const Pair *p) { return p->a + p->b; }\nvoid fill(Pair *p, int a) { p->a = a; p->b = a; }\nPair *keptp(void) { return &kept; }\nint product(Pair *p) { return p->a * p->b; }\n");
+    write(&dir, "takes.sg", &format!("{pair}extern \"./native.c\" {{\n    int sum(Pair p)\n}}\n\nvoid main() {{\n    print(unsafe sum(Pair {{ a = 1, b = 2 }}))\n}}\n"));
+    write(&dir, "gives.sg", &format!("{pair}extern \"./native.c\" {{\n    Pair make(int a)\n}}\n\nvoid main() {{\n    print(unsafe make(4).a)\n}}\n"));
+    let (code, out, err) = ran(&sg(&dir, &["takes.sg"]));
+    assert_eq!((code, out.as_str()), (1, ""), "{err}");
+    assert!(err.starts_with("error: the C function `sum` of `./native.c` cannot take a `Pair`\n"), "{err}");
+    assert!(err.contains("hint: lend it: `read Pair`, which C takes as a `const` pointer to its struct"), "{err}");
+    let (code, out, err) = ran(&sg(&dir, &["gives.sg"]));
+    assert_eq!((code, out.as_str()), (1, ""), "{err}");
+    assert!(err.starts_with("error: the C function `make` of `./native.c` cannot give a `Pair`\n"), "{err}");
+    assert!(err.contains("hint: let C fill one that SG lends: `ref Pair`, which C takes as a pointer to its struct"), "{err}");
+    write(&dir, "lends.sg", &format!("{pair}extern \"./native.c\" {{\n    int sump(read Pair p)\n    void fill(ref Pair p, int a)\n    raw Pair keptp()\n    int product(raw Pair p)\n}}\n\nvoid main() {{\n    var p = Pair {{ a = 1, b = 2 }}\n    unsafe {{\n        print(sump(read p))\n        fill(ref p, 4)\n        print(product(keptp()))\n    }}\n    print(p.a)\n}}\n"));
+    assert_eq!(ran(&sg(&dir, &["lends.sg"])), (0, "3\n56\n4\n".into(), String::new()));
+    if !has_compiler() {
+        return;
+    }
+    assert_eq!(ran(&sg(&dir, &["build", "lends.sg"])), (0, String::new(), String::new()));
+    assert_eq!(ran(&Command::new(program(&dir, "lends")).output().unwrap()), (0, "3\n56\n4\n".into(), String::new()));
+}
+
+/// A call of C gives what the program printed to C's `stdout` only where it may hold something
+/// of this thread (choice 2406): a quiet function's calls of C, and those of a quiet loop, do
+/// not; a call of a quiet function gives it once its arguments are computed. What SG and C write
+/// keeps its order into a file, and with a `dispose` that prints, every call gives, as before.
+#[test]
+fn a_call_of_c_gives_the_output_only_where_it_may_be_waiting() {
+    if !has_compiler() {
+        return;
+    }
+    let dir = work("a_call_of_c_gives_the_output_only_where_it_may_be_waiting");
+    write(&dir, "native.c", "#include <stdio.h>\n#include <stdint.h>\nstatic void say(int32_t n) { printf(\"c%d\\n\", n); }\nstatic int32_t twice(int32_t n) { return n * 2; }\n");
+    let externs = "extern \"./native.c\" {\n    void say(int n)\n    int twice(int n)\n}\n\n";
+    let functions = "void quiet(int n) {\n    unsafe say(n)\n}\n\nvoid deeper(int n) {\n    quiet(n)\n}\n\nint sum(int n) {\n    var total = 0\n    for i in 0..n {\n        total += unsafe twice(i)\n    }\n    return total\n}\n\nint loud(int n) {\n    print(\"loud\")\n    return n\n}\n\n";
+    let main = "void main() {\n    print(\"start\")\n    quiet(1)\n    print(\"between\")\n    deeper(2)\n    quiet(loud(3))\n    for i in 4..6 {\n        unsafe say(i)\n    }\n    for i in 6..8 {\n        print(\"sg\")\n        quiet(i)\n    }\n    print(sum(10))\n}\n";
+    write(&dir, "order.sg", &format!("{externs}{functions}{main}"));
+    let said = "start\nc1\nbetween\nc2\nloud\nc3\nc4\nc5\nsg\nc6\nsg\nc7\n90\n";
+    // A file, so that neither C nor SG writes each line at once as to a terminal.
+    let ordered = |stem: &str| {
+        let out = std::fs::File::create(dir.join(format!("{stem}.txt"))).unwrap();
+        let status = Command::new(program(&dir, stem)).stdout(out).status().unwrap();
+        assert!(status.success());
+        std::fs::read_to_string(dir.join(format!("{stem}.txt"))).unwrap()
+    };
+    assert_eq!(ran(&sg(&dir, &["build", "order.sg", "--release"])), (0, String::new(), String::new()));
+    assert_eq!(ordered("order"), said);
+    // Where the quiet adapter and the doors are used.
+    let (code, c, err) = ran(&sg(&dir, &["emit-c", "order.sg", "--release"]));
+    assert_eq!(code, 0, "{err}");
+    let body = |name: &str| c.split(&format!(" {name} {{\n")).nth(1).and_then(|rest| rest.split("\n}\n").next()).unwrap_or_else(|| panic!("no body of {name}")).to_string();
+    assert!(body("f_quiet(int32_t v_n)").contains("sg_xq_say(v_n)"), "{c}");
+    assert!(body("f_sum(int32_t v_n)").contains("sg_xq_twice("), "{c}");
+    let main_c = body("f_main(void)");
+    assert!(main_c.contains("f_quiet_given(") && main_c.contains("f_deeper_given(") && main_c.contains("sg_xq_say(") && !main_c.contains("sg_x_say("), "{main_c}");
+    // A `dispose` that prints is called where no call is written: nothing is quiet.
+    write(&dir, "disposing.sg", &format!("{externs}struct Noisy : Disposable {{\n    int n\n\n    void dispose(ref this) {{\n        print(\"gone\")\n    }}\n}}\n\n{functions}{main}"));
+    assert_eq!(ran(&sg(&dir, &["build", "disposing.sg", "--release"])), (0, String::new(), String::new()));
+    assert_eq!(ordered("disposing"), said);
+    let (code, c, err) = ran(&sg(&dir, &["emit-c", "disposing.sg", "--release"]));
+    assert_eq!(code, 0, "{err}");
+    assert!(!c.contains("sg_xq_say(v_") && !c.contains("_given("), "{c}");
+}
+
 /// Calls nested past the stack, in `main` and in a task: compiled code has a stack of 1 GB
 /// (choice 1821) and says so when it is full, where it ended with a SIGSEGV (choice 1815). The
 /// interpreter's bound follows its own stack of 1 GB (choice 1823), where it was 5,000 calls,

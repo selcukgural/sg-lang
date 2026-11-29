@@ -18104,6 +18104,19 @@ fn foreign_sig(func: &Func, sig: &FuncSig, structs: &HashMap<String, StructInfo>
     foreign_lib(foreign)?;
     let c_name = short_name(&func.name);
     let char_hint = |diag: Diag| diag.note("a `char` of SG is a Unicode character of 32 bits, and a `char` of C is a byte").hint("`byte`, or `sbyte` for a C `char` that is signed");
+    // A C file is compiled with the program, so its function sees its own struct, which C
+    // holds apart from the one of SG even when the fields are the same. A library is compiled
+    // apart, and sg writes its prototype, so a plain struct goes by value there.
+    if let Some(file) = &foreign.file {
+        let by_value = func.params.iter().zip(&sig.params).map(|(param, ty)| (param.ty.span, ty)).chain([(func.ret.span, &sig.ret)]).find(|(_, ty)| matches!(ty, Ty::Struct(_)));
+        if let Some((span, ty)) = by_value {
+            let gives = span == func.ret.span;
+            let what = if gives { format!("the C function `{c_name}` of `{file}` cannot give a `{ty}`") } else { format!("the C function `{c_name}` of `{file}` cannot take a `{ty}`") };
+            return Err(Diag::error(span, what)
+                .note(format!("`{file}` is compiled with the program, and its own struct is another type to C than `{ty}` of SG, even with the same fields"))
+                .hint(if gives { format!("let C fill one that SG lends: `ref {ty}`, which C takes as a pointer to its struct") } else { format!("lend it: `read {ty}`, which C takes as a `const` pointer to its struct") }));
+        }
+    }
     for ((param, ty), written) in func.params.iter().zip(&sig.params).zip(&func.params) {
         let fine = match ty {
             Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Raw(_) | Ty::CFunc(..) => true,

@@ -17472,6 +17472,9 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
         asyncs: prog.funcs.iter().filter(|func| func.is_async).map(|func| func.name.as_str()).collect(),
         foreign: prog.funcs.iter().filter_map(|func| func.foreign.as_ref().map(|foreign| (func.name.as_str(), foreign))).collect(),
         addressed: std::collections::BTreeSet::new(),
+        quiet: crate::quiet::Quiet::find(prog),
+        clean: false,
+        renamed: None,
         variadic: Default::default(),
         async_methods: HashSet::new(),
         awaits: None,
@@ -19262,6 +19265,16 @@ struct Emitter<'a> {
     foreign: HashMap<&'a str, &'a Foreign>,
     /// The functions of C whose names are taken as `CFunc` values.
     addressed: std::collections::BTreeSet<String>,
+    /// Which functions put nothing into the block of the output, so that their calls of C do
+    /// not give it (choice 2406).
+    quiet: crate::quiet::Quiet,
+    /// The block of the output holds nothing of this thread here: inside a quiet function, or a
+    /// quiet loop given the block before it. A call of C does not give it.
+    clean: bool,
+    /// The name the next call is written with, where it differs from the one its parameters are
+    /// known by: the adapter of C that does not give the block (`sg_xq_`), or the door of a
+    /// quiet function that gives it (`_given`).
+    renamed: Option<String>,
     /// Each call of a function of C declared with `...`, by `ffi::adapter_key`: the function,
     /// the number of its adapter, and the types the call gives.
     variadic: std::collections::BTreeMap<String, (String, usize, Vec<Ty>)>,
@@ -19436,7 +19449,8 @@ impl<'a> Emitter<'a> {
     fn live_c_func(&mut self, place: &str, name: &str, span: Span) -> String {
         let loc = self.loc(span);
         let text = c_string(&format!("`{name}` is called, and it is a `CFunc` that is `null`"));
-        format!("(({place}) ? (void)0 : sg_panic({text}, {loc}), sg_out_give(), {place})")
+        let give = if self.clean { "" } else { "sg_out_give(), " };
+        format!("(({place}) ? (void)0 : sg_panic({text}, {loc}), {give}{place})")
     }
 
     /// Where the function of C named `name` is declared, if it is one.
@@ -19517,7 +19531,11 @@ impl<'a> Emitter<'a> {
 
     /// What a function of C is declared with, what its adapter takes, and what the adapter
     /// hands it: a `read CString` is the text it lends.
-    fn c_params(&mut self, params: &[Ty], span: Span) -> Res<(Vec<String>, Vec<String>, Vec<String>)> {
+    /// The types of a C function's parameters as C declares them, as the adapter takes them, and
+    /// what the adapter passes. A function of a C file sees its own structs, which C holds apart
+    /// from those of SG even with the same fields: an address of one goes through `void*`, so
+    /// that the file writes `const Pair*` (choice 2412).
+    fn c_params(&mut self, params: &[Ty], span: Span, in_file: bool) -> Res<(Vec<String>, Vec<String>, Vec<String>)> {
         let mut c_types = Vec::new();
         let mut sg_types = Vec::new();
         let mut passed = Vec::new();
@@ -19530,6 +19548,7 @@ impl<'a> Emitter<'a> {
             sg_types.push(format!("{} a{position}", self.ctype(param, span)?));
             passed.push(match param {
                 Ty::Read(inner) if **inner == Ty::CString => format!("(const char*)*a{position}"),
+                _ if in_file && points_to_struct(param) => format!("(void*)a{position}"),
                 _ => format!("a{position}"),
             });
             c_types.push(c_type);
@@ -19542,8 +19561,10 @@ impl<'a> Emitter<'a> {
         let (params, ret) = &prog.foreign[&func.name];
         let c_name = short_name(&func.name);
         let in_file = func.foreign.as_ref().is_some_and(|foreign| foreign.path.is_some());
-        let (mut c_types, sg_types, passed) = self.c_params(params, func.name_span)?;
+        let (mut c_types, sg_types, passed) = self.c_params(params, func.name_span, in_file)?;
         let ret_type = self.ctype(ret, func.name_span)?;
+        // An address of a struct the C file gives back is one of its own struct, as above.
+        let given = if in_file && points_to_struct(ret) { "return (void*)" } else { "return " };
         if func.variadic {
             c_types.push("...".to_string());
         }
@@ -19556,18 +19577,20 @@ impl<'a> Emitter<'a> {
         if func.variadic {
             let calls: Vec<(usize, Vec<Ty>)> = self.variadic.values().filter(|(name, _, _)| *name == func.name).map(|(_, number, params)| (*number, params.clone())).collect();
             for (number, params) in calls {
-                let (_, sg_types, passed) = self.c_params(&params, func.name_span)?;
+                let (_, sg_types, passed) = self.c_params(&params, func.name_span, in_file)?;
                 let list = if sg_types.is_empty() { "void".to_string() } else { sg_types.join(", ") };
                 let call = format!("{callee}({})", passed.join(", "));
-                let body = if *ret == Ty::Void { format!("sg_out_give(); {call};") } else { format!("sg_out_give(); return {call};") };
-                let adapter = format!("static inline {ret_type} sg_x_{}_v{number}({list})", cname(&func.name));
-                match in_file {
-                    true => {
-                        let _ = writeln!(protos, "{adapter};");
-                        let _ = writeln!(after_c, "{adapter} {{ {body} }}");
-                    }
-                    false => {
-                        let _ = writeln!(protos, "{adapter} {{ {body} }}");
+                for (prefix, give) in ADAPTERS {
+                    let body = if *ret == Ty::Void { format!("{give}{call};") } else { format!("{give}{given}{call};") };
+                    let adapter = format!("static inline {ret_type} {prefix}{}_v{number}({list})", cname(&func.name));
+                    match in_file {
+                        true => {
+                            let _ = writeln!(protos, "{adapter};");
+                            let _ = writeln!(after_c, "{adapter} {{ {body} }}");
+                        }
+                        false => {
+                            let _ = writeln!(protos, "{adapter} {{ {body} }}");
+                        }
                     }
                 }
             }
@@ -19575,9 +19598,6 @@ impl<'a> Emitter<'a> {
         }
         let list = if sg_types.is_empty() { "void".to_string() } else { sg_types.join(", ") };
         let call = format!("{callee}({})", passed.join(", "));
-        // What the program printed goes into C's `stdout` before C can write there.
-        let body = if *ret == Ty::Void { format!("sg_out_give(); {call};") } else { format!("sg_out_give(); return {call};") };
-        let adapter = format!("static inline {ret_type} sg_x_{}({list})", cname(&func.name));
         // Its name is a `CFunc`: a function of the C file is reached after the file.
         if in_file && self.addressed.contains(&func.name) {
             let ctype = self.ctype(&Ty::CFunc(params.clone(), Box::new(ret.clone())), func.name_span)?;
@@ -19585,13 +19605,19 @@ impl<'a> Emitter<'a> {
             let _ = writeln!(protos, "{getter};");
             let _ = writeln!(after_c, "{getter} {{ return ({ctype})(void (*)(void)){c_name}; }}");
         }
-        match in_file {
-            true => {
-                let _ = writeln!(protos, "{adapter};");
-                let _ = writeln!(after_c, "{adapter} {{ {body} }}");
-            }
-            false => {
-                let _ = writeln!(protos, "{adapter} {{ {body} }}");
+        // What the program printed goes into C's `stdout` before C can write there; where the
+        // block holds nothing of this thread, the adapter `sg_xq_` does not look (choice 2406).
+        for (prefix, give) in ADAPTERS {
+            let body = if *ret == Ty::Void { format!("{give}{call};") } else { format!("{give}{given}{call};") };
+            let adapter = format!("static inline {ret_type} {prefix}{}({list})", cname(&func.name));
+            match in_file {
+                true => {
+                    let _ = writeln!(protos, "{adapter};");
+                    let _ = writeln!(after_c, "{adapter} {{ {body} }}");
+                }
+                false => {
+                    let _ = writeln!(protos, "{adapter} {{ {body} }}");
+                }
             }
         }
         Ok(())
@@ -22208,13 +22234,30 @@ impl<'a> Emitter<'a> {
         let inline = if small_body(&func.body) { "inline " } else { "" };
         let head = format!("static {inline}{ret_c} {name}({params})");
         let _ = writeln!(protos, "{head};");
+        // A quiet function's calls of C do not give the block of the output (choice 2406):
+        // what calls it gives it first, through `_given` after the arguments are computed, or
+        // the function gives it where it starts when it is reached otherwise.
+        let full = owner.map_or_else(|| func.name.clone(), |owner| format!("{owner}.{}", func.name));
+        if self.quiet.given_before_call(&full) {
+            let given = format!("static inline {ret_c} {name}_given({params})");
+            let call = format!("{name}({})", params_c.join(", "));
+            let ends = if ret_c == "void" { format!("{call};") } else { format!("return {call};") };
+            let _ = writeln!(protos, "{given};");
+            let _ = writeln!(bodies, "{given} {{ sg_out_give(); {ends} }}");
+        }
+        self.clean = self.quiet.is_quiet(&full);
         let mut text = String::new();
         self.ret = ret;
         self.temps = 0;
         self.scopes = vec![scope];
         self.in_func = name.clone();
         let mut body = String::new();
-        self.stmts(&func.body, 1, &mut body)?;
+        if self.clean && self.quiet.gives_at_start(&full) {
+            body.push_str("    sg_out_give();\n");
+        }
+        let written = self.stmts(&func.body, 1, &mut body);
+        self.clean = false;
+        written?;
         if self.written_stmts.is_some() {
             let shown = match owner {
                 Some(owner) => format!("{}.{}", short_name(owner), func.name),
@@ -22860,7 +22903,17 @@ impl<'a> Emitter<'a> {
             }
             _ => false,
         };
+        // A loop that puts nothing into the block of the output, where the block may hold
+        // something of this thread, is given it once before, not at each call of C (2406).
+        let quiet_loop = !self.clean && matches!(stmt.kind, StmtKind::While { .. } | StmtKind::For { .. } | StmtKind::ForEach { .. }) && self.quiet.quiet_loop(stmt);
+        if quiet_loop {
+            let _ = writeln!(out, "{}sg_out_give();", "    ".repeat(depth));
+            self.clean = true;
+        }
         let written = self.stmt_in(stmt, depth, out);
+        if quiet_loop {
+            self.clean = false;
+        }
         (self.stmt_scope, self.in_arm) = outer;
         if named {
             self.loop_names.pop();
@@ -24851,6 +24904,15 @@ impl<'a> Emitter<'a> {
         Ok(self.part(recv, &this_ty, receiver, before))
     }
 
+    /// Where the block of the output may hold something of this thread, a call of a quiet
+    /// function that reaches C goes through its door, which gives the block once its arguments
+    /// are computed (`_given`, choice 2406).
+    fn door(&mut self, full: &str, c_name: String) {
+        if !self.clean && self.quiet.given_before_call(full) {
+            self.renamed = Some(format!("{c_name}_given"));
+        }
+    }
+
     /// A call of a function of the program, written at `site`.
     fn call_at(&mut self, site: Span, name: String, receiver: Option<Part>, args: &'a [Expr], head: bool, gives: &Ty) -> Res<String> {
         self.site = Some(site);
@@ -24866,6 +24928,7 @@ impl<'a> Emitter<'a> {
     /// and the `this` of an async method).
     fn call_with(&mut self, name: String, leading: Vec<Part>, args: &'a [Expr], head: bool, gives: &Ty) -> Res<String> {
         let site = self.site.take();
+        let renamed = self.renamed.take();
         // The receiver was lent to read while the arguments are computed (`Opening::Reserve`).
         let reserved = self.reserving.take();
         let params = self.sigs.get(&name).cloned().unwrap_or_default();
@@ -24896,7 +24959,7 @@ impl<'a> Emitter<'a> {
             values.push(self.called_loc(site));
         }
         let span = args.first().map_or(Span::new(0, 0), |arg| arg.span);
-        let called = self.handed_over(format!("{name}({})", values.join(", ")), gives, &taking.handed, span)?;
+        let called = self.handed_over(format!("{}({})", renamed.as_deref().unwrap_or(&name), values.join(", ")), gives, &taking.handed, span)?;
         Ok(sequence(&names, called))
     }
 
@@ -29275,12 +29338,23 @@ impl<'a> Emitter<'a> {
                     };
                     Ok(format!("sg_tgroup_new({limited}, {limit}, {})", self.loc(expr.span)))
                 }
-                Callee::Plain => self.call_at(expr.span, format!("f_{}", cname(name)), None, args, head, &expr.ty),
+                Callee::Plain => {
+                    self.door(name, format!("f_{}", cname(name)));
+                    self.call_at(expr.span, format!("f_{}", cname(name)), None, args, head, &expr.ty)
+                }
                 // A function of C, through the adapter `foreign_func` wrote.
-                Callee::Extern => self.call(format!("sg_x_{}", cname(name)), None, args, head, &expr.ty),
+                Callee::Extern => {
+                    if self.clean {
+                        self.renamed = Some(format!("sg_xq_{}", cname(name)));
+                    }
+                    self.call(format!("sg_x_{}", cname(name)), None, args, head, &expr.ty)
+                }
                 // One declared with `...`, through the adapter of the types of this call.
                 Callee::Variadic(params) => {
                     let number = self.variadic[&crate::ffi::adapter_key(name, params)].1;
+                    if self.clean {
+                        self.renamed = Some(format!("sg_xq_{}_v{number}", cname(name)));
+                    }
                     self.call(format!("sg_x_{}_v{number}", cname(name)), None, args, head, &expr.ty)
                 }
                 Callee::Static { owner, name } if self.async_methods.contains(&format!("{owner}.{name}")) => {
@@ -29288,7 +29362,10 @@ impl<'a> Emitter<'a> {
                     self.site = Some(expr.span);
                     self.call(format!("a_start_{}", cname(&format!("{owner}.{name}"))), Some(site), args, head, &expr.ty)
                 }
-                Callee::Static { owner, name } => self.call_at(expr.span, format!("f_{}_{name}", cname(owner)), None, args, head, &expr.ty),
+                Callee::Static { owner, name } => {
+                    self.door(&format!("{owner}.{name}"), format!("f_{}_{name}", cname(owner)));
+                    self.call_at(expr.span, format!("f_{}_{name}", cname(owner)), None, args, head, &expr.ty)
+                }
                 // A call through a function value kept in a variable.
                 Callee::Value => {
                     let local = self.local(name);
@@ -29414,7 +29491,10 @@ impl<'a> Emitter<'a> {
                     self.site = Some(expr.span);
                     self.call(format!("a_start_{}", cname(&format!("{owner}.{name}"))), Some(site), args, head, &expr.ty)
                 }
-                Callee::Static { owner, name } => self.call_at(expr.span, format!("f_{}_{name}", cname(owner)), None, args, head, &expr.ty),
+                Callee::Static { owner, name } => {
+                    self.door(&format!("{owner}.{name}"), format!("f_{}_{name}", cname(owner)));
+                    self.call_at(expr.span, format!("f_{}_{name}", cname(owner)), None, args, head, &expr.ty)
+                }
                 // `read FolderRef this`: the method borrows the owner, not what it holds (it is not
                 // opened); `FolderRef this` takes an owner of its own. An async method called
                 // without `await` starts as a task, with `this` in front of its arguments.
@@ -29427,6 +29507,7 @@ impl<'a> Emitter<'a> {
                         return self.call_with(format!("a_start_{}", cname(&full)), vec![site, receiver], args, false, &expr.ty);
                     }
                     let receiver = self.method_receiver(recv, owner, *this, *whole)?;
+                    self.door(&full, format!("f_{}_{name}", cname(owner)));
                     self.call_at(expr.span, format!("f_{}_{name}", cname(owner)), Some(receiver), args, false, &expr.ty)
                 }
                 // A call through a function value kept in a field.
@@ -30960,6 +31041,20 @@ fn chan_end(ty: &Ty) -> Ty {
         behind = inner;
     }
     behind.clone()
+}
+
+/// The two adapters of a function of C, and what each does first: `sg_x_` gives the block of
+/// the output to C's `stdout`, `sg_xq_` is called where the block holds nothing of this thread
+/// (choice 2406).
+const ADAPTERS: [(&str, &str); 2] = [("sg_x_", "sg_out_give(); "), ("sg_xq_", "")];
+
+/// Whether a value of this type, given to or by a function of C, is an address of a struct,
+/// behind one pointer or more (`read Pair`, `ref Pair`, `raw Pair`, `raw raw Pair`).
+fn points_to_struct(ty: &Ty) -> bool {
+    match ty {
+        Ty::Read(inner) | Ty::Ref(inner) | Ty::Raw(inner) => matches!(**inner, Ty::Struct(_)) || points_to_struct(inner),
+        _ => false,
+    }
 }
 
 /// Whether a field of this type holds many values (a collection or an array): the leak report

@@ -48,7 +48,9 @@ refused, since C would read it as whatever type it looks for.
 
 `extern "./native.c"` names a C file in the module's folder or below it. It is compiled with the program, so
 what cannot be declared, a macro, a `static inline` function, a builtin of the C compiler, is reached through a
-function written there. All the C files of a program share one unit of C.
+function written there. All the C files of a program share one unit of C. The file's own struct is another
+type to C than SG's, even with the same fields, so a function of the file does not take or give a struct by
+value: it is lent, `read Pair` or `ref Pair`, which the file takes as `const Pair*` or `Pair*`.
 
 The compiler cannot check a declaration against the library: it trusts the types written. A function declared
 with the wrong types is called the wrong way, as in C, and gives whatever the machine leaves.
