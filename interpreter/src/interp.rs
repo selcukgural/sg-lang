@@ -2182,7 +2182,7 @@ fn load_in(addr: usize, ty: &Ty, plain: &crate::raw::PlainTypes, span: Span, uni
                 })
             }
             Ty::CFunc(..) => Value::Raw(RawPtr { addr: at.cast::<usize>().read_unaligned(), block: None }),
-            Ty::Array(item, length) => {
+            Ty::Array(item, length) | Ty::Vector(item, length) => {
                 let (size, _) = raw::layout(item, plain);
                 let items = (0..*length).map(|at| load_in(addr + at * size, item, plain, span, union).map(cell)).collect::<Result<Vec<Cell>, Diag>>()?;
                 Value::Array(Rc::new(items))
@@ -2238,7 +2238,7 @@ fn store(addr: usize, ty: &Ty, value: &Value, plain: &crate::raw::PlainTypes) {
             (Ty::Bool, Value::Bool(truth)) => at.write(u8::from(*truth)),
             (Ty::Char, Value::Char(found)) => at.cast::<u32>().write_unaligned(*found as u32),
             (Ty::Raw(_) | Ty::CFunc(..), pointer) => at.cast::<usize>().write_unaligned(raw_of(pointer).addr),
-            (Ty::Array(item, _), Value::Array(items)) => {
+            (Ty::Array(item, _) | Ty::Vector(item, _), Value::Array(items)) => {
                 let (size, _) = raw::layout(item, plain);
                 for (position, held) in items.iter().enumerate() {
                     store(addr + position * size, item, &held.borrow(), plain);
@@ -6129,6 +6129,10 @@ impl<'a, 'e> Interp<'a, 'e> {
     #[inline(never)]
     fn cast_value(&mut self, expr: &'a Expr, frame: &mut Frame) -> Res<Value> {
         let ExprKind::Cast { ty, expr: inner } = &expr.kind else { unreachable!() };
+        // A vector is held as the array it was made from, and the cast copies it (2418).
+        if matches!(ty, Ty::Vector(..) | Ty::Array(..)) {
+            return Ok(fresh(&strip(self.expr(inner, frame)?)));
+        }
         match (strip(self.expr(inner, frame)?), ty) {
             (Value::Raw(pointer), Ty::Int(to)) => {
                 raw::remember(pointer);
@@ -7392,7 +7396,7 @@ impl<'a, 'e> Interp<'a, 'e> {
     fn call_c(&mut self, through: Option<usize>, name: &str, params: &[Ty], ret: &Ty, args: &'a [Expr], expr: &'a Expr, frame: &mut Frame) -> Res<Value> {
         let (params, ret) = (params.to_vec(), ret.clone());
         // A struct C gives back is written into room whose address follows the arguments.
-        let returned_struct = matches!(ret, Ty::Struct(_)).then(|| {
+        let returned_struct = matches!(ret, Ty::Struct(_) | Ty::Vector(..)).then(|| {
             let (size, align) = raw::layout(&ret, self.plain);
             raw::Scratch::new(size, align)
         });
@@ -7436,8 +7440,8 @@ impl<'a, 'e> Interp<'a, 'e> {
                         _ => unreachable!("the checker gives an integer"),
                     }),
                     Ty::Float(_) | Ty::Bool | Ty::Raw(_) | Ty::CFunc(..) => store(at as usize, param, &value, self.plain),
-                    // A struct given by value is copied out for C, which may change its copy.
-                    Ty::Struct(_) => {
+                    // A struct or a vector given by value is copied out for C, which may change its copy.
+                    Ty::Struct(_) | Ty::Vector(..) => {
                         let (size, align) = raw::layout(param, self.plain);
                         let scratch = raw::Scratch::new(size, align);
                         store(scratch.addr(), param, &strip(value), self.plain);
@@ -7507,7 +7511,7 @@ impl<'a, 'e> Interp<'a, 'e> {
         let at = (&returned as *const crate::ffi::Slot).cast::<u8>() as usize;
         Ok(match &ret {
             Ty::Void => Value::Void,
-            Ty::Struct(_) => load(returned_struct.as_ref().expect("room for the struct").addr(), &ret, self.plain, expr.span)?,
+            Ty::Struct(_) | Ty::Vector(..) => load(returned_struct.as_ref().expect("room for the struct").addr(), &ret, self.plain, expr.span)?,
             Ty::Int(int) => Value::Int(*int, unsafe { raw::read_int(at, *int) }),
             other => load(at, other, self.plain, expr.span)?,
         })

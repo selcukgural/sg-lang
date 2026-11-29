@@ -1,0 +1,5 @@
+error: a cast to `vector float[4]` is made from a `float[4]`, and this is a `List<float>`
+  --> error_vector_cast_list.sg:4:30
+ 4 |     var v = (vector float[4])xs
+   |                              ^^
+  hint: an array of the items first: `float[4]` from the list, with `copyFrom`

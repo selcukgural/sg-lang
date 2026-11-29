@@ -1,0 +1,5 @@
+error: `vector int[4]` cannot be an item of a `HashSet`: it is not `Equatable` and `Hashable`
+  integers, `bool`, `char`, `string` and the types written with `: Equatable, Hashable` are
+  --> error_vector_key.sg:3:24
+ 3 |     var seen = HashSet<vector int[4]>()
+   |                        ^^^^^^^^^^^^^

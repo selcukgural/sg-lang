@@ -1,0 +1,5 @@
+error: a `packed` struct holds no `vector float[4]`, which is aligned to its size, as every `vector`
+  Windows keeps that alignment inside a packed struct, the other systems do not
+  --> error_vector_packed.sg:4:5
+ 4 |     vector float[4] lanes
+   |     ^^^^^^^^^^^^^^^

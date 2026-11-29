@@ -1,0 +1,5 @@
+// A vector is made from an array of the same items and count (choice 2414).
+void main() {
+    var v = (vector byte[16])int[4](1)
+    _ = v
+}

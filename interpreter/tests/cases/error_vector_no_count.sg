@@ -1,0 +1,7 @@
+// `vector` is written in front of an array with its count (choice 2413).
+int sum(vector int v) {
+    return 0
+}
+
+void main() {
+}

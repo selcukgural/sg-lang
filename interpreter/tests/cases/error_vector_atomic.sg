@@ -1,0 +1,7 @@
+// A vector is not atomic.
+struct Shared {
+    atomic vector int[4] lanes
+}
+
+void main() {
+}

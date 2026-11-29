@@ -1,0 +1,6 @@
+// A list is not an array: its items go into one first.
+void main() {
+    var xs = List<float>()
+    var v = (vector float[4])xs
+    _ = v
+}

@@ -2,7 +2,7 @@
 name: extern
 kind: keyword
 summary: Declares the functions of a C library, or of a C file beside the program, to call inside unsafe.
-see: unsafe, raw, export, struct, public, use
+see: unsafe, raw, export, struct, public, use, vector
 learn: ../docs/learn/book/11-c.md#calling-a-function-of-c
 ---
 
@@ -33,10 +33,10 @@ is used, or dropped on purpose with `_ =`, as any other. A function of C is a na
 unless `public` is written in front of it. The usual way is to keep the block inside a module that checks what
 it is given, turns C's codes into SG's types and gives the rest of the program functions with no `unsafe`.
 
-C takes integers, `float`, `double`, `bool`, raw pointers, structs of plain data by value, and `ref T` and
+C takes integers, `float`, `double`, `bool`, raw pointers, structs of plain data and [`vector`](vector.md)s by value, and `ref T` and
 `read T` of plain data that is not an array, which are C's `T*` and `const T*` for the time of the call. A text
 goes as a `read CString`, C's `const char*`, made with `CString.from(text)`. C gives back a number, a `bool`, a
-raw pointer, a struct of plain data, or nothing. `buffer.pointer()`, written only as an argument, gives C the
+raw pointer, a struct of plain data, a vector, or nothing. `buffer.pointer()`, written only as an argument, gives C the
 items of a list, an array or a slice of plain data for the call. C's `long` is `CLong` in SG, since its size
 differs between systems. A `string`, a `char`, a collection and a `T?` are refused where they are declared,
 most with a hint of what to write instead.
@@ -50,7 +50,8 @@ refused, since C would read it as whatever type it looks for.
 what cannot be declared, a macro, a `static inline` function, a builtin of the C compiler, is reached through a
 function written there. All the C files of a program share one unit of C. The file's own struct is another
 type to C than SG's, even with the same fields, so a function of the file does not take or give a struct by
-value: it is lent, `read Pair` or `ref Pair`, which the file takes as `const Pair*` or `Pair*`.
+value: it is lent, `read Pair` or `ref Pair`, which the file takes as `const Pair*` or `Pair*`. A vector goes
+by value: the file writes it with the same items and count, `uint8x16_t` or a `vector_size` type of its own.
 
 The compiler cannot check a declaration against the library: it trusts the types written. A function declared
 with the wrong types is called the wrong way, as in C, and gives whatever the machine leaves.

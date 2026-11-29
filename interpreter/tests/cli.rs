@@ -791,6 +791,45 @@ fn a_struct_of_a_c_file_goes_by_its_address() {
     assert_eq!(ran(&Command::new(program(&dir, "lends")).output().unwrap()), (0, "3\n56\n4\n".into(), String::new()));
 }
 
+/// A `vector` goes to and from C by value (choices 2408, 2416): a function of a C file writes it
+/// with the same items and count, a `vector_size` of its own or `uint8x16_t` on Arm; lent, it
+/// goes through `void*`; a list of vectors of 32 and 64 bytes is aligned to their size; C calls an
+/// `export` function that takes one through a `CFunc`. The interpreter runs the same program. A
+/// flag of C that takes away the registers of SIMD is refused (choice 2417), and a library's
+/// header declares the vectors its functions take.
+#[test]
+fn a_vector_goes_to_c_by_value() {
+    let dir = work("a_vector_goes_to_c_by_value");
+    write(&dir, "native.c", "#include <stdint.h>\n#if defined(__aarch64__) || defined(_M_ARM64)\n#include <arm_neon.h>\ntypedef uint8x16_t u8v;\n#else\ntypedef uint8_t u8v __attribute__((vector_size(16)));\n#endif\ntypedef float f8v __attribute__((vector_size(32)));\ntypedef double d8v __attribute__((vector_size(64)));\ntypedef int32_t i2v __attribute__((vector_size(8)));\nu8v vAnd(u8v a, u8v b) { return a & b; }\nf8v fAdd(f8v a, f8v b) { return a + b; }\nd8v dScale(d8v a, double k) { return a * k; }\ni2v iSwap(i2v a) { i2v r = { a[1], a[0] }; return r; }\nvoid vInc(u8v *o) { for (int i = 0; i < 16; i++) (*o)[i] += 1; }\nint vSum(const u8v *a) { int s = 0; for (int i = 0; i < 16; i++) s += (*a)[i]; return s; }\nint aligned(const void *p, int to) { return ((uintptr_t)p & (uintptr_t)(to - 1)) == 0; }\nf8v callBack(f8v (*f)(f8v), f8v x) { return f(x); }\n");
+    write(&dir, "lanes.sg", "extern \"./native.c\" {\n    vector byte[16] vAnd(vector byte[16] a, vector byte[16] b)\n    vector float[8] fAdd(vector float[8] a, vector float[8] b)\n    vector double[8] dScale(vector double[8] a, double k)\n    vector int[2] iSwap(vector int[2] a)\n    void vInc(ref vector byte[16] o)\n    int vSum(read vector byte[16] a)\n    int aligned(raw void p, int to)\n    vector float[8] callBack(CFunc<vector float[8], vector float[8]> f, vector float[8] x)\n}\n\nexport vector float[8] plusOne(vector float[8] x) {\n    var a = (float[8])x\n    for i in 0..8 {\n        a[i] += 1.0\n    }\n    return (vector float[8])a\n}\n\nvoid main() {\n    var a = (vector byte[16])byte[16](0xf0)\n    var b = (vector byte[16])byte[16] { 0x1f, 0x2f, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0xff }\n    var c = (byte[16])(unsafe vAnd(a, b))\n    print($\"{c[0]} {c[1]} {c[15]}\")\n    var f = (float[8])(unsafe fAdd((vector float[8])float[8](1.5), (vector float[8])float[8] { 0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0 }))\n    var d = (double[8])(unsafe dScale((vector double[8])double[8](2.0), 0.25))\n    var i = (int[2])(unsafe iSwap((vector int[2])int[2] { 7, -9 }))\n    print($\"{f[0]} {f[7]} {d[3]} {i[0]} {i[1]}\")\n    var m = a\n    unsafe vInc(ref m)\n    print($\"{((byte[16])m)[0]} {unsafe vSum(read m)}\")\n    var wide = List<vector double[8]>()\n    var half = List<vector float[8]>()\n    for k in 0..9 {\n        wide.add((vector double[8])double[8]((double)k))\n        half.add((vector float[8])float[8]((float)k))\n    }\n    print($\"{unsafe aligned((raw void)wide.pointer(), 64)} {unsafe aligned((raw void)half.pointer(), 32)}\")\n    var r = (float[8])(unsafe callBack(plusOne, (vector float[8])float[8](0.5)))\n    print(r[7])\n}\n");
+    let said = "16 32 240\n1.5 8.5 0.5 -9 7\n241 3856\n1 1\n1.5\n";
+    assert_eq!(ran(&sg(&dir, &["lanes.sg"])), (0, said.into(), String::new()));
+    if !has_compiler() {
+        return;
+    }
+    assert_eq!(ran(&sg(&dir, &["build", "lanes.sg"])), (0, String::new(), String::new()));
+    assert_eq!(ran(&Command::new(program(&dir, "lanes")).output().unwrap()), (0, said.into(), String::new()));
+    // A flag that takes away the registers of SIMD, where the program holds a vector.
+    let (code, out, err) = ran(&sg(&dir, &["build", "lanes.sg", "-o", "flagged", "--", "-mgeneral-regs-only"]));
+    assert_eq!((code, out.as_str()), (1, ""));
+    assert_eq!(err, "error: -mgeneral-regs-only in the C flags: the program holds a `vector` (lanes.sg:2:21), which lives in the registers of SIMD that the flag takes away\n");
+    // A library's header declares its vectors, aligned to their size, and a struct that holds one.
+    write(&dir, "quads.sg", "struct Lanes {\n    vector float[4] v\n    int n\n}\n\nexport vector float[4] doubled(vector float[4] x) {\n    var a = (float[4])x\n    for i in 0..4 {\n        a[i] *= 2.0\n    }\n    return (vector float[4])a\n}\n\nexport int count(Lanes l) {\n    return l.n\n}\n");
+    let (code, _, err) = ran(&sg(&dir, &["build", "quads.sg", "--library"]));
+    assert_eq!((code, err.as_str()), (0, ""));
+    let header = std::fs::read_to_string(dir.join("quads.h")).unwrap();
+    assert!(header.contains("typedef float sg_V4_float __attribute__((vector_size(16), aligned(16)));\n"), "{header}");
+    assert!(header.contains("typedef struct Lanes { sg_V4_float v; int32_t n; } Lanes;") && header.contains("QUADS_API sg_V4_float doubled(sg_V4_float x);"), "{header}");
+    if !cfg!(windows) {
+        write(&dir, "use.c", "#include <stdio.h>\n#include \"quads.h\"\n\nint main(void) {\n    sg_V4_float x = { 1, 2, 3, 4 };\n    Lanes l = { .v = doubled(x), .n = 9 };\n    printf(\"%g %g %d\\n\", (double)l.v[0], (double)l.v[3], count(l));\n    return 0;\n}\n");
+        let mut cc = Command::new(sg::cc::compiler().unwrap());
+        cc.args(["-I.", "use.c", "libquads.a", "-lm", "-pthread", "-o", "use"]).current_dir(&dir);
+        let built = cc.finished();
+        assert!(built.status.success(), "{}", text(&built.stderr));
+        assert_eq!(ran(&Command::new(dir.join("use")).current_dir(&dir).finished()).1, "2 8 9\n");
+    }
+}
+
 /// A call of C gives what the program printed to C's `stdout` only where it may hold something
 /// of this thread (choice 2406): a quiet function's calls of C, and those of a quiet loop, do
 /// not; a call of a quiet function gives it once its arguments are computed. What SG and C write

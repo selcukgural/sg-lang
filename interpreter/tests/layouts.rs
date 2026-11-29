@@ -70,6 +70,10 @@ fn cases() -> Vec<(&'static str, Plain)> {
         // An array of arrays (choice 2396): `ushort[2][3]`, as C's `ushort f1[2][3]`, also packed.
         ("Grid", plain(&[f(int(Byte)), f(Ty::Array(Box::new(Ty::Array(Box::new(int(Ushort)), 3)), 2)), f(int(Int))], &[])),
         ("PackedGrid", Plain { pack: 1, ..plain(&[f(int(Byte)), f(Ty::Array(Box::new(Ty::Array(Box::new(Ty::Float(FloatTy::Double)), 2)), 2)), f(named("Grid"))], &[]) }),
+        // Vectors of 8, 16, 32 and 64 bytes, each aligned to its size (choice 2415), and a struct
+        // that holds them.
+        ("Vectors", plain(&[f(int(Byte)), f(Ty::Vector(Box::new(Ty::Float(FloatTy::Float)), 8)), f(int(Short)), f(Ty::Vector(Box::new(int(Byte)), 16)), f(Ty::Vector(Box::new(int(Int)), 2)), f(Ty::Vector(Box::new(Ty::Float(FloatTy::Double)), 8))], &[])),
+        ("InVectors", plain(&[f(int(Byte)), f(named("Vectors")), f(Ty::Array(Box::new(Ty::Vector(Box::new(int(Ushort)), 8)), 2))], &[])),
     ]
 }
 
@@ -96,6 +100,11 @@ fn c_type(ty: &Ty) -> String {
         Ty::Float(FloatTy::Float) => "float".to_string(),
         Ty::Float(FloatTy::Double) => "double".to_string(),
         Ty::Struct(name) => name.clone(),
+        // A vector as compiled code has it: aligned to its size.
+        Ty::Vector(item, _) => {
+            let bytes = raw::layout_for(ty, &PlainTypes::default(), raw::HOST).0;
+            format!("{} __attribute__((vector_size({bytes}), aligned({bytes})))", c_type(item))
+        }
         other => panic!("no C type for `{other}` here"),
     }
 }

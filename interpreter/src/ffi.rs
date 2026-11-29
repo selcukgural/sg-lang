@@ -154,14 +154,14 @@ fn wrapper_text(prog: &Program, name: &str, number: usize, addressed: bool, call
         .zip(params)
         .enumerate()
         .map(|(at, (ty, param))| match param {
-            Ty::Struct(_) => format!("**({ty}**)sg_a[{at}]"),
+            Ty::Struct(_) | Ty::Vector(..) => format!("**({ty}**)sg_a[{at}]"),
             _ => format!("*({ty}*)sg_a[{at}]"),
         })
         .collect();
     let call = format!("{callee}({})", args.join(", "));
     let body = match ret {
         Ty::Void => format!("(void)sg_r; {call};"),
-        Ty::Struct(_) => format!("(void)sg_r; **({}**)sg_a[{}] = {call};", c_type(ret), params.len()),
+        Ty::Struct(_) | Ty::Vector(..) => format!("(void)sg_r; **({}**)sg_a[{}] = {call};", c_type(ret), params.len()),
         _ => format!("*({}*)sg_r = {call};", c_type(ret)),
     };
     text.push_str(&format!("SG_W void sg_w{number}(void **sg_a, void *sg_r, int *sg_e) {{ (void)sg_a; SG_ENTER_C(sg_e); {body} SG_LEAVE_C(sg_e); }}\n"));
@@ -195,23 +195,23 @@ fn through_text(params: &[Ty], ret: &Ty, number: usize, plain: &crate::raw::Plai
         .zip(params)
         .enumerate()
         .map(|(at, (ty, param))| match param {
-            Ty::Struct(_) => format!("**({ty}**)sg_a[{at}]"),
+            Ty::Struct(_) | Ty::Vector(..) => format!("**({ty}**)sg_a[{at}]"),
             _ => format!("*({ty}*)sg_a[{at}]"),
         })
         .collect();
     let call = format!("(({} (*)({list}))sg_p)({})", c_type(ret), args.join(", "));
     let body = match ret {
         Ty::Void => format!("(void)sg_r; {call};"),
-        Ty::Struct(_) => format!("(void)sg_r; **({}**)sg_a[{}] = {call};", c_type(ret), params.len()),
+        Ty::Struct(_) | Ty::Vector(..) => format!("(void)sg_r; **({}**)sg_a[{}] = {call};", c_type(ret), params.len()),
         _ => format!("*({}*)sg_r = {call};", c_type(ret)),
     };
     text.push_str(&format!("SG_W void sg_t{number}(void *sg_p, void **sg_a, void *sg_r, int *sg_e) {{ (void)sg_a; SG_ENTER_C(sg_e); {body} SG_LEAVE_C(sg_e); }}\n"));
 }
 
 /// Whether C files of the program are told about this `export` function before them: not
-/// when it takes or gives a struct by value, whose C name is SG's own.
+/// when it takes or gives a struct or a vector by value, whose C name is SG's own.
 pub fn declared_to_c(params: &[Ty], ret: &Ty) -> bool {
-    !params.iter().chain([ret]).any(|ty| matches!(ty, Ty::Struct(_)))
+    !params.iter().chain([ret]).any(|ty| matches!(ty, Ty::Struct(_) | Ty::Vector(..)))
 }
 
 /// What C calls for an `export` function: a function of its name and types that hands the
@@ -543,6 +543,7 @@ fn each_expr<'p>(prog: &'p Program, tests: bool, each: &mut dyn FnMut(&'p crate:
 fn c_type(ty: &Ty) -> String {
     match ty {
         Ty::Struct(name) => format!("sg_s_{}", c_struct_name(name)),
+        Ty::Vector(item, count) => format!("sg_V{count}_{item}"),
         Ty::CFunc(..) => format!("sg_ft_{}", func_type_name(ty)),
         Ty::Char => "uint32_t".to_string(),
         Ty::Atomic(inner) => c_type(inner),
@@ -586,6 +587,14 @@ fn type_text(ty: &Ty, plain: &crate::raw::PlainTypes, done: &mut BTreeSet<String
             text.push_str(&format!("typedef {} (*{name})({list});\n", c_type(ret)));
         }
         Ty::Array(item, _) => type_text(item, plain, done, text),
+        // A vector of C, as compiled code has it (2415).
+        Ty::Vector(item, _) => {
+            let name = c_type(ty);
+            if done.insert(name.clone()) {
+                let size = crate::raw::layout(ty, plain).0;
+                text.push_str(&format!("typedef {} {name} __attribute__((vector_size({size}), aligned({size})));\n", scalar_type(item)));
+            }
+        }
         _ => struct_text(ty, plain, done, text),
     }
 }

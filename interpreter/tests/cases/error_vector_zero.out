@@ -1,0 +1,6 @@
+error: `vector byte[16]` has no zero value, so `(vector byte[16])[4]` alone cannot fill the array
+  the zero values are 0 for a number, `false` for a `bool` and `null` for a `T?`
+  --> error_vector_zero.sg:5:18
+ 5 |     var blocks = Block[4]
+   |                  ^^^^^^^^
+  hint: write the items one by one: `(vector byte[16])[4] { ... }`

@@ -1,0 +1,7 @@
+// A vector has no zero value: it is made by a cast (choice 2414).
+alias Block = vector byte[16]
+
+void main() {
+    var blocks = Block[4]
+    _ = blocks
+}

@@ -24,7 +24,7 @@ pub fn header(prog: &Program, name: &str, links: &[String]) -> String {
             named(ty, prog, &mut found);
         }
     }
-    let Named { handles, plain, .. } = found;
+    let Named { handles, plain, vectors, .. } = found;
     let (plain, mut ahead) = in_order(&plain, prog);
     // A pointer to a function as a field of a plain struct is named by its struct and field.
     let mut callbacks: Callbacks = Vec::new();
@@ -71,6 +71,13 @@ pub fn header(prog: &Program, name: &str, links: &[String]) -> String {
         for full in &handles {
             let short = short_name(full);
             let _ = writeln!(text, "typedef struct {short} {short};");
+        }
+        text.push('\n');
+    }
+    if !vectors.is_empty() {
+        text.push_str("/* Vectors of C, each aligned to its size; a vector of the machine's own type with the same\n   items and count (`uint8x16_t`, `__m128`) is taken for one. */\n");
+        for (_, typedef) in &vectors {
+            let _ = writeln!(text, "{typedef}");
         }
         text.push('\n');
     }
@@ -162,6 +169,8 @@ struct Named {
     plain: Vec<String>,
     /// The plain structs whose fields are being looked at.
     visiting: Vec<String>,
+    /// The vectors, by their C name with what it is declared as (choice 2416).
+    vectors: Vec<(String, String)>,
 }
 
 /// Finds the types C holds by their address and the plain structs that `ty` names.
@@ -179,6 +188,14 @@ fn named(ty: &Ty, prog: &Program, found: &mut Named) {
         Ty::CFunc(params, ret) => {
             for inner in params.iter().chain([&**ret]) {
                 named(inner, prog, found);
+            }
+        }
+        // A vector of C, aligned to its size as SG has it.
+        Ty::Vector(item, _) => {
+            let name = vector_name(ty);
+            if !found.vectors.iter().any(|(known, _)| *known == name) {
+                let bytes = crate::raw::layout_for(ty, &prog.plain, crate::raw::HOST).0;
+                found.vectors.push((name.clone(), format!("typedef {} {name} __attribute__((vector_size({bytes}), aligned({bytes})));", declare(item, "", &Vec::new()))));
             }
         }
         // A struct reached again through a pointer in the fields it is made of is looked at
@@ -267,6 +284,7 @@ fn declare(ty: &Ty, inner: &str, callbacks: &Callbacks) -> String {
         Ty::Void => base("void"),
         Ty::Atomic(inner_ty) => declare(inner_ty, inner, callbacks),
         Ty::Struct(name) | Ty::Enum(name) => base(short_name(name)),
+        Ty::Vector(..) => base(&vector_name(ty)),
         Ty::Raw(target) | Ty::Ptr(target) | Ty::Ref(target) => declare(target, &format!("*{inner}"), callbacks),
         Ty::Nullable(target) => declare(target, inner, callbacks),
         Ty::Read(target) if **target == Ty::CString => base("const char *").replace("* ", "*"),
@@ -283,6 +301,14 @@ fn declare(ty: &Ty, inner: &str, callbacks: &Callbacks) -> String {
             }
         },
         other => unreachable!("the checker gives C no `{other}`"),
+    }
+}
+
+/// The C name of a vector: `sg_V16_byte` for a `vector byte[16]`, as compiled code has it.
+fn vector_name(ty: &Ty) -> String {
+    match ty {
+        Ty::Vector(item, length) => format!("sg_V{length}_{item}"),
+        _ => unreachable!("a vector"),
     }
 }
 

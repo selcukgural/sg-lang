@@ -1,0 +1,6 @@
+// A cast to an array turns a vector into its items; an array is copied as it is.
+void main() {
+    var a = byte[16]
+    var b = (byte[16])a
+    _ = b
+}

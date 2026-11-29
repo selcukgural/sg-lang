@@ -1,0 +1,6 @@
+error: a `vector` is 8, 16, 32 or 64 bytes, and `vector byte[12]` is 12
+  it is one register of the processor, or two or four of them
+  --> error_vector_size.sg:3:14
+ 3 |     var v = (vector byte[12])byte[12]
+   |              ^^^^^^^^^^^^^^^
+  hint: `vector byte[16]`, 16 bytes

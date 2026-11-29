@@ -4694,6 +4694,12 @@ pub fn link_flags(code: &str) -> Vec<String> {
     }
 }
 
+/// Where the program first holds a `vector`, if it does: the line `emit` writes after the
+/// libraries (choice 2417).
+pub fn vector_site(code: &str) -> Option<String> {
+    code.lines().take(2).find_map(|line| line.strip_prefix("/* sg-vector: ")).map(|rest| rest.trim_end_matches(" */").to_string())
+}
+
 const TABLE: &str = r#"
 /* The slot of the entry whose key has this hash, or -1. The groups of eight slots are visited
    from the hash's place on, each further than the last (0, 8, 24, 48...), which reaches every group
@@ -17473,6 +17479,7 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
         foreign: prog.funcs.iter().filter_map(|func| func.foreign.as_ref().map(|foreign| (func.name.as_str(), foreign))).collect(),
         addressed: std::collections::BTreeSet::new(),
         quiet: crate::quiet::Quiet::find(prog),
+        vectors: None,
         clean: false,
         renamed: None,
         variadic: Default::default(),
@@ -17915,6 +17922,15 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
         out.push_str(&after_c);
         // They see every function of the system's headers, as the interpreter's wrappers do.
         out.insert_str(0, "#if defined(__linux__) && !defined(_GNU_SOURCE)\n#define _GNU_SOURCE\n#endif\n");
+    }
+    // Where the program holds a vector, on the line after the libraries, where `vector_site`
+    // reads it.
+    if let Some(span) = emitter.vectors {
+        let file = sources.file_at(span.start);
+        let before = &sources.text[file.start..span.start.max(file.start)];
+        let line = before.matches('\n').count() + 1;
+        let column = before.rfind('\n').map_or(before.chars().count(), |at| before[at + 1..].chars().count()) + 1;
+        out.insert_str(0, &format!("/* sg-vector: {}:{line}:{column} */\n", file.path.replace("*/", "* /")));
     }
     // The libraries to link, on the first line, where `link_flags` reads them.
     // `-lm` is given to every program already.
@@ -18710,6 +18726,8 @@ fn mangle(ty: &Ty) -> Option<String> {
         Ty::List(item) => format!("L_{}", mangle(item)?),
         // An array has its length in its name: `int[3]` and `int[4]` are two types.
         Ty::Array(item, length) => format!("A{length}_{}", mangle(item)?),
+        // A vector likewise (2415); a window is `V_`.
+        Ty::Vector(item, length) => format!("V{length}_{}", mangle(item)?),
         // A window onto items, whether it is read through or written through.
         Ty::Slice(item) => format!("V_{}", mangle(item)?),
         Ty::Read(_) | Ty::Ref(_) if is_window(ty) => mangle(flat(ty).strip_borrow())?,
@@ -19268,6 +19286,9 @@ struct Emitter<'a> {
     /// Which functions put nothing into the block of the output, so that their calls of C do
     /// not give it (choice 2406).
     quiet: crate::quiet::Quiet,
+    /// Where the program first holds a `vector`: told on the first lines of the C, so that a
+    /// flag of C that takes away the registers of SIMD is refused (choice 2417).
+    vectors: Option<Span>,
     /// The block of the output holds nothing of this thread here: inside a quiet function, or a
     /// quiet loop given the block before it. A call of C does not give it.
     clean: bool,
@@ -19701,7 +19722,7 @@ impl<'a> Emitter<'a> {
             Ty::Enum(name) => format!("E_{}", cname(name)),
             // A window is one C type whether it is read through or written through.
             Ty::Read(inner) | Ty::Ref(inner) if matches!(**inner, Ty::Slice(_)) => self.ctype(inner, span)?,
-            Ty::Result(..) | Ty::List(_) | Ty::Func(..) | Ty::CFunc(..) | Ty::Map(..) | Ty::Set(_) | Ty::Entry(..) | Ty::Array(..) | Ty::Slice(_) => {
+            Ty::Result(..) | Ty::List(_) | Ty::Func(..) | Ty::CFunc(..) | Ty::Map(..) | Ty::Set(_) | Ty::Entry(..) | Ty::Array(..) | Ty::Vector(..) | Ty::Slice(_) => {
                 // An entry is known where its map is.
                 if let Ty::Entry(key, value) = ty {
                     self.need(&Ty::Map(key.clone(), value.clone()), span)?;
@@ -20184,6 +20205,22 @@ impl<'a> Emitter<'a> {
                 let _ = writeln!(self.glue, "static inline void sg_clear_{name}({list}* v) {{ {}v->len = 0; }}", drop_items("0"));
                 self.sigs.insert(format!("sg_add_{name}"), vec![(**item).clone()]);
             }
+            // A vector of C, aligned to its size, with no operations (2415): made from the
+            // array of its items and turned back into one, each a copy the C compiler takes away.
+            Ty::Vector(item, length) => {
+                if !self.made.insert(name.clone()) {
+                    return Ok(());
+                }
+                let held = self.ctype(item, span)?;
+                let array = self.ctype(&Ty::Array(item.clone(), *length), span)?;
+                let vector = format!("sg_{name}");
+                let bytes = vector_bytes(item, *length);
+                // Aligned to its size on every machine: C aligns a vector of 32 or 64 bytes to 16 on Arm.
+                let _ = writeln!(self.types, "typedef {held} {vector} __attribute__((vector_size({bytes}), aligned({bytes})));");
+                let _ = writeln!(self.glue, "static inline {vector} sg_to_{name}({array} a) {{ {vector} v; __builtin_memcpy(&v, a.items, {bytes}); return v; }}");
+                let _ = writeln!(self.glue, "static inline {array} sg_from_{name}({vector} v) {{ {array} a; __builtin_memcpy(a.items, &v, {bytes}); return a; }}");
+                self.vectors.get_or_insert(span);
+            }
             // An array: its items, where the value is. C does not hand a bare array to a
             // function or give one back, so it is the one member of a struct.
             Ty::Array(item, length) => {
@@ -20506,7 +20543,7 @@ impl<'a> Emitter<'a> {
             }
         };
         let mut holder = ty.holder;
-        for suffix in &ty.suffixes {
+        for (position, suffix) in ty.suffixes.iter().enumerate() {
             if *suffix == Suffix::Nullable {
                 if let Some(word) = holder.take() {
                     found = held(word, found);
@@ -20515,6 +20552,9 @@ impl<'a> Emitter<'a> {
             found = match suffix {
                 Suffix::Pointer => Ty::Ptr(Box::new(found)),
                 Suffix::Nullable => Ty::Nullable(Box::new(found)),
+                // `vector byte[16]`: the first count makes the vector (2413).
+                Suffix::Array(length) if ty.vector && position == 0 => Ty::Vector(Box::new(found), *length),
+                Suffix::Named(_, at) if ty.vector && position == 0 => Ty::Vector(Box::new(found), self.sizes[&at.start]),
                 Suffix::Array(length) => Ty::Array(Box::new(found), *length),
                 Suffix::Named(_, at) => Ty::Array(Box::new(found), self.sizes[&at.start]),
                 Suffix::Slice => Ty::Slice(Box::new(found)),
@@ -25041,6 +25081,8 @@ impl<'a> Emitter<'a> {
             ExprKind::Open { .. } | ExprKind::Within(_) => Effect::Changes,
             // A code that is not a character stops the program in every build.
             ExprKind::Cast { ty: Ty::Char, expr: inner } if *inner.ty.strip_borrow() != Ty::Char => of(inner).max(Effect::Stops),
+            // A vector made from an array, or an array from a vector, is a copy (2414).
+            ExprKind::Cast { ty: Ty::Vector(..) | Ty::Array(..), expr: inner } => of(inner),
             ExprKind::Unary(UnOp::Neg, inner) | ExprKind::Cast { expr: inner, .. } => of(inner).max(if self.checked { Effect::Stops } else { Effect::Reads }),
             ExprKind::Binary(op, left, right) => {
                 let own = match op {
@@ -28915,6 +28957,9 @@ impl<'a> Emitter<'a> {
                 let from = inner.ty.strip_borrow().clone();
                 let inner = self.first(inner, head)?;
                 match (ty, from) {
+                    // `(vector byte[16])items` and `(byte[16])v` (2414).
+                    (Ty::Vector(..), _) => Ok(format!("sg_to_{}({inner})", mangle(ty).expect("a vector has a C type"))),
+                    (Ty::Array(..), from @ Ty::Vector(..)) => Ok(format!("sg_from_{}({inner})", mangle(&from).expect("a vector has a C type"))),
                     // `(nuint)p`: the address as a number.
                     (Ty::Float(FloatTy::Float), Ty::Float(FloatTy::Double)) => Ok(format!("sg_quiet_f((float)({inner}))")),
                     (Ty::Float(FloatTy::Double), Ty::Float(FloatTy::Float)) => Ok(format!("sg_quiet_d((double)({inner}))")),
@@ -31043,16 +31088,27 @@ fn chan_end(ty: &Ty) -> Ty {
     behind.clone()
 }
 
+/// The bytes of a `vector T[N]`: N numbers of T.
+fn vector_bytes(item: &Ty, length: usize) -> usize {
+    let one = match item {
+        Ty::Int(int) => (int.bits() / 8) as usize,
+        Ty::Float(FloatTy::Float) => 4,
+        _ => 8,
+    };
+    one * length
+}
+
 /// The two adapters of a function of C, and what each does first: `sg_x_` gives the block of
 /// the output to C's `stdout`, `sg_xq_` is called where the block holds nothing of this thread
 /// (choice 2406).
 const ADAPTERS: [(&str, &str); 2] = [("sg_x_", "sg_out_give(); "), ("sg_xq_", "")];
 
-/// Whether a value of this type, given to or by a function of C, is an address of a struct,
-/// behind one pointer or more (`read Pair`, `ref Pair`, `raw Pair`, `raw raw Pair`).
+/// Whether a value of this type, given to or by a function of C, is an address of a struct or
+/// a vector, behind one pointer or more (`read Pair`, `ref Pair`, `raw Pair`, `raw raw Pair`).
 fn points_to_struct(ty: &Ty) -> bool {
     match ty {
-        Ty::Read(inner) | Ty::Ref(inner) | Ty::Raw(inner) => matches!(**inner, Ty::Struct(_)) || points_to_struct(inner),
+        // A vector of the file is of its own type too, as `uint8x16_t` is (2416).
+        Ty::Read(inner) | Ty::Ref(inner) | Ty::Raw(inner) => matches!(**inner, Ty::Struct(_) | Ty::Vector(..)) || points_to_struct(inner),
         _ => false,
     }
 }

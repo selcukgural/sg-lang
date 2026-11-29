@@ -1,0 +1,6 @@
+// C's `long` changes size from system to system: no vector holds it (choice 2413).
+void take(vector CLong[2] v) {
+}
+
+void main() {
+}

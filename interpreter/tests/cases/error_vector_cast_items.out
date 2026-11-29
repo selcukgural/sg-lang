@@ -1,0 +1,5 @@
+error: a cast to `vector byte[16]` is made from a `byte[16]`, and this is an `int[4]`
+  `int[4](1)` is not an array of the same items and count
+  --> error_vector_cast_items.sg:3:30
+ 3 |     var v = (vector byte[16])int[4](1)
+   |                              ^^^^^^^^^

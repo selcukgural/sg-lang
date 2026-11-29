@@ -1,0 +1,5 @@
+// A vector holds numbers (choice 2413).
+void main() {
+    vector bool[16] v = (vector bool[16])bool[16]
+    _ = v
+}

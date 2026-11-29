@@ -1,0 +1,5 @@
+error: `vector` is written in front of an array of numbers with its count
+  --> error_vector_no_count.sg:2:9
+ 2 | int sum(vector int v) {
+   |         ^^^^^^^^^^
+  hint: `vector float[4]`: four `float` in 16 bytes

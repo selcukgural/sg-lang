@@ -1,0 +1,6 @@
+// One vector does not become another: the items go through the arrays.
+void main() {
+    var v = (vector byte[16])byte[16]
+    var w = (vector int[4])v
+    _ = w
+}

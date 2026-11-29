@@ -1,0 +1,5 @@
+// A vector is not written as text (choice 2414).
+void main() {
+    var a = (vector int[4])int[4]
+    print(a)
+}

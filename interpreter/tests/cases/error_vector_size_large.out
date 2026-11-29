@@ -1,0 +1,5 @@
+error: a `vector` is 8, 16, 32 or 64 bytes, and `vector double[16]` is 128
+  it is one register of the processor, or two or four of them
+  --> error_vector_size_large.sg:3:14
+ 3 |     var v = (vector double[16])double[16]
+   |              ^^^^^^^^^^^^^^^^^

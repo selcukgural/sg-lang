@@ -1,0 +1,4 @@
+error: a `vector` is not atomic: it is read and written as one value of C, not as one step every task sees
+  --> error_vector_atomic.sg:3:5
+ 3 |     atomic vector int[4] lanes
+   |     ^^^^^^^^^^^^^^^^^^^^

@@ -1,0 +1,6 @@
+error: a `vector int[4]` value cannot be written as text
+  a `vector` has no operations of its own: a library of C gives those of the processor
+  --> error_vector_print.sg:4:11
+ 4 |     print(a)
+   |           ^
+  hint: its items as an array: `((int[4])a)`
