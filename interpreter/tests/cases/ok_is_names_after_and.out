@@ -1,0 +1,44 @@
+if, made and used:
+  issue 1
+  1 for guest1
+  ticket 1 dropped
+if, not made:
+if, made but not matched:
+  issue -3
+  else
+or, with is not:
+  issue 4
+  4 for guest4
+  ticket 4 dropped
+a further test on the names:
+  issue 5
+  guest5
+  ticket 5 dropped
+while, a round each:
+  issue 10
+  round 10
+  ticket 10 dropped
+  issue 11
+  round 11
+  ticket 11 dropped
+  issue 12
+  round 12
+  ticket 12 dropped
+while, a break:
+  issue 20
+  ticket 20 dropped
+  issue 21
+  ticket 21 dropped
+return from inside:
+  issue 0
+  ticket 0 dropped
+  issue 1
+  ticket 1 dropped
+  issue 2
+  ticket 2 dropped
+2
+?: with the names:
+  issue 30
+  ticket 30 dropped
+  30
+end

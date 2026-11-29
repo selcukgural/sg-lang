@@ -1,6 +1,5 @@
 // The index is computed before the `try`, so the panic comes first and `word` never prints. Compiled
-// code therefore does not compute such a `try` first (choice 1817; `cli.rs` tests that it asks
-// for a name).
+// code computes such a `try` in its turn, after the index (choice 2340), not first (choice 1817).
 
 Result<string, string> word(int x) {
     print($"word {x}")

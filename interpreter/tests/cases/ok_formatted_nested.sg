@@ -1,0 +1,75 @@
+// A `$"..."` inside another is part of the outer line (choice 2342): its values are computed in
+// their turn with the outer ones, and every value is written after all are there, so a `format`
+// method runs after a later value is computed. One with a width is written whole and filled out.
+
+struct Loud : Formattable {
+    int n
+
+    void format(read this, ref Formatter f) {
+        print($"  (format {this.n})")
+        f.write($"L{this.n}")
+    }
+}
+
+struct Point : Formattable {
+    int x
+    int y
+
+    void format(read this, ref Formatter f) {
+        f.write($"({this.x}, {this.y})")
+    }
+}
+
+int noisy(int x) {
+    print($"  (noisy {x})")
+    return x
+}
+
+int twice(int x) {
+    return x * 2
+}
+
+void order() {
+    var a = Loud { n = 1 }
+    var b = Loud { n = 2 }
+    var name = "x"
+    print($"outer {$"inner {a} {name}"} {noisy(3)}")
+    print($"{b} {$"[{a} {noisy(4)}]",12} {noisy(5)}")
+}
+
+void widths() {
+    var name = "ann"
+    var p = Point { x = 1, y = 2 }
+    var xs = List<int> { 3, 4 }
+    print($"a {$"b {name} {$"c {p}"}"} d {xs}")
+    print($"[{$"{name}{name}",6}]")
+    print($"[{$"{name}:{p}",14}] [{$"{twice(4)}",-4}] [{$"{name}{xs[1]:X2}",8}]")
+    var s = $"<{$"{p} {twice(5)}",12}>".toString()
+    print(s)
+    var out = ""
+    out.write($"{p} {$"{name}|{p}",10} {xs}")
+    print(out)
+    print($"{$"{1.5} {'é'} {true}",16}|")
+}
+
+void large() {
+    var xs = List<int>()
+    for i in 0..200000 {
+        xs.add(i)
+    }
+    var ys = List<string>()
+    for i in 0..50000 {
+        ys.add($"item{i}".toString())
+    }
+    // The inner line grows the scratch block many times over before it is written whole.
+    var s = $"{xs.length()} {$"{xs} {ys}",20} {ys.length()}".toString()
+    print(s.length())
+    print(s[0..40])
+    print(s[s.length() - 30..])
+}
+
+void main() {
+    order()
+    widths()
+    large()
+}

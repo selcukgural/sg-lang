@@ -1,0 +1,43 @@
+// A text written before a value that changes something, in one `$"..."` (choice 2341). A text
+// in a variable the later value does not name is looked at where it is; a text lent by a call
+// is copied in its turn, before the later value runs; a text the line made, and a static, stay.
+
+struct Counter {
+    int n
+
+    int bump(ref this) {
+        this.n += 1
+        return this.n
+    }
+}
+
+struct Shelf {
+    string label
+
+    read string name(read this) {
+        return read this.label
+    }
+}
+
+string make(int i) {
+    return $"made{i}".toString()
+}
+
+static string greeting = "hello"
+
+void main() {
+    var random = Random.fromSeed(7)
+    var path = "a.txt"
+    print($"{path} {random.nextInt(1, 7) > 0}")
+    var c = Counter { n = 0 }
+    var names = List<string> { "ann", "bob" }
+    print($"[{names[1],-6}] [{c.bump()}] [{path,8}] {c.bump()}")
+    print($"{make(1)} {c.bump()} {greeting} {c.bump()}")
+    var shelf = Shelf { label = "top" }
+    print($"{shelf.name()} {c.bump()} {shelf.name(),5} {c.bump()}")
+    var line = $"{path} {c.bump()} {make(2)} {shelf.name()} {c.bump()}".toString()
+    print(line)
+    var out = ""
+    out.write($"{names[0]}:{c.bump()};{make(3)}:{shelf.name()}:{c.bump()}")
+    print(out)
+}

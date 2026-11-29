@@ -43,9 +43,8 @@ DESCRIPTION
      dropped with _ =; a Task<void> gives nothing to drop.
 
      await is an expression. It may stand in an argument, an operand, the
-     condition of an if or a while, or the value of a match. The compiled
-     program does not take it yet on a side that runs only sometimes, the
-     right of ??: give the value a name first.
+     condition of an if or a while, the value of a match, or the right of ??,
+     which runs only when the left has no value.
 
      A lock block never waits, so there is no await inside one.
 
@@ -287,12 +286,8 @@ EXAMPLES
          $ ./fallback
          7
 
-     The right of ?? runs, and waits, only when the left has no value:
-     compiled code puts it in an if of its own before the statement, as on the
-     right of && and ||. Inside a larger expression that is not computed
-     first, such as if (c ?? await name()) == "s7" with a text, the build says
-     why it refuses it there, that the right of ?? runs only sometimes, and
-     the hint is to give the value a name first.
+     The right of ?? runs, and waits, only when the left has no value, also
+     inside a larger expression such as if (c ?? await name()) == "s7".
 
 WHAT STOPS THE PROGRAM
    A negative delay

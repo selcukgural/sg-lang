@@ -148,7 +148,11 @@ weak functions of the object (895-913). The ninety-fourth (a kernel in QEMU) add
 128 bits a C compiler calls its library for, weak in the same way, and a section of its own for each function
 (914-927).
 What is still missing is an error that names it (not silence): the few positions listed with the
-choices below (81, 111, 268).
+choices below (81, 111, 268) and in [Not here yet](not-here-yet.md). Since 29 November (2339-2347) `try`,
+`?? return`, a `match` or `?:` that leaves the function, and `await` or `try` on the right of `??` are
+compiled anywhere in a statement, each in its turn; a `$"..."` inside another or kept in a variable, a text
+before a value that changes something in one `$"..."`, and an `is` with names after `&&` on a value that owns
+memory are compiled; and a chain of `shared` links is freed in a loop, as one of `T*` links is.
 
 Who frees memory: the checker has already decided who owns each value, and the back end follows it. An owned
 value (a `string`, a `T*`, a struct, an enum or a `T?` that holds one) is freed where its variable ends, on every way

@@ -1,0 +1,108 @@
+calls, all good:
+  ticket 1 made
+  check 1
+  both 1 1
+  ticket 1 dropped
+2
+  ticket 2 made
+  ticket 3 made
+  check 1
+  ticket 3 dropped
+  ticket 2 dropped
+6
+  ticket 4 made
+  ticket 5 made
+  check 1
+  both 5 1
+  ticket 5 dropped
+  check 1
+  both 4 7
+  ticket 4 dropped
+11
+true
+calls, the first check fails:
+  ticket 1 made
+  check -1
+  ticket 1 dropped
+false
+calls, the last check fails, after the inner call took its ticket:
+  ticket 1 made
+  check 1
+  both 1 1
+  ticket 1 dropped
+2
+  ticket 2 made
+  ticket 3 made
+  check 1
+  ticket 3 dropped
+  ticket 2 dropped
+6
+  ticket 4 made
+  ticket 5 made
+  check 1
+  both 5 1
+  ticket 5 dropped
+  check -2
+  ticket 4 dropped
+false
+others, all good:
+  ticket 6 made
+  check 1
+1
+w1
+  check 1
+7
+  check 1
+9
+  check 1
+  ticket 9 made
+7 1 9
+  ticket 9 dropped
+1
+  pair of 6 dropped
+  ticket 6 dropped
+true
+others, the checks fail:
+  ticket 6 made
+  check -1
+  ticket 6 dropped
+false
+coalesce:
+  ticket 10 made
+  both 10 20
+  ticket 10 dropped
+30
+20
+1
+-1
+branches:
+  check 2
+8
+  ticket 13 made
+  both 13 2
+  ticket 13 dropped
+15
+false
+  check 2
+text14 2
+true
+  check 0
+6
+  ticket 13 made
+  ticket 13 dropped
+false
+  check -1
+false
+right of ??:
+  ticket 11 made
+  check 3
+  both 11 3
+  ticket 11 dropped
+14
+  check 3
+3
+true
+  ticket 11 made
+  check -3
+  ticket 11 dropped
+false

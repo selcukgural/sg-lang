@@ -1,0 +1,55 @@
+// A `$"..."` kept in a variable (choice 2343): what it names is looked at where it is kept (an
+// index is found there), and the line is written each time the variable is used, so a `format`
+// method runs at each use. A kept line inside another, with a width, copied to another variable,
+// written into a text and turned into a string.
+
+struct Point : Formattable {
+    int x
+    int y
+
+    void format(read this, ref Formatter f) {
+        print($"  (format {this.x})")
+        f.write($"({this.x}, {this.y})")
+    }
+}
+
+struct Order {
+    string who
+    Point at
+    List<int> items
+    int count
+    bool paid
+}
+
+int noisy(int x) {
+    print($"  (noisy {x})")
+    return x
+}
+
+void main() {
+    var name = "ann"
+    var p = Point { x = 1, y = 2 }
+    var order = Order { who = "bob", at = Point { x = 5, y = 6 }, items = List<int> { 7, 8 }, count = 3, paid = true }
+    var xs = List<string> { "a", "b", "c" }
+    var i = 1
+    var line = $"{name} {p} {order.who} {order.at} {order.items} {order.count,4} {order.paid} {xs[i]} {order.items[1]:X2} {10} {-2} {"!"}"
+    print("kept")
+    i = 2
+    print(line)
+    print($"[{line}] {noisy(9)}")
+    print($"[{line,-70}]")
+    var copy = line
+    var s = copy.toString()
+    print(s.length())
+    var out = ""
+    out.write(line)
+    out.write($" / {line}")
+    print(out)
+    var inner = $"<{p}>"
+    var outer = $"{inner} and {inner}"
+    print(outer)
+    for k in 0..2 {
+        var each = $"round {k} {xs[k]}"
+        print(each)
+    }
+}

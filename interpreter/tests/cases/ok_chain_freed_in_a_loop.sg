@@ -1,0 +1,105 @@
+// A struct with one link to its own kind is a chain, and dropping the head frees it link by link
+// in a loop, so a long list needs no deep stack: a `T*` and, since choice 2345, a `shared T`
+// (also `checked` and `locked`). The loop runs each link's `dispose`, and a `shared` chain ends
+// at the first link that someone else still owns.
+
+struct Node {
+    int value
+    shared Node? next
+}
+
+struct Guarded {
+    int value
+    shared checked Guarded? next
+}
+
+struct Held {
+    int value
+    shared locked Held? next
+}
+
+struct Box : Disposable {
+    int value
+    Box*? next
+
+    void dispose(ref this) {
+        print($"box {this.value}")
+    }
+}
+
+struct Cell : Disposable {
+    int value
+    string name
+    shared Cell? next
+
+    void dispose(ref this) {
+        print($"cell {this.value} {this.name}")
+    }
+}
+
+int length(shared Node? from) {
+    var n = 0
+    var at = from
+    while at is not null {
+        n += 1
+        at = share at.next
+    }
+    return n
+}
+
+void main() {
+    // A long chain: each link is the last owner of the next one.
+    shared Node? head = null
+    for i in 0..300000 {
+        head = new shared Node { value = i, next = head }
+    }
+    print(length(share head))
+    head = null
+    print("long chain freed")
+
+    // A link owned elsewhere stops the loop: the rest of the chain stays.
+    shared Node? first = null
+    shared Node? kept = null
+    weak Node? gone = null
+    for i in 0..10 {
+        first = new shared Node { value = i, next = first }
+        if i == 4 {
+            kept = share first
+        }
+        if i == 7 {
+            gone = weak first
+        }
+    }
+    first = null
+    print(share gone is null)
+    if kept is not null {
+        print($"{kept.value} {length(share kept)}")
+    }
+    kept = null
+
+    // `checked` and `locked` chains.
+    shared checked Guarded? g = null
+    for i in 0..100000 {
+        g = new shared checked Guarded { value = i, next = g }
+    }
+    g = null
+    shared locked Held? h = null
+    for i in 0..100000 {
+        h = new shared locked Held { value = i, next = h }
+    }
+    h = null
+    print("checked and locked freed")
+
+    // Each link is disposed of, the head first.
+    Box*? boxes = null
+    for i in 0..3 {
+        boxes = new Box { value = i, next = boxes }
+    }
+    boxes = null
+    shared Cell? cells = null
+    for i in 0..3 {
+        cells = new shared Cell { value = i, name = $"c{i}".toString(), next = cells }
+    }
+    cells = null
+    print("end")
+}

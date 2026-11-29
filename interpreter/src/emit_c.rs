@@ -3204,6 +3204,17 @@ static void sg_putf(sg_string* out, const char* format, ...) {
     sg_vlines(sg_sink_text, out, format, args);
     va_end(args);
 }
+/* The bytes a line takes, written nowhere: a `$"..."` with a width inside another is measured
+   before it is written into the scratch block, so the block grows once, before its values are
+   read again (choice 2342). */
+static int64_t sg_measuref(const char* format, ...) {
+    va_list args;
+    va_start(args, format);
+    int64_t n = 0;
+    sg_vlines(sg_sink_count, &n, format, args);
+    va_end(args);
+    return n;
+}
 /* `$"...".toString()`: a new text of the bytes it needs, measured first. */
 static sg_string sg_format(const char* format, ...) {
     va_list count, write;
@@ -17237,6 +17248,9 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
         ret: Ty::Void,
         maybe: 0,
         late: None,
+        kept_lines: HashMap::new(),
+        kept_places: HashMap::new(),
+        unwind: false,
         head: false,
         hoist: None,
         exits: 0,
@@ -18021,6 +18035,27 @@ fn mentions(code: &str, name: &str) -> bool {
     })
 }
 
+/// The variable a place is in: `name`, `p.name`, `names[i]`, `read p.name`. `None` for a value
+/// that is not in a variable of the function (a call, a static).
+fn root_variable(expr: &Expr) -> Option<&str> {
+    match &expr.kind {
+        ExprKind::Var(name) => Some(name),
+        ExprKind::Field { recv, .. } | ExprKind::Index { recv, .. } | ExprKind::Borrow { expr: recv, .. } | ExprKind::Load(recv) | ExprKind::Unbox(recv) => root_variable(recv),
+        _ => None,
+    }
+}
+
+/// Whether the expression names the variable anywhere in it.
+fn names_variable(expr: &Expr, name: &str) -> bool {
+    let mut found = false;
+    crate::waits::walk_expr(expr, &mut |inner| found |= matches!(&inner.kind, ExprKind::Var(var) if var == name), &mut |_| {});
+    found
+}
+
+/// Where the way out of a `try` or `?? return` written in its turn drops the values kept before
+/// it (see `Emitter::leave_in_turn`).
+const UNWIND: &str = "/*sg_unwind*/";
+
 /// The methods of `char` (and the ASCII ones of `byte`) that the back end writes inline.
 fn is_char_method(name: &str) -> bool {
     name.starts_with("isAscii")
@@ -18770,6 +18805,9 @@ struct Part {
     /// Computing it can leave the function: it holds a `try` or a `?? return`.
     leaves: bool,
     span: Span,
+    /// Its type, when it owns something: kept under a name before a part after it that can
+    /// leave the function, it is dropped on that way out (choice 2340).
+    owns: Option<Ty>,
 }
 
 /// The values that a call, a struct or an enum value is taking over, as far as they are written.
@@ -18945,6 +18983,16 @@ struct Emitter<'a> {
     /// looks at, when a call makes it, is declared before the statement and made in the
     /// condition. The declarations, and the assignments that make the values.
     late: Option<(Vec<String>, Vec<String>)>,
+    /// The `$"..."` each variable that keeps one holds, by the variable's name in C (choice
+    /// 2343): written where the variable is used.
+    kept_lines: HashMap<String, &'a Expr>,
+    /// The places those lines name, looked at where they were kept: the C each stands for
+    /// when the line is written (a copy of a number, or the place behind a pointer).
+    kept_places: HashMap<*const Expr, String>,
+    /// The `try` or `?? return` about to be written is computed on a line of its own, in its
+    /// turn, though not first in its statement (choice 2340): its way out starts with the mark
+    /// `UNWIND`, where `in_order` puts the drops of what it names before it.
+    unwind: bool,
     /// The expression about to be written is computed while nothing that would have to be
     /// freed is waiting in its statement: no value that owns something has been computed
     /// before it and is still unnamed. Only there can `try` and `?? return` leave the function,
@@ -19565,6 +19613,32 @@ impl<'a> Emitter<'a> {
         Ok(format!("(*({temp} = {made}, &{temp}))"))
     }
 
+    /// Whether the struct a `T*` or a `shared T` (`owner`) points at is a link of a chain: it
+    /// has one field of that same type, or of its `T?`. A chain is freed in a loop, link by link,
+    /// so a long list does not need a deep stack (choice 2345 for `shared T`). Gives the name of
+    /// the field, and what the loop does to each link `p` before it goes on to the next: its
+    /// `dispose`, when it has one, and the drops of its other fields. The next link is read
+    /// after that, since `dispose` may change it.
+    fn chain_link(&mut self, owner: &Ty, inner: &Ty) -> Res<Option<(String, String)>> {
+        let Ty::Struct(of) = inner else { return Ok(None) };
+        let decl: &'a StructDecl = self.structs[of.as_str()];
+        let is_link = |field: &FieldDecl| self.written(&field.ty).is_ok_and(|field| field == *owner || field == Ty::Nullable(Box::new(owner.clone())));
+        let mut links = decl.fields.iter().filter(|field| is_link(field));
+        let (Some(link), None) = (links.next(), links.next()) else { return Ok(None) };
+        let mut rest = String::new();
+        // As the drop of the struct does: a value moved out of the link has nothing to dispose of.
+        if decl.disposable() && !self.left_out.contains(&format!("{}.dispose", decl.name)) {
+            let _ = write!(rest, "if (!p->sg_gone) {{ p->sg_gone = 1; f_{}_dispose(p); }} ", cname(&decl.name));
+        }
+        for field in decl.fields.iter().filter(|field| field.name != link.name) {
+            let field_ty = self.written(&field.ty)?;
+            if self.droppable(&field_ty) {
+                let _ = write!(rest, "{} ", self.drop_of(&field_ty, &format!("p->m_{}", field.name)));
+            }
+        }
+        Ok(Some((link.name.clone(), rest)))
+    }
+
     /// Writes, once, what a `T*` or a `T?` needs: its C type and the helpers that drop it,
     /// move it and, for a `T*`, allocate it.
     fn need(&mut self, ty: &Ty, span: Span) -> Res<()> {
@@ -19587,29 +19661,10 @@ impl<'a> Emitter<'a> {
                     "static inline {target}* sg_new_{name}({target} value) {{\n    {target}* p = sg_alloc(sizeof({target}), _Alignof({target}));\n    if (!p) abort();\n    *p = value;\n    return p;\n}}"
                 );
                 let _ = writeln!(self.glue, "static inline {target}* sg_move_{name}({target}** v) {{ {target}* out = *v; *v = NULL; return out; }}");
-                // A struct with one pointer to its own kind is a chain: it is freed in a loop,
-                // link by link, so a long list does not need a deep stack. The loop drops the
-                // other fields of each link itself.
-                let mut chain = None;
-                if let Ty::Struct(of) = &**inner {
-                    let decl: &'a StructDecl = self.structs[of.as_str()];
-                    let is_link = |field: &FieldDecl| self.written(&field.ty).is_ok_and(|field| field == *ty || field == Ty::Nullable(Box::new(ty.clone())));
-                    let mut links = decl.fields.iter().filter(|field| is_link(field));
-                    if let (Some(link), None) = (links.next(), links.next()) {
-                        let mut rest = String::new();
-                        for field in decl.fields.iter().filter(|field| field.name != link.name) {
-                            let field_ty = self.written(&field.ty)?;
-                            if self.droppable(&field_ty) {
-                                let _ = write!(rest, "{} ", self.drop_of(&field_ty, &format!("p->m_{}", field.name)));
-                            }
-                        }
-                        chain = Some((link.name.clone(), rest));
-                    }
-                }
-                let _ = match chain {
+                let _ = match self.chain_link(ty, inner)? {
                     Some((link, rest)) => writeln!(
                         self.glue,
-                        "static inline void sg_drop_{name}({target}** v) {{\n    {target}* p = *v;\n    while (p) {{ {target}* next = p->m_{link}; {rest}sg_free_as(p, {target}); p = next; }}\n}}"
+                        "static inline void sg_drop_{name}({target}** v) {{\n    {target}* p = *v;\n    while (p) {{ {rest}{target}* next = p->m_{link}; sg_free_as(p, {target}); p = next; }}\n}}"
                     ),
                     None => writeln!(self.glue, "static inline void sg_drop_{name}({target}** v) {{ {target}* p = *v; if (p) {{ {drop_inner}sg_free_as(p, {target}); }} }}"),
                 };
@@ -19639,7 +19694,15 @@ impl<'a> Emitter<'a> {
                     "static inline {target}* sg_new_{name}({target} value, const char* made) {{\n    {target}* p = sg_rc_new(sizeof({target}), {checked}, {kind}, made);\n    *p = value;\n    return p;\n}}"
                 );
                 let _ = writeln!(self.glue, "static inline {target}* sg_move_{name}({target}** v) {{ {target}* out = *v; *v = NULL; return out; }}");
-                let _ = writeln!(self.glue, "static inline void sg_drop_{name}({target}** v) {{ {target}* p = *v; if (p && sg_rc_last(p, {checked})) {{ {drop_inner}sg_rc_unweak(p, {checked}); }} }}");
+                let _ = match self.chain_link(ty, inner)? {
+                    // The last owner of a link lets go of the next one too; the chain ends at a
+                    // link someone else still owns.
+                    Some((link, rest)) => writeln!(
+                        self.glue,
+                        "static inline void sg_drop_{name}({target}** v) {{\n    {target}* p = *v;\n    while (p && sg_rc_last(p, {checked})) {{ {rest}{target}* next = p->m_{link}; sg_rc_unweak(p, {checked}); p = next; }}\n}}"
+                    ),
+                    None => writeln!(self.glue, "static inline void sg_drop_{name}({target}** v) {{ {target}* p = *v; if (p && sg_rc_last(p, {checked})) {{ {drop_inner}sg_rc_unweak(p, {checked}); }} }}"),
+                };
             }
             // A `weak T` keeps the block, not the value: the last looker frees it.
             Ty::Weak(inner, checked) => {
@@ -22683,6 +22746,9 @@ impl<'a> Emitter<'a> {
                     Some(written) => self.written(written)?,
                     None => init.ty.clone(),
                 };
+                if ty == Ty::Fmt {
+                    return self.keep_line(name, init, &pad, out);
+                }
                 let ctype = self.ctype(&ty, init.span)?;
                 // A `match` (or `?:`) writes its value into the variable; the variable is in
                 // scope only after it, so an arm that leaves does not drop it.
@@ -23400,10 +23466,12 @@ impl<'a> Emitter<'a> {
             }
             let value = match position {
                 0 => value,
-                // The names would point into a value that is dropped before they are used.
-                _ if named && before != (self.pre.len(), self.post.len()) => {
+                // The value the names point into is made in the test and dropped with the
+                // statement (see `look`): what it adds after the statement stays there.
+                _ if named && before.0 != self.pre.len() => {
                     return Err(not_yet(part.span, &format!("an `is` with names on a value made after the first `{}`", op.symbol())));
                 }
+                _ if named => value,
                 _ => self.enclosed(before, value, &Ty::Bool, part.span)?,
             };
             all_decls.extend(decls);
@@ -24692,7 +24760,26 @@ impl<'a> Emitter<'a> {
             (Ty::Never | Ty::Void, _) | (_, Ty::Never | Ty::Void | Ty::Null) => String::new(),
             _ => self.ctype(ty, expr.span).unwrap_or_default(),
         };
-        Part { ctype, value, effect: self.effect(expr), settled: is_constant(expr), pre: (before.0, self.pre.len()), leaves: self.exits > before.1, span: expr.span }
+        let owns = self.droppable(ty).then(|| ty.clone());
+        Part { ctype, value, effect: self.effect(expr), settled: is_constant(expr), pre: (before.0, self.pre.len()), leaves: self.exits > before.1, span: expr.span, owns }
+    }
+
+    /// A `try` or a `?? return` in a part of a statement that is not computed first (choice
+    /// 2340): computed on a line of its own before the statement, in its turn. `in_order` keeps
+    /// what comes before it under names, and its way out, which starts with the mark `UNWIND`,
+    /// drops what of those owns something; what has a name already is dropped as at any way out.
+    fn leave_in_turn(&mut self, expr: &'a Expr) -> Res<String> {
+        self.unwind = true;
+        let value = self.first(expr, true);
+        self.unwind = false;
+        let value = value?;
+        let (ctype, temp) = (self.ctype(&expr.ty, expr.span)?, self.temp());
+        self.pre.push(format!("{ctype} {temp} = {value};"));
+        if !self.droppable(&expr.ty) {
+            return Ok(temp);
+        }
+        self.post.push(self.drop_of(&expr.ty, &temp));
+        Ok(self.move_of(&expr.ty, &temp))
     }
 
     /// Makes sure the parts are computed from left to right where the order can be seen: C
@@ -24719,11 +24806,43 @@ impl<'a> Emitter<'a> {
             }
             return Ok((values(&parts), String::new()));
         }
-        if let Some(last) = parts.iter().rposition(|part| part.pre.1 > part.pre.0) {
-            for (added, part) in parts[..last].iter_mut().filter(|part| !part.settled).enumerate() {
+        if let Some(last) = parts.iter().rposition(|part| part.pre.1 > part.pre.0 || part.leaves) {
+            // Each kept value that owns something, by its part, and the line that drops it.
+            let mut owned: Vec<(usize, String)> = Vec::new();
+            // How many lines were put before each part.
+            let mut shifts = vec![0; parts.len()];
+            let mut added = 0;
+            for (index, part) in parts.iter_mut().enumerate() {
+                shifts[index] = added;
+                if index >= last || part.settled {
+                    continue;
+                }
                 let temp = self.temp();
                 self.pre.insert(part.pre.1 + added, format!("{} {temp} = {};", part.ctype, part.value));
+                added += 1;
+                if let Some(ty) = &part.owns {
+                    owned.push((index, self.drop_of(ty, &temp)));
+                }
                 (part.value, part.settled, part.effect) = (temp, true, Effect::Reads);
+            }
+            // A way out of a part after a kept value drops it, newest first (choice 2340): the
+            // value is not taken over before the parts after it are computed.
+            for (kept, drop) in owned {
+                let marked = format!("{UNWIND} {drop}");
+                for (index, part) in parts.iter_mut().enumerate().skip(kept + 1) {
+                    if !part.leaves {
+                        continue;
+                    }
+                    let (start, end) = (part.pre.0 + shifts[index], part.pre.1 + shifts[index]);
+                    for line in &mut self.pre[start..end] {
+                        if line.contains(UNWIND) {
+                            *line = line.replace(UNWIND, &marked);
+                        }
+                    }
+                    if part.value.contains(UNWIND) {
+                        part.value = part.value.replace(UNWIND, &marked);
+                    }
+                }
             }
         }
         let open: Vec<usize> = (0..parts.len()).filter(|index| !parts[*index].settled).collect();
@@ -24796,12 +24915,31 @@ impl<'a> Emitter<'a> {
     /// it there is one piece, a `printf` format, and such a value is written into the
     /// scratch block first.
     fn pieces(&mut self, arg: &'a Expr, straight: bool) -> Res<Vec<Piece>> {
+        let (done, mut late) = self.pieces_late(arg, straight, false)?;
+        self.pre.append(&mut late);
+        Ok(done)
+    }
+
+    /// `pieces`, with the lines that write the values of helpers given back instead of put
+    /// before the statement: a `$"..."` inside another runs them with the outer line's. With
+    /// `settle`, every number is computed on a line of its own, so that the values can be
+    /// read twice.
+    fn pieces_late(&mut self, arg: &'a Expr, straight: bool, settle: bool) -> Res<(Vec<Piece>, Vec<String>)> {
+        // A variable that keeps a `$"..."` is written as the line it keeps (choice 2343).
+        let arg = self.kept_line(arg).unwrap_or(arg);
         let mut done = Vec::new();
         let mut format = String::new();
         let mut values: Vec<String> = Vec::new();
+        let mut late = Vec::new();
         match &arg.kind {
             ExprKind::Str(text) => format.push_str(&text.replace('%', "%%")),
             ExprKind::Interp(parts) => {
+                // A `$"..."` inside another is part of the outer line (choice 2342): its values
+                // are among the outer ones, computed in their turn, and written with them. One
+                // with a width (`{$"...",20}`) is written whole, to be filled out.
+                let mut flat: Vec<&'a InterpPart> = Vec::new();
+                self.flatten_parts(parts, &mut flat);
+                let parts = flat;
                 // The values are given to `printf` as arguments, and C computes those in an
                 // order of its own. Where the order can be seen, each is computed on a line
                 // of its own first.
@@ -24812,24 +24950,49 @@ impl<'a> Emitter<'a> {
                 let effects: Vec<Effect> = exprs.iter().map(|expr| self.effect(expr)).collect();
                 let changes = effects.iter().position(|effect| *effect == Effect::Changes);
                 let first = effects.iter().filter(|effect| **effect >= Effect::Stops).count() >= 2 || (changes.is_some() && exprs.len() >= 2);
-                // A text is looked at where it is; a later value that could change it would
-                // leave the look pointing at freed bytes.
-                if let Some(changes) = changes {
-                    if let Some(text) = exprs[..changes].iter().find(|expr| is_text(&expr.ty) || is_text_behind_pointer(&expr.ty)) {
-                        return Err(not_yet(text.span, "a text written before a value that lends with `ref` on the same line")
-                            .hint("give the later value a name first"));
-                    }
-                }
+                // A text is looked at where it is. A later value that may change it would leave
+                // the look pointing at bytes that may be gone: such a text is copied into the
+                // scratch block in its turn instead (choice 2341). Out of reach are a variable
+                // that no later value that changes something names (the checker lets nothing
+                // else change it), a text the line made and owns until it ends (a call), and a
+                // static, which nothing assigns.
+                let copied: Vec<*const Expr> = exprs
+                    .iter()
+                    .enumerate()
+                    .filter(|(at, expr)| (is_text(&expr.ty) || is_text_behind_pointer(&expr.ty)) && effects[at + 1..].contains(&Effect::Changes))
+                    .filter(|(at, expr)| match root_variable(expr) {
+                        Some(root) => exprs[at + 1..].iter().zip(&effects[at + 1..]).any(|(later, effect)| *effect == Effect::Changes && names_variable(later, root)),
+                        None => expr.ty.is_borrow() && !matches!(expr.kind, ExprKind::Static(_)),
+                    })
+                    .map(|(_, expr)| *expr as *const Expr)
+                    .collect();
                 // The rule of the language: the values of a line are computed first, from
                 // left to right, and written after that. A struct, an enum or a collection
                 // is written by its helper, which can run the type's own `format`; so the
                 // helpers run after every value of the line is there, and a value that does
                 // more than read is computed on a line of its own before them.
-                let shown = exprs.iter().any(|expr| has_helper(&expr.ty));
-                let mut late = Vec::new();
+                let shown = exprs.iter().any(|expr| has_helper(&expr.ty) || matches!(expr.kind, ExprKind::Interp(_)) || self.kept_line(expr).is_some());
                 for part in parts {
                     match part {
                         InterpPart::Text(text) => format.push_str(&text.replace('%', "%%")),
+                        // Written whole into the scratch block after the values of the line,
+                        // with the outer helpers, in its turn among them; measured first, so the
+                        // block grows once, and its values, which may point into the block, are
+                        // read again after it has.
+                        InterpPart::Expr(inner, spec) if matches!(inner.kind, ExprKind::Interp(_)) || self.kept_line(inner).is_some() => {
+                            let (mut written, inner_late) = self.pieces_late(inner, false, true)?;
+                            let Some(Piece::Text(inner_format, inner_values)) = written.pop() else { unreachable!("a line that is not written piece by piece is one format") };
+                            late.extend(inner_late);
+                            let (temp, given) = (self.temp(), inner_values.iter().map(|value| format!(", {value}")).collect::<String>());
+                            let inner_format = c_string(&inner_format);
+                            late.push(format!(
+                                "int64_t {temp} = sg_scratch.len; sg_room(&sg_scratch, sg_measuref({inner_format}{given})); sg_putf(&sg_scratch, {inner_format}{given}); int64_t {temp}n = sg_scratch.len - {temp};"
+                            ));
+                            self.post.push(format!("sg_scratch_back({temp});"));
+                            format.push_str("%.*s");
+                            values.extend([format!("{temp}n"), format!("(const char*)sg_scratch.ptr + {temp}")]);
+                            widen(&mut format, spec.map_or(0, |spec| spec.width));
+                        }
                         InterpPart::Expr(expr, spec) if has_helper(&expr.ty) => {
                             let width = spec.map_or(0, |spec| spec.width);
                             let shower = self.shower(expr.ty.strip_borrow(), expr.span)?;
@@ -24851,13 +25014,24 @@ impl<'a> Emitter<'a> {
                                 widen(&mut format, width);
                             }
                         }
+                        InterpPart::Expr(expr, spec) if copied.contains(&(expr as *const Expr)) => {
+                            // Its bytes go above what the scratch block holds, given back after
+                            // the statement; they are found from the block's start when used,
+                            // as the block can move while it grows.
+                            let (view, temp) = (self.view(expr)?, self.temp());
+                            self.pre.push(format!("int64_t {temp} = sg_scratch.len; {{ sg_str {temp}v = {view}; sg_put(&sg_scratch, {temp}v.ptr, {temp}v.len); }} int64_t {temp}n = sg_scratch.len - {temp};"));
+                            self.post.push(format!("sg_scratch_back({temp});"));
+                            format.push_str("%.*s");
+                            values.extend([format!("{temp}n"), format!("(const char*)sg_scratch.ptr + {temp}")]);
+                            widen(&mut format, spec.map_or(0, |spec| spec.width));
+                        }
                         InterpPart::Expr(expr, spec) => {
                             let from = values.len();
                             self.formatted(expr, *spec, &mut format, &mut values)?;
                             // A number or a `bool`: one value. (A text is already kept before the line.)
                             let text = is_text(&expr.ty) || is_text_behind_pointer(&expr.ty);
                             let before_helpers = shown && self.effect(expr) != Effect::Reads;
-                            if (first || before_helpers) && !text && values.len() == from + 1 {
+                            if (first || before_helpers || settle) && !text && values.len() == from + 1 {
                                 let ctype = match &values[from] {
                                     value if value.ends_with("\"false\"") => "const char*",
                                     value if value.starts_with("(unsigned long long)") => "unsigned long long",
@@ -24870,7 +25044,6 @@ impl<'a> Emitter<'a> {
                         }
                     }
                 }
-                self.pre.append(&mut late);
             }
             _ if straight && has_helper(&arg.ty) => {
                 let shower = self.shower(arg.ty.strip_borrow(), arg.span)?;
@@ -24881,7 +25054,95 @@ impl<'a> Emitter<'a> {
         if !format.is_empty() || done.is_empty() {
             done.push(Piece::Text(format, values));
         }
-        Ok(done)
+        Ok((done, late))
+    }
+
+    /// The parts of a `$"..."`, with each `$"..."` inside it that has no width, written there
+    /// or kept in a variable, put in its place part by part (choices 2342, 2343).
+    fn flatten_parts(&self, parts: &'a [InterpPart], out: &mut Vec<&'a InterpPart>) {
+        for part in parts {
+            match part {
+                InterpPart::Expr(inner, spec) if spec.is_none_or(|spec| spec.width == 0 && spec.letter.is_none()) => match (&inner.kind, self.kept_line(inner)) {
+                    (ExprKind::Interp(inner), _) | (_, Some(Expr { kind: ExprKind::Interp(inner), .. })) => self.flatten_parts(inner, out),
+                    _ => out.push(part),
+                },
+                _ => out.push(part),
+            }
+        }
+    }
+
+    /// What a place of a kept line stands for where the line is written (see `keep_place`).
+    fn kept_place(&self, expr: &Expr) -> Option<String> {
+        if self.kept_places.is_empty() {
+            return None;
+        }
+        self.kept_places.get(&(expr as *const Expr)).cloned()
+    }
+
+    /// The `$"..."` a variable keeps, where the expression is such a variable.
+    fn kept_line(&self, expr: &Expr) -> Option<&'a Expr> {
+        match &expr.kind {
+            ExprKind::Var(name) if *expr.ty.strip_borrow() == Ty::Fmt => self.kept_lines.get(&self.local(name).cname).copied(),
+            _ => None,
+        }
+    }
+
+    /// `var line = $"..."` (choice 2343): nothing is made. Each place the line names that is
+    /// not a variable is looked at here, as the interpreter computes it here: a number is
+    /// copied, and anything else is pointed at, which the borrow the variable holds keeps in
+    /// place. The line is written where the variable is used (`kept_line`).
+    fn keep_line(&mut self, name: &str, init: &'a Expr, pad: &str, out: &mut String) -> Res<()> {
+        let line = match &init.kind {
+            ExprKind::Interp(parts) => {
+                for part in parts {
+                    if let InterpPart::Expr(expr, _) = part {
+                        self.keep_place(expr)?;
+                    }
+                }
+                init
+            }
+            _ => match self.kept_line(init) {
+                Some(line) => line,
+                None => return Err(not_yet(init.span, "a `$\"...\"` kept in a variable that is not written there").hint("write the `$\"...\"` in the declaration")),
+            },
+        };
+        self.flush_pre(pad, out);
+        self.flush_post(pad, out);
+        self.temps += 1;
+        let cname = format!("v_{}_{}", local_cname(name), self.temps);
+        self.kept_lines.insert(cname.clone(), line);
+        self.scopes.last_mut().expect("an open scope").push(Local { name: name.to_string(), cname, ty: Ty::Fmt, gone: false, drop: None });
+        Ok(())
+    }
+
+    /// One value of a kept line, looked at where the line is kept (see `keep_line`).
+    fn keep_place(&mut self, expr: &'a Expr) -> Res<()> {
+        let mut opens = false;
+        crate::waits::walk_expr(expr, &mut |inner| opens |= matches!(inner.kind, ExprKind::Open { .. }), &mut |_| {});
+        if opens {
+            return Err(not_yet(expr.span, "a value of a `shared checked` in a `$\"...\"` kept in a variable").hint("write the `$\"...\"` where it is used"));
+        }
+        if !matches!(expr.kind, ExprKind::Field { .. } | ExprKind::Index { .. }) {
+            return Ok(());
+        }
+        if expr.ty.is_borrow() {
+            return Err(not_yet(expr.span, "a field that borrows, in a `$\"...\"` kept in a variable").hint("write the `$\"...\"` where it is used"));
+        }
+        let (ctype, temp) = (self.ctype(&expr.ty, expr.span)?, self.temp());
+        let stands = match expr.ty {
+            Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char => {
+                let value = self.value(expr)?;
+                self.pre.push(format!("{ctype} {temp} = {value};"));
+                temp
+            }
+            _ => {
+                let place = self.lvalue(expr)?;
+                self.pre.push(format!("{ctype}* {temp} = &{place};"));
+                format!("(*{temp})")
+            }
+        };
+        self.kept_places.insert(expr as *const Expr, stands);
+        Ok(())
     }
 
     /// The line that writes a value with the helper of its type above what the scratch block
@@ -25984,6 +26245,7 @@ impl<'a> Emitter<'a> {
             pre: (self.pre.len(), self.pre.len()),
             leaves: false,
             span,
+            owns: None,
         }
     }
 
@@ -26027,6 +26289,7 @@ impl<'a> Emitter<'a> {
                 pre: (self.pre.len(), self.pre.len()),
                 leaves: false,
                 span: inner.span,
+                owns: None,
             }];
             if let Some((recv, owner, this, whole)) = method {
                 leading.push(self.method_receiver(recv, owner, this, whole)?);
@@ -26984,6 +27247,9 @@ impl<'a> Emitter<'a> {
     /// A place as C writes it: something that can be assigned to and whose address can be taken.
     /// A variable that is a pointer stands for what it points at.
     fn lvalue(&mut self, expr: &'a Expr) -> Res<String> {
+        if let Some(kept) = self.kept_place(expr) {
+            return Ok(kept);
+        }
         match &expr.kind {
             ExprKind::Var(name) => {
                 let cname = self.local(name).cname.clone();
@@ -27196,16 +27462,32 @@ impl<'a> Emitter<'a> {
             return Ok(format!("(*{value})"));
         }
         let (ctype, temp) = (self.ctype(&expr.ty, expr.span)?, self.temp());
-        // Made only where the test runs, and kept until the block around the statement ends,
-        // since the names point into it: a value that owns nothing, made with no line before.
+        // Made only where the test runs, since what comes after the first `&&` or `||` runs only
+        // sometimes, and kept as long as the names that point into it: declared before the
+        // statement, made in the condition with the lines it needs, and, when it owns
+        // something, dropped with the statement's temporaries if it was made (choice 2344).
+        // The flag is cleared by the drop, so a `while` that makes it again in its next round,
+        // or does not, drops each value once.
         if let Some((mut decls, mut sets)) = late {
-            if before == (self.pre.len(), self.post.len()) && !self.droppable(&expr.ty) {
-                decls.push(format!("{ctype} {temp};"));
-                sets.push(format!("{temp} = {value}"));
-                self.late = Some((decls, sets));
-                return Ok(temp);
-            }
+            let pre: String = self.pre.drain(before.0..).map(|line| format!("{line} ")).collect();
+            let (lets_go, post): (Vec<String>, Vec<String>) = self.post.drain(before.1..).partition(|line| lets_go_of_borrow(line));
+            self.post.extend(lets_go);
+            let post: String = post.into_iter().map(|line| format!("{line} ")).collect();
+            decls.push(format!("{ctype} {temp};"));
+            let made = match self.droppable(&expr.ty) {
+                true => {
+                    decls.push(format!("bool {temp}m = false;"));
+                    self.post.push(format!("if ({temp}m) {{ {temp}m = false; {} }}", self.drop_of(&expr.ty, &temp)));
+                    format!(" {temp}m = true;")
+                }
+                false => String::new(),
+            };
+            sets.push(match (pre.is_empty() && post.is_empty(), made.is_empty()) {
+                (true, true) => format!("{temp} = {value}"),
+                _ => format!("({{ {pre}{temp} = {value};{made} {post}}})"),
+            });
             self.late = Some((decls, sets));
+            return Ok(temp);
         }
         self.pre.push(format!("{ctype} {temp} = {value};"));
         if self.droppable(&expr.ty) {
@@ -27588,6 +27870,9 @@ impl<'a> Emitter<'a> {
     /// The value of an expression as C writes it. A use that the checker marked as a move
     /// takes the value out of its place and leaves the place empty.
     fn value(&mut self, expr: &'a Expr) -> Res<String> {
+        if let Some(kept) = self.kept_place(expr) {
+            return Ok(kept);
+        }
         if !self.windows_kept.is_empty() && matches!(expr.kind, ExprKind::Borrow { .. } | ExprKind::Slice { .. }) {
             let key = (expr.span.start, expr.span.end);
             if self.windows_kept.contains(&key) && !self.windowing.contains(&key) {
@@ -27764,15 +28049,18 @@ impl<'a> Emitter<'a> {
             ExprKind::Coalesce { left, right, on_result } if matches!(right.kind, ExprKind::Return(_)) => {
                 let ExprKind::Return(returned) = &right.kind else { unreachable!("matched above") };
                 if !head {
-                    return Err(not_yet(expr.span, "`?? return` in this part of a statement")
-                        .hint("give the value a name first: `var x = ... ?? return ...`"));
+                    return self.leave_in_turn(expr);
                 }
+                let unwind = std::mem::take(&mut self.unwind);
                 let value = self.first(left, true)?;
                 let temp = self.temp();
                 // The `return` has its own temporaries; the ones made so far are dropped on its way out.
                 let (pre, post) = (std::mem::take(&mut self.pre), std::mem::take(&mut self.post));
                 // The error of a `Result` is dropped: the `return` gives one of its own.
                 let mut pending = Vec::new();
+                if unwind {
+                    pending.push(UNWIND.to_string());
+                }
                 if let (true, Ty::Result(_, error)) = (*on_result, &left.ty) {
                     if self.droppable(error) {
                         pending.push(self.drop_of(error, &format!("{temp}.u.v1.m_cause")));
@@ -27789,7 +28077,9 @@ impl<'a> Emitter<'a> {
             // `cached ?? await fallback()`, `found ?? try load()` (choice 2261): a right side
             // that can wait or leave the function runs in an `if` of its own before the
             // statement, as on the right of `&&` and `||`.
-            ExprKind::Coalesce { left, right, on_result } if head && may_leave_or_wait(right) => {
+            // Not first in its statement, it is computed there in its turn (choice 2340), and a
+            // way out on the right drops what was kept before it (`UNWIND`).
+            ExprKind::Coalesce { left, right, on_result } if may_leave_or_wait(right) => {
                 let error = match (&left.ty, on_result) {
                     (Ty::Result(_, error), true) => Some(&**error),
                     (_, false) if self.held_in(&left.ty, "").is_some() => None,
@@ -27808,7 +28098,9 @@ impl<'a> Emitter<'a> {
                 self.pre.push(format!("{result_ctype} {result};"));
                 let before = (self.pre.len(), self.post.len());
                 self.maybe += 1;
+                self.unwind = !head;
                 let right_value = self.first(right, true);
+                self.unwind = false;
                 self.maybe -= 1;
                 let right_value = right_value?;
                 let pre: String = self.pre.drain(before.0..).map(|line| format!("{line} ")).collect();
@@ -27842,7 +28134,25 @@ impl<'a> Emitter<'a> {
                 let fallback = match (before == (self.pre.len(), self.post.len()), &right.ty) {
                     (true, _) => fallback,
                     (false, Ty::Int(_) | Ty::Float(_) | Ty::Bool) => self.enclosed(before, fallback, &right.ty, right.span)?,
-                    // Any other value could point at what was made for it.
+                    // A value that owns what it is, made with lines of its own: the `??` is an
+                    // `if` before the statement, and what was made for the value is dropped in
+                    // its branch, after the value is taken (choice 2340).
+                    (false, ty) if !ty.is_borrow() && right.ty != Ty::Never => {
+                        let pre: String = self.pre.drain(before.0..).map(|line| format!("{line} ")).collect();
+                        let post: String = self.post.drain(before.1..).map(|line| format!(" {line}")).collect();
+                        let (ctype, temp) = (self.ctype(&left.ty, left.span)?, self.temp());
+                        let (holds, held) = self.held_in(&left.ty, &temp).expect("tested above");
+                        let (result_ctype, result) = (self.ctype(&expr.ty, expr.span)?, self.temp());
+                        let dropped = match error.filter(|error| self.droppable(error)) {
+                            Some(error) => format!("{} ", self.drop_of(error, &format!("{temp}.u.v1.m_cause"))),
+                            None => String::new(),
+                        };
+                        self.pre.push(format!("{ctype} {temp} = {value};"));
+                        self.pre.push(format!("{result_ctype} {result};"));
+                        self.pre.push(format!("if ({holds}) {{ {result} = {held}; }} else {{ {dropped}{pre}{result} = {fallback};{post} }}"));
+                        return Ok(result);
+                    }
+                    // A borrow could point at what was made for it.
                     (false, _) => return Err(not_yet(right.span, "a value that needs a temporary on the right of `??`").hint("give it a name first")),
                 };
                 let (ctype, temp) = (self.ctype(&left.ty, left.span)?, self.temp());
@@ -27870,9 +28180,9 @@ impl<'a> Emitter<'a> {
                     return Ok(self.move_of(&expr.ty, &temp));
                 }
                 if !head {
-                    return Err(not_yet(expr.span, "`try` in this part of a statement")
-                        .hint("give the value a name first: `var x = try ...`"));
+                    return self.leave_in_turn(expr);
                 }
+                let unwind = std::mem::take(&mut self.unwind);
                 let value = self.first(inner, true)?;
                 let temp = self.temp();
                 let ret = self.ret.clone();
@@ -27882,13 +28192,14 @@ impl<'a> Emitter<'a> {
                     TryKind::Result(_) if self.in_test => {
                         let Ty::Result(_, error) = &inner.ty else { return Err(not_yet(expr.span, "`try` on this in a test")) };
                         let cause = format!("{temp}.u.v1.m_cause");
-                        let mut exit = vec![match &**error {
+                        let mut exit: Vec<String> = unwind.then(|| UNWIND.to_string()).into_iter().collect();
+                        exit.push(match &**error {
                             Ty::Str => format!("sg_test_failed(sg_view(&{cause}));"),
                             other => {
                                 let shower = self.shower(other, expr.span)?;
                                 format!("{{ sg_string sg_text = SG_LIT(\"\", 0); {shower}(&sg_text, &{cause}); sg_test_failed(sg_view(&sg_text)); sg_drop_string(&sg_text); }}")
                             }
-                        }];
+                        });
                         if self.droppable(error) {
                             exit.push(self.drop_of(error, &cause));
                         }
@@ -27912,7 +28223,8 @@ impl<'a> Emitter<'a> {
                     }
                 };
                 // What is returned is made of the opened value alone, so it can be written last.
-                let mut exit = self.post.clone();
+                let mut exit: Vec<String> = unwind.then(|| UNWIND.to_string()).into_iter().collect();
+                exit.extend(self.post.iter().cloned());
                 if self.awaits.is_some() {
                     // In an async function the rest of the way out is written after the body,
                     // where a task it has to await on the way can be awaited.
@@ -27994,10 +28306,14 @@ impl<'a> Emitter<'a> {
             ExprKind::Match { .. } | ExprKind::Cond { .. } | ExprKind::Select { .. } if !matches!(expr.ty, Ty::Void | Ty::Never) && self.ctype(&expr.ty, expr.span).is_ok() => {
                 let (ctype, temp) = (self.ctype(&expr.ty, expr.span)?, self.temp());
                 let (pre, post) = (std::mem::take(&mut self.pre), std::mem::take(&mut self.post));
-                // What the statement keeps so far is freed on every way out of an arm.
-                let kept = !post.is_empty();
+                // What the statement keeps so far is freed on every way out of an arm. Not first
+                // in its statement, a way out also drops what `in_order` keeps before it, at the
+                // mark `UNWIND` (choice 2340).
+                let kept = !post.is_empty() || !head;
                 if kept {
-                    self.scopes.push(vec![Local { name: String::new(), cname: String::new(), ty: Ty::Void, gone: false, drop: Some(post.join(" ")) }]);
+                    let mut drop = if head { String::new() } else { format!("{UNWIND} ") };
+                    drop.push_str(&post.join(" "));
+                    self.scopes.push(vec![Local { name: String::new(), cname: String::new(), ty: Ty::Void, gone: false, drop: Some(drop) }]);
                 }
                 let (ways_out, gone) = (self.ways_out, self.gone());
                 let mut text = format!("{ctype} {temp};\n");
@@ -28010,11 +28326,9 @@ impl<'a> Emitter<'a> {
                 self.pre = pre;
                 self.post.extend(arms);
                 written?;
-                // A value that owns something and has no name yet would be left behind.
+                // A way out of an arm leaves the part: what comes before it is kept under names.
                 if self.ways_out > ways_out && !head {
-                    let (what, start) = branch_words(expr);
-                    return Err(not_yet(expr.span, &format!("{what} that leaves the function, in this part of a statement"))
-                        .hint(format!("give the value a name first: `var x = {start}`")));
+                    self.exits += 1;
                 }
                 // On a side that runs only sometimes, what the arms moved is not certain.
                 if self.maybe > 0 {
@@ -28916,7 +29230,7 @@ impl<'a> Emitter<'a> {
                     self.ctype(&slice, expr.span)?;
                     let helper = self.window_helper(&slice, "copyFrom", expr.span)?;
                     let loc = self.loc(expr.span);
-                    let at = Part { ctype: "const char*".to_string(), value: loc, effect: Effect::Reads, settled: true, pre: (self.pre.len(), self.pre.len()), leaves: false, span: expr.span };
+                    let at = Part { ctype: "const char*".to_string(), value: loc, effect: Effect::Reads, settled: true, pre: (self.pre.len(), self.pre.len()), leaves: false, span: expr.span, owns: None };
                     let before = self.mark();
                     let window = self.window(recv)?;
                     let receiver = self.part(recv, &Ty::Ref(Box::new(slice.clone())), window, before);

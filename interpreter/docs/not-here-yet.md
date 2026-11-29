@@ -186,19 +186,12 @@
   growth copies it, so a constant goes where a `string` or a `read string` goes with no `.clone()`. What differs:
   `var s = "x"` is a `string`, and nothing else: a constant goes where a `read string?` goes as it is too
   (`greet("")`, 1403).
-- **Found writing the site (1402), in compiled code**: three things the interpreter runs and `sg build`
-  refuses with "not in the C back end yet" and a hint to name the value first: `try` inside a larger
-  expression (`print((try command.output()).trim())`), a text and then a value that lends with `ref` in one
-  `$"..."` (`$"{pause} {path} {random.nextInt(1, 7)}"`), and a `$"..."` inside another. A `$"..."` kept in a
-  variable (`var line = $"hi {name}"`, whose borrows the checker follows since choice 2110) is refused by
-  `sg build` too: "the type `formatted text` is not in the C back end yet". Since the
-  hundred-and-sixty-sixth slice (choice 1817) a `try` reached through calls and methods with only reads
-  before it is computed first (`args.add(try f())`, `b.put(2, try word(i))`); one after an index, a call or
-  a value moved is still refused, as running it first would change what happens.
+- **Of a `$"..."` kept in a variable, in compiled code** (choice 2343): one that names a field that
+  borrows, or a value of a `shared checked`, and one given by anything but a `$"..."` written there or
+  another such variable (`var line = c ? $"a" : $"b"`): `sg build` asks to write the `$"..."` where it is
+  used.
 - The names of an `is` inside a `!` around a whole chain (`if !(r is Ok(v) && v > 0) { return }` and then
-  `v`, 295), and a note that names the `break` which keeps a variable a `T?` after a `while` (289). An `is`
-  with names on a value that owns memory, made by a call after the first `&&` or `||`, in compiled code
-  (268, 299).
+  `v`, 295), and a note that names the `break` which keeps a variable a `T?` after a `while` (289).
 - A name for a value whose pattern is tested at the same time (Rust's `n @ Number(_)`), a text tested
   for how it starts (choices 243, 248), a constant as an end of a range (`int.MaxValue`), a range open at
   one end (`5..=`), `..=` outside a pattern (254, 255). A pattern of an `or` inside the parentheses that the
@@ -298,8 +291,8 @@
 - **Of the log**: files and their rotation, structured fields (JSON lines, `key = value`), a level for each
   module (`RUST_LOG=my_crate=debug`), the file and line of the call, and a way to force colours on (1412,
   1455). A general lazy argument, of which `Log`'s is one case, would be a closure (1447).
-- Freeing a long linked list recurses, the open stack-depth question from the design; here it runs on a 1 GB stack.
-  Compiled code frees a chain of `T*` in a loop, but a chain of `shared` values recursively, one call for each.
+- Freeing a long linked list recurses in the interpreter, the open stack-depth question from the design; there it
+  runs on a 1 GB stack. Compiled code frees a chain of `T*` or of `shared` values in a loop (choice 2345).
 
 Words from the design that are not implemented produce "is not in the interpreter yet" instead of a confusing
 error.

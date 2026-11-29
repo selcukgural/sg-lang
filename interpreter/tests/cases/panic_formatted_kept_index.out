@@ -1,0 +1,6 @@
+before
+panic: index 5 is out of range: the length is 2
+  --> panic_formatted_kept_index.sg:6:19
+ 6 |     var line = $"{xs[5]}"
+   |                   ^^^^^
+  hint: `.get(i)` reads with `null` instead; before a write, compare the index with `.length()`

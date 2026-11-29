@@ -1,0 +1,87 @@
+// An `is` with names after the first `&&` (or an `is not` after the first `||`) may look at a
+// value that a call makes there and that owns something (choice 2344). The value is made only
+// when the test runs, lives while the names do, and is dropped once: after the `if`, at the end
+// of each round of a `while`, or on a way out of the block.
+
+struct Ticket : Disposable {
+    int number
+    string owner
+
+    void dispose(ref this) {
+        print($"  ticket {this.number} dropped")
+    }
+}
+
+Result<Ticket, string> issue(int number, read string owner) {
+    print($"  issue {number}")
+    if number < 0 {
+        return Error($"no ticket {number}".toString())
+    }
+    return Ok(Ticket { number = number, owner = owner.clone() })
+}
+
+string name(int i) {
+    return $"guest{i}".toString()
+}
+
+int firstBig(int limit) {
+    var i = 0
+    while i < limit && issue(i, read name(i)) is Ok(t) {
+        if t.number >= 2 {
+            return t.number
+        }
+        i += 1
+    }
+    return -1
+}
+
+void main() {
+    var open = true
+    print("if, made and used:")
+    if open && issue(1, read name(1)) is Ok(t) {
+        print($"  {t.number} for {t.owner}")
+    }
+    print("if, not made:")
+    if !open && issue(2, read name(2)) is Ok(t) {
+        print($"  {t.number}")
+    }
+    print("if, made but not matched:")
+    if open && issue(-3, read name(3)) is Ok(t) {
+        print($"  {t.number}")
+    } else {
+        print("  else")
+    }
+    print("or, with is not:")
+    if !open || issue(4, read name(4)) is not Ok(t) {
+        print("  none")
+    } else {
+        print($"  {t.number} for {t.owner}")
+    }
+    print("a further test on the names:")
+    if open && issue(5, read name(5)) is Ok(t) && t.owner.length() > 3 {
+        print($"  {t.owner}")
+    }
+    print("while, a round each:")
+    var n = 0
+    while n < 3 && issue(10 + n, read name(n)) is Ok(t) {
+        print($"  round {t.number}")
+        n += 1
+        if t.number == 11 {
+            continue
+        }
+    }
+    print("while, a break:")
+    n = 0
+    while n < 9 && issue(20 + n, read name(n)) is Ok(t) {
+        if t.number == 21 {
+            break
+        }
+        n += 1
+    }
+    print("return from inside:")
+    print(firstBig(9))
+    print("?: with the names:")
+    var said = open && issue(30, read name(30)) is Ok(t) ? t.number : 0
+    print($"  {said}")
+    print("end")
+}

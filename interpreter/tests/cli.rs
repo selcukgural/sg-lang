@@ -834,10 +834,39 @@ fn json_compiled_reads_deep_texts_on_a_small_stack() {
     assert!(err.starts_with("panic: stack overflow"), "{err}");
 }
 
-/// A `try` inside a statement is computed first, under a name, only where all that comes before
-/// it reads (choice 1817); elsewhere compiled code asks for a name, as before.
+/// A chain of `shared` links (choice 2345) and one of `T*` links are freed in a loop: on a stack
+/// of 1 MB, where a call for each link would overflow after some ten thousand, a chain of two
+/// million of each is freed, and the program ends as it should.
+#[cfg(target_os = "linux")]
 #[test]
-fn a_try_is_computed_first_only_after_reads() {
+fn chains_are_freed_on_a_small_stack() {
+    if !has_compiler() {
+        return;
+    }
+    let dir = work("chains_are_freed_on_a_small_stack");
+    write(
+        &dir,
+        "chains.sg",
+        "struct Node {\n    int value\n    shared Node? next\n}\n\nstruct Link {\n    int value\n    Link*? next\n}\n\nvoid main() {\n    shared Node? head = null\n    Link*? first = null\n    for i in 0..2000000 {\n        head = new shared Node { value = i, next = head }\n        first = new Link { value = i, next = first }\n    }\n    head = null\n    first = null\n    print(\"freed\")\n}\n",
+    );
+    for release in [false, true] {
+        let mut words = vec!["build", "chains.sg"];
+        if release {
+            words.push("--release");
+        }
+        assert_eq!(ran(&sg(&dir, &words)).0, 0);
+        // 800 MB of address space leaves no room for a stack of 1 GB: `main` runs on 1 MB.
+        let line = format!("ulimit -s 1024 && ulimit -v 800000 && exec '{}'", program(&dir, "chains").display());
+        let run = ran(&Command::new("sh").arg("-c").arg(line).output().unwrap());
+        assert_eq!(run, (0, "freed\n".into(), String::new()), "release: {release}");
+    }
+}
+
+/// A `try` inside a statement is compiled wherever it stands (choice 2340): computed first
+/// where all that comes before it reads (choice 1817), and otherwise in its turn, after what
+/// comes before it.
+#[test]
+fn a_try_is_compiled_wherever_it_stands() {
     let dir = work("a_try_is_computed_first_only_after_reads");
     let head = "Result<string, string> word(int x) {\n    return Ok(\"w\")\n}\n\nint mark() {\n    return 1\n}\n\nResult<int, string> fill(ref List<string> given) {\n    var xs = List<string>()\n    var lists = List<List<string>>()\n    var n = 1\n    var s = \"owned\"\n    var m = HashMap<int, string>()\n    print($\"{xs.length()} {lists.length()} {n} {s} {given.length()} {m.length()}\")\n";
     let tail = "    return Ok(0)\n}\n\nvoid main() {\n    var g = List<string>()\n    _ = fill(ref g)\n}\n";
@@ -845,11 +874,12 @@ fn a_try_is_computed_first_only_after_reads() {
         ("xs.add(try word(n))", true),
         ("given.add(try word(n))", true),
         ("m.add(7, try word(n))", true),
-        // An index may panic, a call does something, a value is moved, `n` is named by the `try`.
-        ("lists[0].add(try word(n))", false),
-        ("m.add(mark(), try word(n))", false),
-        ("lists.add(List<string> { s, try word(n) })", false),
-        ("xs.add(try word(n + 0 * (int)xs.length()))", false),
+        // An index may panic, a call does something, a value is moved, `n` is named by the `try`:
+        // what comes before is computed first.
+        ("lists[0].add(try word(n))", true),
+        ("m.add(mark(), try word(n))", true),
+        ("lists.add(List<string> { s, try word(n) })", true),
+        ("xs.add(try word(n + 0 * (int)xs.length()))", true),
     ];
     for (i, (line, compiled)) in cases.iter().enumerate() {
         let file = format!("case{i}.sg");
@@ -864,11 +894,11 @@ fn a_try_is_computed_first_only_after_reads() {
     }
 }
 
-/// `await` on the right of `??` is compiled at the head of a statement (choice 2261); inside a
-/// larger expression the message says why it is refused there, not what the back end compiles.
+/// `await` on the right of `??` is compiled at the head of a statement (choice 2261), and since
+/// choice 2340 inside a larger expression too, in its turn.
 #[test]
-fn await_on_the_right_of_coalesce_inside_an_expression_says_why() {
-    let dir = work("await_on_the_right_of_coalesce_inside_an_expression_says_why");
+fn await_on_the_right_of_coalesce_inside_an_expression() {
+    let dir = work("await_on_the_right_of_coalesce_inside_an_expression");
     let head = "async int fallback() {\n    await Task.delay(1)\n    return 7\n}\n\nasync void main() {\n    int? cached = null\n";
     write(&dir, "head.sg", &format!("{head}    var n = cached ?? await fallback()\n    print(n)\n}}\n"));
     assert_eq!(ran(&sg(&dir, &["emit-c", "head.sg"])).0, 0);
@@ -877,11 +907,11 @@ fn await_on_the_right_of_coalesce_inside_an_expression_says_why() {
     assert_eq!(ran(&sg(&dir, &["emit-c", "first.sg"])).0, 0);
     write(&dir, "inside.sg", "async string name() {\n    await Task.delay(1)\n    return \"s7\"\n}\n\nasync void main() {\n    string? c = null\n    if (c ?? await name()) == \"s7\" {\n        print(7)\n    }\n}\n");
     let (code, _, err) = ran(&sg(&dir, &["emit-c", "inside.sg"]));
-    assert_eq!(code, 1);
-    assert!(err.contains("`await` on the right of `??` inside a larger expression is not in the C back end yet"), "{err}");
-    assert!(err.contains("runs only when the left has no value"), "{err}");
-    assert!(!err.contains("the back end compiles"), "{err}");
-    assert!(err.contains("give the value a name first"), "{err}");
+    assert_eq!((code, err.as_str()), (0, ""));
+    if has_compiler() {
+        assert_eq!(ran(&sg(&dir, &["build", "inside.sg"])).0, 0);
+        assert_eq!(ran(&Command::new(program(&dir, "inside")).output().unwrap()), (0, "7\n".into(), String::new()));
+    }
 }
 
 #[test]
