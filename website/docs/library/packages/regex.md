@@ -37,7 +37,7 @@ from 20.11.2026 to 05.01.2027
 
 `Regex.of` takes a pattern the program knows to be right, most often one written in it, and gives a `Regex`:
 a pattern that is not a regular expression is a panic when it runs (a package does not run while the program is
-compiled, choice 2270), so a program's own patterns are found wrong by its first test. Raw text,
+compiled), so a program's own patterns are found wrong by its first test. Raw text,
 `"""..."""`, keeps the backslashes from doubling. Kept in a `static`, the pattern is compiled the first time
 the static is read, once, and any task may use it; tasks that share one take turns while it searches, and a
 task that should not wait keeps one of its own.
@@ -245,30 +245,17 @@ It prints:
 
 A pattern is compiled to a program, and the program is run by lazy DFAs, as RE2 and Rust's `regex` run it:
 a state of the automaton is made the first time a search needs it and kept in the `Regex` for the next search,
-up to about 2 MB for each DFA, counted in the bytes its states and moves hold; past that its states are let
-go and made again, and a search that lets them go too often finishes with Pike's machine. One DFA says whether
-there is a match (`isMatch`), one finds where the match the pattern prefers ends, and one, running the pattern
-backwards from there, where it starts; the groups are found after that, over the match alone, by Pike's
-machine, which copies the groups of a thread once for each character it reads, as Rust's does. When the DFAs
-let go too often, Pike's machine finds where the match starts and ends first, keeping only those two places,
-and the groups are found over the match alone after it. Plain text that every match holds is looked for first, so a text without
-it is passed over at the speed of a search for text. Where that text comes after the first piece of the
-pattern and nothing before it can read its first character, the search starts from it, as Rust's `regex`
-does: what comes before it is read backwards to where a match starts, and the pattern forwards from there.
-Where it starts every match, the DFAs go from their first state straight to where it is next. Under `(?i)` the
-text is looked for by its two rarest bytes in either case, sixteen places at a time: `grep -c -i error` over
-the same log takes 0.042 s, Rust's `regex` 0.063 s and PCRE2 with its JIT 0.047 s.
-Over 100 MB of a log, `isMatchBytes` of `[a-z]+[0-9]+@example\.com (PUT|DELETE)` on each line takes 0.98
-times what Rust's `regex::bytes` takes and 1.22 times what PCRE2 takes with its JIT; a pattern with a rarer
-inner text, such as `in [0-9]{4} ms: .*日本`, takes what PCRE2 takes and less than Rust's.
+up to about 2 MB for each DFA; past that its states are let go and made again. Plain text that every match
+holds is looked for first, so a text without it is passed over at the speed of a search for text. Over 100 MB
+of a log, `isMatchBytes` of `[a-z]+[0-9]+@example\.com (PUT|DELETE)` on each line takes about the time of Rust's
+`regex::bytes` ([grep](../../benchmarks/programs.md#grep)).
 
 What a pattern may cost is bounded before it runs: its program has at most 100,000 steps, each repetition
 counted with every copy it writes (`x*` writes its `x` once, `x{1000}` a thousand times), so a pattern above
 that is `TooLarge`, and groups nest 250 deep at most. The groups of a match take room for each thread of Pike's
 machine that is alive, not for every step of the program: a pattern of 4,000 empty groups takes a few
 kilobytes. A pattern that keeps many threads alive with many groups, such as `(a?)` written 4,000 times, still
-takes their product, about 500 MB, as Go's `regexp` does. Followed by 4,000 `a`s and searched over 4,000 `a`s,
-it takes 13.9 s on an Apple M3 Max; Rust's `regex` takes 13.8 s and 2.6 GB at its fastest.
+takes their product, about 500 MB, as Go's `regexp` does.
 
 ## What it leaves out
 

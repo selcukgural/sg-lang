@@ -33,16 +33,37 @@ const pages = [
   benchmark('library.md', 'library.md', 'The library against Rust and Zig', 'The modules of std against Rust crates and the Zig library.', 4),
   benchmark('server.md', 'server.md', 'Servers against Rust, Zig and C', 'A store that speaks Redis\'s protocol and an HTTP server, on Linux, under load and idle, and where they break.', 5),
   benchmark('robustness.md', 'robustness.md', 'What the servers stand', 'The servers against clients that reset, close half, trickle, do not read, send garbage, and SIGTERM.', 6),
-  benchmark('slower-than-c.md', 'slower-than-c.md', 'Slower than C', 'Every place where SG was found slower, and what would fix it.', 7),
-  benchmark('method.md', 'method.md', 'How it is measured', 'The rules of fairness, the machines, and how to run it all again.', 8),
+  benchmark('method.md', 'method.md', 'How it is measured', 'The rules of fairness, the machines, and how to run it all again.', 7),
 ];
+
+// The site holds what a developer using SG needs; the documents copied here are also the repository's record,
+// with the choice behind each line and how it got there. So the copy leaves out:
+// - what lies between `<!-- site: leave out -->` and `<!-- site: end -->`: paragraphs, lists, tables or
+//   sections, with each marker on a line of its own; or a part of one line (a sentence, a part of a table's
+//   cell), with both markers on that line, which GitHub does not show either;
+// - the numbers of choices and slices: `(1603)`, `(choice 1606; ...)`, `(slice 199, choice 2064)`,
+//   `(1813-1822)`, and `, choice 2078` or `, choices 2073 to 2075` inside a parenthesis or a sentence.
+// Text in `code` is left as it is.
+const leaveOut = /^<!-- site: leave out -->\n[\s\S]*?^<!-- site: end -->\n+/gm;
+const leaveOutInLine = / ?<!-- site: leave out -->.*?<!-- site: end -->/g;
+const choiceInParens = / ?\((?:(?:choices?|slices?) )?\d{4}\b(?!-\d\d-)[^()]*\)| ?\(slices? \d+\b[^()]*\)/g;
+const choiceInSentence = /,? (?:(?:since|by|after|in) )?(?:the )?choices? \d{4}(?:(?:,| and| to|-|–) ?\d{4})*/g;
+
+const forSite = (text) => {
+  const kept = text.replace(leaveOut, '').replace(leaveOutInLine, '');
+  if (/<!-- site: (leave out|end) -->/.test(kept)) throw new Error('a `site: leave out` marker without its pair');
+  return kept
+    .split(/(```[\s\S]*?```|`[^`\n]*`)/)
+    .map((part) => (part.startsWith('`') ? part : part.replace(choiceInParens, '').replace(choiceInSentence, '')))
+    .join('');
+};
 
 // The page of the site each copied document becomes, by its path in the repository.
 const copied = new Map(pages.map((page) => [page.from, page.to]));
 
 for (const page of pages) {
   const folder = dirname(page.from);
-  let text = readFileSync(join(repo, page.from), 'utf8');
+  let text = forSite(readFileSync(join(repo, page.from), 'utf8'));
   // `[text](04-decisions.md)` and `[text](../interpreter/README.md)`: to the page on the site when it is
   // copied too, else to the file on GitHub. Only outside code: `byte[16](255)` is not a link.
   text = text

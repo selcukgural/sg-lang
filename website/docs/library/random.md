@@ -29,8 +29,7 @@ Whoever sees some of its numbers can work out the rest, so it is never for a sec
 | `void fill(ref this, ref byte[] target)` | Every byte of `target`, eight from each draw, the lowest first |
 
 `nextInt` and `nextLong` panic when there is no number between the two ends: `` `nextInt` is given no number to
-choose from: 5 up to 5, without 5 ``. They pick without favouring any number (Lemire's way: one multiplication,
-and a second draw only when the first would favour some).
+choose from: 5 up to 5, without 5 ``. They pick without favouring any number.
 
 A generator changes with every number it gives, so its methods take `ref this` and a function that draws takes
 a `ref Random`. A seed of 42 gives these numbers on every system:
@@ -174,7 +173,5 @@ one from `Random.fromSystem()`, is never any of those.
 ## How fast
 
 On an Apple M3 Max a hundred million numbers of 64 bits take 0.10 seconds, the time of Rust's `rand` with
-the same generator (`rand_xoshiro`'s `Xoshiro256StarStar`, whose numbers are SG's), and 100 MB of bytes
-0.014 seconds, as Rust and Zig. A million tokens of 64 hex digits from the system's bytes take 0.24 seconds,
-four times as fast as Rust's `SysRng`, and five times the time of Zig, whose generator for keys is kept in the
-program rather than asked of the system each time ([the tables](../benchmarks/library.md#random)).
+the same generator, and a million tokens of 64 hex digits from the system's bytes take 0.24 seconds
+([the tables](../benchmarks/library.md#random)).

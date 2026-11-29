@@ -2,8 +2,7 @@
 
 Programs that people write, written in SG, in Rust and in Zig, the same algorithm each time and written
 plainly. Their code is in [`trials/`](../trials/README.md), which also says how they are written; how they
-are measured is in [How it is measured](method.md). From slice 180 on a trial is written in SG alone and
-measured against the C program it mirrors: [lox](#lox) against clox. The showcase, [gifsicle](#gifsicle) written in SG,
+are measured is in [How it is measured](method.md). <!-- site: leave out -->From slice 180 on a trial is written in SG alone and measured against the C program it mirrors: [lox](#lox) against clox.<!-- site: end --> The showcase, [gifsicle](#gifsicle) written in SG,
 is measured against gifsicle itself.
 
 Apple M3 Max, macOS, 20 November 2026; 100 MB of text from [`trials/inputs/text.sg`](../trials/inputs/text.sg) (seed 1). SG is compiled by
@@ -19,17 +18,19 @@ the system's `cc` (Apple clang 21), Rust by its own LLVM (23.1), Zig 0.17.1 (LLV
 | Lines | 70 | 70 | 73 | 62 | 62 |
 
 The difference with Rust is the C compiler, not SG: the same C built through Homebrew's clang 23.1
-(`CC=... sg build`, which 1533 made possible on Linux and macOS) takes 0.043 s.
+(`CC=... sg build`<!-- site: leave out -->, which 1533 made possible on Linux and macOS<!-- site: end -->) takes 0.043 s.
+
+<!-- site: leave out -->
 
 Measured again after 1543-1546 (the slice after the first), and after 1549-1550, which changed nothing of
 `wc`'s work (it reads blocks, not lines): the numbers above are of those runs, the same within a
 millisecond.
 
+<!-- site: end -->
+
 ## grep
 
-Measured again on 24 November 2026 (slice 174), after the search in any case was made faster. Since slice 173
-the three read a line as bytes and search it as bytes, so that a line that is not UTF-8 is written as it is
-(choice 1840): SG with `readLineBytes` and `isMatchBytes`, Rust with `read_until` and `regex::bytes`, Zig with
+Measured again on 24 November 2026<!-- site: leave out --> (slice 174), after the search in any case was made faster<!-- site: end -->. The three read a line as bytes and search it as bytes<!-- site: leave out --> (since slice 173)<!-- site: end -->, so that a line that is not UTF-8 is written as it is (choice 1840): SG with `readLineBytes` and `isMatchBytes`, Rust with `read_until` and `regex::bytes`, Zig with
 PCRE2's `MATCH_INVALID_UTF`.
 
 | Case | SG | SG, checked | Rust | Zig | Zig, safe |
@@ -42,6 +43,8 @@ PCRE2's `MATCH_INVALID_UTF`.
 | `-v -c INFO` | 0.037 s, 2.0 MB | 0.038 s, 2.0 MB | 0.046 s, 2.8 MB | 0.039 s, 3.4 MB | 0.040 s, 3.6 MB |
 | Size, stripped | 181 KB | 181 KB | 1684 KB | 362 KB | 442 KB |
 | Lines | 104 | 104 | 145 | 146 | 146 |
+
+<!-- site: leave out -->
 
 `-c -i error` took 0.065 s in slice 173 (checked 0.066 s), 1.44 times Zig's. It looked for the first two bytes
 of `error` sixteen places at a time, and `er` is found about once a line; it now looks for the two rarest,
@@ -73,8 +76,7 @@ The table before this slice, of 20 November, with `-i` and the address as the sl
 
 `-n timeout` prints 136,194 lines: it took 0.086 s, against Rust's and Zig's 0.072 s, until the slice that
 followed this one. A line is now written into a block of 64 KB of the program's own, piece by piece where
-it is printed, and no longer through C's `fwrite` and its lock with its format read at run time
-(1544-1546): printing costs SG 4 ms over the search, as it costs Rust. The search was what was left
+it is printed, and no longer through C's `fwrite` and its lock with its format read at run time (1544-1546): printing costs SG 4 ms over the search, as it costs Rust. The search was what was left
 (`-c timeout` 0.072 s, Rust 0.065 s), until the slice after that: a plain text is now looked for by its two
 rarest bytes, sixteen places at a time (1549), where `memchr` stopped at every `t`, and UTF-8 is checked by
 going straight to the first byte past ASCII (1550). `-c timeout` takes 0.049 s (Rust 0.066 s, Zig 0.066 s,
@@ -82,8 +84,7 @@ the best of seven, not a case of the table), `-n timeout` 0.052 s and `-c ERROR`
 is 0.033 s of them. `-i` and the address are still behind, for the reasons below.
 
 Before the first slice of the trials, `Regex` ran Pike's machine on every line: `-i error` took 1.16 s, the address 2.06 s and
-`日本` 0.83 s. An inner text every match holds (1535), a lazy DFA (1536) with its cache kept in the `Regex`
-(1538), and the same for where a match is (1539) brought them to 0.150 s and 0.228 s. Go's `regexp` took 1.13 s and 1.33 s on the two hardest.
+`日本` 0.83 s. An inner text every match holds (1535), a lazy DFA (1536) with its cache kept in the `Regex` (1538), and the same for where a match is (1539) brought them to 0.150 s and 0.228 s. Go's `regexp` took 1.13 s and 1.33 s on the two hardest.
 In the hundred-and-sixty-fourth slice `-i` looks for `error` sixteen places at a time with the processor's
 vector instructions, as Rust's `regex` does, and a pattern that is only a text in any case runs no DFA; the
 DFA's loop reads its table without checking the index against the table's end in a release build (1803), which
@@ -92,6 +93,8 @@ text, `@example.com `, as Rust's `regex` does: what comes before it is read back
 and the pattern forwards from there, so a line is read around its address and not from its start. It takes
 0.133 s, from 0.189 s, ahead of Rust's 0.148 s; PCRE2's JIT, which turns the pattern into machine code, takes
 0.129 s. The other cases were measured again in the same run and moved by a millisecond or two at most.
+
+<!-- site: end -->
 
 Rust's `\w` and `\d` are Unicode's unless `(?-u)` is written, while SG's are ASCII's as RE2's, and PCRE2
 backtracks where SG and Rust never do: the patterns measured mean the same in all three.
@@ -103,7 +106,7 @@ The jq people use (`trials/jq/README.md`, choices 1804-1822), held byte for byte
 `trials/jq/tests`, 3,687 cases written with the Rust version and 6,389 with the Zig version, each version
 passing both. jq 1.8.2 (Homebrew) and jaq 3.2.0 are
 measured beside them; jaq is another algorithm and is not held to jq's output. Apple M3 Max, macOS, 24
-November 2026, after slice 171; 100 MB of records, of a record a line and of numbers from
+November 2026<!-- site: leave out -->, after slice 171<!-- site: end -->; 100 MB of records, of a record a line and of numbers from
 [`trials/inputs/json.sg`](../trials/inputs/json.sg) (seed 1), 1 GB of records, and the inputs that break
 things written by `measure.py`; the best of five.
 
@@ -142,6 +145,16 @@ What it shows:
   0.98 s, where the rest is the machine of `..` and not the numbers, and 859 MB against 589 MB; the
   memory of the records (713 MB against 558 MB), where SG holds each fraction read with its literal in two
   blocks; and a text of 100 MB, which SG holds twice while it is read (222 MB against Zig's 113 MB).
+- **jaq** fails where a value is nested ten million deep and where a `def` is a million deep (its stack
+  overflows), writes another output or exit code in 9 of the 44 cases of the check (bad UTF-8, a byte order
+  mark, numbers past a `double`, an error in the middle, 10,001 levels), and panics before it starts when a
+  variable of the environment is not UTF-8 (`measure.py` sets one for another trial; jaq runs without it).
+- The sizes are stripped; the lines are the trial's own, without comments. SG's version is the longest: it
+  writes its own reader of numbers (decNumber's rules) and Perl's `$` for `test`, which Rust and Zig take
+  from their libraries.
+
+<!-- site: leave out -->
+
 - **Slices 170 and 171** (choices 1836, 1824, 1825, 1837): a function whose values may take a page of its
   stack touches it only near the bottom of the stack (a `def` ten million deep in tail position 1.23 s →
   0.91 s), and the three read and write numbers one way: a whole number of up to 15 digits is its
@@ -157,22 +170,15 @@ What it shows:
   a value of SG's `jq` was 32 bytes where Rust's and Zig's are 16 (1 GB written back: 7.1 GB → 6.1 GB);
   `[f]` kept the room it grew by (nested ten million deep: 2.1 GB → 1.1 GB); `..` was jq's own `def` (every
   number added: 4.6 s → 3.0 s; Rust and Zig walk it with a stack of their own, and so does SG now).
-- **jaq** fails where a value is nested ten million deep and where a `def` is a million deep (its stack
-  overflows), writes another output or exit code in 9 of the 44 cases of the check (bad UTF-8, a byte order
-  mark, numbers past a `double`, an error in the middle, 10,001 levels), and panics before it starts when a
-  variable of the environment is not UTF-8 (`measure.py` sets one for another trial; jaq runs without it).
-- The sizes are stripped; the lines are the trial's own, without comments. SG's version is the longest: it
-  writes its own reader of numbers (decNumber's rules) and Perl's `$` for `test`, which Rust and Zig take
-  from their libraries.
+
+<!-- site: end -->
 
 ## kv
 
-A store of keys and values with a log written before each change (`trials/kv/README.md`, choices
-1844-1853). The three write the same log byte for byte; 16 cases of `measure.py kv --check` hold their output,
+A store of keys and values with a log written before each change (`trials/kv/README.md`, choices 1844-1853). The three write the same log byte for byte; 16 cases of `measure.py kv --check` hold their output,
 exit code and log to each other, and `trials/kv/tests/check.py` holds them to a model written in Python on
 streams drawn at random, logs cut at every byte and with bits turned, and the store killed in the middle of its
-sets (every set answered `OK` there after it starts again). Apple M3 Max, macOS, 24 November 2026, slice 175,
-after the slots of a table kept 32 bits of each key's hash. A key is 16 bytes and a value 100; each run starts
+sets (every set answered `OK` there after it starts again). Apple M3 Max, macOS, 24 November 2026<!-- site: leave out -->, slice 175, after the slots of a table kept 32 bits of each key's hash<!-- site: end -->. A key is 16 bytes and a value 100; each run starts
 in a folder made anew, empty or with a log Python wrote. The case of `always` is measured once after its
 warming run, being the disk's time: a sync with `F_FULLFSYNC` takes about 4 ms on this machine.
 
@@ -195,9 +201,7 @@ warming run, being the disk's time: a sync with `F_FULLFSYNC` takes about 4 ms o
   and its table is the smallest. Over 100,000 keys changing all the time SG holds the most, 35.4 MB against
   24.6 MB, in [Slower than C](slower-than-c.md).
 - The log of 1 GB is read in 2.70 s against Rust's 2.37 s: the map's work, the reading and the CRC-32 taking
-  0.3 s of it. Measured the same day before the table kept its hashes, SG took 2.67 s against Rust's 2.16 s
-  (a quieter run) and the compaction of ten million keys 6.53 s against 4.82 s: the search compared the key
-  of each entry it passed, and growing hashed every key again. In [Slower than C](slower-than-c.md).
+  0.3 s of it. <!-- site: leave out -->Measured the same day before the table kept its hashes, SG took 2.67 s against Rust's 2.16 s (a quieter run) and the compaction of ten million keys 6.53 s against 4.82 s: the search compared the key of each entry it passed, and growing hashed every key again.<!-- site: end --> In [Slower than C](slower-than-c.md).
 - A compaction sorts the keys by their bytes. SG moves the entries out of the map to sort them and puts them
   back, since a list is not `Comparable`; Rust and Zig sort references to them. Zig's map grows by hashing
   each key again, which the compaction of ten million keys shows.
@@ -208,8 +212,7 @@ warming run, being the disk's time: a sync with `F_FULLFSYNC` takes about 4 ms o
 The SHA-256 of each file from a pool of workers, written in the order given, byte for byte as GNU's `sha256sum`
 writes it (`trials/hashsum/README.md`, choices 1854-1860). 22 cases of `measure.py hashsum --check` hold the
 output and exit code of the five builds to each other, and `trials/hashsum/tests/check.py` holds them to a model
-of GNU's `sha256sum`, itself held to GNU on Linux. Apple M3 Max (16 processors), macOS, 24 November 2026, slice
-176. Each worker reads a file in blocks of 64 KB; the files are random bytes Python made, read from the
+of GNU's `sha256sum`, itself held to GNU on Linux. Apple M3 Max (16 processors), macOS, 24 November 2026<!-- site: leave out -->, slice 176<!-- site: end -->. Each worker reads a file in blocks of 64 KB; the files are random bytes Python made, read from the
 system's cache after the warming run; without `-j` each program runs as many workers as there are processors.
 The system's `sha256sum`, which hashes one file after another, is measured beside them for reference; it takes
 no `-j`.
@@ -238,14 +241,17 @@ no `-j`.
 - What is left between them is the speed of SHA-256 on one processor: a file of 1 GB takes SG 0.527 s, Rust
   0.515 s, Zig 0.463 s, all three with the processor's SHA instructions. SG's way to them is in
   [Slower than C](slower-than-c.md) (SHA-256 one call at a time).
-- SG holds the least memory with a worker or more at work: a worker's reads go straight into its own block. Before
-  that, measured the same day, a `readSome` of a file read through the reader's block of 64 KB and copied out:
-  sixteen workers held 4.9 MB and the mixed files took 0.330 s.
+- SG holds the least memory with a worker or more at work: a worker's reads go straight into its own block. <!-- site: leave out -->Before that, measured the same day, a `readSome` of a file read through the reader's block of 64 KB and copied out: sixteen workers held 4.9 MB and the mixed files took 0.330 s.<!-- site: end -->
+- Rust is measured with `sha2` 0.11, which uses the processor's SHA instructions on this machine; 0.10 does not,
+  and took 2.37 s for the file of 1 GB.
+
+<!-- site: leave out -->
+
 - The first SG version made the channel's sender after the workers had their receivers; the channel had ended
   for those that started first, and one worker of sixteen hashed every file: 16 files of 64 MB took 0.548 s.
   Such a program is now an error of the compiler (choice 1860).
-- Rust is measured with `sha2` 0.11, which uses the processor's SHA instructions on this machine; 0.10 does not,
-  and took 2.37 s for the file of 1 GB.
+
+<!-- site: end -->
 
 ## giftool
 
@@ -256,7 +262,7 @@ colors by their disposals for `--unoptimize` and `-O`. 24 cases of `measure.py g
 and exit code of the five builds to each other, and `trials/giftool/tests/check.py` holds them to a model in
 Python, itself held to gifsicle: on macOS SG, SG interpreted, Rust and the two Zig builds, 1,653 runs of three
 builds and 1,102 of two, no problem; on Linux SG, Rust and the interpreter. Apple M3 Max, macOS, 25 November
-2026, slice 179. The GIFs are made from a seed by `trials/giftool/tests/inputs.py`: an animation of 2,000 frames
+2026<!-- site: leave out -->, slice 179<!-- site: end -->. The GIFs are made from a seed by `trials/giftool/tests/inputs.py`: an animation of 2,000 frames
 of 480 by 270, the first whole and the others small parts of the screen, with tables of their own, every
 disposal, transparency and interlacing; one of 300 frames each up to the whole screen; one frame of 8192 by
 8192 (28 MB); 10,000 small GIFs. gifsicle is measured beside the three; it is another algorithm, and writes other
@@ -267,26 +273,33 @@ bytes.
 | 2,000 frames, read and written | 0.048 s, 7.6 MB | 0.050 s, 7.6 MB | 0.049 s, 7.7 MB | 0.052 s, 10.5 MB | 0.053 s, 12.0 MB | 0.089 s, 8.8 MB |
 | 8192 by 8192, read and written | 0.488 s, 148.8 MB | 0.504 s, 148.8 MB | 0.487 s, 148.9 MB | 0.505 s, 147.0 MB | 0.520 s, 176.4 MB | 0.378 s, 239.1 MB |
 | 2,000 frames, `-O2` | 0.852 s, 13.5 MB | 0.716 s, 13.6 MB | 0.806 s, 13.7 MB | 0.830 s, 32.0 MB | 0.911 s, 17.9 MB | 0.350 s, 22.1 MB |
-| 300 whole frames, `-O2` | 0.288 s, 16.0 MB | 0.290 s, 16.0 MB | 0.252 s, 16.0 MB | 0.291 s, 23.9 MB | 0.325 s, 26.0 MB | 0.276 s, 24.4 MB |
-| 300 whole frames, `-O2`, after slice 180 | 0.275 s, 15.8 MB | 0.275 s, 16.0 MB | 0.254 s, 16.0 MB | 0.298 s, 23.9 MB | 0.325 s, 26.0 MB | 0.276 s, 24.4 MB |
-| 300 whole frames, `-O2`, after slice 181 | 0.262 s, 15.9 MB | 0.264 s, 16.0 MB | 0.252 s, 16.0 MB | 0.289 s, 23.9 MB | 0.321 s, 26.0 MB | 0.276 s, 24.4 MB |
-| 2,000 frames, `--unoptimize` | 2.224 s, 81.9 MB | 2.251 s, 82.0 MB | 1.791 s, 82.0 MB | 2.209 s, 182.2 MB | 2.103 s, 176.5 MB | 0.089 s, 8.8 MB |
-| 2,000 frames, `--unoptimize`, after slice 180 | 2.084 s, 81.8 MB | 2.091 s, 81.9 MB | 1.796 s, 82.0 MB | 2.235 s, 182.2 MB | 2.131 s, 176.5 MB | 0.090 s, 8.8 MB |
-| 2,000 frames, `--unoptimize`, after slice 181 | 1.936 s, 81.9 MB | 1.962 s, 81.9 MB | 1.791 s, 82.1 MB | 2.225 s, 182.2 MB | 2.116 s, 176.5 MB | 0.089 s, 8.8 MB |
+| 300 whole frames, `-O2`<!-- site: leave out -->, after slice 181<!-- site: end --> | 0.262 s, 15.9 MB | 0.264 s, 16.0 MB | 0.252 s, 16.0 MB | 0.289 s, 23.9 MB | 0.321 s, 26.0 MB | 0.276 s, 24.4 MB |
+| 2,000 frames, `--unoptimize`<!-- site: leave out -->, after slice 181<!-- site: end --> | 1.936 s, 81.9 MB | 1.962 s, 81.9 MB | 1.791 s, 82.1 MB | 2.225 s, 182.2 MB | 2.116 s, 176.5 MB | 0.089 s, 8.8 MB |
 | 8192 by 8192, cropped and turned | 0.370 s, 162.7 MB | 0.389 s, 162.7 MB | 0.378 s, 162.8 MB | 0.375 s, 160.9 MB | 0.394 s, 196.9 MB | 0.296 s, 201.6 MB |
 | 8192 by 8192, flipped | 0.521 s, 212.8 MB | 0.544 s, 212.9 MB | 0.532 s, 213.0 MB | 0.529 s, 211.0 MB | 0.570 s, 250.0 MB | 0.396 s, 239.1 MB |
 | 10,000 small GIFs, `--info` | 0.144 s, 3.9 MB | 0.149 s, 3.8 MB | 0.160 s, 4.0 MB | 0.140 s, 3.5 MB | 0.143 s, 3.7 MB | 0.318 s, 76.9 MB |
 | Size, stripped | 148 KB | 181 KB | 401 KB | 474 KB | 555 KB | — |
 | Lines | 1460 | 1460 | 1398 | 1356 | 1356 | — |
 
+<!-- site: leave out -->
+
+The rows of `-O2` on 300 whole frames and of `--unoptimize` above are of slice 181; as slice 179 and slice 180 left them, measured the same day:
+
+| Case | SG | SG, checked | Rust | Zig | Zig, safe | gifsicle |
+|---|---|---|---|---|---|---|
+| 300 whole frames, `-O2` | 0.288 s, 16.0 MB | 0.290 s, 16.0 MB | 0.252 s, 16.0 MB | 0.291 s, 23.9 MB | 0.325 s, 26.0 MB | 0.276 s, 24.4 MB |
+| 300 whole frames, `-O2`, after slice 180 | 0.275 s, 15.8 MB | 0.275 s, 16.0 MB | 0.254 s, 16.0 MB | 0.298 s, 23.9 MB | 0.325 s, 26.0 MB | 0.276 s, 24.4 MB |
+| 2,000 frames, `--unoptimize` | 2.224 s, 81.9 MB | 2.251 s, 82.0 MB | 1.791 s, 82.0 MB | 2.209 s, 182.2 MB | 2.103 s, 176.5 MB | 0.089 s, 8.8 MB |
+| 2,000 frames, `--unoptimize`, after slice 180 | 2.084 s, 81.8 MB | 2.091 s, 81.9 MB | 1.796 s, 82.0 MB | 2.235 s, 182.2 MB | 2.131 s, 176.5 MB | 0.090 s, 8.8 MB |
+
+<!-- site: end -->
+
 - Reading, writing, cropping, flipping and turning, where the work is LZW and the walk over the pixels, the three
   are within 4% of each other. gifsicle encodes with another algorithm (a tree of codes, not a table of
   hashes); it is faster on the large frame and writes 0.05% more.
-- Where the colors of the screen are given indices (`--unoptimize`, `-O2` of whole frames), SG took 24% and 14%
-  more than Rust: a lookup in SG's `HashMap<uint, nint>` took 9.4 ns against Rust's 3.8 (a hundred million
-  lookups, 0.94 s against 0.38). Slice 180 (choice 1882) looks at the slots eight at a time, as hashbrown does:
-  0.48 s for the hundred million, and 16% and 8% more than Rust here (the rows "after slice 180", measured
-  again the same day). What is left is in [Slower than C](slower-than-c.md).
+- Where the colors of the screen are given indices (`--unoptimize`, `-O2` of whole frames), SG takes 8% and 4%
+  more than Rust, its `HashMap<uint, nint>` looking at the slots eight at a time, as hashbrown does. What is left
+  is in [Slower than C](slower-than-c.md).
 - `-O2` of the 2,000 frames is faster checked than not (0.716 s against 0.852): clang puts the function that finds
   what changed into the one that calls it in the build without checks, and the loop compiled there is slower. The
   same function with checks stays a function of its own.
@@ -296,16 +309,21 @@ bytes.
 - Zig holds more memory where it grows lists frame after frame (`--unoptimize`, 182 MB against 82): the
   allocator it uses, `smp_allocator`, keeps what is freed.
 
+<!-- site: leave out -->
+
+Where the colors of the screen are given indices, SG took 24% and 14% more than Rust: a lookup in SG's `HashMap<uint, nint>` took 9.4 ns against Rust's 3.8 (a hundred million lookups, 0.94 s against 0.38). Slice 180 (choice 1882) looks at the slots eight at a time, as hashbrown does: 0.48 s for the hundred million, and 16% and 8% more than Rust here (the rows "after slice 180", measured again the same day).
+
+<!-- site: end -->
+
 ## lox
 
 An interpreter of Lox after clox, the bytecode interpreter of *Crafting Interpreters*, held to clox byte for byte
-(`trials/lox/README.md`, choices 1883-1894), and measured against clox alone, the C program it mirrors (the rule
-of slice 180): no Rust or Zig. clox is built by its own Makefile in release (`-O3 -flto`) with the same Clang. The
-two columns on the right of each are the loop of choice 1894, the place in the code kept in a local variable, made
+(`trials/lox/README.md`, choices 1883-1894), and measured against clox alone, the C program it mirrors<!-- site: leave out --> (the rule of slice 180)<!-- site: end -->: no Rust or Zig. clox is built by its own Makefile in release (`-O3 -flto`) with the same Clang. The
+two columns on the right of each are the loop<!-- site: leave out --> of choice 1894<!-- site: end -->, the place in the code kept in a local variable, made
 the same way in both (`lox --ip-local`, and `clox-ip-local` made by `trials/lox/tests/clox.py`). 30 cases of
 `measure.py lox --check` hold the five builds to each other, and `trials/lox/tests/check.py` holds SG to clox on
 the book's 246 tests and 19 programs of its own, 2,114 runs, and `fuzz.py` on 5,000 programs from a seed: no
-difference. Apple M3 Max, macOS, 25 November 2026, slice 181. The programs are the book's benchmarks with
+difference. Apple M3 Max, macOS, 25 November 2026<!-- site: leave out -->, slice 181<!-- site: end -->. The programs are the book's benchmarks with
 `clock()` made `0`, so that they print the same in every run; fib, binary_trees and trees at three sizes, the
 largest the book's; texts made, joined and interned, one of them growing by a character in each thousand; lists
 of objects made and dropped five times. `string_equality` does not compile, in clox either (more than 256
@@ -345,8 +363,7 @@ constants in one chunk), and `zoo_batch`, which counts the batches done in ten s
 - Texts: SG takes a third of clox's time (7.94 s against 27.4 at five million). Each text joined is interned,
   and clox hashes it with FNV-1a a byte at a time, SG with SipHash-1-3 eight bytes at a time; the text that grows
   reaches 5,000 characters.
-- Fields and methods: 1.6 to 1.9 times clox (`properties` 0.366 s against 0.224, `zoo` 0.287 against 0.169),
-  with the hash of choice 1893 (0.75 s before it). clox keeps a string's hash in the string and finds a field
+- Fields and methods: 1.6 to 1.9 times clox (`properties` 0.366 s against 0.224, `zoo` 0.287 against 0.169)<!-- site: leave out -->, with the hash of choice 1893 (0.75 s before it)<!-- site: end -->. clox keeps a string's hash in the string and finds a field
   by comparing addresses in one slot; SG's `HashMap` hashes the handle of the name and goes from the control
   bytes to the index to the entry. The rest, bounds checks on the stack, the frames and the code (25% on
   `properties`, measured with them taken out of the C by hand).
@@ -398,6 +415,11 @@ Homebrew's gifsicle. One run to warm up and the best of five. Apple M3 Max, macO
   thread has its own copy of the global colormap, which no thread changes. The thread rule allows no other way,
   and no lock is needed; a build with ThreadSanitizer finds no race. `-j8` on 40 whole frames: 3.5 times as
   fast as one thread, as gifsicle (0.365 s against 0.350).
+
+<!-- site: leave out -->
+
 - The measuring found three things in the port, changed with the same bytes: the GIF written was held whole in
   memory before it went to the file (19.1 MB to 14.8 on the 2,000 frames), `-O` took a new screen for each frame
   disposed to "previous", and turning looked the image up twice for each pixel (0.169 s to 0.144).
+
+<!-- site: end -->

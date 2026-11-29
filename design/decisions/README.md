@@ -334,3 +334,4 @@ while the slice was built and how it was tested. This folder is that record, one
 | [Proposals from Goose not taken](2026-11-29.md#not-taken-goose) | No list whose items never move (#80), no package of position-independent images for now (#81) | 2312–2313 |
 | [How a package is judged without a registry](2026-11-29.md#package-judged) | `sg` sends no count or telemetry; an index, when there is one, shows dependents and signs of quality, not downloads (#84) | 2314 |
 | [A change to the documents runs no CI](2026-11-29.md#ci-paths) | The jobs of Linux and Windows skip a push that changes only the site, design notes, measurements or brand | 2315 |
+| [The site holds what a developer needs](2026-11-29.md#site-for-developers) | Choice numbers, history and the reasons of the design leave sg-lang.org for the repository; copied documents are filtered by `sync-docs.mjs` | 2316 |

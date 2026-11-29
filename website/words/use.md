@@ -67,7 +67,7 @@ logs/today.txt
 ```
 
 `Duration` and `Path` are types of `std`, seen from every file. A type of an official package, `Json` of
-`json` or `Hex` of `encoding`, needs its `require` line in `sg.project` and `use json` (choice 2269).
+`json` or `Hex` of `encoding`, needs its `require` line in `sg.project` and `use json`.
 
 ### A name of your own, and the library's by its full name
 

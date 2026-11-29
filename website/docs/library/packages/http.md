@@ -7,8 +7,8 @@ sidebar_position: 18
 # HTTP
 
 `HttpConnection` is the server's side of HTTP/1.1 (RFC 9112) on a `TcpStream`, written in SG in
-the official package `http`: a program takes it with `require http sg-lang.org/http 0.1.0` in its `sg.project` and `use http` (see [Official packages](./index.md)). There are no callbacks: the program pulls a request, looks at it, and answers it, as Zig's
-`std.http.Server` and Go's `net/textproto` do it, so the connection is an ordinary loop in an ordinary task,
+the official package `http`: a program takes it with `require http sg-lang.org/http 0.1.0` in its `sg.project` and `use http` (see [Official packages](./index.md)). There are no callbacks: the program pulls a request, looks at it, and answers it, so the
+connection is an ordinary loop in an ordinary task,
 and its errors, its time limits and its cancellation are those of every other task.
 
 A request is read where it lies. The method, the target and each header are places in the connection's block,
@@ -87,7 +87,7 @@ method not allowed
 
 (The `date` line each answer has is left out of what is printed, since it changes.) A server takes
 connections with a `TaskGroup` and gives each to a function like `serve`, as the [server of
-Tasks](../tasks.md) does; `trials/server/http/sg/http.sg` is the HTTP server of the measurements, written so.
+Tasks](../tasks.md) does.
 
 ## `HttpConnection`
 
@@ -110,15 +110,14 @@ Each has a version that waits on the thread, without `Async` and without a token
 `receiveBody`, `respond`, `begin`, `write`, `end`, `flush`. They have no time limits, since a blocking call of
 the network has none to give them.
 
-An answer begun with a length (choice 1865) says `content-length`, has no chunks, and keeps the connection,
+An answer begun with a length says `content-length`, has no chunks, and keeps the connection,
 HTTP/1.0's too: what a file is sent with, its size known before its bytes are read. A part past the length is a
 panic, a mistake of the program, which said how much it would send. An end before the length has come closes
 the connection once what was sent is out, so that the client sees the answer cut and does not take the next
 bytes for a new answer, as nginx does when a file shrinks while it is sent; `endAsync` then gives
 `InvalidInput`. For HEAD the parts are counted and not sent, and an end before the length is no error.
 A part of 16 KB or more of an answer not in chunks goes out as it lies, after what waits before it, in one send
-of pieces (`writev`), without being copied into the connection's block. `trials/server/files/sg/files.sg` is a
-file server written so.
+of pieces (`writev`), without being copied into the connection's block.
 
 A request that is not answered before the next is received is a panic, as is an answer to no request, a
 second answer, or a body asked for after the answer: each is a mistake in the program, and the client would
@@ -221,13 +220,10 @@ which has had no answer to them, asks again.
 
 ## How fast
 
-The HTTP server of the measurements is written on `HttpConnection`, with its limits on. With 1,000
-connections kept open it answers within 2.2% of the server SG had before, written by hand on `TcpStream`
-with the same limits, and faster with 50 ([the library's measurements](https://github.com/sg-language/sg-lang/blob/main/benchmarks/library.md#http)).
-
-A server of files written on it answers files of 1 KB at 0.71 times the rate of the same server in C, files of
-1 MB and of 1 GB at C's rate, and holds what C holds; the difference on small files is the work of each answer,
-not the disk ([the server of files](https://github.com/sg-language/sg-lang/blob/main/benchmarks/server.md#files)).
+An HTTP server written on `HttpConnection`, with its limits on, answers within 2.2% of one written by hand
+on `TcpStream` ([the tables](../../benchmarks/library.md#http)). A server of files written on it answers files of
+1 MB and more at the rate of the same server in C, and files of 1 KB at 0.71 times it
+([Servers](../../benchmarks/server.md#files)).
 
 ## Not here yet
 

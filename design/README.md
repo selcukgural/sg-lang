@@ -22,3 +22,5 @@ The language on paper: what was decided and why. The code that builds it is in
 | [The first drafts](first-drafts.md) | The old notation beside the new, and notes on the first day's texts |
 | [Where to start designing a language](03-roadmap.md) | The order this project follows, written before the first line of code |
 | [Memory model](01-memory-model.md) | The first memory model, dropped for Rust's rules of ownership; kept for the record |
+| [How it got here](history.md) | How SG started, the design that was dropped, the first code, and the program written in SG to test it |
+| [The repository](repository.md) | What each folder of the repository holds, the design documents, and the background essays |

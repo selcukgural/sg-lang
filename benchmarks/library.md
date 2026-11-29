@@ -9,6 +9,8 @@ measures one module again.
 
 Not measured yet: `atomic`, `files`, `process`, `regex`, `signals`, `terminal`.
 
+<!-- site: leave out -->
+
 JSON, regular expressions, compression, zip and HTTP were modules of `std` when they were measured; since the
 two-hundred-and-first slice (28 November 2026, choice 2266) they are the official packages `json`, `regex`,
 `compression` (with zip) and `http`, and the parts below keep their names of then. The move was measured
@@ -39,6 +41,8 @@ with `findAll`, captures and replacing, in a later slice, as do `atomic`, `files
 which 1637 does not name. The command line and the environment are measured for their memory and size alone,
 since their work takes microseconds (1553, 1801).
 
+<!-- site: end -->
+
 ## json
 
 `trials/std/json`: `sum` reads a document and walks it, counting the values of each kind and adding up
@@ -56,6 +60,8 @@ of seventeen digits, as `canada.json`. Apple M3 Max, 24 November 2026:
 | Size, stripped | 116 KB | 116 KB | 485 KB | 426 KB | 522 KB |
 | Lines | 130 | 130 | 111 | 110 | 110 |
 
+<!-- site: leave out -->
+
 Since slice 167 `maxDepth` is the only bound of `Json.parse` and `toJson` (1829); since slice 168 they call
 themselves until no more than an eighth of the thread's stack is left and go on with a list of their own below
 that (1832-1834), about 1.7 million levels down. The times above were measured on slice 167, which read with
@@ -66,13 +72,14 @@ which never calls `get` or `add`, the recursion alone is 1.4% to 2.6% faster tha
 `JsonObject.find` and `append` into it while it is their only caller. The deep path makes the program 16 KB
 larger.
 
+<!-- site: end -->
+
 Rust is `serde_json` 1.0.154 into a `Value`, with `preserve_order` and `float_roundtrip` (1638); without
 them the coordinates take 0.386 s and come out other numbers. Zig is `std.json` into a `Value`, in an arena
 (`parseFromSliceLeaky`), emptied before each line. The outputs are the same bytes; every number with a
 fraction in the inputs is written without an exponent and is not whole, since the three write `1e-7`,
 `1e+16` and `2.0` each its own way. A struct mapped by `#[derive(Deserialize)]` reads faster in Rust, but
-does other work: SG has no mapping (1411). Before 1639 and 1640, SG took 0.590 s and 1,347 MB, 0.802 s and
-1,443 MB, 0.438 s, and 0.467 s and 1,335 MB: the coordinates were the case it lost, at 1.13 times Rust.
+does other work: SG has no mapping (1411). <!-- site: leave out -->Before 1639 and 1640, SG took 0.590 s and 1,347 MB, 0.802 s and 1,443 MB, 0.438 s, and 0.467 s and 1,335 MB: the coordinates were the case it lost, at 1.13 times Rust.<!-- site: end -->
 `copy` holds 95 MB more than `sum`: `toJson` makes the whole text before it is written, where Rust and Zig
 write as they go.
 
@@ -98,9 +105,7 @@ Rust is `flate2` 1.1.11, with its default `miniz_oxide` 0.9.1 and once more with
 `measure.py` opens what each wrote and holds it to the input. The log took SG 18,728,988 bytes (zlib's own,
 byte for byte), `miniz_oxide` 18,371,889, `zlib-rs` 19,275,743 and Zig 19,229,859; the records 27,113,059,
 27,110,665, 27,101,349 and 27,112,644; the bytes that do not compress 100,030,523, 100,015,773, 100,030,538
-and 100,167,750. `zlib-rs` compresses at level 6 by zlib-ng's own way, which SG does not take (1485, 1651).
-Before 1646 to 1649, SG took 1.768 s, 0.169 s, 2.253 s and 1.490 s; before the CRC-32 and Adler-32 of the
-hundred-and-fifty-first slice (1656, 1658), 1.632 s, 0.108 s, 1.564 s and 1.511 s.
+and 100,167,750. `zlib-rs` compresses at level 6 by zlib-ng's own way, which SG does not take (1485, 1651). <!-- site: leave out -->Before 1646 to 1649, SG took 1.768 s, 0.169 s, 2.253 s and 1.490 s; before the CRC-32 and Adler-32 of the hundred-and-fifty-first slice (1656, 1658), 1.632 s, 0.108 s, 1.564 s and 1.511 s.<!-- site: end -->
 
 ## zip
 
@@ -123,8 +128,7 @@ so its `write` writes the headers of `std.zip` itself with `std.compress.flate` 
 checks the CRC-32 that `std.zip` does not (1645). The archives written took SG 25,831,364 bytes, Rust
 25,934,270 and Zig 25,809,759, each read back by Python before anything was timed. SG checks every name of
 the archive against the others when it opens it (1503), which Rust and Zig do not; that is the time and the
-memory of the listing, which Zig does without keeping anything. Before 1650 and 1652, SG took 1.191 s,
-0.231 s and 7.2 MB, and 0.048 s and 49.8 MB; before the CRC-32 of 1656, 1.086 s and 0.164 s.
+memory of the listing, which Zig does without keeping anything. <!-- site: leave out -->Before 1650 and 1652, SG took 1.191 s, 0.231 s and 7.2 MB, and 0.048 s and 49.8 MB; before the CRC-32 of 1656, 1.086 s and 0.164 s.<!-- site: end -->
 
 ## hash
 
@@ -142,9 +146,9 @@ and puts the tags together with XOR. Apple M3 Max, 21 November 2026:
 | Lines | 67 | 67 | 80 | 76 | 76 |
 
 Rust is `sha2` 0.11.1 and `hmac` 0.13.0 with their default features, Zig `std.crypto.hash.sha2` and
-`std.crypto.auth.hmac`; all three use the SHA instructions of the processor, SG since 1657. A line is signed
+`std.crypto.auth.hmac`; all three use the SHA instructions of the processor<!-- site: leave out -->, SG since 1657<!-- site: end -->. A line is signed
 without its end, `\n` or `\r\n`, by each. `Bytes.equalInConstantTime` is not measured: alone it takes too
-little time to tell. Before 1657, SG took 0.303 s, 2.018 s and 1.001 s, six to nine times the others.
+little time to tell. <!-- site: leave out -->Before 1657, SG took 0.303 s, 2.018 s and 1.001 s, six to nine times the others.<!-- site: end -->
 
 ## checksum
 
@@ -160,9 +164,8 @@ of each of its 921,952 lines, put together with XOR. Apple M3 Max, 21 November 2
 | Lines | 55 | 55 | 58 | 61 | 61 |
 
 Rust is `crc32fast` 1.5.5 and `adler2` 2.0.1 (the Adler-32 of `miniz_oxide`) with their default features;
-`crc32fast` folds with the processor's carry-less product, as SG does since 1656. Zig's `std.hash.Crc32`
-takes a byte at a time through one table. Reading 100 MB alone takes about 9 ms of each case. Before 1656
-and 1658, SG took 0.035 s, 0.038 s and 0.060 s.
+`crc32fast` folds with the processor's carry-less product, as SG does<!-- site: leave out --> since 1656<!-- site: end -->. Zig's `std.hash.Crc32`
+takes a byte at a time through one table. Reading 100 MB alone takes about 9 ms of each case. <!-- site: leave out -->Before 1656 and 1658, SG took 0.035 s, 0.038 s and 0.060 s.<!-- site: end -->
 
 ## encoding
 
@@ -186,9 +189,7 @@ keeps from one call to the next: SG through `encodeInto` and `decodeInto` (1665)
 Rust is `base64` 0.22.1 and `hex` 0.4.3 with their default features, through `encode_slice`, `decode_slice`,
 `encode_to_slice` and `decode_to_slice`; Zig `std.base64` and `std.fmt.bytesToHex` and `hexToBytes`, whose
 hex of 32 bytes is an array of a size known when the program is compiled. SG reads its Base64 text checked to
-be UTF-8 first, as `decode` takes a `string`. Before 1664 and 1665 SG took 0.437 s, 0.635 s, 3.931 s and
-4.531 s: a character written into a text at a time, each digit read through a row of comparisons, the bytes
-added to a list that grew, and a new text and list for each value. What is still slower is in
+be UTF-8 first, as `decode` takes a `string`. <!-- site: leave out -->Before 1664 and 1665 SG took 0.437 s, 0.635 s, 3.931 s and 4.531 s: a character written into a text at a time, each digit read through a row of comparisons, the bytes added to a list that grew, and a new text and list for each value.<!-- site: end --> What is still slower is in
 [Slower than C](slower-than-c.md#the-library).
 
 ## unicode
@@ -199,8 +200,7 @@ Korean, Japanese, Arabic, Devanagari, emoji and ASCII; 43% of the characters pas
 the general category of each character; `nfc` writes each line of the text in NFD (made by Python's
 `unicodedata`, 121 MB) in NFC, and `nfd` each line of the text in NFD, each into a file that must be what
 Python makes; `check` asks of each line whether it is in NFC. Apple M3 Max, 28 November 2026, with the normal forms
-in the official package `unicode` (slice 202); the columns of SG measured again the same night with small functions
-written `static inline` (slice 203):
+in the official package `unicode` (slice 202)<!-- site: leave out -->; the columns of SG measured again the same night with small functions written `static inline` (slice 203)<!-- site: end -->:
 
 | Case | SG | SG, checked | Rust | Rust, `unicode-normalization` | Zig | Zig, safe |
 |---|---|---|---|---|---|---|
@@ -219,6 +219,8 @@ compressor: its normal forms take UTF-16, and each line is turned into UTF-16 an
 what is measured. ICU4C 79 has the tables of Unicode 18.0, SG and Python those of 17.0; no character of the
 text is new in 18.0, and every build writes the same bytes.
 
+<!-- site: leave out -->
+
 Before the move, with the compiler's own normal forms in C (the same day, the same machine), SG took 0.760 s
 into NFC, 0.662 s into NFD and 0.310 s for `check`. The package written in SG first took 0.877, 0.844 and 0.375;
 what it took back was found with `sample`: `text.write(c)` of a character past ASCII went through a copy (the
@@ -227,6 +229,8 @@ by the C compiler (the package decodes in place), each character of a decomposit
 (the table holds it now), and the piece of each line grew from nothing (it has room from the start). NFD was then
 1.08 times ICU4X (0.715 s, NFC 0.830 s, `check` 0.338 s); with small functions written `static inline` it is 1.03
 times ([slower than C](slower-than-c.md)).
+
+<!-- site: end -->
 
 ## time
 
@@ -251,9 +255,7 @@ true)`, four times as fast as `write!` with a format of `%` letters, reading wit
 seeing the zone with `with_timezone(&Local)`; its clock is `std::time::Instant`. Zig's library has no
 calendar before 1970, no ISO 8601 and no time zones: its program writes the calendar by hand (the days of
 Howard Hinnant), the text with `std.fmt`, reads RFC 3339 by hand, asks the C library's `localtime_r` for the
-zone, and reads `std.Io.Clock.awake`. Before choice 1673 SG wrote the moments in 1.183 s, each part of a date
-going through `snprintf`, and before 1674 read the clock in 0.178 s (`CLOCK_MONOTONIC` of macOS, where Rust
-and Zig read `CLOCK_UPTIME_RAW`). `chrono` sees a zone 3.8 times as fast, having read its TZif file once;
+zone, and reads `std.Io.Clock.awake`. <!-- site: leave out -->Before choice 1673 SG wrote the moments in 1.183 s, each part of a date going through `snprintf`, and before 1674 read the clock in 0.178 s (`CLOCK_MONOTONIC` of macOS, where Rust and Zig read `CLOCK_UPTIME_RAW`).<!-- site: end --> `chrono` sees a zone 3.8 times as fast, having read its TZif file once;
 SG asks `localtime_r` each time, as Zig does ([Slower than C](slower-than-c.md#the-library)).
 
 ## random
@@ -279,8 +281,7 @@ Rust is `rand` 0.10.4 with `rand_xoshiro` 0.8.2's `Xoshiro256StarStar::seed_from
 range is `random_range`, its tokens `SysRng` and `hex::encode_to_slice`. Zig is `std.Random.DefaultPrng`,
 xoshiro256++, a cheaper step than xoshiro256\*\*, with `uintLessThan` and `bytes`, and its tokens `Io.random`,
 a ChaCha kept in the process and seeded by the system; SG asks the system for each token (`arc4random_buf`),
-as Rust's `SysRng` does (choice 1676). Before choice 1673 `fill` took 0.031 s, a byte at a time, and the
-tokens 0.341 s, a digit at a time.
+as Rust's `SysRng` does (choice 1676). <!-- site: leave out -->Before choice 1673 `fill` took 0.031 s, a byte at a time, and the tokens 0.341 s, a digit at a time.<!-- site: end -->
 
 ## log
 
@@ -302,17 +303,14 @@ Rust is `log` 0.4.35 with `env_logger` 0.11.12, given SG's form of line, its tim
 colour; Zig is `std.log` with a `logFn` that writes the same line under the lock of the standard error, the
 calendar by hand. Each line is one write of the system in all three, which is most of the time. Zig's level
 is fixed when the program is compiled, so its lines that are off are not in the program; SG reads its level,
-which `SG_LOG` may set, as the program runs. Before choice 1673 four tasks took 4.209 s on macOS, waiting in
-the kernel on the lock of C's stream.
+which `SG_LOG` may set, as the program runs. <!-- site: leave out -->Before choice 1673 four tasks took 4.209 s on macOS, waiting in the kernel on the lock of C's stream.<!-- site: end -->
 
 ## net
 
 `trials/std/net`: each program is the server and its clients at once, tasks of one process over the loopback,
-each case once with async functions and once with functions that block, one task on a thread of its own
-(1678-1682). `echo` has 8 clients send messages of 64 bytes, 4 KB or 64 KB and wait for each to come back,
+each case once with async functions and once with functions that block, one task on a thread of its own (1678-1682). `echo` has 8 clients send messages of 64 bytes, 4 KB or 64 KB and wait for each to come back,
 20,000 times each, and 1,000 clients do it at once 100 times; the server closes each connection once it has sent
-back all of it, so that the wait of TCP after a close lies on its side and the ports of the clients are free again
-(1684). `connect` makes 50,000 connections one after another, a byte there and back on each. `stream` sends 1 GB
+back all of it, so that the wait of TCP after a close lies on its side and the ports of the clients are free again (1684). `connect` makes 50,000 connections one after another, a byte there and back on each. `stream` sends 1 GB
 one way, 4 KB or 64 KB at a time. `lines` sends 100 MB of a log, which the other side reads line by line.
 `udp` has 8 sockets send 25,000 datagrams of 64 bytes, 1 KB or 8 KB each to one that sends each back. `address`
 reads ten million addresses with their ports, half of them v6 in four ways of writing, from a new maker,
@@ -350,15 +348,12 @@ Rust is `std::net` where the functions block, a thread for each task, and `tokio
 several threads `#[tokio::main]` makes where they are async; Zig is `std.Io.net` on `Io.Threaded`, its default,
 whose async functions are threads too (its loop on kqueue was not done on macOS). SG's lines are text, each
 checked to be UTF-8, as Rust's `read_line` checks it; Zig's `takeDelimiter` gives bytes, and without the check
-SG reads them in Zig's time. Since the 157th slice each thread of the pool has a loop of the network of its own
-and a socket stays on the loop it was put on (1708-1714): the stream of 64 KB pieces now takes 0.92 times
-`tokio`'s time (1.12 before) and 50,000 connections one after another 1.01 times Zig's (1.10 before), but where
+SG reads them in Zig's time. Each thread of the pool has a loop of the network of its own
+and a socket stays on the loop it was put on<!-- site: leave out --> (since the 157th slice)<!-- site: end --> (1708-1714): the stream of 64 KB pieces<!-- site: leave out --> now<!-- site: end --> takes 0.92 times
+`tokio`'s time <!-- site: leave out -->(1.12 before)<!-- site: end --> and 50,000 connections one after another 1.01 times Zig's <!-- site: leave out -->(1.10 before)<!-- site: end -->, but where
 the server and its clients talk back and forth inside one program, their sockets lie on the loops of different
-threads and each message wakes another core: the echo of 64 bytes takes 1.30 times `tokio`'s time (1.01 before,
-1.208 s) and 1,000 connections at once 1.25 times (0.788 s before). `tokio` waits on one loop, which keeps both
-ends on one thread; [Slower than C](slower-than-c.md) keeps the case. Before choices 1687 to 1690 the addresses
-took 2.262 s, a text made for every host, and 1,000 connections at once held 6.6 MB, each task carrying 600 bytes
-for each call of the network it waits in.
+threads and each message wakes another core: the echo of 64 bytes takes 1.30 times `tokio`'s time <!-- site: leave out -->(1.01 before, 1.208 s)<!-- site: end --> and 1,000 connections at once 1.25 times <!-- site: leave out -->(0.788 s before)<!-- site: end -->. `tokio` waits on one loop, which keeps both
+ends on one thread; [Slower than C](slower-than-c.md) keeps the case. <!-- site: leave out -->Before choices 1687 to 1690 the addresses took 2.262 s, a text made for every host, and 1,000 connections at once held 6.6 MB, each task carrying 600 bytes for each call of the network it waits in.<!-- site: end -->
 
 ### Several pieces at once
 
@@ -380,7 +375,7 @@ sends this way: the store reads a value under the lock of its map, and the body 
 ## http
 
 `std/http` is measured as the HTTP server of the server lane ([server.md](server.md)), which is written on
-`HttpConnection` since the 162nd slice (`trials/server/http/sg`), against the server SG had before it, written
+`HttpConnection`<!-- site: leave out --> since the 162nd slice<!-- site: end --> (`trials/server/http/sg`), against the server SG had before it, written
 by hand on `TcpStream` (`trials/server/http/sg-by-hand`, choice 1771: no more than 3% behind it). Both answer
 GET /ping with connections kept open; the module also reads every header to the rules of RFC 9112, writes a
 `date`, and has its time limits on (10 s for a head, 60 s idle), which the hand-written server has only with
@@ -393,11 +388,9 @@ server spent for each thousand answers:
 | 50 connections kept open | 1,348k/s, 0.228 | 1,375k/s, 0.227 | 1,375k/s, 0.226 |
 | 1,000 connections kept open | 1,390k/s, 0.222 | 1,411k/s, 0.220 | 1,379k/s, 0.227 |
 
-At 1,000 connections the module is 2.2% behind the hand-written server with the same limits. The first
-version was 7.6% behind: it found the end of a head a byte at a time, sent through four async functions one
-inside the other, and read the clock three times for each request, which costs much in a virtual machine;
-a head is now looked through with `memchr`, an answer is sent from the function that wrote it, the `date` is
-the second the kernel keeps, and `cancelAfter` counts from the kernel's last tick (choice 1786).
+At 1,000 connections the module is 2.2% behind the hand-written server with the same limits. <!-- site: leave out -->The first version was 7.6% behind: it found the end of a head a byte at a time, sent through four async functions one inside the other, and read the clock three times for each request, which costs much in a virtual machine; a head is now looked through with `memchr`, an answer is sent from the function that wrote it, the `date` is the second the kernel keeps, and `cancelAfter` counts from the kernel's last tick (choice 1786).<!-- site: end -->
+
+<!-- site: leave out -->
 
 The checks of `Host` and of the target RFC 9112 asks for (choices 1790 to 1792) were measured the same way,
 seven rounds at 1,000 connections, later the same day, when the machine gave every server a little less:
@@ -413,6 +406,8 @@ The checks cost about 2% with the comparisons; with a table of 256 bytes for wha
 may be, they cost nothing that shows, and the module stays 2.7% behind the hand-written server. At 50
 connections the versions change places with the order they are run in: the one with the table 2.6% behind the
 one before the checks when run after it, 1.5% ahead when run first.
+
+<!-- site: end -->
 
 ### Against hyper
 
@@ -452,8 +447,7 @@ python3 trials/server/http/conformance/compare.py
 four flags, three options (`--exclude` may be given again), two words in their places and the rest; it
 prints what it read (1798). `a usual command line` mixes them in GNU's ways (`-vfn`, `--level=9`, `-xa*.tmp`,
 `--` and a lone `-`); `10,000 words` gives the rest ten thousand names of files; `the help` prints the help,
-which each library words its own way, so that case is held only to its exit code. Memory and size alone
-(1801). Apple M3 Max, 23 November 2026:
+which each library words its own way, so that case is held only to its exit code. Memory and size alone (1801). Apple M3 Max, 23 November 2026:
 
 | Case | SG | SG, checked | Rust `clap` | Rust `lexopt` | Zig | Zig, safe |
 |---|---|---|---|---|---|---|
@@ -472,7 +466,7 @@ Zig keeps a view of the arguments; `clap` keeps each word twice, as a text and a
 ## environment
 
 `trials/std/environment`: `get` reads a variable that is there, one that is not and one that is not UTF-8
-(`caf\xe9`), each as text (since slice 189 SG gives the last as text with its byte escaped, `caf` and U+10FFE9,
+(`caf\xe9`), each as text (<!-- site: leave out -->since slice 189 <!-- site: end -->SG gives the last as text with its byte escaped, `caf` and U+10FFE9,
 where Rust and Zig say it is not text; the numbers below were taken before, with SG's error); `read` reads one variable a million times, each time as a new text, as
 `Environment.get` gives it (1799). Memory and size alone (1801). Apple M3 Max, 23 November 2026:
 
@@ -483,7 +477,7 @@ where Rust and Zig say it is not text; the numbers below were taken before, with
 | Size, stripped | 34 KB | 34 KB | 352 KB | 345 KB | 442 KB |
 | Lines | 35 | 35 | 33 | 49 | 49 |
 
-Rust is `std::env::var`. Zig 0.17 has no `getEnvVarOwned`, which 1799 named; its heir, `Environ.getAlloc`,
+Rust is `std::env::var`. Zig 0.17 has no `getEnvVarOwned`<!-- site: leave out -->, which 1799 named<!-- site: end -->; its heir, `Environ.getAlloc`,
 builds a map of the whole environment on each call, so the Zig program looks the variable up in the map Zig
 gives `main` (`init.environ_map`), checks it is UTF-8 and copies it, the work SG and Rust do.
 
@@ -504,9 +498,7 @@ with `Path.join`, which Rust and Zig run their one way again. Apple M3 Max, 23 N
 
 Rust is `std::path`, a `PathBuf` pushed onto; Zig is `std.fs.path`, the parts of a path joined at once by
 `path.join`. SG joining each part into a new text loses to Zig by 1.23 times: it makes four or five texts for
-each path where Zig makes one, and `Path.push` is its answer. Before this slice `$"{a}/{b}".toString()` read a
-format of `printf` twice, once to count and once to write, and SG took 0.210 s; a line made only of texts is
-now copied straight into a text of its length, in every program, and took 0.121 s before `Path.push`.
+each path where Zig makes one, and `Path.push` is its answer. <!-- site: leave out -->Before this slice `$"{a}/{b}".toString()` read a format of `printf` twice, once to count and once to write, and SG took 0.210 s; a line made only of texts is now copied straight into a text of its length, in every program, and took 0.121 s before `Path.push`.<!-- site: end -->
 
 The paths are those a program meets, and the three read them alike. Where they take a path apart their own
 ways, nothing is measured; the differences are these:

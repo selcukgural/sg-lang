@@ -5,13 +5,12 @@ The programs of [SG against C](against-c.md), measured again on Windows. How the
 
 ## How it was run
 
-Measured on Windows (`python3 bench/run.py`, the hundred-and-second slice): Windows 11 on 64-bit Arm in a
+Measured on Windows (`python3 bench/run.py`<!-- site: leave out -->, the hundred-and-second slice<!-- site: end -->): Windows 11 on 64-bit Arm in a
 virtual machine on the Mac of [SG against C](against-c.md), Clang 23 with C's library in the program (`/MT`, as `sg build`
 links), best of five after a run that is not timed, which also leaves out the first start of a new program
-(which on Windows took seconds now and then; why was not looked into); `spawn`, `spawnasync`, `capture`,
+(which on Windows took seconds now and then<!-- site: leave out -->; why was not looked into<!-- site: end -->); `spawn`, `spawnasync`, `capture`,
 `pipelines` and `pipesasync` are one timed run each (`--runs 1`), since five thousand starts take over twenty
-seconds there. The last column is the same ratio on macOS, from [SG against C](against-c.md) or from the
-program's choice. Windows on x86-64 is not measured: there is no such machine here, and the machines of the CI are
+seconds there. The last column is the same ratio on macOS, from [SG against C](against-c.md)<!-- site: leave out --> or from the program's choice<!-- site: end -->. Windows on x86-64 is not measured: there is no such machine here, and the machines of the CI are
 shared and give no steady numbers.
 
 ## The table

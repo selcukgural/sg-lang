@@ -124,7 +124,7 @@ const SECTIONS = [
   { id: 'library', title: 'Library', description: 'The types that come with SG, each with its methods.' },
   { id: 'manual', title: 'Manual', description: 'The manual pages, as man shows them in a terminal.' },
   { id: 'benchmarks', title: 'Benchmarks', description: 'How fast SG is, and how it is measured.' },
-  { id: 'about', title: 'About', description: 'Why SG, how it got here, and where to talk about it.' },
+  { id: 'about', title: 'About', description: 'Why SG, and where to talk about it.' },
 ];
 const sectionOf = Object.fromEntries(SECTIONS.map((s) => [s.id, s]));
 /** The pages of each section, in the order of its list; a group is { group, pages }. */

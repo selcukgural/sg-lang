@@ -8,7 +8,7 @@ sidebar_position: 100
 
 Seven parts of the library are packages, not part of the language: they are written in SG by the language's
 authors, tested with it and kept in step with it, but a program takes one only when it asks for it, with a line
-of its `sg.project` and a `use` in the file that names its types (choices 2266-2269, 2287). They have no privilege a
+of its `sg.project` and a `use` in the file that names its types. They have no privilege a
 package of anyone else lacks: they reach the system only through `std`, the same way any program does, and none
 writes `unsafe`, so the `require` line needs no `unsafe` after it.
 
@@ -26,7 +26,7 @@ Each starts at version 0.1.0. Zip archives are in the package `compression`, sin
 its DEFLATE. `compression` uses `unicode` (two names of a zip archive are one when they differ only in their
 normal form), and a package one uses comes with it: a program that takes `compression` from `sg.lock` gets
 `unicode` too, and one that takes it from a folder with a `local` line names `unicode` beside it, with its own
-`require` and `local` lines (choice 2291).
+`require` and `local` lines.
 
 ## Taking one
 
@@ -70,7 +70,7 @@ error: there is no variable or type named `Json`
 ```
 
 A panic inside a package (`Gzip.decompress(data, -1)`, a limit below 0) is shown at the line of the program that
-called it, as one inside `std` is (choice 2285).
+called it, as one inside `std` is.
 
 ## Where they are kept
 

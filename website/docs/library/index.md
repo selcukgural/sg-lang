@@ -26,8 +26,8 @@ meaning.
 **The official packages** are JSON (`json`), regular expressions (`regex`), compression and zip archives
 (`compression`), HTTP (`http`), hex, Base64 and percent (`encoding`), the command line (`commandline`) and the
 normal forms of Unicode (`unicode`): written in SG by the language's authors like `std`, but each a package a
-program takes with a `require` line of its `sg.project` and a `use`, and with no privilege another package lacks
-(choices 2266, 2287). [Official packages](./packages/index.md) says how.
+program takes with a `require` line of its `sg.project` and a `use`, and with no privilege another package lacks.
+[Official packages](./packages/index.md) says how.
 
 ```sg
 void main() {
@@ -55,10 +55,6 @@ the interpreter and compiled.
 In a signature, `read this` means the method looks at its value and `ref this` that it changes it; a method
 with neither is called on the type (`Duration.fromSeconds(1)`). A `Result<T, E>` is a value or an error, and a
 `T?` a value or `null`. The ideas behind them are in the [book](../learn/book/01-getting-started.md).
-
-These pages are written by hand for now. Later they will be made from the source by `sg doc`, as Rust's
-documentation and Go's pkg.go.dev are: a page for each type, from the comments written in the code, with a link
-from each item to its source.
 
 ## The pages
 

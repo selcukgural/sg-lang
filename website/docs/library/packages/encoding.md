@@ -179,10 +179,6 @@ three -> dGhyZWU -> 5 bytes
 
 ## How fast
 
-A digit is read through a table of 256 values, Base64 goes six bytes or eight digits at a step, and what is
-written goes through a block of 64 bytes on the stack. On an Apple M3 Max, 100 MB go into Base64 in 0.069
-seconds and come back in 0.066, against 0.050 and 0.057 for Rust's `base64`; ten million values of 32 bytes
-go into hex and back in 0.62 seconds, against 1.85 for Rust's `hex` and 0.40 for Zig, and ten million tokens
-into the Base64 of URLs and back in 0.61 seconds, against 0.44 for Rust and Zig ([the
-tables](../../benchmarks/library.md#encoding)).
+On an Apple M3 Max, 100 MB go into Base64 in 0.069 seconds and come back in 0.066, against 0.050 and 0.057
+for Rust's `base64` ([the tables](../../benchmarks/library.md#encoding)).
 

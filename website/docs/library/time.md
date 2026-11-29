@@ -143,7 +143,7 @@ there is one. Another format is written with the parts: `$"{t.day():D2}.{t.month
 
 A `DateTime` is made by its functions only; `DateTime { ... }` is an error whose hint names them.
 
-The dates of HTTP (choice 1866): `toHttpDate` writes RFC 9110's IMF-fixdate, always in GMT, the part of a
+The dates of HTTP: `toHttpDate` writes RFC 9110's IMF-fixdate, always in GMT, the part of a
 second left out. `parseHttpDate` reads it and the two older forms a recipient must take: RFC 850's `Sunday,
 06-Nov-94 08:49:37 GMT`, whose year 00 to 69 is 2000 to 2069 and 70 to 99 is 1970 to 1999, and C's asctime,
 `Sun Nov  6 08:49:37 1994`. It reads the names as RFC 9110 writes them, in that case only, and the day of the
@@ -275,9 +275,6 @@ To wait, an async function awaits `Task.delay(ms)`, and a deadline is `Cancellat
 
 ## How fast
 
-On an Apple M3 Max, ten million moments are written in ISO 8601 in 0.49 seconds, the time of Rust's `chrono`
-(0.50) and faster than Zig's own writing (0.70); 100 MB of RFC 3339, 3.4 million moments, are read in 0.136
-seconds, against 0.173 for `chrono` and 0.125 for a reader written by hand in Zig; the clock is read ten
-million times in 0.097 seconds, against 0.166 for Rust and 0.158 for Zig. A million moments seen in a time zone take 0.20 seconds where `chrono`
-takes 0.05: SG asks the C library each time, `chrono` reads the rules of the zone once ([the
-tables](../benchmarks/library.md#time)).
+On an Apple M3 Max, ten million moments are written in ISO 8601 in 0.49 seconds, the time of Rust's `chrono`.
+A moment seen in a time zone costs more, since the C library is asked each time: a million take 0.20 seconds
+([the tables](../benchmarks/library.md#time)).

@@ -81,8 +81,8 @@ false
 ### Links and permissions
 
 `File.createLink(target, path)` makes a symbolic link, as `ln -s target path` does: the target is written into
-the link as it is given, and a target that is not a whole path is looked for from the folder of the link
-(choices 1973 to 1976). Every call that opens a file follows a link; `File.linkInfo` and `Directory.list` see
+the link as it is given, and a target that is not a whole path is looked for from the folder of the link.
+Every call that opens a file follows a link; `File.linkInfo` and `Directory.list` see
 the link itself, `File.readLink` reads what it holds, and `File.delete` removes the link and not what it points
 at. A link to nothing can be made; `File.info` of it is `NotFound`. `File.createHardLink(existing, path)` gives
 the file a second name: both are the same file, and it is gone when the last name is. On Windows a link is made
@@ -91,8 +91,8 @@ link of a folder when its target is a folder, and has its `/` written `\`; a jun
 (`linkInfo` says `Other`).
 
 `FileInfo.permissions` holds the bits of the mode of Unix, which SG writes in octal: `0o644` is a file its owner
-reads and writes and the others read, `0o755` a program or a folder anybody may run or go into (choices 1977,
-1978). `File.setPermissions(path, mode)` sets them, through a link; a mode outside `0` to `0o7777` is
+reads and writes and the others read, `0o755` a program or a folder anybody may run or go into.
+`File.setPermissions(path, mode)` sets them, through a link; a mode outside `0` to `0o7777` is
 `InvalidInput`. Windows keeps only whether a file may be written: a mode without the bit of the owner's writing
 (`0o200`) makes it a file that may only be read, and a file there reads as `0o666` or `0o444`, a folder as `0o777`
 or `0o555`. Who owns a file is not changed here yet.
@@ -133,8 +133,8 @@ permission denied
 
 ### A file in memory
 
-`File.mapRead(path)` puts a file in the memory of the program to be read (`mmap`, `MapViewOfFile`; choice
-1980): `map.bytes()` lends its bytes as a `read byte[]`, the system reads each page from the disk the first time
+`File.mapRead(path)` puts a file in the memory of the program to be read (`mmap`, `MapViewOfFile`):
+`map.bytes()` lends its bytes as a `read byte[]`, the system reads each page from the disk the first time
 it is read, and nothing is copied. Where the `MappedFile` ends the file is taken out of the memory again, and the
 bytes it lent go with it, so a borrow of them does not outlive it. The call is written inside `unsafe`, since the
 bytes are the file's as it is on the disk: another program that writes into the file changes them while they are
@@ -260,7 +260,7 @@ An exit with an error (`try`) lets the writer go: it writes its block as it ends
 
 ### One file, read and written
 
-`File.openUpdate(path)` opens a file that is there to be written and read (choices 2073 to 2075): it is not
+`File.openUpdate(path)` opens a file that is there to be written and read: it is not
 emptied, a missing one is `NotFound`, and the writer starts at its beginning. `writer.openReader()` gives a
 `StreamReader` of the same open file. The reader has a place of its own, so reading does not move where the writer
 writes, and there may be several.
@@ -322,7 +322,7 @@ seek let go of the block that still held `one`.
 
 ### A file with no name
 
-`File.openTemp()` makes a new file in `Directory.temp()` that has **no name** (choice 2076), and gives its writer;
+`File.openTemp()` makes a new file in `Directory.temp()` that has **no name**, and gives its writer;
 `openTempAsync()` in an async function. What was written is read back through `writer.openReader()`. The file is
 gone when its last stream is closed, also when the program fails or is ended from outside, so there is nothing to
 remove and nothing another program can find by name. `File.createTempPath()` is for a file that needs a name.
@@ -381,11 +381,11 @@ that must go on past such a line, as `grep` does, reads it with `readLineBytes`.
 `Start(long offset)`, `End(long offset)` or `Current(long offset)`; a place before the start is
 `InvalidInput`.
 
-`File.openRegular` opens only a regular file (choice 1873). A folder is `IsDirectory`, and a pipe, a
+`File.openRegular` opens only a regular file. A folder is `IsDirectory`, and a pipe, a
 device or a socket is `NotAFile`, refused before it is opened: a FIFO in a folder a server sends files
 from is never opened, so the server does not wait on it, and a writer waiting for a reader of it is not
 let go. (On Windows a device is known only by its handle, so it is opened and closed again.) `info()`
-is `File.info` of the open file, as Rust's `File::metadata` and Go's `f.Stat()` are: what it says is of
+is `File.info` of the open file, as Rust's `File::metadata` is: what it says is of
 the file the reader reads, also after its path has been given to another, and it walks no path, so it
 waits for nothing and an async function calls it as it is. A server opens a file with `openRegular` and
 asks the reader for its size and its time, which asks the disk once less than `File.info` and then
@@ -393,7 +393,7 @@ asks the reader for its size and its time, which asks the disk once less than `F
 
 ### The lock of a file
 
-A reader and a writer of a file can lock it, so that programs which ask for the lock take turns (choice 1979):
+A reader and a writer of a file can lock it, so that programs which ask for the lock take turns:
 
 | Signature | What it does |
 |---|---|
@@ -410,11 +410,11 @@ It is a lock for programs that ask for it (`flock` on Linux and macOS): one that
 asking is not stopped. On Windows (`LockFileEx`) another opening that reads or writes a locked file is refused
 there, in this program or another; a shared lock refuses writes there to its own opening too. The input of the program, a standard stream and the pipe of another program are `NotAFile`.
 
-In an async function `lockAsync()` and `lockSharedAsync()` wait for it, with a token last if they are given one
-(choice 1983): the lock is tried, and while another holds it the task waits on the clock, from 1 ms up to 10, and
+In an async function `lockAsync()` and `lockSharedAsync()` wait for it, with a token last if they are given one:
+the lock is tried, and while another holds it the task waits on the clock, from 1 ms up to 10, and
 tries again. A cancel ends the wait at once and no lock is taken after it; no thread is held while it waits, and
 the order in which programs waited is not kept. `tryLock`, `tryLockShared` and a reader's `unlock` wait for
-nothing and are called as they are; a writer's `unlockAsync` writes what it holds first (choice 1985).
+nothing and are called as they are; a writer's `unlockAsync` writes what it holds first.
 
 ```sg
 Result<void, IoError> main() {
@@ -550,7 +550,7 @@ on a reader `readLineAsync`, `readLineBytesAsync`, `readTextAsync`, `readBytesAs
 `buffered` and `consume` do not wait, and neither does a reader's `seek`, which asks the system where the
 file stands and reads nothing, nor its `info`: they are called as they are.
 
-The calls of the file system have async versions too (choice 1871), done on a thread of input and output
+The calls of the file system have async versions too, done on a thread of input and output
 while the task waits: `File.infoAsync`, `existsAsync`, `deleteAsync`, `moveAsync`, `replaceAsync`, `copyAsync`,
 `createTempAsync`, `createLinkAsync`, `createHardLinkAsync`, `readLinkAsync`, `linkInfoAsync`, `setPermissionsAsync`,
 `mapReadAsync` (written `await unsafe File.mapReadAsync(path)`), and `Directory.createAsync`, `createAllAsync`, `deleteAsync`, `deleteAllAsync`, `syncAsync`,
@@ -561,12 +561,11 @@ async function the calls without `Async` are an error here too, also through a f
 `Directory.current()` and `Directory.temp()` ask the process, not the disk, and are called as they are.
 
 A thread taken for each call costs a hand-over, as it costs `tokio::fs`. On Linux, compiled, `File.infoAsync`
-(and `existsAsync`, `Directory.existsAsync`), `File.openAsync`, `openRegularAsync` and a file reader's `readSomeAsync` are first
-tried on the task's own thread in the forms the kernel answers only from what it already holds: a path found from
-its cache alone (`openat2` with `RESOLVE_CACHED`), a read of what its cache holds (`preadv2` with `RWF_NOWAIT`).
-Where it would wait, or has neither (a kernel before 5.12, a filter of system calls, overlayfs and tmpfs, which
-have no `RWF_NOWAIT`), the call goes to the thread as before, so a disk that is slow still holds no task's thread
-(choice 1872). A file server answers a file it has served before without a hand-over.
+(and `existsAsync`, `Directory.existsAsync`), `File.openAsync`, `openRegularAsync` and a file reader's `readSomeAsync`
+first try to answer on the task's own thread from what the kernel already holds in its cache, and go to the thread
+only where the kernel would wait (and always before Linux 5.12, under a filter of system calls, and on overlayfs
+and tmpfs), so a slow disk still holds no task's thread, and a file server answers a file it has served before
+without a hand-over.
 
 ```sg
 async Result<void, IoError> main() {
@@ -596,9 +595,9 @@ false
 lent, never moved or closed: `ref Stdout` gives one to a function that takes a `ref StreamWriter`. `print(x)`
 writes to `Stdout` and `printError(x)` to `Stderr`. `Stdin` cannot `seek` (`NotSeekable`). Into a pipe whose
 reader is gone (`program | head`), `Stdout` and `Stderr` end the program as `print` and `printError` do: by
-`SIGPIPE` on Linux and macOS; on Windows `Stdout` ends it with 0 and `Stderr` gives the error (choice 2055).
+`SIGPIPE` on Linux and macOS; on Windows `Stdout` ends it with 0 and `Stderr` gives the error.
 
-`isTerminal()` tells whether a stream is a terminal (choice 1901), as C's `isatty` and Rust's `IsTerminal`
+`isTerminal()` tells whether a stream is a terminal, as C's `isatty` and Rust's `IsTerminal`
 do: a tool that writes bytes refuses a terminal, and one that colours its output colours it only there.
 Every reader and writer has it, and a file opened on `/dev/tty` is one; a connection and the pipes of
 another program never are. It moves nothing, so a `read` borrow asks it, and it does not wait, so an async
@@ -776,7 +775,7 @@ command line: each joins a name that came from **outside** to a folder it trusts
 text of such a name, but a text cannot show a link: `uploads/latest` may be a link to `/etc`, and may become one
 between the check and the opening.
 
-`Directory.openRoot(path)` holds the folder open and gives a `DirectoryRoot` (choices 2066 to 2071). A path given
+`Directory.openRoot(path)` holds the folder open and gives a `DirectoryRoot`. A path given
 to it is written with `/` and counted from the folder, and what it names is found from the folder's handle, part
 by part, so that it **stays inside**:
 
@@ -869,12 +868,8 @@ is a link that climbs out, and `/etc/passwd` starts at the root of the system: a
 file beside the folder is not read. `missing.html` is not there. A `\` is no part of a name under a root on any
 system.
 
-Under it: Linux asks the kernel to keep the path under the folder (`openat2` with `RESOLVE_BENEATH`), one call. On
-macOS a path without `..` is opened in one call that refuses every link (`O_NOFOLLOW_ANY`), and walked when a link is
-met. On Windows, and wherever the system has no such call, the path is walked: each folder on the way is opened by
-its name in the folder before it, a link is read and never followed by the system, and `..` goes back one step,
-taken only when what the system says is above is the very folder the walk came through. A name swapped for a link
-by another program while the path is walked is an error, never a way out.
+On Linux the kernel keeps the path under the folder in one call; elsewhere the path is walked part by part. A
+name swapped for a link by another program while the path is walked is an error, never a way out.
 
 On Windows a folder that holds an open file or folder is not renamed by anyone, and a link made to something that is
 not there yet is a link to a file, which Windows does not go through as a folder.

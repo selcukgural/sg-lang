@@ -230,8 +230,7 @@ last line is `exited with code 1`.
 runs, the rule above still holds: a `Process` that `tryWait` saw running is waited for as any other.
 
 `detach` lets the program go on after its `Process` and after this program. It is not stopped, and this
-program's runtime takes it away when it ends (on Linux a `pidfd` and on macOS a kqueue, watched by one thread
-of its own), so it does not stay behind as a program that has ended and was never asked how. The pipes it still
+program's runtime takes it away when it ends, so it does not stay behind as a program that has ended and was never asked how. The pipes it still
 holds are closed; a reader or a writer taken out before stays open. It stays in the group and the session of
 this program, so a terminal that closes still sends it `Hangup`.
 
