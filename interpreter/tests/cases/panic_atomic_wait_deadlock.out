@@ -1,0 +1,4 @@
+panic: every task waits, and nothing is left that could end a wait
+  --> panic_atomic_wait_deadlock.sg:6:5
+ 6 |     go.wait(0)
+   |     ^^^^^^^^^^

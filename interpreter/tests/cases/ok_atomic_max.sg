@@ -1,0 +1,56 @@
+// `fetchMax` and `fetchMin` on integers of each width and sign: each writes the larger or the
+// smaller of the value and its argument, and gives the value before, written over or not. Tasks
+// that each offer a part of the numbers leave the largest and the smallest of them all.
+void offer(int from, int count, shared atomic long most, shared atomic long least) {
+    for i in from..from + count {
+        // Every number in 0..4000 once over the tasks, spread out of order.
+        long value = (i * 7919) % 4000
+        _ = most.fetchMax(value)
+        _ = least.fetchMin(value, MemoryOrder.Relaxed)
+    }
+}
+
+void main() {
+    var a = atomic 5
+    print(a.fetchMax(9))
+    print(a.fetchMax(3))
+    print(a.fetchMin(4, MemoryOrder.AcquireRelease))
+    print(a.fetchMin(7, MemoryOrder.Release))
+    print(a.fetchMax(-2, MemoryOrder.Acquire))
+    print(a.load())
+
+    // The sign of the type decides which is larger: a signed byte runs from -128 to 127, an
+    // unsigned one from 0 to 255.
+    var small = atomic (sbyte)-1
+    print(small.fetchMax((sbyte)100))
+    print(small.fetchMin(sbyte.MinValue))
+    print(small.load())
+    var unsigned = atomic (byte)200
+    print(unsigned.fetchMax((byte)255))
+    print(unsigned.fetchMin((byte)0, MemoryOrder.SequentiallyConsistent))
+    print(unsigned.load())
+    var wide = atomic ulong.MaxValue
+    print(wide.fetchMin((ulong)1 << 63))
+    print(wide.fetchMax(ulong.MaxValue))
+    print(wide.load())
+    var deep = atomic long.MinValue
+    print(deep.fetchMax(long.MinValue + 1))
+    print(deep.fetchMin(long.MinValue))
+    print(deep.load())
+    var half = atomic (short)0
+    print(half.fetchMin(short.MinValue))
+    print(half.fetchMax(short.MaxValue, MemoryOrder.Relaxed))
+    print(half.load())
+    var mid = atomic (uint)7
+    print(mid.fetchMax(uint.MaxValue))
+    print(mid.fetchMin((uint)0))
+    print(mid.load())
+
+    var most = new shared atomic long.MinValue
+    var least = new shared atomic long.MaxValue
+    var first = Task.run(offer, 0, 2000, share most, share least)
+    var second = Task.run(offer, 2000, 2000, share most, share least)
+    first.wait()
+    second.wait()
+    print($"{most.load()} {least.load()}")
+}

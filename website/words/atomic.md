@@ -17,6 +17,9 @@ library: ../docs/library/tasks.md#atomic-t
 | `x.load()`, `x.store(v)` | reads it, writes it |
 | `x.fetchAdd(n)`, `x.exchange(v)` | changes it in one step, and gives the value before |
 | `x.compareExchange(expected, desired)` | writes only if it still holds `expected` |
+| `x.fetchMax(n)`, `x.fetchMin(n)` | keeps the larger or the smaller, and gives the value before |
+| `x.wait(old)` | sleeps while the value is `old`, until a notify finds it changed |
+| `x.notifyOne()`, `x.notifyAll()` | wakes a thread asleep in `wait` on it, or all of them |
 | `x.load(MemoryOrder.Acquire)` | with an order written last |
 
 ## What it means
@@ -24,6 +27,10 @@ library: ../docs/library/tasks.md#atomic-t
 An atomic value is changed by the processor in one step, so two tasks that change it at the same time never lose
 one of the changes. For a counter or a flag that is cheaper than a lock. Every method works through `read`, so
 tasks share one as a `shared atomic T` and need no `lock` around it.
+
+`wait` lets a thread sleep instead of spinning: it goes on once another task has changed the value and called
+`notifyOne` or `notifyAll`, and it looks again after every wake. A change without a notify wakes nobody. A
+thread holds its thread while it waits, so an async function waits with `await lock ... when` instead.
 
 Each operation is sequentially consistent unless an order is written last: `Relaxed`, `Acquire`, `Release`,
 `AcquireRelease` or `SequentiallyConsistent`, the variants of `MemoryOrder`. An order the operation cannot keep
@@ -125,6 +132,48 @@ void main() {
 `Release` on the store and `Acquire` on the load make what was written before the store seen after the load.
 `Atomic.spinLoop()` tells the processor the loop is waiting.
 
+### Sleeping until it changes
+
+```sg
+void finish(shared atomic bool done) {
+    done.store(true)
+    done.notifyAll()
+}
+
+void main() {
+    var done = new shared atomic false
+    var worker = Task.run(finish, share done)
+    done.wait(false)
+    print("the worker is done")
+    worker.wait()
+}
+```
+
+```text
+the worker is done
+```
+
+`done.wait(false)` sleeps while `done` is `false`. The worker writes `true` and then notifies, which wakes it.
+
+### The largest seen
+
+```sg
+void main() {
+    var peak = atomic 0
+    _ = peak.fetchMax(3)
+    _ = peak.fetchMax(9)
+    _ = peak.fetchMax(4)
+    print(peak.load())
+}
+```
+
+```text
+9
+```
+
+Each `fetchMax` keeps the larger of what is there and its argument, in one step, so tasks that report readings
+together never lose the largest.
+
 ## What the compiler refuses
 
 ### A change in two steps
@@ -159,6 +208,27 @@ error: `load` cannot keep the order `Release`
   --> example.sg:3:22
  3 |     print(count.load(MemoryOrder.Release))
    |                      ^^^^^^^^^^^^^^^^^^^
+```
+
+### Waiting in an async function
+
+```sg error
+async void watch(shared atomic int level) {
+    level.wait(0)
+}
+
+async void main() {
+    var level = new shared atomic 1
+    await watch(share level)
+}
+```
+
+```text
+error: an async function does not `wait` on an atomic value: that would hold the thread, which other tasks need, until the value changes
+  --> example.sg:2:11
+ 2 |     level.wait(0)
+   |           ^^^^
+  hint: `await lock ... when` waits for a condition without holding the thread
 ```
 
 ### A value the processor cannot change in one step

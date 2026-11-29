@@ -1,0 +1,5 @@
+error: `wait` cannot keep the order `Release`
+  a wait reads, so its order is `Relaxed`, `Acquire` or `SequentiallyConsistent`
+  --> error_atomic_wait_release.sg:3:19
+ 3 |     level.wait(0, MemoryOrder.Release)
+   |                   ^^^^^^^^^^^^^^^^^^^

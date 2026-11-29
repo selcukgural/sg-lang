@@ -201,7 +201,10 @@ impl<'p> Pass<'p> {
                 self.declared(*name_span, Kind::Block);
                 self.block(body);
             }
-            StmtKind::Lock { items, when, body, .. } => {
+            StmtKind::Lock { items, when, body, token, cancelled, .. } => {
+                if let Some(token) = token {
+                    self.expr(token);
+                }
                 for item in items {
                     self.expr(&item.value);
                     self.declared(item.name_span, Kind::Block);
@@ -210,6 +213,9 @@ impl<'p> Pass<'p> {
                     self.expr(when);
                 }
                 self.block(body);
+                if let Some(cancelled) = cancelled {
+                    self.block(cancelled);
+                }
             }
             StmtKind::Return(value) => {
                 if let Some(value) = value {

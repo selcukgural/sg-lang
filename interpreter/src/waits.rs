@@ -29,6 +29,8 @@ enum How {
     Await,
     /// It sends or receives on a channel, or goes over one with `for`.
     Channel,
+    /// It waits on an atomic value (`count.wait(old)`).
+    Atomic,
 }
 
 /// Why a function waits, or holds its thread.
@@ -337,6 +339,10 @@ fn channel_loops<'a>(block: &'a Block, each: &mut dyn FnMut(&'a Stmt)) {
                     channel_loops(els, each);
                 }
             }
+            StmtKind::Lock { body, cancelled: Some(cancelled), .. } => {
+                channel_loops(body, each);
+                channel_loops(cancelled, each);
+            }
             StmtKind::While { body, .. } | StmtKind::For { body, .. } | StmtKind::As { body, .. } | StmtKind::Unsafe(body) | StmtKind::Lock { body, .. } => channel_loops(body, each),
             _ => {}
         }
@@ -465,6 +471,7 @@ const RUN_APART: &str = "a function that does it runs on a thread of its own wit
 fn holding(expr: &Expr) -> Option<(Span, String)> {
     match &expr.kind {
         ExprKind::Method { callee: Callee::Wait, name_span, .. } => Some((*name_span, "`wait`".to_string())),
+        ExprKind::Method { callee: Callee::Atomic { op: AtomicOp::Wait, .. }, name_span, .. } => Some((*name_span, "`wait` on an atomic value".to_string())),
         // Inside the language's own module: `Command.run` and the others wait for the program.
         ExprKind::Call { callee: Callee::System(SystemCall::Run), name_span, .. } | ExprKind::Method { callee: Callee::System(SystemCall::Run), name_span, .. } => {
             Some((*name_span, "`System.run`".to_string()))
@@ -670,6 +677,9 @@ fn look(expr: &Expr, scan: &mut Body, taken: &mut Vec<(String, usize, Ty)>) {
         ExprKind::Method { callee: Callee::Chan(ChanCall::Send | ChanCall::Receive, _), name_span, .. } => {
             scan.itself.get_or_insert((*name_span, How::Channel));
         }
+        ExprKind::Method { callee: Callee::Atomic { op: AtomicOp::Wait, .. }, name_span, .. } => {
+            scan.itself.get_or_insert((*name_span, How::Atomic));
+        }
         // The calls of a `select` that is not awaited are those of a channel, seen above.
         ExprKind::Select { awaited: true, .. } => {
             scan.itself.get_or_insert((expr.span, How::Await));
@@ -854,8 +864,11 @@ pub(crate) fn walk_stmt<'a>(stmt: &'a Stmt, each: &mut dyn FnMut(&'a Expr), lock
             walk_expr(value, each, lock);
             walk_block(body, each, lock);
         }
-        StmtKind::Lock { items, when, body, .. } => {
+        StmtKind::Lock { items, when, body, token, cancelled, .. } => {
             lock(stmt);
+            if let Some(token) = token {
+                walk_expr(token, each, lock);
+            }
             for item in items {
                 walk_expr(&item.value, each, lock);
             }
@@ -863,6 +876,9 @@ pub(crate) fn walk_stmt<'a>(stmt: &'a Stmt, each: &mut dyn FnMut(&'a Expr), lock
                 walk_expr(when, each, lock);
             }
             walk_block(body, each, lock);
+            if let Some(cancelled) = cancelled {
+                walk_block(cancelled, each, lock);
+            }
         }
         StmtKind::Unsafe(body) => walk_block(body, each, lock),
         StmtKind::Return(value) => {
@@ -919,7 +935,13 @@ fn locks_in(block: &Block, waits: &HashMap<String, Why>, taken: &[(String, usize
 fn each_lock<'a>(block: &'a Block, each: &mut dyn FnMut(&'a Stmt)) {
     for stmt in block {
         match &stmt.kind {
-            StmtKind::Lock { .. } => each(stmt),
+            StmtKind::Lock { cancelled, .. } => {
+                each(stmt);
+                // The `cancelled` block runs without the locks: a `lock` in it is outermost.
+                if let Some(cancelled) = cancelled {
+                    each_lock(cancelled, each);
+                }
+            }
             StmtKind::If { then, els, .. } => {
                 each_lock(then, each);
                 if let Some(els) = els {
@@ -1000,6 +1022,11 @@ fn inside(body: &Block, waits: &HashMap<String, Why>, taken: &[(String, usize, T
                         .note(NO_WAIT)
                         .hint(format!("{name} before the block or after it")),
                 ),
+                ExprKind::Method { name_span, callee: Callee::Atomic { op: AtomicOp::Wait, .. }, .. } => Some(
+                    Diag::error(*name_span, "`wait` sleeps until an atomic value changes, and a `lock` block does not wait")
+                        .note(NO_WAIT)
+                        .hint("wait before the block or after it; `lock ... when` waits for a condition of the locked value"),
+                ),
                 ExprKind::Method { name, name_span, callee: Callee::Method { owner, .. }, .. } => called(&format!("{owner}.{name}"), *name_span, waits),
                 ExprKind::Call { callee: Callee::Static { owner, name }, name_span, .. } => called(&format!("{owner}.{name}"), *name_span, waits),
                 ExprKind::Call { name, name_span, callee: Callee::Plain, .. } => called(name, *name_span, waits),
@@ -1046,6 +1073,7 @@ fn static_waits(decl: &StaticDecl, scan: &Body, waits: &HashMap<String, Why>, ta
                 How::Wait => "waits for a task",
                 How::Await => "awaits a task",
                 How::Channel => "waits on a channel",
+                How::Atomic => "waits on an atomic value",
             };
             Diag::error(*span, format!("the value of the static `{name}` is found where it is first used, and this {what}"))
         }
@@ -1115,6 +1143,7 @@ fn explained(diag: Diag, name: &str, waits: &HashMap<String, Why>) -> Diag {
                     How::Wait => "waits for a task",
                     How::Await => "awaits a task",
                     How::Channel => "waits on a channel",
+                    How::Atomic => "waits on an atomic value",
                 };
                 let path = match chain.len() {
                     1 => format!("`{}` {what} here", chain[0]),

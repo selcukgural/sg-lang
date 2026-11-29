@@ -1,0 +1,5 @@
+error: `fetchMax` is not a method of `atomic double`
+  of two fractional numbers one may be NaN, which is neither the larger nor the smaller; a loop of `compareExchangeWeak` says which is kept
+  --> error_atomic_max_float.sg:3:15
+ 3 |     _ = level.fetchMax(2.0)
+   |               ^^^^^^^^

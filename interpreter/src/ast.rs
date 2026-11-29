@@ -875,6 +875,17 @@ pub enum AtomicOp {
     FetchAnd,
     FetchOr,
     FetchXor,
+    /// `fetchMax`: the larger of the value and the argument is written (2382).
+    FetchMax,
+    /// `fetchMin`: the smaller of the value and the argument is written (2382).
+    FetchMin,
+    /// `wait(old)`: the thread sleeps while the value is `old`, until a `notifyOne` or a
+    /// `notifyAll` of it finds it changed (2383).
+    Wait,
+    /// `notifyOne()`: wakes a thread that waits on the value, at least one.
+    NotifyOne,
+    /// `notifyAll()`: wakes every thread that waits on the value.
+    NotifyAll,
     /// `Atomic.fence(order)`
     Fence,
     /// `Atomic.compilerFence(order)`: an order for the compiler alone, as C's
@@ -899,6 +910,11 @@ impl AtomicOp {
             AtomicOp::FetchAnd => "fetchAnd",
             AtomicOp::FetchOr => "fetchOr",
             AtomicOp::FetchXor => "fetchXor",
+            AtomicOp::FetchMax => "fetchMax",
+            AtomicOp::FetchMin => "fetchMin",
+            AtomicOp::Wait => "wait",
+            AtomicOp::NotifyOne => "notifyOne",
+            AtomicOp::NotifyAll => "notifyAll",
             AtomicOp::Fence => "fence",
             AtomicOp::CompilerFence => "compilerFence",
             AtomicOp::SpinLoop => "spinLoop",
@@ -1593,7 +1609,10 @@ pub enum StmtKind {
     /// until `when` holds, which is computed under the locks with each name lent to read; a
     /// `lock` block on one of the values that ends wakes it to look again. `awaited`: written
     /// `await lock`, in an async function, where the task waits and its thread goes on.
-    Lock { items: Vec<LockItem>, when: Option<Box<Expr>>, awaited: bool, body: Block },
+    /// `lock a as x, b as y [when cond] { ... }`; with a token, `lock (read token) ... when cond
+    /// { ... } cancelled { ... }`: the wait gives up when the token is cancelled, and the
+    /// `cancelled` block runs instead, without the locks (2386).
+    Lock { items: Vec<LockItem>, when: Option<Box<Expr>>, awaited: bool, body: Block, token: Option<Box<Expr>>, cancelled: Option<Block> },
     Return(Option<Expr>),
     /// `break`, or `break outer`: leaves the loop named `outer` from a loop inside it.
     Break(Option<Label>),

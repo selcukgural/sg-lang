@@ -1,0 +1,4 @@
+void main() {
+    var peak = atomic 3
+    _ = peak.max(9)
+}

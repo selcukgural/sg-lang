@@ -1,0 +1,5 @@
+error: `notifyAll` takes 0 arguments, 1 given
+  `notifyAll()` takes no order: the wait it ends reads the value with its own
+  --> error_atomic_notify_order.sg:3:5
+ 3 |     level.notifyAll(MemoryOrder.Release)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

@@ -86,6 +86,7 @@ fn needs(expr: &Expr) -> Option<(Span, String)> {
                 Callee::Net(_) | Callee::NetAsync(_) => "the network is the system's".to_string(),
                 Callee::TaskRun => "`Task.run` starts a thread of the system".to_string(),
                 Callee::Wait => "`wait` waits for a thread of the system".to_string(),
+                Callee::Atomic { op: AtomicOp::Wait | AtomicOp::NotifyOne | AtomicOp::NotifyAll, .. } => "a thread that waits on an atomic value sleeps through the system".to_string(),
                 Callee::WhenAll | Callee::WhenAny | Callee::Delay(_) => "a task runs on the threads of the system".to_string(),
                 Callee::ProcessorCount => "it asks the system how many processors there are".to_string(),
                 Callee::Cancel(_) => "cancellation belongs to the tasks of the system".to_string(),

@@ -312,6 +312,16 @@ without one has not been looked at since 27 November 2026.
 
 ## Tasks, async and signals
 
+- **A hand-over through `wait` and `notifyOne`** (choices 2382-2388, against C on the system's own wait, best of
+  five runs): two tasks that hand a number back and forth, each waiting for the other, take 3.48 µs a round on
+  macOS against 2.64 µs for C on `os_sync_wait_on_address` (1.32 times; 3.32 against 2.83 µs at 10,000 rounds),
+  and 21.6 µs against 19.9 µs for C on `futex` in a Linux virtual machine (1.09 times). `lock ... when` takes
+  about as long as `wait` (3.53 and 21.8 µs). A wait sleeps in one of 256 places chosen by its address, each a
+  mutex and a condition of the system, where C sleeps on the address itself; the C has no count of sleeping
+  threads, which the panic of every task waiting needs. A candidate: the system's wait for a value of 4 bytes
+  (Linux) or of 4 and 8 (macOS, Windows), with a count of sleepers kept beside it for that panic. The next
+  measurement is against Zig. **Why:** our library.
+
 - **The count of waiting tasks, where a consumer of a `select` sleeps often** (choices 2002-2010, slice 193,
   macOS, against SG before the slice, the median of fifteen runs): two producers on threads and a consumer that
   takes their items with a `select` over two channels of 64 take 4 per cent longer (1,011 ms against 971 ms for

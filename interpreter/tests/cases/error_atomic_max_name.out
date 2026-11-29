@@ -1,0 +1,5 @@
+error: `atomic int` has no method `max`
+  --> error_atomic_max_name.sg:3:14
+ 3 |     _ = peak.max(9)
+   |              ^^^
+  hint: `fetchMax(value)`, which gives the value before

@@ -1,0 +1,5 @@
+error: `atomic int` has no method `notify`
+  --> error_atomic_notify_name.sg:3:11
+ 3 |     level.notify()
+   |           ^^^^^^
+  hint: `notifyOne()`, or `notifyAll()` for every thread that waits

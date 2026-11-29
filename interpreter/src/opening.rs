@@ -266,7 +266,10 @@ impl Opener<'_> {
                 self.block(body)?;
             }
             // A `shared locked` value is never `checked`: nothing here is opened.
-            StmtKind::Lock { items, when, body, .. } => {
+            StmtKind::Lock { items, when, body, token, cancelled, .. } => {
+                if let Some(token) = token {
+                    self.expr(token, Use::Value)?;
+                }
                 for item in items {
                     self.expr(&mut item.value, Use::Value)?;
                 }
@@ -274,6 +277,9 @@ impl Opener<'_> {
                     self.expr(when, Use::Value)?;
                 }
                 self.block(body)?;
+                if let Some(cancelled) = cancelled {
+                    self.block(cancelled)?;
+                }
             }
             StmtKind::Unsafe(body) => self.block(body)?,
             StmtKind::Return(Some(value)) => {

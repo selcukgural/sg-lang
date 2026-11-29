@@ -586,7 +586,7 @@ const C_LIBRARY: &[&str] = &[
 /// The runtime's C, every part of it, as `c_names_taken` reads it.
 const RUNTIME_PARTS: &[&str] = &[
     FREESTANDING_PRELUDE, FREESTANDING_RUNTIME, FREESTANDING_DIVISION, RUNTIME, RAW_RUNTIME, CLOCK_RUNTIME, FFI_RUNTIME, TABLE,
-    STATIC_RUNTIME, TEST_SUPPORT, SHARED_RUNTIME, TASK_RUNTIME, CHAN_RUNTIME, SELECT_RUNTIME, NET_RUNTIME, UDP_RUNTIME, SIGNALS_RUNTIME,
+    STATIC_RUNTIME, TEST_SUPPORT, SHARED_RUNTIME, TASK_RUNTIME, WHEN_TOLD_RUNTIME, CHAN_RUNTIME, SELECT_RUNTIME, NET_RUNTIME, UDP_RUNTIME, SIGNALS_RUNTIME,
     UDP_ASYNC_RUNTIME, NET_ASYNC_RUNTIME, PROCESS_PIPES_RUNTIME, PROCESS_ASYNC_RUNTIME, PROCESS_RUNTIME, FILES_RUNTIME, ROOT_RUNTIME, IO_RUNTIME,
     ASYNC_IO_RUNTIME, TEST_RUNNER, LEAKS,
 ];
@@ -2092,9 +2092,61 @@ __attribute__((unused)) static void sg_sleepers_tell(sg_sleepers* s, sg_cnd* c) 
    of it after it has woken what waits. */
 static inline void sg_outside_hold(void) { sg_live_up(); }
 static inline void sg_outside_end(void) { sg_live_down(NULL); }
+#if SG_ATOMIC_WAIT
+/* `wait` and the notifies of an atomic value (2385): the threads that wait sleep in one of 256
+   places, chosen by the address of the value, as parking_lot and libstdc++ keep them; values that
+   share a place share its condition, so a notify wakes every thread asleep there, and each looks
+   at its own value again. `waiters` lets a notify with nobody asleep there take no lock: the
+   waiter counts itself and then reads the value, the notifier wrote the value and then reads the
+   count, each with a full fence between, so one of the two always sees the other. */
+typedef struct { sg_mtx m; sg_cnd c; sg_sleepers s; int64_t waiters; } sg_aw_slot;
+static sg_aw_slot sg_aw_slots[256] = { [0 ... 255] = { SG_MTX_INIT, SG_CND_INIT, { 0, 0 }, 0 } };
+static inline sg_aw_slot* sg_aw_slot_of(const void* p) {
+    uintptr_t a = (uintptr_t)p;
+    return &sg_aw_slots[((a >> 3) ^ (a >> 11)) & 255];
+}
+/* Sleeps while the value is `old`, read with the order `o`; one asleep is counted with the
+   threads that wait (`sg_live_sleep`), so a program whose every task waits panics. */
+#define sg_atomic_wait(p, old, o, loc) ({ \
+    __typeof__(*(p)) sg_w_old_ = (old); \
+    if (__atomic_load_n(p, o) == sg_w_old_) { \
+        sg_aw_slot* sg_k_ = sg_aw_slot_of(p); \
+        sg_mtx_lock(&sg_k_->m); \
+        __atomic_add_fetch(&sg_k_->waiters, 1, __ATOMIC_SEQ_CST); \
+        __atomic_thread_fence(__ATOMIC_SEQ_CST); \
+        while (__atomic_load_n(p, o) == sg_w_old_) sg_sleepers_wait(&sg_k_->s, &sg_k_->c, &sg_k_->m, loc); \
+        __atomic_sub_fetch(&sg_k_->waiters, 1, __ATOMIC_RELAXED); \
+        sg_mtx_unlock(&sg_k_->m); \
+    } \
+    (void)0; })
+static inline void sg_atomic_notify(const void* p) {
+    sg_aw_slot* k = sg_aw_slot_of(p);
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+    if (__atomic_load_n(&k->waiters, __ATOMIC_RELAXED) == 0) return;
+    sg_mtx_lock(&k->m);
+    sg_sleepers_tell(&k->s, &k->c);
+    sg_mtx_unlock(&k->m);
+}
+#endif
 #define SG_LIVE_MAIN() (SG_LIBRARY ? (void)0 : sg_me_join(-1))
 #else
 #define SG_LIVE_MAIN() ((void)0)
+#endif
+/* `fetchMax` and `fetchMin` (2382): Clang's builtin, else a loop that writes only while the value
+   is still on the wrong side, its reads keeping the order of a failed compare and exchange. */
+#if defined(__has_builtin)
+#if __has_builtin(__atomic_fetch_max) && __has_builtin(__atomic_fetch_min)
+#define SG_FETCH_MAX_BUILTIN 1
+#endif
+#endif
+#if SG_FETCH_MAX_BUILTIN
+#define sg_fetch_max(p, v, o, f) __atomic_fetch_max(p, v, o)
+#define sg_fetch_min(p, v, o, f) __atomic_fetch_min(p, v, o)
+#else
+#define sg_fetch_max(p, v, o, f) ({ __typeof__(*(p)) sg_v_ = (v), sg_o_ = __atomic_load_n(p, f); \
+    while (sg_o_ < sg_v_ && !__atomic_compare_exchange_n(p, &sg_o_, sg_v_, 1, o, f)) {} sg_o_; })
+#define sg_fetch_min(p, v, o, f) ({ __typeof__(*(p)) sg_v_ = (v), sg_o_ = __atomic_load_n(p, f); \
+    while (sg_o_ > sg_v_ && !__atomic_compare_exchange_n(p, &sg_o_, sg_v_, 1, o, f)) {} sg_o_; })
 #endif
 /* `fetchAdd` and `fetchSub` that overflow: the value is written by then, and the panic ends the
    program. */
@@ -7035,6 +7087,117 @@ static void sg_tgroup_cut(sg_tgroup* g) {
     sg_mtx_lock(&g->m);
     sg_tgroup_cut_held(g);
     sg_mtx_unlock(&g->m);
+}
+"#;
+
+/// `lock (read token) ... when` (2386): after `TASK_RUNTIME`, which has the token and the clock, and
+/// `SHARED_RUNTIME`, which has the waits of `lock ... when`.
+const WHEN_TOLD_RUNTIME: &str = r#"
+/* `lock (read token) ... when` (2386): while it sleeps the wait is on the list of its token, and a
+   cancel wakes it to look at its condition once more and then give up. A thread links it for each
+   sleep; an async task once, in its frame, until the wait is over (`sg_when_told_done`). A token
+   that is `CancellationToken.None` is NULL: the wait is the one without a token. */
+typedef struct { sg_delay d; sg_cancel* token; sg_when* thread; bool linked; } sg_when_told;
+/* A cancel, under the clock's lock: the token has taken the wait off its list already. */
+static void sg_when_cut(sg_delay* d) {
+    sg_when_told* t = (sg_when_told*)d;
+    d->token = NULL;
+    if (t->thread) {
+        sg_mtx_lock(&t->thread->m);
+        t->thread->woken = true;
+        sg_live_tell(&t->thread->counted);
+        sg_cnd_signal(&t->thread->c);
+        sg_mtx_unlock(&t->thread->m);
+    } else {
+        SG_WAKE_PAUSE();
+        sg_wake(d->job);
+    }
+}
+static void sg_when_told_init(sg_when_told* t, sg_cancel* token) {
+    memset(t, 0, sizeof *t);
+    t->d.over = sg_when_cut;
+    t->d.at = -1;
+    t->token = token;
+}
+/* The wait goes on the list of its token: true when the token is cancelled already. */
+static bool sg_when_told_link(sg_when_told* t) {
+    t->linked = true;
+    sg_mtx_lock(&sg_clock_lock);
+    bool cancelled = t->token->cancelled;
+    if (!cancelled) {
+        sg_mtx_lock(&t->token->lock);
+        t->d.token = t->token;
+        t->d.prev = NULL;
+        t->d.next = t->token->first;
+        if (t->token->first) t->token->first->prev = &t->d;
+        t->token->first = &t->d;
+        sg_mtx_unlock(&t->token->lock);
+    }
+    sg_mtx_unlock(&sg_clock_lock);
+    return cancelled;
+}
+/* The wait is over: it leaves its token's list, unless a cancel took it off. */
+static void sg_when_told_done(sg_when_told* t) {
+    if (!t->linked) return;
+    t->linked = false;
+    sg_mtx_lock(&sg_clock_lock);
+    sg_delay* d = &t->d;
+    if (d->token) {
+        sg_mtx_lock(&d->token->lock);
+        if (d->prev) d->prev->next = d->next;
+        else d->token->first = d->next;
+        if (d->next) d->next->prev = d->prev;
+        sg_mtx_unlock(&d->token->lock);
+        d->token = NULL;
+    }
+    sg_mtx_unlock(&sg_clock_lock);
+}
+/* The condition fails, with the values locked, on a thread: true, with them still locked, when the
+   token is cancelled; else the thread sleeps until a `lock` block on one of them ends or the token
+   is cancelled, and takes them again. A token that can cancel ends the wait, so no panic says the
+   thread waits alone. */
+static bool sg_when_sleep_told(sg_when_link* links, void** values, int count, bool counted, const char* what, const char* hint, const char* loc, const char* at, sg_when_told* t) {
+    if (!t->token) {
+        sg_when_sleep(links, values, count, counted, what, hint, loc, at);
+        return false;
+    }
+    if (__atomic_load_n(&t->token->cancelled, __ATOMIC_ACQUIRE)) return true;
+    sg_when w;
+    sg_mtx_init(&w.m);
+    sg_cnd_init(&w.c);
+    w.woken = false;
+    w.counted = false;
+    t->thread = &w;
+    bool cancelled = sg_when_told_link(t);
+    if (!cancelled) {
+        sg_when_on(links, values, count, &w, false, what, hint, loc);
+        for (int i = 0; i < count; i++) sg_mtx_unlock(&sg_mutex_of(values[i])->m);
+        sg_mtx_lock(&w.m);
+        if (!w.woken) {
+            w.counted = sg_live_sleep(at);
+            while (!w.woken) sg_cnd_wait(&w.c, &w.m);
+        }
+        sg_mtx_unlock(&w.m);
+        sg_when_take(values, count);
+        sg_when_off(links, values, count);
+    }
+    sg_when_told_done(t);
+    t->thread = NULL;
+    sg_mtx_destroy(&w.m);
+    sg_cnd_destroy(&w.c);
+    return cancelled;
+}
+/* The same in an async task: true, with the values still locked, when the token is cancelled or
+   an exit with an error let the task go; else it waits as `sg_when_wait` does, linked to the token
+   until `sg_when_told_done`. */
+static bool sg_when_wait_told(sg_when_link* links, void** values, int count, bool counted, const char* what, const char* hint, const char* loc, const char* at, sg_when_told* t) {
+    if ((t->token && __atomic_load_n(&t->token->cancelled, __ATOMIC_ACQUIRE)) || sg_job_cut()) return true;
+    if (t->token && !t->linked) {
+        t->d.job = sg_job_now;
+        if (sg_when_told_link(t)) return true;
+    }
+    sg_when_wait(links, values, count, counted && !t->token, what, hint, loc, at);
+    return false;
 }
 "#;
 
@@ -17579,6 +17742,8 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
     let _ = writeln!(out, "#define SG_CLOSING {}", u8::from(emitter.made.contains("closing")));
     // `lock ... when`: a list of waiters in front of each `locked` value (see `sg_when_on`).
     let _ = writeln!(out, "#define SG_WHEN {}", u8::from(emitter.made.contains("when")));
+    // `wait` and the notifies of an atomic value: a table of waiters by address (2385).
+    let _ = writeln!(out, "#define SG_ATOMIC_WAIT {}", u8::from(emitter.made.contains("atomic wait")));
     // The reader of a connection is read the async way on the loop of the network.
     if emitter.made.contains("net") && emitter.made.contains("async io") {
         emitter.made.insert("net async".to_string());
@@ -17684,6 +17849,9 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
         // Without an operating system no program ends to report what it left.
         let _ = write!(out, "\n#define SG_TRACK {}", u8::from(checked && !prog.freestanding));
         out.push_str(SHARED_RUNTIME);
+    }
+    if emitter.made.contains("when told") {
+        out.push_str(WHEN_TOLD_RUNTIME);
     }
     out.push('\n');
     out.push_str(&emitter.types);
@@ -20414,7 +20582,10 @@ impl<'a> Emitter<'a> {
                 crate::waits::walk_expr(to, &mut each, &mut |_| {});
             }
             (StmtKind::ForEach { iter: value, .. } | StmtKind::As { value, .. }, false) => crate::waits::walk_expr(value, &mut each, &mut |_| {}),
-            (StmtKind::Lock { items, .. }, false) => {
+            (StmtKind::Lock { items, token, .. }, false) => {
+                if let Some(token) = token {
+                    crate::waits::walk_expr(token, &mut each, &mut |_| {});
+                }
                 for item in items {
                     crate::waits::walk_expr(&item.value, &mut each, &mut |_| {});
                 }
@@ -22361,7 +22532,7 @@ impl<'a> Emitter<'a> {
     /// the values ends (`sg_when_sleep` on a thread). An async function returns to wait instead,
     /// and comes back to its `SG_RESUME` mark before the locks are taken (`sg_when_wait`).
     #[allow(clippy::too_many_arguments)]
-    fn lock_when(&mut self, when: &'a Expr, at: Span, items: &[LockItem], reads: Vec<(Local, String)>, (links, values, count): (&str, &str, usize), awaited: bool, depth: usize, out: &mut String) -> Res<()> {
+    fn lock_when(&mut self, when: &'a Expr, at: Span, items: &[LockItem], reads: Vec<(Local, String)>, (links, values, count): (&str, &str, usize), awaited: bool, told: Option<(&str, &str)>, depth: usize, out: &mut String) -> Res<()> {
         let pad = "    ".repeat(depth);
         let inner = format!("{pad}    ");
         let text = |span: Span| self.sources.text[span.start..span.end].to_string();
@@ -22386,9 +22557,13 @@ impl<'a> Emitter<'a> {
         // The place of the wait, as the interpreter shows it, is the statement.
         let waits_at = self.loc(at);
         let args = format!("{links}, {values}, {count}, {counted}, {}, {}, {loc}, {waits_at}", c_string(&what), c_string(&hint));
-        let (wait, again) = match awaited {
-            true => (format!("{{ sg_when_wait({args}); return false; }}"), "if"),
-            false => (format!("sg_when_sleep({args});"), "while"),
+        // With a token (2386), the wait gives up when it is cancelled: `cut` is set, and the locks
+        // are still held.
+        let (wait, again) = match (awaited, told) {
+            (true, None) => (format!("{{ sg_when_wait({args}); return false; }}"), "if"),
+            (false, None) => (format!("sg_when_sleep({args});"), "while"),
+            (true, Some((told, cut))) => (format!("{{ if (sg_when_wait_told({args}, &{told})) {cut} = true; else return false; }}"), "if"),
+            (false, Some((told, cut))) => (format!("{{ if (sg_when_sleep_told({args}, &{told})) {{ {cut} = true; break; }} }}"), "while"),
         };
         if self.pre.is_empty() && self.post.is_empty() {
             let _ = writeln!(out, "{inner}{again} (!({cond})) {wait}");
@@ -22413,6 +22588,9 @@ impl<'a> Emitter<'a> {
                 }
             }
             let _ = writeln!(out, "{inner}{close}");
+        }
+        if let Some((told, _)) = told {
+            let _ = writeln!(out, "{inner}sg_when_told_done(&{told});");
         }
         if chained {
             self.scopes.pop();
@@ -22680,7 +22858,17 @@ impl<'a> Emitter<'a> {
             // more in the order of their addresses, and given back after the block and on every
             // way out of it (a `Local` whose drop line gives them back). The same value twice
             // is a panic at the second.
-            StmtKind::Lock { items, when, awaited, body } => {
+            StmtKind::Lock { items, when, awaited, body, token, cancelled } => {
+                // The token is lent before the locks are taken (2386).
+                let token = match token {
+                    Some(token) => {
+                        let value = self.value(token)?;
+                        let temp = self.temp();
+                        self.pre.push(format!("sg_cancel* {temp} = (*{value});"));
+                        Some(temp)
+                    }
+                    None => None,
+                };
                 let mut pointers = Vec::new();
                 let mut names = Vec::new();
                 let mut reads = Vec::new();
@@ -22715,6 +22903,7 @@ impl<'a> Emitter<'a> {
                 }
                 // `when`: the values in a list, and a link for each in the list of its waiters;
                 // an async function comes back to take the locks again.
+                let mut cancel: Option<(String, String)> = None;
                 let waits = match when {
                     Some(_) => {
                         self.made.extend(["when".to_string(), "tasks".to_string()]);
@@ -22723,6 +22912,14 @@ impl<'a> Emitter<'a> {
                         self.pre.push(format!("void* {values}[{count}];"));
                         for (at, pointer) in pointers.iter().enumerate() {
                             self.pre.push(format!("{values}[{at}] = {pointer};"));
+                        }
+                        if let Some(token) = &token {
+                            self.made.insert("when told".to_string());
+                            let (told, cut) = (self.temp(), self.temp());
+                            self.pre.push(format!("sg_when_told {told};"));
+                            self.pre.push(format!("sg_when_told_init(&{told}, {token});"));
+                            self.pre.push(format!("bool {cut} = false;"));
+                            cancel = Some((told, cut));
                         }
                         if *awaited {
                             self.resume_point(stmt.span);
@@ -22746,16 +22943,36 @@ impl<'a> Emitter<'a> {
                 // Named `lock`, which no variable can be: what it gives back is a lock.
                 self.scopes.push(vec![Local { name: "lock".to_string(), cname: String::new(), ty: Ty::Void, gone: false, drop: Some(give.clone()) }]);
                 let _ = writeln!(out, "{pad}{{");
+                let told = cancel.as_ref().map(|(told, cut)| (told.as_str(), cut.as_str()));
                 if let (Some(when), Some((links, values, count))) = (when, waits) {
-                    self.lock_when(when, stmt.span, items, reads, (&links, &values, count), *awaited, depth + 1, out)?;
+                    self.lock_when(when, stmt.span, items, reads, (&links, &values, count), *awaited, told, depth + 1, out)?;
                 }
-                self.block_with(body, depth + 1, out, names)?;
-                self.scopes.pop();
-                if !ends_by_leaving(body) {
-                    let _ = writeln!(out, "{pad}    {give}");
+                match (&cancel, cancelled) {
+                    // Cancelled first: the locks are let go, and `cancelled` runs after the block.
+                    (Some((_, cut)), Some(cancelled)) => {
+                        let _ = writeln!(out, "{pad}    if ({cut}) {{ {give} }} else {{");
+                        self.block_with(body, depth + 2, out, names)?;
+                        self.scopes.pop();
+                        if !ends_by_leaving(body) {
+                            let _ = writeln!(out, "{pad}        {give}");
+                        }
+                        let _ = writeln!(out, "{pad}    }}");
+                        self.release(kept, &format!("{pad}    "), out);
+                        let _ = writeln!(out, "{pad}}}");
+                        let _ = writeln!(out, "{pad}if ({cut}) {{");
+                        self.block(cancelled, depth + 1, out)?;
+                        let _ = writeln!(out, "{pad}}}");
+                    }
+                    _ => {
+                        self.block_with(body, depth + 1, out, names)?;
+                        self.scopes.pop();
+                        if !ends_by_leaving(body) {
+                            let _ = writeln!(out, "{pad}    {give}");
+                        }
+                        self.release(kept, &format!("{pad}    "), out);
+                        let _ = writeln!(out, "{pad}}}");
+                    }
                 }
-                self.release(kept, &format!("{pad}    "), out);
-                let _ = writeln!(out, "{pad}}}");
             }
             // A block of its own: what is declared in it ends with it.
             // A const of a block lies with the others, outside the functions.
@@ -27688,6 +27905,13 @@ impl<'a> Emitter<'a> {
             let gives = checker.ctype(&expr.ty, expr.span)?;
             Ok(format!("(ok ? ({gives}){{ .tag = 0, .u.v0 = {{ {e} }} }} : ({gives}){{ .tag = 1, .u.v1 = {{ {e} }} }})"))
         };
+        // A wait or a notify (2385): the table of waiters, and the count of threads asleep.
+        let parked = matches!(op, AtomicOp::Wait | AtomicOp::NotifyOne | AtomicOp::NotifyAll);
+        if parked {
+            self.made.insert("threads".to_string());
+            self.made.insert("atomic wait".to_string());
+        }
+        let waits_at = if op == AtomicOp::Wait { self.loc(expr.span) } else { String::new() };
         let code = match &item {
             Ty::Float(_) => match op {
                 AtomicOp::Load => format!("({{ {pointer} {ctype} r; __atomic_load({p}, &r, {o}); r; }})"),
@@ -27721,6 +27945,8 @@ impl<'a> Emitter<'a> {
                         let name = &op.name()[5..].to_lowercase();
                         format!("({{ {pointer} (bool)__atomic_fetch_{name}({p8}, (uint8_t){}, {o}); }})", values[0])
                     }
+                    AtomicOp::Wait => format!("({{ {pointer} sg_atomic_wait({p8}, (uint8_t){}, {o}, {waits_at}); }})", values[0]),
+                    AtomicOp::NotifyOne | AtomicOp::NotifyAll => format!("({{ {pointer} sg_atomic_notify({p8}); }})"),
                     _ => unreachable!("the checker adds nothing to a `bool`"),
                 }
             }
@@ -27755,6 +27981,14 @@ impl<'a> Emitter<'a> {
                     let name = op.name()[5..].to_lowercase();
                     format!("({{ {pointer} __atomic_fetch_{name}({p}, {}, {o}); }})", values[0])
                 }
+                // Clang's builtin is one instruction where the processor has one (`ldsmax` on
+                // arm64 with LSE); elsewhere, GCC among them, a loop of compare and exchange.
+                AtomicOp::FetchMax | AtomicOp::FetchMin => {
+                    let name = op.name()[5..].to_lowercase();
+                    format!("({{ {pointer} sg_fetch_{name}({p}, {}, {o}, {f}); }})", values[0])
+                }
+                AtomicOp::Wait => format!("({{ {pointer} sg_atomic_wait({p}, {}, {o}, {waits_at}); }})", values[0]),
+                AtomicOp::NotifyOne | AtomicOp::NotifyAll => format!("({{ {pointer} sg_atomic_notify({p}); }})"),
                 AtomicOp::Fence | AtomicOp::CompilerFence | AtomicOp::SpinLoop => unreachable!("written above"),
             },
         };

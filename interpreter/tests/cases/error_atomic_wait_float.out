@@ -1,0 +1,5 @@
+error: `wait` is not a method of `atomic double`
+  a fractional number may be NaN, which is not equal to itself, or -0, which is equal to 0: which change ends a wait would not be clear
+  --> error_atomic_wait_float.sg:3:11
+ 3 |     level.wait(0.5)
+   |           ^^^^

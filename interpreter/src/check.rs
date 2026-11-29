@@ -3386,7 +3386,7 @@ const MEMORY_ORDER: &str = "std.MemoryOrder";
 
 /// The methods of an `atomic T`.
 const ATOMIC_METHODS: &[&str] = &[
-    "load", "store", "exchange", "compareExchange", "compareExchangeWeak", "fetchAdd", "fetchSub", "wrappingFetchAdd", "wrappingFetchSub", "fetchAnd", "fetchOr", "fetchXor",
+    "load", "store", "exchange", "compareExchange", "compareExchangeWeak", "fetchAdd", "fetchSub", "wrappingFetchAdd", "wrappingFetchSub", "fetchAnd", "fetchOr", "fetchXor", "fetchMax", "fetchMin", "wait", "notifyOne", "notifyAll",
 ];
 
 /// Whether an `atomic T` of this `T` has the method.
@@ -3396,6 +3396,8 @@ fn atomic_takes(item: &Ty, method: &str) -> bool {
         "fetchAdd" | "fetchSub" => matches!(item, Ty::Int(_) | Ty::Float(_)),
         "wrappingFetchAdd" | "wrappingFetchSub" => matches!(item, Ty::Int(_)),
         "fetchAnd" | "fetchOr" | "fetchXor" => matches!(item, Ty::Int(_) | Ty::Bool),
+        "fetchMax" | "fetchMin" => matches!(item, Ty::Int(_)),
+        "wait" | "notifyOne" | "notifyAll" => matches!(item, Ty::Int(_) | Ty::Bool | Ty::Raw(_)),
         _ => false,
     }
 }
@@ -8147,7 +8149,20 @@ impl<'a> Checker<'a> {
                 self.borrows.opening = true;
                 self.block_with(body, &[], vec![(name.clone(), ty, *name_span)])?;
             }
-            StmtKind::Lock { items, when, awaited, body } => {
+            StmtKind::Lock { items, when, awaited, body, token, cancelled } => {
+                // `lock (read token) ... when ... { } cancelled { }` (2386): the token is lent
+                // before the locks are taken.
+                if let Some(token) = token {
+                    if when.is_none() {
+                        return Err(Diag::error(token.span, "a `lock` without `when` does not wait, so a token has no wait to cut")
+                            .hint("drop the token: `lock value as name { ... }`"));
+                    }
+                    if cancelled.is_none() {
+                        return Err(Diag::error(stmt_span, "a `lock` given a token has a `cancelled` block, which runs when the token is cancelled before the condition holds")
+                            .hint("`} cancelled { ... }` after the block, on the line of its `}`"));
+                    }
+                    self.token_arg(token)?;
+                }
                 if *awaited && !self.is_async {
                     return Err(Diag::error(stmt_span, "`await lock` is written in an async function")
                         .hint("here `lock ... when` waits without `await`: its thread sleeps until the condition holds"));
@@ -8251,12 +8266,21 @@ impl<'a> Checker<'a> {
                     })?;
                     self.pop_scope(true)?;
                 }
+                // With a token, the block and `cancelled` are two ways, as `if` and `else` are.
+                let before = self.moves();
+                let node = self.node();
+                if cancelled.is_some() {
+                    self.borrows.branches.push((node, 0));
+                }
                 // Each name borrows what its value holds, so the values stay where they are.
                 self.borrows.binds = loans;
                 self.borrows.opening = true;
                 self.lock_blocks.push(named);
                 let result = self.block_with(body, &[], binds);
                 self.lock_blocks.pop();
+                if cancelled.is_some() {
+                    self.borrows.branches.pop();
+                }
                 // A change through a name that is only read: said in the words of `readonly`.
                 result.map_err(|mut diag| {
                     let written = &self.src[diag.span.start..diag.span.end];
@@ -8269,6 +8293,28 @@ impl<'a> Checker<'a> {
                     }
                     diag
                 })?;
+                // `cancelled` runs without the locks and without the names.
+                if let Some(cancelled) = cancelled {
+                    let body_leaves = leaves(body, true);
+                    let after_body = self.moves();
+                    self.set_moves(&before);
+                    self.borrows.branches.push((node, 1));
+                    self.scopes.push(Scope::default());
+                    let result = self.block(cancelled, &[]);
+                    self.borrows.branches.pop();
+                    // A name of the `lock` used there: said why it is not seen.
+                    result.map_err(|diag| match items.iter().find(|item| diag.msg == format!("there is no variable named `{}`", item.name)) {
+                        Some(item) => diag.note(format!("`{}` names what is locked, and `cancelled` runs without the lock", item.name)),
+                        None => diag,
+                    })?;
+                    let cancelled_leaves = leaves(cancelled, true);
+                    self.pop_scope(!cancelled_leaves)?;
+                    match (body_leaves, cancelled_leaves) {
+                        (true, _) => {}
+                        (false, true) => self.set_moves(&after_body),
+                        (false, false) => self.merge_moves(&after_body),
+                    }
+                }
             }
             StmtKind::Unsafe(body) => {
                 self.enter_unsafe(stmt_span)?;
@@ -13904,6 +13950,8 @@ impl<'a> Checker<'a> {
                 AtomicOp::CompareExchange(_) => diag.note(format!("`{name}(expected, desired)`, then the order it keeps and the one it keeps when it fails, if not `SequentiallyConsistent`")),
                 AtomicOp::Load => diag.note("`load()`, or `load(MemoryOrder.Acquire)` with an order"),
                 AtomicOp::SpinLoop => diag,
+                AtomicOp::NotifyOne | AtomicOp::NotifyAll => diag.note(format!("`{name}()` takes no order: the wait it ends reads the value with its own")),
+                AtomicOp::Wait => diag.note("`wait(old)`, or `wait(old, MemoryOrder.Acquire)` with an order"),
                 _ if values == 0 => diag.note(format!("`Atomic.{name}()`, or `Atomic.{name}(MemoryOrder.Acquire)` with an order")),
                 _ => diag.note(format!("`{name}(value)`, or `{name}(value, MemoryOrder.Release)` with an order")),
             });
@@ -13943,6 +13991,11 @@ impl<'a> Checker<'a> {
             "fetchAnd" => AtomicOp::FetchAnd,
             "fetchOr" => AtomicOp::FetchOr,
             "fetchXor" => AtomicOp::FetchXor,
+            "fetchMax" => AtomicOp::FetchMax,
+            "fetchMin" => AtomicOp::FetchMin,
+            "wait" => AtomicOp::Wait,
+            "notifyOne" => AtomicOp::NotifyOne,
+            "notifyAll" => AtomicOp::NotifyAll,
             _ => {
                 let atomic = Ty::Atomic(Box::new(item.clone()));
                 let known: Vec<&str> = ATOMIC_METHODS.iter().copied().filter(|method| atomic_takes(item, method)).collect();
@@ -13954,6 +14007,8 @@ impl<'a> Checker<'a> {
                     ("set" | "write", _) => diag.hint("`store(value)`"),
                     ("swap", _) => diag.hint("`exchange(value)`, which gives the value before"),
                     ("compareAndSwap" | "compareAndSet" | "cas", _) => diag.hint("`compareExchange(expected, desired)`"),
+                    ("notify" | "wake" | "signal" | "wakeAll" | "broadcast", _) if !matches!(item, Ty::Float(_)) => diag.hint("`notifyOne()`, or `notifyAll()` for every thread that waits"),
+                    ("max" | "min", _) if matches!(item, Ty::Int(_)) => diag.hint(format!("`fetch{}{}(value)`, which gives the value before", name[..1].to_uppercase(), &name[1..])),
                     (_, Some(close)) => diag.hint(format!("`{close}`")),
                     (_, None) => diag.note(format!("methods: {}", known.join(", "))),
                 });
@@ -13965,6 +14020,9 @@ impl<'a> Checker<'a> {
                 (AtomicOp::FetchAdd(true) | AtomicOp::FetchSub(true), Ty::Float(_)) => diag.note("a fractional number does not wrap; `fetchAdd` and `fetchSub` add to it"),
                 (AtomicOp::FetchAdd(_) | AtomicOp::FetchSub(_), Ty::Bool) => diag.note("a `bool` is not a number; `fetchAnd`, `fetchOr` and `fetchXor` change it"),
                 (AtomicOp::FetchAnd | AtomicOp::FetchOr | AtomicOp::FetchXor, Ty::Float(_)) => diag.note("the bits of a fractional number are not taken one by one"),
+                (AtomicOp::FetchMax | AtomicOp::FetchMin, Ty::Float(_)) => diag.note("of two fractional numbers one may be NaN, which is neither the larger nor the smaller; a loop of `compareExchangeWeak` says which is kept"),
+                (AtomicOp::Wait | AtomicOp::NotifyOne | AtomicOp::NotifyAll, Ty::Float(_)) => diag.note("a fractional number may be NaN, which is not equal to itself, or -0, which is equal to 0: which change ends a wait would not be clear"),
+                (AtomicOp::FetchMax | AtomicOp::FetchMin, Ty::Bool) => diag.note("a `bool` is not a number; `fetchOr` keeps `true` and `fetchAnd` keeps `false`"),
                 (_, Ty::Raw(_)) => diag.note("an atomic pointer is loaded, stored, exchanged and compared: `load`, `store`, `exchange`, `compareExchange`"),
                 _ => diag,
             });
@@ -13972,8 +14030,15 @@ impl<'a> Checker<'a> {
         let (values, most) = match op {
             AtomicOp::Load => (0, 1),
             AtomicOp::CompareExchange(_) => (2, 2),
+            AtomicOp::NotifyOne | AtomicOp::NotifyAll => (0, 0),
             _ => (1, 1),
         };
+        // A thread that sleeps on the value holds its thread, which the tasks of async
+        // functions share (2384).
+        if op == AtomicOp::Wait && self.is_async {
+            return Err(Diag::error(name_span, "an async function does not `wait` on an atomic value: that would hold the thread, which other tasks need, until the value changes")
+                .hint("`await lock ... when` waits for a condition without holding the thread"));
+        }
         let orders = self.orders(op, args, values, most, span)?;
         for arg in args.iter_mut() {
             self.typed(arg, item)?;
@@ -13981,6 +14046,7 @@ impl<'a> Checker<'a> {
         let order = orders.first().map_or(Order::SequentiallyConsistent, |(order, _)| *order);
         let refused = match op {
             AtomicOp::Load if matches!(order, Order::Release | Order::AcquireRelease) => Some("a load reads, so its order is `Relaxed`, `Acquire` or `SequentiallyConsistent`"),
+            AtomicOp::Wait if matches!(order, Order::Release | Order::AcquireRelease) => Some("a wait reads, so its order is `Relaxed`, `Acquire` or `SequentiallyConsistent`"),
             AtomicOp::Store if matches!(order, Order::Acquire | Order::AcquireRelease) => Some("a store writes, so its order is `Relaxed`, `Release` or `SequentiallyConsistent`"),
             _ => None,
         };
@@ -14014,7 +14080,7 @@ impl<'a> Checker<'a> {
         };
         *callee = Callee::Atomic { op, order, failure };
         Ok(match op {
-            AtomicOp::Store => Ty::Void,
+            AtomicOp::Store | AtomicOp::Wait | AtomicOp::NotifyOne | AtomicOp::NotifyAll => Ty::Void,
             AtomicOp::CompareExchange(_) => Ty::Result(Box::new(item.clone()), Box::new(item.clone())),
             _ => item.clone(),
         })
@@ -17643,7 +17709,10 @@ fn changed_in<'b>(block: &'b Block, names: &mut Vec<&'b str>) {
                 taken_in(iter, names);
                 changed_in(body, names);
             }
-            StmtKind::Lock { items, when, body, .. } => {
+            StmtKind::Lock { items, when, body, token, cancelled, .. } => {
+                if let Some(token) = token {
+                    taken_in(token, names);
+                }
                 for item in items {
                     taken_in(&item.value, names);
                 }
@@ -17651,6 +17720,9 @@ fn changed_in<'b>(block: &'b Block, names: &mut Vec<&'b str>) {
                     taken_in(when, names);
                 }
                 changed_in(body, names);
+                if let Some(cancelled) = cancelled {
+                    changed_in(cancelled, names);
+                }
             }
             StmtKind::Unsafe(body) => changed_in(body, names),
             StmtKind::Return(Some(expr)) | StmtKind::Expr(expr) | StmtKind::Discard(expr) => taken_in(expr, names),
@@ -18536,6 +18608,8 @@ fn stmt_leaves(stmt: &Stmt, in_loop: bool) -> bool {
         StmtKind::Return(_) => true,
         StmtKind::Break(_) | StmtKind::Continue(_) => in_loop,
         StmtKind::If { then, els: Some(els), .. } => leaves(then, in_loop) && leaves(els, in_loop),
+        // A `lock` given a token runs its block or its `cancelled` block: it leaves when both do.
+        StmtKind::Lock { body, cancelled: Some(cancelled), .. } => leaves(body, in_loop) && leaves(cancelled, in_loop),
         StmtKind::As { body, .. } | StmtKind::Lock { body, .. } | StmtKind::Unsafe(body) => leaves(body, in_loop),
         StmtKind::While { cond, body, label, .. } => matches!(cond.kind, ExprKind::Bool(true)) && first_break(body, label.as_ref()).is_none(),
         StmtKind::Expr(expr) => never_returns(expr, in_loop),
@@ -18604,7 +18678,13 @@ fn breaks_of(block: &Block, label: Option<&str>, nested: bool) -> Option<Span> {
         StmtKind::For { from, to, body, .. } => breaks_in(from, label, nested).or_else(|| breaks_in(to, label, nested)).or_else(|| inner(body)),
         // The block of `as` is not a loop: a `break` in it leaves the loop around it.
         StmtKind::As { value, body, .. } => breaks_in(value, label, nested).or_else(|| breaks_of(body, label, nested)),
-        StmtKind::Lock { items, when, body, .. } => items.iter().find_map(|item| breaks_in(&item.value, label, nested)).or_else(|| when.as_ref().and_then(|when| breaks_in(when, label, nested))).or_else(|| breaks_of(body, label, nested)),
+        StmtKind::Lock { items, when, body, token, cancelled, .. } => token
+            .as_ref()
+            .and_then(|token| breaks_in(token, label, nested))
+            .or_else(|| items.iter().find_map(|item| breaks_in(&item.value, label, nested)))
+            .or_else(|| when.as_ref().and_then(|when| breaks_in(when, label, nested)))
+            .or_else(|| breaks_of(body, label, nested))
+            .or_else(|| cancelled.as_ref().and_then(|cancelled| breaks_of(cancelled, label, nested))),
         StmtKind::Unsafe(body) => breaks_of(body, label, nested),
         StmtKind::Expr(expr) | StmtKind::Return(Some(expr)) | StmtKind::Discard(expr) | StmtKind::Let { init: expr, .. } => breaks_in(expr, label, nested),
         StmtKind::Assign { target, value, .. } => breaks_in(target, label, nested).or_else(|| breaks_in(value, label, nested)),

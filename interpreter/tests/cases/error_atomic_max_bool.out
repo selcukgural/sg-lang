@@ -1,0 +1,5 @@
+error: `fetchMin` is not a method of `atomic bool`
+  a `bool` is not a number; `fetchOr` keeps `true` and `fetchAnd` keeps `false`
+  --> error_atomic_max_bool.sg:3:14
+ 3 |     _ = flag.fetchMin(true)
+   |              ^^^^^^^^

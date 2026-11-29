@@ -1,0 +1,5 @@
+error: a `lock` without `when` does not wait, so a token has no wait to cut
+  --> error_lock_token_no_when.sg:8:11
+ 8 |     lock (read source.token()) box as b {
+   |           ^^^^^^^^^^^^^^^^^^^
+  hint: drop the token: `lock value as name { ... }`
