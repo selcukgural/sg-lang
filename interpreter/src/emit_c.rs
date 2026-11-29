@@ -1093,11 +1093,14 @@ static void sg_start(int* argc, char*** argv) {
 #define sg_start(argc, argv) ((void)0)
 #endif
 #if !SG_FREESTANDING
-/* The program's `main` runs on a thread whose stack is 1 GB (choice 1821), as the interpreter runs
-   it: the system takes a page of it when it is first touched, so a stack that is not used costs
-   nothing. Where the system gives no such thread, `main` runs where it is. */
+/* The program's `main` runs on a thread whose stack is 1 GB less 1 MB (choices 1821, 2401), as the
+   interpreter runs it: the system takes a page of it when it is first touched, so a stack that is
+   not used costs nothing. Where the system gives no such thread, `main` runs where it is. Not a
+   whole 1 GB: macOS puts the first such stack at 0x7000000000, so its top was 0x7040000000, an odd
+   multiple of 1 GB, and on Apple's M3 two arrays on either side of such an address are read and
+   written up to seven times slower; 1 MB less keeps that address out of the stack. */
 #ifndef SG_MAIN_STACK
-#define SG_MAIN_STACK ((size_t)1 << 30)
+#define SG_MAIN_STACK (((size_t)1 << 30) - ((size_t)1 << 20))
 #endif
 typedef int (*sg_main_fn)(int, char**);
 typedef struct { sg_main_fn f; int argc; char** argv; int code; } sg_main_call;
@@ -1692,13 +1695,13 @@ __attribute__((always_inline, unused)) static inline void sg_probe_stack(size_t 
    reader/writer lock taken only one way, its condition variable and `_beginthreadex`. A lock is
    given back by the thread that took it, which a `lock` block, that never waits, makes sure of.
    A condition with a time waits on the monotonic clock (`sg_cnd_init_timed`); on Windows its
-   time is counted in milliseconds, rounded up. A thread has 1 GB of stack, as the main thread
-   has, reserved and taken a page at a time as it is used (choice 1821); 8 MB where the system
-   will not give that much. */
+   time is counted in milliseconds, rounded up. A thread has 1 GB less 1 MB of stack, as the main
+   thread has and for the same reason (`SG_MAIN_STACK`), reserved and taken a page at a time as
+   it is used (choices 1821, 2402); 8 MB where the system will not give that much. */
 #if SG_SYNC
 /* A test that needs a small stack builds with its own `-DSG_THREAD_STACK=...`. */
 #ifndef SG_THREAD_STACK
-#define SG_THREAD_STACK ((size_t)1 << 30)
+#define SG_THREAD_STACK (((size_t)1 << 30) - ((size_t)1 << 20))
 #endif
 #define SG_THREAD_STACK_SMALL ((size_t)8 << 20)
 #if defined(_WIN32)
