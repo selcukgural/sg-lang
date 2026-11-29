@@ -5630,6 +5630,12 @@ impl<'a, 'e> Interp<'a, 'e> {
                 Err(other) => Err(other),
             },
             ExprKind::Load(inner) => Ok(fresh(&owned(self.expr(inner, frame)?))),
+            // `Memory.offsetOf<T>(header.length)`: where each field of the path starts in the one
+            // that holds it, added up, as this machine lays them out.
+            ExprKind::SizeOf { path, .. } if !path.is_empty() => {
+                let offset: usize = path.iter().map(|step| raw::places(&step.owner, self.plain)[step.index].byte()).sum();
+                Ok(Value::Int(IntTy::Nint, offset as i128))
+            }
             ExprKind::SizeOf { align, of, .. } => {
                 let (size, alignment) = raw::layout(of, self.plain);
                 Ok(Value::Int(IntTy::Nint, if *align { alignment } else { size } as i128))

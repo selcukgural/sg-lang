@@ -1,0 +1,5 @@
+error: expected the name of a field, found `)`
+  --> error_offset_of_empty.sg:6:35
+ 6 |     print(Memory.offsetOf<Header>())
+   |                                   ^
+  hint: `Memory.offsetOf<Header>(field)`

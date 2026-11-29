@@ -1,0 +1,78 @@
+// `Memory.offsetOf<T>(field)`: how many bytes from the start of a `T` a field lies, as C lays
+// it out. A path reaches a field of a field; a union's fields all start at 0; a packed struct has
+// no padding. The interpreter and compiled code must give the same numbers.
+struct Header : Copyable {
+    ushort tag
+    uint length
+    byte kind
+    double weight
+}
+
+struct Packet : Copyable {
+    byte version
+    Header header
+    ushort[3] ports
+    long sum
+}
+
+union Word {
+    uint whole
+    byte[4] bytes
+}
+
+packed struct Wire : Copyable {
+    byte tag
+    uint length
+    Header header
+}
+
+align(64) struct Slot : Copyable {
+    long count
+}
+
+struct Slots : Copyable {
+    byte tag
+    Slot first
+    Slot second
+}
+
+// Bit fields that fill one unit of their type, laid out alike by every machine's compiler.
+struct Flags : Copyable {
+    uint low : 4
+    uint high : 28
+    ushort after
+}
+
+const assert(Memory.offsetOf<Header>(length) == 4, "length lies at byte 4")
+const assert(Memory.offsetOf<Packet>(header.weight) == Memory.offsetOf<Packet>(header) + Memory.offsetOf<Header>(weight))
+
+void main() {
+    print(Memory.offsetOf<Header>(tag))
+    print(Memory.offsetOf<Header>(length))
+    print(Memory.offsetOf<Header>(kind))
+    print(Memory.offsetOf<Header>(weight))
+    print(Memory.offsetOf<Packet>(header))
+    print(Memory.offsetOf<Packet>(header.length))
+    print(Memory.offsetOf<Packet>(ports))
+    print(Memory.offsetOf<Packet>(sum))
+    print(Memory.offsetOf<Word>(whole))
+    print(Memory.offsetOf<Word>(bytes))
+    print(Memory.offsetOf<Wire>(length))
+    print(Memory.offsetOf<Wire>(header.weight))
+    print(Memory.offsetOf<Slots>(first))
+    print(Memory.offsetOf<Slots>(second.count))
+    print(Memory.offsetOf<Flags>(after))
+    // The third port, by the offset of the array and the size of an item.
+    nint third = Memory.offsetOf<Packet>(ports) + 2 * Memory.sizeOf<ushort>()
+    print(third)
+    // A field written through the bytes of raw memory, where C would have put it.
+    unsafe {
+        var packets = Memory.allocate<Packet>(2)
+        var bytes = (raw byte)packets
+        var at = Memory.sizeOf<Packet>() + Memory.offsetOf<Packet>(header.length)
+        Memory.writeUnaligned((raw uint)(bytes + at), 0xdeadbeef)
+        print(packets[1].header.length == 0xdeadbeef)
+        print(packets[0].header.length)
+        Memory.free(packets)
+    }
+}

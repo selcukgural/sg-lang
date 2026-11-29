@@ -1,0 +1,4 @@
+error: `secret` is not public: it stays inside the `layout` module
+  --> error_offset_of_hidden.sg:4:35
+ 4 |     print(Memory.offsetOf<Record>(secret))
+   |                                   ^^^^^^

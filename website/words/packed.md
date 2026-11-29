@@ -12,6 +12,7 @@ learn: ../docs/learn/book/11-c.md#cs-types
 |---|---|
 | `packed struct Header { ... }` | a struct whose fields lie one after another, with no gap |
 | `Memory.sizeOf<Header>()`, `Memory.alignOf<Header>()` | the sum of the sizes of its fields, and 1 |
+| `Memory.offsetOf<Header>(size)` | the byte a field starts at: the sizes of the fields before it |
 | `header.size += 1` | a field read, written and changed as in any struct |
 | `var size = header.size` | a field copied out, where a borrow of it would be wanted |
 | `ref header.flags` | a field of one byte, lent as usual |
@@ -62,6 +63,7 @@ packed struct Tight {
 void main() {
     print($"{Memory.sizeOf<Loose>()} {Memory.alignOf<Loose>()}")
     print($"{Memory.sizeOf<Tight>()} {Memory.alignOf<Tight>()}")
+    print($"{Memory.offsetOf<Loose>(port)} {Memory.offsetOf<Tight>(port)}")
     var t = Tight { kind = 1, length = 4000000000, port = 8080 }
     t.length += 1
     print($"{t.kind} {t.length} {t.port}")
@@ -71,11 +73,13 @@ void main() {
 ```text
 12 4
 7 1
+8 5
 1 4000000001 8080
 ```
 
 `Loose` keeps `length` at a multiple of four, so three bytes stay empty after `kind`, and two more at the end
-make the size a multiple of four. `Tight` is the seven bytes of its fields. `+=` works on its fields as on any
+make the size a multiple of four. `Tight` is the seven bytes of its fields. `Memory.offsetOf` shows where `port`
+starts: at byte 8 after the gap, and at byte 5 with none. `+=` works on its fields as on any
 other.
 
 ### A file header

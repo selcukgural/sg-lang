@@ -1,0 +1,10 @@
+// `Memory.offsetOf` names fields: an item of an array is found from the offset of the array.
+struct Packet {
+    byte version
+    ushort[3] ports
+}
+
+void main() {
+    var i = 2
+    print(Memory.offsetOf<Packet>(ports[i + 1]))
+}

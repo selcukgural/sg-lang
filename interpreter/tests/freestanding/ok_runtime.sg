@@ -26,6 +26,15 @@ struct Node {
     int value
 }
 
+// Where a field lies, as the C compiler of the target lays it out.
+struct Frame {
+    byte tag
+    Point origin
+    double weight
+}
+
+const assert(Memory.offsetOf<Frame>(origin.y) == 8, "y lies at byte 8")
+
 void say(string text) {
     var bytes = text.asBytes()
     unsafe board_write(bytes.pointer(), (nuint)bytes.length())
@@ -55,6 +64,7 @@ export void start() {
     var first = new shared Node { value = 41 }
     var other = share first
     say($"{other.value + 1}".toString())
+    say($"{Memory.offsetOf<Frame>(origin.y)} {Memory.offsetOf<Frame>(weight)}".toString())
     atomic int count = atomic 0
     _ = count.fetchAdd(5)
     say($"{count.load()}".toString())

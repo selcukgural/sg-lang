@@ -1,0 +1,4 @@
+error: `length` is a `uint`, which has no fields
+  --> error_offset_of_no_fields.sg:8:42
+ 8 |     print(Memory.offsetOf<Header>(length.low))
+   |                                          ^^^

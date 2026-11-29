@@ -1,0 +1,5 @@
+error: where a field lies differs from machine to machine, and a const holds the same value on every one
+  --> error_offset_of_const.sg:7:23
+ 7 | const nint LengthAt = Memory.offsetOf<Header>(length)
+   |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  hint: check it with `const assert(Memory.offsetOf<Header>(length) == ...)`, or find it when the program runs

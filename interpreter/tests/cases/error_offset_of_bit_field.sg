@@ -1,0 +1,9 @@
+// A bit field has no address, so no byte where it starts.
+struct Flags {
+    uint version : 4
+    uint length : 28
+}
+
+void main() {
+    print(Memory.offsetOf<Flags>(length))
+}

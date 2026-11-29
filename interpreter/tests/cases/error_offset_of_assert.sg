@@ -1,0 +1,10 @@
+// A layout a file expects, checked before the program runs.
+struct Header {
+    byte tag
+    uint length
+}
+
+const assert(Memory.offsetOf<Header>(length) == 1, "length follows the tag")
+
+void main() {
+}

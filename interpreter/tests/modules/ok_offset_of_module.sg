@@ -1,0 +1,6 @@
+use layout
+
+void main() {
+    print(Memory.offsetOf<Record>(tag))
+    print(Memory.offsetOf<layout.Record>(tag))
+}

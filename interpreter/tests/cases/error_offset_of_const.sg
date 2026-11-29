@@ -1,0 +1,11 @@
+// Where a field lies differs from machine to machine; a const holds the same value on every one.
+struct Header {
+    ushort tag
+    uint length
+}
+
+const nint LengthAt = Memory.offsetOf<Header>(length)
+
+void main() {
+    print(LengthAt)
+}

@@ -1,0 +1,3 @@
+void main() {
+    print(Memory.offsetOf<int>(low))
+}
