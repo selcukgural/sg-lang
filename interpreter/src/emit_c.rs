@@ -8490,9 +8490,10 @@ const SIGNALS_RUNTIME: &str = r#"
 /* The kinds, in the order of the variants of `Signal`, and last `SIGSTOP`, which is no variant:
    `Signals.stopSelf` raises it, and nothing listens for it. Windows has no numbers of its own:
    those of Linux stand for them, for `Process.signal`, where only those that leave a running
-   program as it is are told apart (`sg_proc_inert`). */
+   program as it is are told apart (`sg_proc_inert`). On Windows only `Process.signal` reads them,
+   and a program that never calls it has the table unread. */
 #if defined(_WIN32)
-static const int sg_sig_numbers[SG_SIG_KINDS] = { 2, 15, 1, 3, 10, 12, 28, 20, 18, 21, 22, 17, 14, 19 };
+__attribute__((unused)) static const int sg_sig_numbers[SG_SIG_KINDS] = { 2, 15, 1, 3, 10, 12, 28, 20, 18, 21, 22, 17, 14, 19 };
 #else
 static const int sg_sig_numbers[SG_SIG_KINDS] = { SIGINT, SIGTERM, SIGHUP, SIGQUIT, SIGUSR1, SIGUSR2, SIGWINCH,
                                                   SIGTSTP, SIGCONT, SIGTTIN, SIGTTOU, SIGCHLD, SIGALRM, SIGSTOP };
