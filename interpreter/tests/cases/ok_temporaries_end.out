@@ -1,0 +1,82 @@
+a call after a lent one
+  look lent
+  note after lent
+  lent ends
+a method on one, then a call
+  note after receiver
+  receiver ends
+a field of one
+  note after holder
+  holder ends
+a list of them
+  note after the list
+  in a list ends
+handed over: it ends where the method does
+  finish handed
+  handed ends
+  pass passed
+  passed ends
+  note after passed
+  passed+ ends
+three, newest first
+  look first
+  look second
+  look third
+  third ends
+  second ends
+  first ends
+a formatted text
+  note after formatted
+  formatted and 2
+  formatted ends
+return and try
+  look return
+  note after return
+  return ends
+  local of return ends
+  fails try
+  try ends
+  local of try ends
+across an await
+  look awaited
+  note after await awaited
+  awaited ends
+the test of an if
+  look if test
+  if test ends
+  in the block
+the test of a while
+  look while test
+  while test ends
+  in the round
+  look while test
+  while test ends
+  in the round
+  look while test
+  while test ends
+the right side of &&
+  note left
+  right ends
+  note after right
+an arm of ?:
+  look then
+  then ends
+  note after the arm
+an arm of a match
+  look arm
+  arm ends
+  note after the match
+the subject of a match
+  seven
+  subject ends
+the right side of ??
+  left of ?? ends
+  note after ??
+what a for goes over
+  for ends
+  item 1
+  item 2
+a?.b
+  chained ends
+  note after the chain
+total 59

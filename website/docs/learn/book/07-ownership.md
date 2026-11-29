@@ -639,7 +639,13 @@ close a
 ```
 
 Values that end together end in the reverse order of their names. A `Disposable` value is kept for its end, so
-`a` needs no use. The program never calls `dispose` itself, so it cannot run twice:
+`a` needs no use.
+
+A value with no name, made for one use, ends at the end of its statement, newest first: in
+`var n = look(read open("e")) + count()`, `count` runs before `e` closes. Sooner in a few places: the test of an
+`if` or a `while` ends before the block, and a part that runs only sometimes (the right side of `&&` and `||`, an
+arm of `?:` or of a `match`, the right side of `??`) ends where that part does. One handed over by value, as
+`c` above, ends where the function that took it does. The program never calls `dispose` itself, so it cannot run twice:
 
 ```sg error
 struct Connection : Disposable {

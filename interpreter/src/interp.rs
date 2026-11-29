@@ -2447,6 +2447,13 @@ fn strip(mut value: Value) -> Value {
     value
 }
 
+/// The values with no name made since `mark` let go, newest first (choice 2351).
+fn end_temps(frame: &mut Frame, mark: usize) {
+    while frame.temps.len() > mark {
+        drop(frame.temps.pop());
+    }
+}
+
 /// The value behind any borrows, pointers and `shared` values.
 fn owned(mut value: Value) -> Value {
     while let Some(target) = behind(&value) {
@@ -2783,6 +2790,12 @@ struct Frame {
     /// The items each borrow held apart from another took (choices 2011-2015), by where it is
     /// written: the first and the end.
     windows: Vec<((usize, usize), (i128, i128))>,
+    /// The values with no name that the statement running made and lent (a receiver, a
+    /// `read make()`, the struct a field is read from), in the order they were made. They
+    /// end with the statement, newest first, as in compiled code (choices 2348, 2351);
+    /// sooner after the test of an `if` or a `while`, the collection of a `for`, and a part
+    /// that runs only sometimes (2349).
+    temps: Vec<Cell>,
 }
 
 /// The names of one block, in the order they were declared. They end in the reverse order
@@ -3044,7 +3057,7 @@ fn run_each_test<'a>(interp: &mut Interp<'a, '_>, prog: &'a Program, sources: &c
         interp.io.test_err.borrow_mut().clear();
         open_streams();
         let first = LIVE.with(|live| live.borrow().next);
-        let mut frame = Frame { scopes: vec![Scope::default()], windows: Vec::new() };
+        let mut frame = Frame { scopes: vec![Scope::default()], windows: Vec::new(), temps: Vec::new() };
         let ended = match interp.block(&test.body, &mut frame) {
             Ok(Flow::Return(value)) | Err(Unwind::Return(value)) => Ok(value),
             Ok(_) => Ok(Value::Void),
@@ -3484,7 +3497,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                         .into());
                 }
                 self.consts.finding.borrow_mut().push(name.to_string());
-                let found = self.expr(init, &mut Frame { scopes: vec![Scope::default()], windows: Vec::new() });
+                let found = self.expr(init, &mut Frame { scopes: vec![Scope::default()], windows: Vec::new(), temps: Vec::new() });
                 self.consts.finding.borrow_mut().pop();
                 owned(found?)
             }
@@ -3979,7 +3992,11 @@ impl<'a, 'e> Interp<'a, 'e> {
         let func = self.methods[owner][name];
         // The receiver is lent or handed over without `read` / `ref` at the call.
         let mark = self.guards.len();
+        let temps = frame.temps.len();
         let mut target = self.place(recv, frame)?;
+        // A receiver with no name handed over is the method's alone: it ends where the method
+        // does, not with the statement.
+        let made = frame.temps.len() > temps && frame.temps.last().is_some_and(|last| Rc::ptr_eq(last, &target));
         // `read FolderRef this`: the method takes the value that holds the struct.
         loop {
             let next = match &*target.borrow() {
@@ -3993,6 +4010,7 @@ impl<'a, 'e> Interp<'a, 'e> {
         let this = match this {
             // A receiver handed over leaves its place empty, as an argument does.
             This::Value if recv.moved && matches!(&*target.borrow(), Value::Struct(..)) => target.replace(Value::Null),
+            This::Value if made && frame.temps.last().is_some_and(|last| Rc::ptr_eq(last, &target)) => target.replace(Value::Null),
             This::Value => fresh(&target.borrow()),
             This::Read | This::Ref => Value::Borrow(target),
         };
@@ -4827,7 +4845,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                 .note(format!("last called: `{}`", func.name))
                 .into());
         }
-        let mut frame = Frame { scopes: vec![Scope::default()], windows: Vec::new() };
+        let mut frame = Frame { scopes: vec![Scope::default()], windows: Vec::new(), temps: Vec::new() };
         if let Some(this) = this {
             frame.declare("this", this);
         }
@@ -4895,12 +4913,27 @@ impl<'a, 'e> Interp<'a, 'e> {
         // What the test of an `if` or a `while` made and let go ends before the block runs.
         self.disposals()?;
         let mark = self.guards.len();
+        let temps = frame.temps.len();
         let flow = self.stmt_in(stmt, frame);
         self.guards.truncate(mark);
+        // What the statement made with no name ends with it, newest first (2348, 2351); on a
+        // way out (`return`, `try`) before the names of the function.
+        end_temps(frame, temps);
         if flow.is_ok() {
             self.disposals()?;
         }
         flow
+    }
+
+    /// The values with no name made since `mark` end here, newest first, and what they hold
+    /// of `Disposable` types is disposed of now: after the test of an `if` or a `while`, the
+    /// collection of a `for`, and a part that runs only sometimes (choice 2349).
+    fn settle(&mut self, frame: &mut Frame, mark: usize) -> Res<()> {
+        if frame.temps.len() == mark {
+            return Ok(());
+        }
+        end_temps(frame, mark);
+        self.disposals()
     }
 
     /// Runs `dispose` on the values of `Disposable` types that their last owner let go, in
@@ -5060,7 +5093,10 @@ impl<'a, 'e> Interp<'a, 'e> {
         {
             // The scope holds the names of an `is` pattern in the condition.
             frame.scopes.push(Scope::default());
-            let flow = if self.condition(cond, frame)? {
+            let temps = frame.temps.len();
+            let test = self.condition(cond, frame)?;
+            self.settle(frame, temps)?;
+            let flow = if test {
                 self.block(then, frame)?
             } else if let Some(els) = els {
                 self.block(els, frame)?
@@ -5084,7 +5120,10 @@ impl<'a, 'e> Interp<'a, 'e> {
                 // What the condition lent for the names it gave ends with the round.
                 self.guards.truncate(mark);
                 frame.scopes.push(Scope::default());
-                let flow = match self.condition(cond, frame)? {
+                let temps = frame.temps.len();
+                let test = self.condition(cond, frame)?;
+                self.settle(frame, temps)?;
+                let flow = match test {
                     true => loop_flow(self.block(body, frame))?,
                     false => {
                         // `while r is not Ok(value) { ... }`: the code after it sees `value`.
@@ -5108,9 +5147,11 @@ impl<'a, 'e> Interp<'a, 'e> {
     fn stmt_for(&mut self, stmt: &'a Stmt, frame: &mut Frame) -> Res<Flow> {
         let StmtKind::For { var, from, to, body, reversed, label, .. } = &stmt.kind else { unreachable!() };
         {
+            let temps = frame.temps.len();
             let (Value::Int(ty, start), Value::Int(_, end)) = (self.expr(from, frame)?, self.expr(to, frame)?) else {
                 unreachable!("the checker makes range bounds integers")
             };
+            self.settle(frame, temps)?;
             let depth = frame.scopes.len();
             let rounds: Box<dyn Iterator<Item = _>> = if *reversed { Box::new((start..end).rev()) } else { Box::new(start..end) };
             for i in rounds {
@@ -5135,10 +5176,12 @@ impl<'a, 'e> Interp<'a, 'e> {
             // A const is gone over where it is, each item copied as it comes: an array of
             // 64 MB of `embed` is not copied whole first (#45).
             let constant = matches!(iter.kind, ExprKind::Const(_));
+            let temps = frame.temps.len();
             let collection = match constant {
                 true => owned(self.place(iter, frame)?.borrow().clone()),
                 false => owned(self.expr(iter, frame)?),
             };
+            self.settle(frame, temps)?;
             // A loop handed the collection owns its items one by one: each ends with its
             // turn, as in compiled code, and not with the collection.
             let owns = by.is_none() && !constant && (iter.moved || !iter.is_place());
@@ -5238,6 +5281,15 @@ impl<'a, 'e> Interp<'a, 'e> {
             self.lock_ended(&keys);
             flow
         }
+    }
+
+    /// A part of an expression that runs only sometimes: what it makes with no name ends
+    /// with it (choice 2349).
+    fn part(&mut self, expr: &'a Expr, frame: &mut Frame) -> Res<Value> {
+        let temps = frame.temps.len();
+        let value = self.expr(expr, frame)?;
+        self.settle(frame, temps)?;
+        Ok(value)
     }
 
     fn condition(&mut self, cond: &'a Expr, frame: &mut Frame) -> Res<bool> {
@@ -5345,7 +5397,12 @@ impl<'a, 'e> Interp<'a, 'e> {
                     _ => unreachable!("the checker only lets text, lists and maps be indexed"),
                 }
             }
-            _ => Ok(cell(self.expr(expr, frame)?)),
+            // A value with no name lives until its statement ends (choice 2348).
+            _ => {
+                let slot = cell(self.expr(expr, frame)?);
+                frame.temps.push(slot.clone());
+                Ok(slot)
+            }
         }
     }
 
@@ -5488,7 +5545,7 @@ impl<'a, 'e> Interp<'a, 'e> {
             ExprKind::Coalesce { on_result: false, .. } => self.coalesce_value(expr, frame),
             ExprKind::Coalesce { left, right, on_result: true } => match self.expr(left, frame)? {
                 Value::Enum(_, 0, fields) => Ok(fields[0].borrow().clone()),
-                _ => self.expr(right, frame),
+                _ => self.part(right, frame),
             },
             ExprKind::Try { .. } => self.try_value(expr, frame),
             ExprKind::Return(value) => {
@@ -5511,9 +5568,12 @@ impl<'a, 'e> Interp<'a, 'e> {
                 let depth = frame.scopes.len();
                 frame.scopes.push(Scope::default());
                 let arm = if self.condition(cond, frame)? { then } else { els };
+                let temps = frame.temps.len();
                 let value = self.expr(arm, frame);
                 frame.scopes.truncate(depth);
-                value
+                let value = value?;
+                self.settle(frame, temps)?;
+                Ok(value)
             }
             // `await f(x)` of an async function runs it here, as part of this task.
             ExprKind::Await(..) => self.await_value(expr, frame),
@@ -5723,7 +5783,10 @@ impl<'a, 'e> Interp<'a, 'e> {
             if left_value == (*op == BinOp::Or) {
                 return Ok(Value::Bool(left_value));
             }
-            Ok(Value::Bool(self.condition(right, frame)?))
+            let temps = frame.temps.len();
+            let right = self.condition(right, frame)?;
+            self.settle(frame, temps)?;
+            Ok(Value::Bool(right))
         }
     }
 
@@ -6021,7 +6084,7 @@ impl<'a, 'e> Interp<'a, 'e> {
         {
             let value = self.expr(left, frame)?;
             if matches!(strip(value.clone()), Value::Null) {
-                self.expr(right, frame)
+                self.part(right, frame)
             } else {
                 Ok(value)
             }
@@ -6104,7 +6167,12 @@ impl<'a, 'e> Interp<'a, 'e> {
                 }
                 let chosen = fits
                     && match &arm.guard {
-                        Some(guard) => self.condition(guard, frame)?,
+                        Some(guard) => {
+                            let temps = frame.temps.len();
+                            let test = self.condition(guard, frame)?;
+                            self.settle(frame, temps)?;
+                            test
+                        }
                         None => true,
                     };
                 if chosen {
@@ -6116,11 +6184,15 @@ impl<'a, 'e> Interp<'a, 'e> {
                             Flow::Return(value) => return Err(Unwind::Return(value)),
                         }
                     }
+                    // An arm runs only sometimes: what its value made with no name ends with it
+                    // (choice 2349).
+                    let temps = frame.temps.len();
                     let result = match &arm.value {
                         Some(value) => self.expr(value, frame)?,
                         None => Value::Void,
                     };
                     frame.scopes.truncate(depth);
+                    self.settle(frame, temps)?;
                     return Ok(result);
                 }
                 frame.scopes.truncate(depth);
@@ -6863,10 +6935,16 @@ impl<'a, 'e> Interp<'a, 'e> {
                 let mark = self.guards.len();
                 // `Data.length()` of a const array of 64 MB is not a copy of it first (#45).
                 let looks = matches!(name.as_str(), "length" | "get") && matches!(recv.ty.strip_borrow(), Ty::Array(..));
+                let recv_expr = recv;
                 let recv = match (recv.is_place() && (looks || matches!(name.as_str(), "sort" | "reverse" | "copyFrom"))) || (looks && matches!(recv.kind, ExprKind::Const(_))) {
                     true => owned(self.place(recv, frame)?.borrow().clone()),
                     false => owned(self.expr(recv, frame)?),
                 };
+                // A collection with no name lives until its statement ends, with what it holds
+                // (choice 2348); what a method takes out of it is taken out of this one.
+                if !recv_expr.is_place() && matches!(recv, Value::List(_) | Value::Map(_) | Value::Set(_) | Value::Array(_)) {
+                    frame.temps.push(cell(recv.clone()));
+                }
                 let lent = self.guards.len();
                 if let Value::Lines(lines) = &recv {
                     return Ok(self.next_line(lines, expr.span)?.unwrap_or(Value::Null));

@@ -210,6 +210,7 @@ Last brought up to date: 28 November 2026, the hundred-and-sixty-sixth slice (`d
 | generics of your own (`struct Stack<T>`) | none | designed | Put off; `List`, `HashMap`, `HashSet`, `Result`, `Func`, `Task` are generic |
 | `impl Drop for T { fn drop(&mut self) }` | `struct T : Disposable` with `void dispose(ref this)` | built | Runs once where the last owner ends, then the fields end; not on a panic or `exit`. Only on a struct for now |
 | `drop(x)`, `x.drop()` | none: hand it to a function that takes it by value | built | `x.dispose()` is an error; it runs by itself |
+| A temporary dropped at the end of its statement (`f(&make())`, `make().len()`) | the same: `look(read make())`, `make().size()` | built | Ends at the end of its statement, newest first, in the interpreter as compiled; sooner in the test of an `if` or a `while`, the right side of `&&` and `\|\|`, an arm of `?:` or `match`, the right side of `??`, as Rust's temporary scopes. `a?.b` hands a value with no name to a name of its own, which ends where the `?.` ends (2348-2351) |
 | moving a field out of a `Drop` type (E0509) | an error too | built | `take` and `replace` work, as `mem::take` and `mem::replace` do |
 | a `close(self) -> Result` that Rust lets you forget | `struct T : Closable` with `Result<void, E> close(this)` | built | A local that is not closed is a compile error, as for a `StreamWriter` |
 
