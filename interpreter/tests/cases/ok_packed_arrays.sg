@@ -1,0 +1,35 @@
+// An array in a field of a `packed` struct lies where a pointer to its type may not point (an
+// item of a `short[3]` one byte past an even address): each item is reached through the field,
+// read, written and added to, and what is only looked at (printed, compared, gone over) is looked
+// at in a copy. Under the sanitizers no access is misaligned, at one level and at two.
+packed struct Header : Copyable, Formattable {
+    byte kind
+    short[3] counts
+    short[2][2] pairs
+}
+
+void main() {
+    var h = Header { kind = 1, counts = short[3] { 7, 8, 9 }, pairs = short[2][2] { {1, 2}, {3, 4} } }
+    print(h.counts[1])
+    h.counts[1] += 5
+    h.pairs[1][0] = 30
+    h.pairs[0][1] += 1
+    var i = 2
+    h.counts[i] = (short)(h.counts[i] * 2)
+    print(h.pairs[1][0])
+    print(h.counts)
+    print(h.pairs)
+    for x in h.counts {
+        print(x)
+    }
+    for row in h.pairs {
+        print(row)
+    }
+    var copy = h.pairs
+    copy[0][0] = 100
+    print($"{copy[0]} {h.pairs[0]}")
+    print(h)
+    print(h.pairs == short[2][2] { {1, 3}, {30, 4} })
+    print(h.counts != short[3] { 7, 13, 18 })
+    print(Memory.sizeOf<Header>())
+}

@@ -1,0 +1,4 @@
+void main() {
+    var m = int[2][3]
+    print(m[1][3])
+}

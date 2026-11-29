@@ -207,8 +207,13 @@ An array has its length in its type and lies where it is kept: in a variable, or
 | `byte[16]` | Zeros: 0, `false` or `null` in every item; a type with no zero value (text) needs the items written |
 | `xs[i]`, `xs[i] = v` | Reads or writes one item; `xs[^1]` is the last |
 | `length`, `get`, `indexOf`, `contains`, `binarySearch`, `lowerBound`, `upperBound`, `sort`, `reverse`, `copyFrom` | As on a `List` |
+| `int[2][3] { {1, 2, 3}, {4, 5, 6} }` | An array of arrays: two rows, each an `int[3]`, every row in braces |
+| `int[2][3](7)`, `int[2][3]` | 7 in every item of every row; zeros |
+| `m[i][j]`, `m[i]` | An item; a row, an `int[3]` |
+| `m[..]` | Every row, lent as a `read int[][3]` |
 
-An array of items that can be copied is copied like a number; any other is moved.
+An array of items that can be copied is copied like a number; any other is moved. An array of arrays is one block,
+row after row, as in C; `m.length()` is the number of rows and `m[0].length()` the length of one.
 
 ```sg
 void main() {

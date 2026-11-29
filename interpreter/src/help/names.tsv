@@ -60,6 +60,7 @@ nuint	type	Primitive types	an integer without a sign, as wide as an address; C's
 sbyte	type	Primitive types	an integer of 8 bits, with a sign, from -128 to 127: a small step, a reading, a signed byte of a file	sbyte	https://sg-lang.org/reference/sbyte
 short	type	Primitive types	an integer of 16 bits, with a sign, from -32 768 to 32 767: a sample of sound, a field of two bytes	short	https://sg-lang.org/reference/short
 string	type	Primitive types	text in UTF-8 that owns its memory; read string is a borrow of it	string	https://sg-lang.org/reference/string
+T[N]	type	Primitive types	an array: a fixed number of items, kept where it is declared; an array of arrays as in C	array	https://sg-lang.org/reference/array
 uint	type	Primitive types	an integer of 32 bits without a sign, 0 to 4 294 967 295: for bits, masks, colors and hashes	uint	https://sg-lang.org/reference/uint
 ulong	type	Primitive types	an integer of 64 bits without a sign, 0 to 18 446 744 073 709 551 615: for hashes, random numbers and sets of 64 bits	ulong	https://sg-lang.org/reference/ulong
 ushort	type	Primitive types	an integer of 16 bits without a sign, from 0 to 65 535: a port, a field of a packet, a counter that wraps	ushort	https://sg-lang.org/reference/ushort

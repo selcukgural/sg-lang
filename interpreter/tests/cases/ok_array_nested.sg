@@ -1,0 +1,132 @@
+// An array of arrays (choices 2390-2397): `int[2][3]` is two items, each an `int[3]`, as in C;
+// every level is one block of the value, every index checked. Written, filled, zero, copied,
+// compared, printed, walked, lent row by row and as a slice of rows, in a const, a static, a
+// field, a packed struct, through an alias and with atomic items; two, three and four levels.
+
+const int Rows = 2
+const int Cols = 3
+const int[2][3] Table = { {1, 2, 3}, {4, 5, 6} }
+const int[][2] Pairs = { {1, 2}, {3, 4}, {5, 6} }
+
+static int[2][2] Counts = int[2][2] { {1, 2}, {3, 4} }
+
+alias Row = int[4]
+
+struct Board : Copyable {
+    int[3][3] cells
+}
+
+packed struct Header : Copyable {
+    byte kind
+    short[2][2] pairs
+}
+
+int total(read int[][3] rows) {
+    var sum = 0
+    for r in rows {
+        for x in r {
+            sum += x
+        }
+    }
+    return sum
+}
+
+void scale(ref int[][3] rows, int k) {
+    for i in 0..rows.length() {
+        for j in 0..3 {
+            rows[i][j] *= k
+        }
+    }
+}
+
+void main() {
+    // Zero, written, filled.
+    var zero = int[2][3]
+    print(zero)
+    var m = int[2][3] { {1, 2, 3}, {4, 5, 6} }
+    print(m)
+    print(m[1][2])
+    m[0][1] = 20
+    print(m)
+    print($"{m.length()} rows of {m[0].length()}")
+    print(int[2][3](7))
+    int[Rows][Cols] named = int[Rows][Cols]
+    print(named)
+    var d = double[2][2]
+    d[0][1] = 1.5
+    print(d)
+
+    // A row is a value: copied out, compared, found.
+    var row = m[1]
+    row[0] = 99
+    print(row)
+    print(m)
+    print(m == int[2][3] { {1, 20, 3}, {4, 5, 6} })
+    print(m != Table)
+    print(m.contains(int[3] { 4, 5, 6 }))
+    print(m.indexOf(int[3] { 4, 5, 6 }) ?? -1)
+    var mixed = int[2][3] { row, {1, 1, 1} }
+    print(mixed)
+    for r in m {
+        print(r)
+    }
+
+    // A row lent, a part of a row, rows as a slice.
+    var lent = ref m[1]
+    lent[2] = 0
+    print(m)
+    print(m[1][..2])
+    print(total(m[..]))
+    scale(ref m[..], 10)
+    print(m)
+    var top = ref m[..1]
+    var bottom = ref m[1..]
+    top[0][0] = -1
+    bottom[0][0] = -2
+    print(m)
+
+    // In a const, a static, a field, a packed struct, through an alias.
+    print(Table)
+    print($"{Pairs.length()} pairs: {Pairs}")
+    print(Counts)
+    var board = Board { cells = int[3][3](1) }
+    board.cells[1][1] = 5
+    var copy = board
+    copy.cells[0][0] = 9
+    print(board.cells)
+    print(copy.cells)
+    var header = Header { kind = 1, pairs = short[2][2] { {1, 2}, {3, 4} } }
+    print($"{header.pairs[1][0]}, {Memory.sizeOf<Header>()} bytes")
+    Row[3] rows = int[3][4](5)
+    print(rows)
+    print(Memory.sizeOf<int[3][4]>())
+
+    // Items that own memory, moved as a whole.
+    var words = string[2][2] { {"a", "b"}, {"c", "d"} }
+    words[1][0] = "z"
+    var moved = words
+    print(moved)
+
+    // Atomic items.
+    var hits = atomic uint[2][3] { {atomic 0, atomic 0, atomic 0}, {atomic 0, atomic 0, atomic 0} }
+    _ = hits[1][2].fetchAdd(5)
+    print(hits[1][2].load())
+
+    // Three and four levels.
+    var cube = int[2][2][2] { { {1, 2}, {3, 4} }, { {5, 6}, {7, 8} } }
+    print(cube)
+    print(cube[1][0][1])
+    var four = long[2][2][2][2](1)
+    four[1][1][1][1] = 9
+    long sum = 0
+    for a in four {
+        for b in a {
+            for c in b {
+                for x in c {
+                    sum += x
+                }
+            }
+        }
+    }
+    print(sum)
+}

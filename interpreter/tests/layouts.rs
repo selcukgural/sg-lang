@@ -67,6 +67,9 @@ fn cases() -> Vec<(&'static str, Plain)> {
         ("Lanes", Plain { aligns: vec![0, 16, 0, 64], ..plain(&[f(int(Byte)), f(Ty::Array(Box::new(Ty::Float(FloatTy::Float)), 4)), f(int(Short)), f(int(Long))], &[]) }),
         ("InLanes", plain(&[f(int(Byte)), f(named("Lanes"))], &[])),
         ("Either", Plain { union: true, aligns: vec![0, 32], ..plain(&[f(int(Int)), f(int(Byte))], &[]) }),
+        // An array of arrays (choice 2396): `ushort[2][3]`, as C's `ushort f1[2][3]`, also packed.
+        ("Grid", plain(&[f(int(Byte)), f(Ty::Array(Box::new(Ty::Array(Box::new(int(Ushort)), 3)), 2)), f(int(Int))], &[])),
+        ("PackedGrid", Plain { pack: 1, ..plain(&[f(int(Byte)), f(Ty::Array(Box::new(Ty::Array(Box::new(Ty::Float(FloatTy::Double)), 2)), 2)), f(named("Grid"))], &[]) }),
     ]
 }
 

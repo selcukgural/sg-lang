@@ -1,0 +1,9 @@
+error: `m[0]` shares items with `m[0]` every time this runs, and a `ref` borrow must be the only one of its items
+  --> error_array_nested_row_lent_twice.sg:4:13
+ 4 |     var b = ref m[0]
+   |             ^^^^^^^^
+  `a` borrowed it here, and is used again later:
+  --> error_array_nested_row_lent_twice.sg:3:13
+ 3 |     var a = ref m[0]
+   |             ^^^^^^^^
+  hint: lend items that do not overlap, as `ref m[..k]` beside `ref m[k..]` do

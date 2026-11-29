@@ -1,0 +1,8 @@
+void main() {
+    var m = int[2][3]
+    var a = ref m[0]
+    var b = ref m[0]
+    a[0] = 1
+    b[0] = 2
+    print(m)
+}

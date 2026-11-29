@@ -1,0 +1,4 @@
+void main() {
+    var m = int[2][3]
+    int[2][] rows = m
+}

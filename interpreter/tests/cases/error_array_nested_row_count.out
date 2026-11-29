@@ -1,0 +1,4 @@
+error: `int[3]` needs 3 item(s), 2 written
+  --> error_array_nested_row_count.sg:2:36
+ 2 |     var m = int[2][3] { {1, 2, 3}, {4, 5} }
+   |                                    ^^^^^^

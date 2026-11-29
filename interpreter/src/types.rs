@@ -485,8 +485,24 @@ impl fmt::Display for Ty {
                 write!(f, "{ret}>")
             }
             Ty::Entry(key, value) => write!(f, "entry of HashMap<{key}, {value}>"),
-            Ty::Array(item, length) => write!(f, "{item}[{length}]"),
-            Ty::Slice(item) => write!(f, "{item}[]"),
+            // `int[3][4]`: the counts outermost first, as written (2391).
+            Ty::Array(..) | Ty::Slice(_) => {
+                let (mut base, mut counts) = (self, String::new());
+                loop {
+                    match base {
+                        Ty::Array(item, length) => {
+                            counts.push_str(&format!("[{length}]"));
+                            base = item;
+                        }
+                        Ty::Slice(item) => {
+                            counts.push_str("[]");
+                            base = item;
+                        }
+                        _ => break,
+                    }
+                }
+                write!(f, "{base}{counts}")
+            }
             Ty::TextIter(kind) => f.write_str(kind.name()),
             Ty::Reader(_) => f.write_str("StreamReader"),
             Ty::Writer => f.write_str("StreamWriter"),

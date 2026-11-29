@@ -1,0 +1,6 @@
+int first(read int[][] rows) {
+    return rows[0][0]
+}
+
+void main() {
+}

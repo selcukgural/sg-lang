@@ -1,0 +1,5 @@
+panic: index 5 is out of range: the length is 3
+  --> panic_array_nested_index.sg:4:11
+ 4 |     print(m[1][i])
+   |           ^^^^^^^
+  hint: `.get(i)` reads with `null` instead; before a write, compare the index with `.length()`

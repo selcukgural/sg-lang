@@ -116,10 +116,8 @@ fn wrapper_text(prog: &Program, name: &str, number: usize, addressed: bool, call
             true => c_name.to_string(),
             false => {
                 if declared.insert(format!("v {c_name}")) {
-                    let (item, length) = match ty {
-                        Ty::Array(item, length) => (c_type(item), format!("[{length}]")),
-                        other => (c_type(other), String::new()),
-                    };
+                    let (item, length) = crate::raw::array_parts(ty);
+                    let item = c_type(item);
                     head.push_str(&format!("extern {item} sg_cv_{c_name}{length} SG_C(\"{c_name}\");\n"));
                 }
                 format!("sg_cv_{c_name}")
@@ -600,11 +598,7 @@ fn c_struct_name(name: &str) -> String {
 /// Defines the struct `ty` is, if it is one, after those it holds, as C lays out a struct of
 /// plain data: the fields in their order, each of its C type.
 fn struct_text(ty: &Ty, plain: &crate::raw::PlainTypes, done: &mut BTreeSet<String>, text: &mut String) {
-    let item = match ty {
-        Ty::Array(item, _) => item,
-        other => other,
-    };
-    let Ty::Struct(name) = item else { return };
+    let Ty::Struct(name) = crate::raw::array_parts(ty).0 else { return };
     if !done.insert(name.clone()) {
         return;
     }

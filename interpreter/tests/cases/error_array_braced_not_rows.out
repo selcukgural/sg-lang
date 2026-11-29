@@ -1,0 +1,5 @@
+error: an item of an array is one value, written without braces
+  --> error_array_braced_not_rows.sg:2:22
+ 2 |     var m = int[3] { {1, 2}, {3, 4}, {5, 6} }
+   |                      ^
+  hint: `int[3] { 1, 2, 3 }`, and an array of arrays `int[2][3] { {1, 2, 3}, {4, 5, 6} }`

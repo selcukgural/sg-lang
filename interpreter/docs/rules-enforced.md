@@ -208,6 +208,11 @@ behind them is in [`design/decisions/`](../../design/decisions/README.md).
 - An array gets every item when it is built: `int[3] { 1, 2 }` is an error, `string[2]("ada")` is one
   (text is not copied silently) and so is `string[2]` (text has no zero value). There is no memory that
   was never written.
+- An array of arrays gets every row and every item: `int[2][3] { {1, 2, 3}, {4, 5} }` and
+  `int[2][3] { 1, 2, 3, 4, 5, 6 }` are errors, the second with the hint of rows in braces; `int[3] { {1, 2} }`
+  is one (an `int` is not a row). An index known at any level is checked when the program is compiled.
+  `read int[][]` and `int[2][]` are errors whose hint is `read int[][N]` or `List<List<int>>`; two `ref`
+  borrows of items of one row are one item, and two rows lent at once are held apart (2390-2397).
 - `byte[]` without `read` or `ref` is an error whose hint is `List<byte>` for an owner and `read byte[]`
   for a window. A list or an array passed where a slice is expected needs `read` or `ref` written; a text
   passed where bytes are expected gets the hint `.asBytes()`.

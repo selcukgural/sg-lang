@@ -507,6 +507,14 @@ impl<'a> Parser<'a> {
             }
             self.bump();
         }
+        // `int[3][4]` is three items, each an `int[4]`, as in C (2391): the counts are written
+        // outermost first, and the suffixes are kept innermost first, the order a type is built.
+        let mut at = 0;
+        while at < suffixes.len() {
+            let run = suffixes[at..].iter().take_while(|suffix| matches!(suffix, Suffix::Array(_) | Suffix::Named(..) | Suffix::Slice)).count();
+            suffixes[at..at + run].reverse();
+            at += run.max(1);
+        }
         Ok(TypeExpr { mode, holder, checked, locked, atomic, raw, name, args, suffixes, span: Span::new(start.start, self.prev_end()) })
     }
 
@@ -620,14 +628,7 @@ impl<'a> Parser<'a> {
             false => self.expr()?,
             true => {
                 let start = self.span();
-                let mut values = Vec::new();
-                for mut item in self.items()? {
-                    if item.braced {
-                        return Err(Diag::error(item.span, "an item of the array is one value, written without braces")
-                            .note("an array of arrays is not in the language yet"));
-                    }
-                    values.push(item.values.remove(0));
-                }
+                let values = self.array_items(ty)?;
                 let span = Span::new(start.start, self.prev_end());
                 match ty.suffixes.last() {
                     Some(Suffix::Slice) if values.is_empty() => {
@@ -2807,7 +2808,7 @@ impl<'a> Parser<'a> {
                 let mut operand = self.nest(|parser| parser.unary())?;
                 if let ExprKind::Array { ty, .. } = &mut operand.kind {
                     if ty.atomic.is_none() && ty.raw == 0 && ty.holder.is_none() {
-                        ty.atomic = Some(0);
+                        atomic_rows(&mut operand);
                         operand.span = start.to(operand.span);
                         return Ok(operand);
                     }
@@ -3248,16 +3249,7 @@ impl<'a> Parser<'a> {
                 let ty = self.type_expr()?;
                 let args = if *self.peek() == Tok::LParen { self.args()? } else { Vec::new() };
                 let items = match *self.peek() == Tok::LBrace && self.struct_literals {
-                    true => {
-                        let mut values = Vec::new();
-                        for mut item in self.items()? {
-                            if item.braced {
-                                return Err(Diag::error(item.span, "an item of an array is one value, written without braces").hint("`int[3] { 1, 2, 3 }`"));
-                            }
-                            values.push(item.values.remove(0));
-                        }
-                        Some(values)
-                    }
+                    true => Some(self.array_items(&ty)?),
                     false => None,
                 };
                 ExprKind::Array { ty, args, items }
@@ -3396,6 +3388,42 @@ impl<'a> Parser<'a> {
         let first = (0..n).find(|at| *self.peek_at(*at) == Tok::LBracket).expect("the type ends in `]`");
         let typed = (0..first).any(|at| matches!(self.peek_at(at), Tok::Lt | Tok::Star | Tok::Question));
         typed || *self.peek_at(n) == Tok::LParen || (*self.peek_at(n) == Tok::LBrace && self.struct_literals)
+    }
+
+    /// The items of an array of the type `ty`: `{ 1, 2, 3 }`, and for an array of arrays
+    /// `{ {1, 2, 3}, {4, 5, 6} }`, each row in braces an array of the row's type, or a value of
+    /// that type (2392); line ends do not matter.
+    fn array_items(&mut self, ty: &TypeExpr) -> Res<Vec<Expr>> {
+        let mut row = ty.clone();
+        row.suffixes.pop();
+        let rows = matches!(row.suffixes.last(), Some(Suffix::Array(_) | Suffix::Named(..)));
+        self.bump();
+        let values = self.bracketed(|p| {
+            let mut values = Vec::new();
+            p.skip_newlines();
+            while *p.peek() != Tok::RBrace {
+                let start = p.span();
+                if *p.peek() == Tok::LBrace {
+                    if !rows {
+                        let span = start;
+                        return Err(Diag::error(span, "an item of an array is one value, written without braces").hint("`int[3] { 1, 2, 3 }`, and an array of arrays `int[2][3] { {1, 2, 3}, {4, 5, 6} }`"));
+                    }
+                    let items = p.array_items(&row)?;
+                    let span = Span::new(start.start, p.prev_end());
+                    values.push(Expr { kind: ExprKind::Array { ty: row.clone(), args: Vec::new(), items: Some(items) }, span, ty: Ty::Void, moved: false });
+                } else {
+                    values.push(p.expr()?);
+                }
+                p.skip_newlines();
+                if !p.eat(&Tok::Comma) {
+                    break;
+                }
+                p.skip_newlines();
+            }
+            Ok(values)
+        })?;
+        self.expect(Tok::RBrace, "`}`")?;
+        Ok(values)
     }
 
     /// `{ 1, 2 }` or `{ {"x", 10}, {"y", 20} }`; line ends do not matter.
@@ -3559,4 +3587,15 @@ fn c_file_path(written: &str, span: Span) -> Res<String> {
             .hint("`extern \"./native.c\" { ... }`"));
     }
     Ok(written.to_string())
+}
+
+/// `atomic uint[2][3] { {0, 0, 0}, {0, 0, 0} }`: the rows written in braces are arrays of
+/// atomic values too.
+fn atomic_rows(expr: &mut Expr) {
+    if let ExprKind::Array { ty, items, .. } = &mut expr.kind {
+        ty.atomic = Some(0);
+        for row in items.iter_mut().flatten() {
+            atomic_rows(row);
+        }
+    }
 }

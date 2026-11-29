@@ -1,5 +1,5 @@
-error: an item of the array is one value, written without braces
-  an array of arrays is not in the language yet
+error: an item of an array is one value, written without braces
   --> error_const_nested_braces.sg:1:23
  1 | const int[] Masks = { { 1 }, 2 }
-   |                       ^^^^^
+   |                       ^
+  hint: `int[3] { 1, 2, 3 }`, and an array of arrays `int[2][3] { {1, 2, 3}, {4, 5, 6} }`
