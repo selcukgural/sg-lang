@@ -1,0 +1,157 @@
+// A value with no name ends with its statement, in the interpreter as in compiled code
+// (choice 2348): after a call that follows it in the statement, also on the way out of a
+// `return` or a `try`, and across an `await`. Sooner (2349): the test of an `if` or a
+// `while` before the block, a part that runs only sometimes (the right side of `&&` and
+// `||`, an arm of `?:` or of a `match`, the right side of `??`) at its own end, and what a
+// `for` goes over before the first round. Values that end together end newest first (2351).
+// `a?.b` hands a value with no name to a name of its own, which ends where the `?.` ends.
+struct Res : Disposable {
+    string name
+
+    void dispose(ref this) {
+        print($"  {this.name} ends")
+    }
+
+    void finish(this) {
+        print($"  finish {this.name}")
+    }
+
+    Res pass(this) {
+        print($"  pass {this.name}")
+        return Res { name = $"{this.name}+".toString() }
+    }
+
+    int size(read this) {
+        return (int)this.name.length()
+    }
+
+    string label(read this) {
+        return this.name.clone()
+    }
+
+    List<int> items(read this) {
+        var xs = List<int>()
+        xs.add(1)
+        xs.add(2)
+        return xs
+    }
+}
+
+struct Holder {
+    Res res
+    int n
+}
+
+Res make(read string name) {
+    return Res { name = name.clone() }
+}
+
+Res? maybe(read string name) {
+    return make(name)
+}
+
+Holder hold(read string name) {
+    return Holder { res = make(name), n = 3 }
+}
+
+List<Res> many(read string name) {
+    var xs = List<Res>()
+    xs.add(make(name))
+    return xs
+}
+
+int look(read Res r) {
+    print($"  look {r.name}")
+    return 1
+}
+
+int note(read string s) {
+    print($"  note {s}")
+    return 2
+}
+
+int two(int? x, int y) {
+    return y
+}
+
+Result<int, string> fails(read Res r) {
+    print($"  fails {r.name}")
+    return Error("no")
+}
+
+Result<int, string> withTry() {
+    var local = make("local of try")
+    var v = try fails(read make("try")) + note("never")
+    return Ok(v)
+}
+
+int withReturn() {
+    var local = make("local of return")
+    return look(read make("return")) + note("after return")
+}
+
+async int later(string s) {
+    return look(read make(read s)) + await waitNote(read s)
+}
+
+async int waitNote(read string s) {
+    await Task.delay(1)
+    return note(read $"after await {s}".toString())
+}
+
+void main() {
+    print("a call after a lent one")
+    var total = look(read make("lent")) + note("after lent")
+    print("a method on one, then a call")
+    total += make("receiver").size() + note("after receiver")
+    print("a field of one")
+    total += hold("holder").n + note("after holder")
+    print("a list of them")
+    total += (int)many("in a list").length() + note("after the list")
+    print("handed over: it ends where the method does")
+    make("handed").finish()
+    total += make("passed").pass().size() + note("after passed")
+    print("three, newest first")
+    total += look(read make("first")) + look(read make("second")) + look(read make("third"))
+    print("a formatted text")
+    print($"  {make("formatted").label()} and {note("after formatted")}")
+    print("return and try")
+    total += withReturn()
+    _ = withTry()
+    print("across an await")
+    total += later("awaited").wait()
+
+    print("the test of an if")
+    if look(read make("if test")) == 1 {
+        print("  in the block")
+    }
+    print("the test of a while")
+    var rounds = 0
+    while look(read make("while test")) == 1 && rounds < 2 {
+        print("  in the round")
+        rounds += 1
+    }
+    print("the right side of &&")
+    var both = note("left") > 0 && make("right").size() > 0 && note("after right") > 0
+    print("an arm of ?:")
+    total += (both ? look(read make("then")) : look(read make("else"))) + note("after the arm")
+    print("an arm of a match")
+    total += match rounds {
+        2 => look(read make("arm"))
+        _ => 0
+    } + note("after the match")
+    print("the subject of a match")
+    match make("subject").size() {
+        7 => print("  seven")
+        _ => print("  other")
+    }
+    print("the right side of ??")
+    total += (maybe("left of ??")?.size() ?? look(read make("never"))) + note("after ??")
+    print("what a for goes over")
+    for item in make("for").items() {
+        print($"  item {item}")
+    }
+    print("a?.b")
+    total += two(maybe("chained")?.size(), note("after the chain"))
+    print($"total {total}")
+}

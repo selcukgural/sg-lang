@@ -21562,9 +21562,8 @@ impl<'a> Emitter<'a> {
         }
         let (value, ctype, temp) = (self.value(owner)?, self.ctype(&owner.ty, owner.span)?, self.temp());
         self.pre.push(format!("{ctype} {temp} = {value};"));
-        let post_from = self.post.len();
         self.post.push(self.drop_of(&owner.ty, &temp));
-        Ok(match how.and_then(|how| self.opening(&temp, how, owner, post_from)) {
+        Ok(match how.and_then(|how| self.opening(&temp, how, owner)) {
             Some(open) => format!("({open}, {temp})"),
             None => temp,
         })
@@ -22261,15 +22260,15 @@ impl<'a> Emitter<'a> {
         self.guards.clear();
     }
 
-    /// A new borrow of a `shared checked` value: let go with the statement (its line goes in
-    /// `post`, before the lines from `post_from` on, which drop what the statement made: the value
-    /// may be one of them), and on every way out of the function before that.
-    fn new_guard(&mut self, post_from: usize) -> String {
+    /// A new borrow of a `shared checked` value: let go with the statement (its line goes last
+    /// in `post`, which is written newest first: before the drop of what the statement made,
+    /// as the value may be one of them), and on every way out of the function before that.
+    fn new_guard(&mut self) -> String {
         let name = format!("sg_g{}", self.guard_decls.len());
         self.guard_decls.push(name.clone());
         self.guards.push(name.clone());
         let line = format!("sg_unlend(&{name});");
-        self.post.insert(post_from.min(self.post.len()), line.clone());
+        self.post.push(line.clone());
         let at = self.stmt_scope.filter(|at| *at < self.scopes.len()).unwrap_or(self.scopes.len().wrapping_sub(1));
         if let Some(scope) = self.scopes.get_mut(at) {
             scope.push(Local { name: String::new(), cname: name.clone(), ty: Ty::Void, gone: false, drop: Some(line) });
@@ -22294,7 +22293,7 @@ impl<'a> Emitter<'a> {
     /// progress, and one that goes on after it is recorded. Gives the C expression that does it.
     /// A plain `shared` value has no borrows to check (it is opened only to be read, by `read x
     /// as n`): `None`.
-    fn opening(&mut self, pointer: &str, how: Opening, holder: &Expr, post_from: usize) -> Option<String> {
+    fn opening(&mut self, pointer: &str, how: Opening, holder: &Expr) -> Option<String> {
         if !matches!(holder.ty.strip_borrow(), Ty::Shared(_, true)) {
             return None;
         }
@@ -22308,7 +22307,7 @@ impl<'a> Emitter<'a> {
             Opening::Look => format!("sg_look({pointer}, {what}, {loc})"),
             Opening::Change => format!("sg_change({pointer}, {what}, {loc})"),
             Opening::Lend | Opening::LendChange | Opening::Reserve => {
-                let guard = self.new_guard(post_from);
+                let guard = self.new_guard();
                 if how == Opening::Reserve {
                     self.reserving = Some(guard.clone());
                 }
@@ -22390,7 +22389,7 @@ impl<'a> Emitter<'a> {
         if self.post.is_empty() {
             return None;
         }
-        let line = std::mem::take(&mut self.post).join(" ");
+        let line = newest_first(&std::mem::take(&mut self.post));
         self.scopes.push(vec![Local { name: String::new(), cname: String::new(), ty: Ty::Void, gone: false, drop: Some(line.clone()) }]);
         Some(line)
     }
@@ -22414,7 +22413,7 @@ impl<'a> Emitter<'a> {
         // it lent may still be used by the rest of the statement.
         let (lets_go, post): (Vec<String>, Vec<String>) = self.post.drain(before.1..).partition(|line| lets_go_of_borrow(line));
         self.post.extend(lets_go);
-        let post: String = post.into_iter().map(|line| format!("{line} ")).collect();
+        let post: String = post.into_iter().rev().map(|line| format!("{line} ")).collect();
         let (ctype, temp) = (self.ctype(ty, span)?, self.temp());
         Ok(format!("({{ {pre}{ctype} {temp} = {value}; {post}{temp}; }})"))
     }
@@ -22583,7 +22582,8 @@ impl<'a> Emitter<'a> {
     fn flush_post(&mut self, pad: &str, out: &mut String) {
         let kept = self.in_arm > 0;
         let mut later = Vec::new();
-        for line in self.post.drain(..) {
+        // What the statement made ends newest first (choice 2351).
+        for line in std::mem::take(&mut self.post).into_iter().rev() {
             match kept && lets_go_of_borrow(&line) {
                 true => later.push(line),
                 false => {
@@ -22591,6 +22591,7 @@ impl<'a> Emitter<'a> {
                 }
             }
         }
+        later.reverse();
         self.post = later;
     }
 
@@ -22924,7 +22925,7 @@ impl<'a> Emitter<'a> {
                         let _ = writeln!(out, "{inner}if (!{temp}) break;");
                     } else {
                         // The names point into the value: it stays for the round.
-                        let _ = writeln!(out, "{inner}if (!{temp}) {{ {} break; }}", self.post.join(" "));
+                        let _ = writeln!(out, "{inner}if (!{temp}) {{ {} break; }}", newest_first(&self.post));
                         kept = self.hold();
                     }
                 }
@@ -24266,7 +24267,7 @@ impl<'a> Emitter<'a> {
             None => None,
         };
         let mut lines = std::mem::take(&mut self.pre);
-        let post = std::mem::take(&mut self.post);
+        let post: Vec<String> = std::mem::take(&mut self.post).into_iter().rev().collect();
         let drops = self.drops(0);
         match value {
             Some(value) if !drops.is_empty() || !post.is_empty() || !pending.is_empty() => {
@@ -27268,9 +27269,8 @@ impl<'a> Emitter<'a> {
             }
             // A `shared checked` value whose contents are reached: the same place, opened.
             ExprKind::Open { inner, how } => {
-                let post_from = self.post.len();
                 let place = self.look(inner)?;
-                Ok(match self.opening(&place, *how, inner, post_from) {
+                Ok(match self.opening(&place, *how, inner) {
                     Some(open) => format!("(*({open}, &{place}))"),
                     None => place,
                 })
@@ -27472,7 +27472,7 @@ impl<'a> Emitter<'a> {
             let pre: String = self.pre.drain(before.0..).map(|line| format!("{line} ")).collect();
             let (lets_go, post): (Vec<String>, Vec<String>) = self.post.drain(before.1..).partition(|line| lets_go_of_borrow(line));
             self.post.extend(lets_go);
-            let post: String = post.into_iter().map(|line| format!("{line} ")).collect();
+            let post: String = post.into_iter().rev().map(|line| format!("{line} ")).collect();
             decls.push(format!("{ctype} {temp};"));
             let made = match self.droppable(&expr.ty) {
                 true => {
@@ -28066,7 +28066,7 @@ impl<'a> Emitter<'a> {
                         pending.push(self.drop_of(error, &format!("{temp}.u.v1.m_cause")));
                     }
                 }
-                pending.extend(post.iter().cloned());
+                pending.extend(post.iter().rev().cloned());
                 // What the `return` moves is moved only on that way out.
                 let before = self.gone();
                 let exit = self.return_lines(returned.as_deref(), &pending, right.span);
@@ -28104,7 +28104,7 @@ impl<'a> Emitter<'a> {
                 self.maybe -= 1;
                 let right_value = right_value?;
                 let pre: String = self.pre.drain(before.0..).map(|line| format!("{line} ")).collect();
-                let post: String = self.post.drain(before.1..).map(|line| format!(" {line}")).collect();
+                let post: String = self.post.drain(before.1..).rev().map(|line| format!(" {line}")).collect();
                 let dropped = match error.filter(|error| self.droppable(error)) {
                     Some(error) => format!("{} ", self.drop_of(error, &format!("{temp}.u.v1.m_cause"))),
                     None => String::new(),
@@ -28139,7 +28139,7 @@ impl<'a> Emitter<'a> {
                     // its branch, after the value is taken (choice 2340).
                     (false, ty) if !ty.is_borrow() && right.ty != Ty::Never => {
                         let pre: String = self.pre.drain(before.0..).map(|line| format!("{line} ")).collect();
-                        let post: String = self.post.drain(before.1..).map(|line| format!(" {line}")).collect();
+                        let post: String = self.post.drain(before.1..).rev().map(|line| format!(" {line}")).collect();
                         let (ctype, temp) = (self.ctype(&left.ty, left.span)?, self.temp());
                         let (holds, held) = self.held_in(&left.ty, &temp).expect("tested above");
                         let (result_ctype, result) = (self.ctype(&expr.ty, expr.span)?, self.temp());
@@ -28203,7 +28203,7 @@ impl<'a> Emitter<'a> {
                         if self.droppable(error) {
                             exit.push(self.drop_of(error, &cause));
                         }
-                        exit.extend(self.post.clone());
+                        exit.extend(self.post.iter().rev().cloned());
                         exit.extend(self.drops(0));
                         exit.push("return;".to_string());
                         return self.open(&inner.ty, &temp, value, exit, inner.span);
@@ -28224,7 +28224,7 @@ impl<'a> Emitter<'a> {
                 };
                 // What is returned is made of the opened value alone, so it can be written last.
                 let mut exit: Vec<String> = unwind.then(|| UNWIND.to_string()).into_iter().collect();
-                exit.extend(self.post.iter().cloned());
+                exit.extend(self.post.iter().rev().cloned());
                 if self.awaits.is_some() {
                     // In an async function the rest of the way out is written after the body,
                     // where a task it has to await on the way can be awaited.
@@ -28312,7 +28312,7 @@ impl<'a> Emitter<'a> {
                 let kept = !post.is_empty() || !head;
                 if kept {
                     let mut drop = if head { String::new() } else { format!("{UNWIND} ") };
-                    drop.push_str(&post.join(" "));
+                    drop.push_str(&newest_first(&post));
                     self.scopes.push(vec![Local { name: String::new(), cname: String::new(), ty: Ty::Void, gone: false, drop: Some(drop) }]);
                 }
                 let (ways_out, gone) = (self.ways_out, self.gone());
@@ -28384,7 +28384,7 @@ impl<'a> Emitter<'a> {
                 self.maybe -= 1;
                 let right_value = right_value?;
                 let pre: String = self.pre.drain(before.0..).map(|line| format!("{line} ")).collect();
-                let post: String = self.post.drain(before.1..).map(|line| format!(" {line}")).collect();
+                let post: String = self.post.drain(before.1..).rev().map(|line| format!(" {line}")).collect();
                 let test = if *op == BinOp::And { temp.clone() } else { format!("!{temp}") };
                 self.pre.push(format!("if ({test}) {{ {pre}{temp} = {right_value};{post} }}"));
                 Ok(temp)
@@ -30592,6 +30592,12 @@ pub(crate) fn holds_many(ty: &Ty) -> bool {
         Ty::Nullable(inner) => holds_many(inner),
         _ => matches!(ty, Ty::List(_) | Ty::Map(..) | Ty::Set(_) | Ty::Array(..)),
     }
+}
+
+/// The lines that go after a statement, as one: what it made ends newest first, as names
+/// do (choice 2351), since what was made later may borrow from what was made before it.
+fn newest_first(lines: &[String]) -> String {
+    lines.iter().rev().map(String::as_str).collect::<Vec<_>>().join(" ")
 }
 
 /// Whether a line of `post` lets go of a borrow of a `shared checked` value (`new_guard`).
