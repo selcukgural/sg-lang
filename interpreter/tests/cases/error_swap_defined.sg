@@ -1,0 +1,6 @@
+// `swap` is a function of the language, so the program cannot have one of its own (choice 2331).
+void swap(ref int a, ref int b) {
+}
+
+void main() {
+}

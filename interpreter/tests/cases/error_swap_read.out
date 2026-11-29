@@ -1,0 +1,5 @@
+error: `swap` changes both places, so each is lent as `ref`, not `read`
+  --> error_swap_read.sg:5:10
+ 5 |     swap(read a, ref b)
+   |          ^^^^^^
+  hint: `ref a`

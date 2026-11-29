@@ -1,0 +1,5 @@
+error: `owner` is `readonly`: it is given when the value is built and not changed afterwards
+  so it cannot be lent as `ref` either
+  --> error_swap_readonly.sg:9:16
+ 9 |     swap(ref a.owner, ref b.owner)
+   |                ^^^^^

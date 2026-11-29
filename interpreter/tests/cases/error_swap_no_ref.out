@@ -1,0 +1,5 @@
+error: `swap` is given two places, each lent as `ref`
+  --> error_swap_no_ref.sg:5:10
+ 5 |     swap(a, ref b)
+   |          ^
+  hint: `ref a`

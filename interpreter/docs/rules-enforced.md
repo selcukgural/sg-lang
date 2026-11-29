@@ -154,9 +154,10 @@ behind them is in [`design/decisions/`](../../design/decisions/README.md).
   when one of the two is `ref`, and what a part of a call lends (the value a method is called on, an argument,
   the value an index or a range looks into) cannot be changed or moved by a later part of it.
 - Two windows or items of one list, array or window, one of them `ref`, go together only when they share no
-  item (`var a = ref xs[..k]` beside `var b = ref xs[k..]`, `swap(ref xs[i], ref xs[j])`): ends that are
+  item (`var a = ref xs[..k]` beside `var b = ref xs[k..]`, `f(ref xs[i], ref xs[j])`): ends that are
   numbers are told apart at compile time, the others when the second is taken, with a panic that names the
-  items shared and the variable or the part of the call that holds the first (2011-2015).
+  items shared and the variable or the part of the call that holds the first (2011-2015). The built-in
+  `swap` leaves the same item as it is: two items it is given are not checked when the program runs (2334).
 - A variable declared with a borrow (`var all = ref names`) lends what it borrowed: `f(ref all, read names[0])`
   lends `names` twice in one call, and the error names the variable. An item of a list whose items carry a
   borrow, lent or written into, is a borrow of the list (195).

@@ -1,0 +1,10 @@
+// A `readonly` field is not changed by `swap` either (choice 2332).
+struct Account {
+    readonly string owner
+}
+
+void main() {
+    var a = Account { owner = "a" }
+    var b = Account { owner = "b" }
+    swap(ref a.owner, ref b.owner)
+}

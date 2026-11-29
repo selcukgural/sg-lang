@@ -1,0 +1,9 @@
+error: `a` is lent twice in one call, and a `ref` borrow must be the only one
+  --> error_swap_same.sg:4:21
+ 4 |     swap(ref a, ref a)
+   |                     ^
+  the other borrow is here:
+  --> error_swap_same.sg:4:14
+ 4 |     swap(ref a, ref a)
+   |              ^
+  hint: copy what is needed into a variable before the call

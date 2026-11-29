@@ -17,11 +17,11 @@ struct Grid {
         for i in 0..width {
             top[i] += rest[i]
         }
-        swap(ref this.marks[0], ref this.marks[^1])
+        trade(ref this.marks[0], ref this.marks[^1])
     }
 }
 
-void swap(ref int a, ref int b) {
+void trade(ref int a, ref int b) {
     var kept = a
     a = b
     b = kept
@@ -44,7 +44,7 @@ void sortHalves(ref int[] items) {
     left.sort()
     right.sort()
     if left[left.length() - 1] > right[0] {
-        swap(ref left[left.length() - 1], ref right[0])
+        trade(ref left[left.length() - 1], ref right[0])
     }
 }
 
@@ -77,18 +77,18 @@ async void main(List<string> args) {
     print($"{xs[0]} {xs[5]}")
 
     // Two items, and an item beside a range.
-    swap(ref xs[0], ref xs[k])
-    swap(ref xs[k - 1], ref xs[k])
+    trade(ref xs[0], ref xs[k])
+    trade(ref xs[k - 1], ref xs[k])
     var head = ref xs[..1]
-    swap(ref xs[1], ref head[0])
-    swap(ref head[0], ref xs[1])
-    swap(ref xs[1], ref head[0])
+    trade(ref xs[1], ref head[0])
+    trade(ref head[0], ref xs[1])
+    trade(ref xs[1], ref head[0])
     print($"{xs[0]} {xs[1]} {xs[2]} {xs[3]}")
 
     // Ends written as numbers are told apart when the program is compiled, also from the end.
     var array = int[6] { 6, 5, 4, 3, 2, 1 }
     addInto(ref array[0..3], array[3..6])
-    swap(ref array[^1], ref array[0])
+    trade(ref array[^1], ref array[0])
     var front = ref array[..^1]
     var back = ref array[^1..]
     front[0] += back[0]

@@ -27,7 +27,7 @@ const INTERFACES_NOT_YET: &[&str] = &["Iterator"];
 
 const INTERFACES: &[&str] = &["Copyable", "Clonable", "Formattable", "Equatable", "Hashable", "Comparable", "Disposable", "Closable"];
 
-const BUILTINS: &[&str] = &["print", "printError", "assert", "panic", "exit", "same", "Ok", "Error", "embed"];
+const BUILTINS: &[&str] = &["print", "printError", "assert", "panic", "exit", "same", "swap", "Ok", "Error", "embed"];
 
 /// Types the language itself defines, which the checker, the interpreter and the C back end
 /// know by these names. Only those of `RESERVED_TYPES` keep them: for the others a type of the
@@ -3506,6 +3506,19 @@ fn hold_apart(new: Span, other: Span, holder: Option<String>, head: String, tail
         let checks = found.entry((new.start, new.end)).or_default();
         if !checks.iter().any(|check| check.other == (other.start, other.end)) {
             checks.push(WindowCheck { other: (other.start, other.end), holder, head, tail });
+        }
+    });
+}
+
+/// Takes back the check `hold_apart` kept of the borrow at `new` against the one at `other`.
+fn let_through(new: Span, other: Span) {
+    WINDOWS.with(|found| {
+        let mut found = found.borrow_mut();
+        if let Some(checks) = found.get_mut(&(new.start, new.end)) {
+            checks.retain(|check| check.other != (other.start, other.end));
+            if checks.is_empty() {
+                found.remove(&(new.start, new.end));
+            }
         }
     });
 }
@@ -9919,6 +9932,9 @@ impl<'a> Checker<'a> {
             _ => return Ok(()),
         };
         let touched = &self.borrows.touched[mark..];
+        // `swap(ref xs[i], ref xs[j])`: the same item twice changes nothing (choice 2334), so the
+        // two items are not checked apart when the program runs.
+        let swap = matches!(&expr.kind, ExprKind::Call { name, callee: Callee::Plain, .. } if name == "swap");
         for (part, receiver) in &parts {
             let loans = self.part_loans(part, *receiver);
             if loans.is_empty() {
@@ -9934,6 +9950,10 @@ impl<'a> Checker<'a> {
                 // 2011-2015): `f(ref xs[..k], ref xs[k..])`.
                 let later = self.borrows.windows.iter().find(|window| window.touches.contains(span) && window.root == *root && window.path == *path);
                 if let (Some(later), Some(earlier)) = (later, self.taken(part)) {
+                    let one_place = later.root == earlier.root && later.path == earlier.path && later.key != earlier.key;
+                    if swap && one_place && items_overlap(later.items, earlier.items).is_none() {
+                        continue;
+                    }
                     if let Some(apart) = self.held_apart(later, &earlier, None) {
                         apart?;
                         continue;
@@ -13166,6 +13186,10 @@ impl<'a> Checker<'a> {
                     return Err(Diag::error(span, format!("`same` compares two values of one type, and these are `shared {}` and `shared {}`", found[0], found[1])));
                 }
                 Ok(Ty::Bool)
+            }
+            "swap" => {
+                arity(2)?;
+                self.swap(args)
             }
             "panic" => {
                 arity(1)?;
@@ -17400,6 +17424,58 @@ impl<'a> Checker<'a> {
         }
         *callee = Callee::Replace;
         Ok(slot)
+    }
+
+    /// `swap(ref a, ref b)`: the values of two places of one type exchanged, on every type
+    /// (choices 2330-2335). Each is lent as `ref` and checked as any argument lent so; the same
+    /// item of a list given twice changes nothing and is not checked when the program runs
+    /// (2334, in `lent_to_the_end`).
+    fn swap(&mut self, args: &mut [Expr]) -> Res<Ty> {
+        for arg in args.iter() {
+            match &arg.kind {
+                ExprKind::Borrow { mutable: true, .. } => {}
+                ExprKind::Borrow { mutable: false, expr } => {
+                    let place = self.src[expr.span.start..expr.span.end].trim();
+                    return Err(Diag::error(arg.span, "`swap` changes both places, so each is lent as `ref`, not `read`").hint(format!("`ref {place}`")));
+                }
+                _ => {
+                    let text = self.src[arg.span.start..arg.span.end].trim();
+                    return Err(Diag::error(arg.span, "`swap` is given two places, each lent as `ref`").hint(format!("`ref {text}`")));
+                }
+            }
+        }
+        let ty = self.operand(&mut args[0], None)?;
+        let slot = ty.strip_borrow().clone();
+        if matches!(slot, Ty::Slice(_)) {
+            return Err(Diag::error(args[0].span, "`swap` exchanges two values, and a window is a view of items, whose count may differ from the other's")
+                .hint("exchange the items one by one: `for i in 0..a.length() { swap(ref a[i], ref b[i]) }`"));
+        }
+        let other = self.operand(&mut args[1], None)?;
+        if other.strip_borrow() != &slot {
+            return Err(Diag::error(args[1].span, format!("`swap` exchanges two values of one type, and these are `{slot}` and `{}`", other.strip_borrow()))
+                .related(args[0].span, format!("a `{slot}`")));
+        }
+        self.lent_twice(None, args, &[ty.clone(), ty.clone()])?;
+        // The same item given twice changes nothing (choice 2334): the two are not checked
+        // apart when the program runs. The rest of what was checked stays.
+        let_through(args[1].span, args[0].span);
+        // What each value borrows is held by the other place from now on.
+        if self.holds(&slot) {
+            if let (Some(a), Some(b)) = (lent_place(&args[0]), lent_place(&args[1])) {
+                self.stores(a, b, false)?;
+                self.stores(b, a, false)?;
+            }
+        }
+        Ok(Ty::Void)
+    }
+}
+
+/// The place a `ref` argument lends: `x` of `ref x`, also of one of a `shared checked` value.
+fn lent_place(arg: &Expr) -> Option<&Expr> {
+    match &arg.kind {
+        ExprKind::Borrow { expr, .. } => Some(expr),
+        ExprKind::Unbox(inner) => lent_place(inner),
+        _ => None,
     }
 }
 

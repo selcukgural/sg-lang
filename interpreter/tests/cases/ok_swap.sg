@@ -1,0 +1,188 @@
+// `swap(ref a, ref b)`: the values of two places of one type exchanged, on every type
+// (choices 2330-2336). The same item of a list given twice is left as it is (2334).
+struct Point {
+    int x
+    int y
+}
+
+struct Pair {
+    string left
+    string right
+
+    void flip(ref this) {
+        swap(ref this.left, ref this.right)
+    }
+}
+
+struct View<from source> {
+    read string text
+}
+
+struct Res : Disposable {
+    string name
+
+    void dispose(ref this) {
+        print($"{this.name} ends")
+    }
+}
+
+// Nothing ends during a swap: each value is only somewhere else.
+struct Crate : Disposable {
+    Res inner
+    Res other
+
+    void dispose(ref this) {
+        print($"crate ends with {this.inner.name} and {this.other.name}")
+    }
+
+    void flip(ref this) {
+        swap(ref this.inner, ref this.other)
+    }
+}
+
+struct Node {
+    int value
+    Node*? next
+}
+
+enum Shape : Formattable {
+    Circle(double radius)
+    Square(double side)
+}
+
+struct Account : Formattable {
+    readonly string owner
+    long balance
+}
+
+void exchange(ref int a, ref int b) {
+    swap(ref a, ref b)
+}
+
+void main() {
+    // Numbers, text, a text constant beside an owned text, `T?`.
+    var a = 1
+    var b = 2
+    swap(ref a, ref b)
+    print($"{a} {b}")
+    var s = "one"
+    var t = "two".clone()
+    swap(ref s, ref t)
+    t.write("!")
+    print($"{s} {t}")
+    int? m = 5
+    int? n = null
+    swap(ref m, ref n)
+    print($"{m ?? -1} {n ?? -1}")
+
+    // Fields through `ref this`, structs, enums.
+    var pair = Pair { left = "l", right = "r" }
+    pair.flip()
+    print($"{pair.left} {pair.right}")
+    var p = Point { x = 1, y = 2 }
+    var q = Point { x = 3, y = 4 }
+    swap(ref p, ref q)
+    swap(ref p.x, ref p.y)
+    print($"{p.x} {p.y} {q.x}")
+    var c = Shape.Circle(1.5)
+    var sq = Shape.Square(2.0)
+    swap(ref c, ref sq)
+    print($"{c} {sq}")
+
+    // Values that borrow: each place holds what the other borrowed.
+    var one = "one".clone()
+    var two = "two".clone()
+    var v = View { text = read one }
+    var w = View { text = read two }
+    swap(ref v, ref w)
+    print($"{v.text} {w.text}")
+
+    // `Disposable` fields, owning pointers.
+    var crate = Crate { inner = Res { name = "a" }, other = Res { name = "b" } }
+    crate.flip()
+    print($"{crate.inner.name} {crate.other.name}")
+    Node*? first = new Node { value = 1, next = null }
+    Node*? second = new Node { value = 2, next = new Node { value = 3, next = null } }
+    swap(ref first, ref second)
+    print($"{first?.value ?? 0} {second?.value ?? 0}")
+
+    // Collections whole, fixed arrays and their items.
+    var ls = List<string> { "a", "b" }
+    var ks = List<string> { "c" }
+    swap(ref ls, ref ks)
+    print($"{ls} {ks}")
+    var mine = HashMap<string, int> { {"a", 1} }
+    var theirs = HashMap<string, int> { {"b", 2}, {"c", 3} }
+    swap(ref mine, ref theirs)
+    print($"{mine.length()} {theirs.length()}")
+    var arr = int[3] { 1, 2, 3 }
+    var brr = int[3] { 7, 8, 9 }
+    swap(ref arr, ref brr)
+    swap(ref arr[0], ref arr[^1])
+    print($"{arr} {brr}")
+
+    // Through `ref` parameters, and beside a `readonly` field.
+    var x = 10
+    var y = 20
+    exchange(ref x, ref y)
+    print($"{x} {y}")
+    var ada = Account { owner = "ada", balance = 5 }
+    var bob = Account { owner = "bob", balance = 9 }
+    swap(ref ada.balance, ref bob.balance)
+    print($"{ada} {bob}")
+    swap(ref ada, ref bob)
+    print($"{ada} {bob}")
+
+    // Items: the same one twice is left as it is.
+    var xs = List<int> { 1, 2, 3, 4 }
+    for i in 0..xs.length() / 2 {
+        swap(ref xs[i], ref xs[xs.length() - 1 - i])
+    }
+    var k = 1
+    swap(ref xs[k], ref xs[k])
+    print(xs)
+
+    // Items of two windows of one list, and an item of a window with itself.
+    var ys = List<int> { 1, 2, 3, 10, 20, 30 }
+    var left = ref ys[..3]
+    var right = ref ys[3..]
+    for i in 0..3 {
+        swap(ref left[i], ref right[i])
+        swap(ref left[i], ref left[i])
+    }
+    print(ys)
+
+    // Fisher-Yates with a fixed walk, where `j` is often `i`.
+    var names = List<string> { "a", "b", "c", "d", "e" }
+    var i = names.length() - 1
+    while i > 0 {
+        var j = (i * 7) % (i + 1)
+        swap(ref names[i], ref names[j])
+        i -= 1
+    }
+    print(names)
+
+    // `shared locked` inside `lock`; `shared checked` values, whole and their fields.
+    var account = new shared locked Account { owner = "carol", balance = 10 }
+    long z = 3
+    lock account as held {
+        swap(ref held.balance, ref z)
+    }
+    lock account as held {
+        print($"{held.balance} {z}")
+    }
+    var sp = new shared checked Account { owner = "dan", balance = 1 }
+    var sq2 = new shared checked Account { owner = "eve", balance = 2 }
+    var kept = share sp
+    swap(ref sp, ref sq2)
+    print($"{sp.owner} {sq2.owner} {kept.owner}")
+    swap(ref sp.balance, ref sq2.balance)
+    print($"{sp.balance} {sq2.balance}")
+    var all = List<shared checked Account> { share sp, share sq2 }
+    var from = 0
+    var to = 1
+    swap(ref all[from], ref all[to])
+    swap(ref all[from], ref all[from])
+    print($"{all[0].owner} {all[1].owner}")
+    print("end")
+}

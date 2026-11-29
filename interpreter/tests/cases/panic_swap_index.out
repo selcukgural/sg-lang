@@ -1,0 +1,5 @@
+panic: index 3 is out of range: the length is 3
+  --> panic_swap_index.sg:6:25
+ 6 |     swap(ref xs[0], ref xs[far])
+   |                         ^^^^^^^
+  hint: `.get(i)` reads with `null` instead; before a write, compare the index with `.length()`

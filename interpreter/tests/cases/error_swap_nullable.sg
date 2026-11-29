@@ -1,0 +1,6 @@
+// `swap` exchanges two values of one type: `int` and `int?` are two (choice 2332).
+void main() {
+    var a = 1
+    int? b = 2
+    swap(ref a, ref b)
+}

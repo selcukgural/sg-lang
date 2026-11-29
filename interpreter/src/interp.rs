@@ -3423,7 +3423,7 @@ const ATOMICS_PER_TURN: u64 = 64;
 
 /// The functions `call_expr` makes itself; every other plain call is of a function of the
 /// program.
-const BUILT_IN_CALLS: [&str; 6] = ["print", "printError", "panic", "exit", "assert", "same"];
+const BUILT_IN_CALLS: [&str; 7] = ["print", "printError", "panic", "exit", "assert", "same", "swap"];
 
 /// Where each file of the language's own module and of the packages is in the text: the code of
 /// a library, which the program calls (choice 2285).
@@ -7551,6 +7551,16 @@ impl<'a, 'e> Interp<'a, 'e> {
                 Err(Unwind::Stop(Box::new(Stop::Exit(code))))
             }
             "assert" => self.assert(expr, &args[0], frame),
+            // `swap(ref a, ref b)`: both places first, then the values exchanged; one item given
+            // twice is left as it is (choices 2334, 2335).
+            "swap" => {
+                let (a, b) = (self.expr(&args[0], frame)?, self.expr(&args[1], frame)?);
+                let (Value::Borrow(a), Value::Borrow(b)) = (a, b) else { unreachable!("the checker gives `swap` two `ref` borrows") };
+                if !Rc::ptr_eq(&a, &b) {
+                    a.swap(&b);
+                }
+                Ok(Value::Void)
+            }
             "same" => match (strip(self.expr(&args[0], frame)?), strip(self.expr(&args[1], frame)?)) {
                 (Value::Shared(a), Value::Shared(b)) => Ok(Value::Bool(Rc::ptr_eq(&a, &b))),
                 _ => unreachable!("the checker lets `same` take only two `shared` values"),

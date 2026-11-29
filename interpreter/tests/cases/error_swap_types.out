@@ -1,0 +1,8 @@
+error: `swap` exchanges two values of one type, and these are `int` and `long`
+  --> error_swap_types.sg:5:17
+ 5 |     swap(ref a, ref b)
+   |                 ^^^^^
+  an `int`:
+  --> error_swap_types.sg:5:10
+ 5 |     swap(ref a, ref b)
+   |          ^^^^^

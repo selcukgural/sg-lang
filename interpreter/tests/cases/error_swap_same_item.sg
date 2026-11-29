@@ -1,0 +1,6 @@
+// The same item written twice with a number is known to be one item: an error, not a
+// swap that changes nothing (choices 2013, 2334).
+void main() {
+    var xs = List<int> { 1, 2 }
+    swap(ref xs[1], ref xs[1])
+}

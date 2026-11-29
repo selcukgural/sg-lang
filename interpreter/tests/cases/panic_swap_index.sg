@@ -1,0 +1,7 @@
+// Both places are found before anything is exchanged: an index out of range stops the
+// program with the first place as it was (choice 2335).
+void main(List<string> args) {
+    var xs = List<int> { 1, 2, 3 }
+    var far = args.length() + 3
+    swap(ref xs[0], ref xs[far])
+}
