@@ -1,0 +1,4 @@
+panic: raw memory is read outside its block: item 3, where the block holds 3 items of `int`
+  --> panic_unsafe_borrow_outside.sg:9:18
+ 9 |         bump(ref numbers[3])
+   |                  ^^^^^^^^^^

@@ -1,0 +1,5 @@
+error: a field of a `packed` struct is not lent: `headers[0].size` may lie where a `uint` cannot be reached
+  --> error_raw_borrow_packed.sg:14:18
+ 14 |         bump(ref headers[0].size)
+    |                  ^^^^^^^^^^^^^^^
+  hint: copy it out: `var part = headers[0].size`, and write it back whole

@@ -1,0 +1,79 @@
+// A place in raw memory lent inside `unsafe`: to a function, to a method, to a local
+// borrow, a field or an item of an array in it, two items of one pointer at once, and what
+// is written through the borrow is in the memory, for raw memory read again and for C.
+struct Node : Copyable, Formattable {
+    int count
+    int[3] marks
+
+    void grow(ref this, int by) {
+        this.count += by
+        this.marks[0] = this.count
+    }
+
+    int total(read this) {
+        return this.count + this.marks[0] + this.marks[1] + this.marks[2]
+    }
+}
+
+extern {
+    raw void memset(raw void target, int value, nuint count)
+}
+
+void bump(ref int n) {
+    n += 1
+}
+
+int peek(read Node node) {
+    return node.count
+}
+
+void exchange(ref Node a, ref Node b) {
+    var kept = a
+    a = b
+    b = kept
+}
+
+// A borrow given back through a pointer the caller keeps.
+ref Node at(read raw Node p, int i) {
+    return unsafe ref p[i]
+}
+
+void main() {
+    var nodes = Memory.allocate<Node>(3)
+    unsafe {
+        nodes[0].count = 5
+        nodes[1].count = 7
+        bump(ref nodes[0].count)
+        bump(ref nodes[1].marks[2])
+        nodes[2].grow(10)
+    }
+    print(unsafe peek(read nodes[0]))
+    print(unsafe nodes[2].total())
+    print(unsafe nodes[1])
+    // A local borrow: used without `unsafe` after it is made.
+    var node = unsafe ref nodes[1]
+    node.count *= 3
+    node.marks[1] = 40
+    print(unsafe nodes[1].count)
+    print(node.total())
+    // Two items of one pointer lent at once.
+    unsafe exchange(ref nodes[0], ref nodes[2])
+    print(unsafe nodes[0].count)
+    print(unsafe nodes[2].count)
+    // C writes the memory under a borrow, and the borrow sees it.
+    var first = unsafe ref nodes[0]
+    _ = unsafe memset((raw void)nodes, 0, (nuint)Memory.sizeOf<Node>())
+    print(first.count)
+    first.count = 99
+    print(unsafe nodes[0].count)
+    // A method of an array in raw memory changes it where it lies.
+    unsafe {
+        nodes[1].marks[0] = 9
+        nodes[1].marks.sort()
+    }
+    print(unsafe nodes[1].marks)
+    var third = at(read nodes, 2)
+    third.count += 1000
+    print(unsafe nodes[2].count)
+    unsafe Memory.free(nodes)
+}

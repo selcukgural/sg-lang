@@ -31,7 +31,8 @@ DESCRIPTION
      comparing two (p == null, p < q) and counting the items between them (q -
      p) need no unsafe. These need it, and nothing else does:
 
-     - an item of raw memory, read or written: p[i], p[i].x;
+     - an item of raw memory, read, written or lent: p[i], p[i].x, ref p[i],
+     p[i].grow(4);
 
      - moving a pointer: p + n;
 

@@ -1,0 +1,12 @@
+// A place lent outside its block stops the program in the interpreter, as a read does.
+void bump(ref int n) {
+    n += 1
+}
+
+void main() {
+    var numbers = Memory.allocate<int>(3)
+    unsafe {
+        bump(ref numbers[3])
+        Memory.free(numbers)
+    }
+}
