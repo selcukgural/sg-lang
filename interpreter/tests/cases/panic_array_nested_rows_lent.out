@@ -1,0 +1,4 @@
+panic: `m[j]` shares item 0 with `a` (`m[i]`), which is still in use
+  --> panic_array_nested_rows_lent.sg:7:13
+ 7 |     var b = ref m[j]
+   |             ^^^^^^^^

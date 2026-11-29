@@ -1,0 +1,5 @@
+error: `int[2][3]` needs 2 item(s), 6 written
+  --> error_array_nested_flat.sg:2:13
+ 2 |     var m = int[2][3] { 1, 2, 3, 4, 5, 6 }
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  hint: each item is an `int[3]`, written in braces of its own: `int[2][3] { {1, 2, 3}, ... }`

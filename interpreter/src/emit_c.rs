@@ -2774,6 +2774,16 @@ SG_COLD static _Noreturn void sg_item_sum_fail(long long at, long long len, cons
     sg_sum_told(at, s);
     sg_item_fail(at, len, loc);
 }
+/* The index of an item of an array in a `packed` struct, checked: the item is reached through the
+   field itself, which C knows may lie anywhere, not through a pointer to the array's type. */
+static inline int64_t sg_item_index(int64_t at, int64_t len, const char* loc) {
+    if (__builtin_expect((uint64_t)at >= (uint64_t)len, 0)) sg_item_fail(at, len, loc);
+    return at;
+}
+static inline int64_t sg_item_indexs(int64_t at, int64_t len, const sg_sum* s, const char* loc) {
+    if (__builtin_expect((uint64_t)at >= (uint64_t)len, 0)) sg_item_sum_fail(at, len, s, loc);
+    return at;
+}
 SG_COLD static _Noreturn void sg_span_sum_fail(long long from, long long to, long long len, const sg_sum* sf, const sg_sum* st, const char* loc) {
     sg_sum_told(from, sf);
     sg_sum_told(to, st);
@@ -21237,6 +21247,10 @@ impl<'a> Emitter<'a> {
         if expr.ty.is_borrow() && !expr.is_place() && !is_window(&expr.ty) {
             return self.value(expr);
         }
+        // What a field of a `packed` struct holds is looked at in a copy (see `address`).
+        if self.in_packed(expr) {
+            return self.address(expr);
+        }
         Ok(format!("(&{})", self.look(expr)?))
     }
 
@@ -21857,6 +21871,23 @@ impl<'a> Emitter<'a> {
         };
         let gives = self.chan_gives(call, told, &item, &gave, &slot, expr.span)?;
         Ok(format!("({{ {start} {gives}; }})"))
+    }
+
+    /// Whether a place lies in a field of a `packed` struct: the field, an item of an array
+    /// in it, or a field of a struct in it.
+    fn in_packed(&self, place: &Expr) -> bool {
+        match &place.kind {
+            ExprKind::Field { recv, .. } => {
+                let mut owner = recv.ty.strip_borrow();
+                while let Ty::Ptr(inner) = owner {
+                    owner = inner;
+                }
+                let packed = matches!(owner, Ty::Struct(name) if self.structs.get(name.as_str()).is_some_and(|decl| decl.layout.packed.is_some()));
+                packed || self.in_packed(recv)
+            }
+            ExprKind::Index { recv, kind: IndexKind::Array, .. } => matches!(recv.ty, Ty::Array(..)) && self.in_packed(recv),
+            _ => false,
+        }
     }
 
     fn list_address(&mut self, recv: &'a Expr) -> Res<String> {
@@ -27584,6 +27615,25 @@ impl<'a> Emitter<'a> {
                 self.pre.push(format!("{held}* {temp} = {found};"));
                 Ok(place(temp))
             }
+            // An item of an array in a field of a `packed` struct, at any depth: reached through
+            // the field, with the index checked, never through a pointer to the array's type,
+            // which may not lie where C can reach one.
+            ExprKind::Index { recv, index, kind: IndexKind::Array } if from_end(index).is_none() && matches!(recv.ty, Ty::Array(..)) && self.in_packed(recv) => {
+                let Ty::Array(_, length) = &recv.ty else { unreachable!("matched") };
+                let base = self.lvalue(recv)?;
+                let (at, sum) = self.index_or_sum(index)?;
+                let loc = self.loc(expr.span);
+                let checked = match sum {
+                    Some(sum) => format!("sg_item_indexs({at}, {length}, &{sum}, {loc})"),
+                    None => format!("sg_item_index({at}, {length}, {loc})"),
+                };
+                if self.effect(index) >= Effect::Acts {
+                    let temp = self.temp();
+                    self.pre.push(format!("int64_t {temp} = {checked};"));
+                    return Ok(format!("({base}).items[{temp}]"));
+                }
+                Ok(format!("({base}).items[{checked}]"))
+            }
             // An item of an array or of a window, where it is: the index is checked.
             ExprKind::Index { recv, index, kind: IndexKind::Array } => {
                 let Some(items) = items_behind(&recv.ty) else { return Err(not_yet(expr.span, "this place")) };
@@ -28062,6 +28112,14 @@ impl<'a> Emitter<'a> {
     fn address(&mut self, place: &'a Expr) -> Res<String> {
         if let ExprKind::Var(name) = &place.kind {
             self.local_mut(name).gone = false;
+        }
+        // A field of a `packed` struct, or a part of one, may lie where a pointer to its type
+        // cannot point: it is only looked at (the checker lends it to nothing else), so a copy
+        // of it is.
+        if self.in_packed(place) {
+            let (ctype, value, temp) = (self.ctype(&place.ty, place.span)?, self.lvalue(place)?, self.temp());
+            self.pre.push(format!("{ctype} {temp} = {value};"));
+            return Ok(format!("(&{temp})"));
         }
         match &place.kind {
             ExprKind::Var(name) if place.ty.is_borrow() && !is_text_view(&place.ty) && !self.narrowed(name, &place.ty) => Ok(self.local(name).cname.clone()),
@@ -28885,7 +28943,7 @@ impl<'a> Emitter<'a> {
             // A new array. With braces, each item is written; with one value in parentheses,
             // every item gets it; with neither, every item is zero.
             ExprKind::Array { args, items, .. } => {
-                let Ty::Array(item, length) = &expr.ty else { return Err(not_yet(expr.span, &format!("a `{}`", expr.ty))) };
+                let Ty::Array(item, _) = &expr.ty else { return Err(not_yet(expr.span, &format!("a `{}`", expr.ty))) };
                 let ctype = self.ctype(&expr.ty, expr.span)?;
                 match (items, args.as_slice()) {
                     (Some(items), _) => {
@@ -28900,15 +28958,31 @@ impl<'a> Emitter<'a> {
                         let made = self.handed_over(format!("(({ctype}){{ {{ {} }} }})", values.join(", ")), &expr.ty, &taking.handed, expr.span)?;
                         Ok(sequence(&names, made))
                     }
+                    // In an array of arrays every item of the innermost array gets the value
+                    // (2392): a loop for each level.
                     (None, [value]) => {
-                        let (held, temp) = (self.ctype(item, expr.span)?, self.temp());
-                        let value = self.first_as(value, item, head)?;
-                        Ok(format!("({{ {ctype} {temp}; {held} {temp}v = {value}; for (int64_t {temp}i = 0; {temp}i < {length}; {temp}i++) {temp}.items[{temp}i] = {temp}v; {temp}; }})"))
+                        let bottom = crate::check::innermost(item);
+                        let (held, temp) = (self.ctype(bottom, expr.span)?, self.temp());
+                        let value = self.first_as(value, bottom, head)?;
+                        let (mut loops, mut place, mut level, mut at) = (String::new(), temp.clone(), 0, &expr.ty);
+                        while let Ty::Array(inner, count) = at {
+                            let _ = write!(loops, "for (int64_t {temp}i{level} = 0; {temp}i{level} < {count}; {temp}i{level}++) ");
+                            let _ = write!(place, ".items[{temp}i{level}]");
+                            (level, at) = (level + 1, inner);
+                        }
+                        Ok(format!("({{ {ctype} {temp}; {held} {temp}v = {value}; {loops}{place} = {temp}v; {temp}; }})"))
                     }
                     // Every item at its zero value, written in the shape of the struct that holds
-                    // the array: a `T?` kept as a flag and a value is a struct of its own.
+                    // the array, each level of an array of arrays a struct of its own: a `T?`
+                    // kept as a flag and a value is a struct of its own too.
                     (None, _) => {
-                        let zero = if is_option(item) { "{ 0 }" } else { "0" };
+                        let bottom = crate::check::innermost(item);
+                        let mut zero = if is_option(bottom) { "{ 0 }".to_string() } else { "0".to_string() };
+                        let mut at = &**item;
+                        while let Ty::Array(inner, _) = at {
+                            zero = format!("{{ {{ {zero} }} }}");
+                            at = inner;
+                        }
                         Ok(format!("(({ctype}){{ {{ {zero} }} }})"))
                     }
                 }

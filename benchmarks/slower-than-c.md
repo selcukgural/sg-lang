@@ -243,6 +243,16 @@ without one has not been looked at since 27 November 2026.
 
 ## Compiled code
 
+- **Arrays on the stack of `main` on macOS** (found with arrays of arrays, choice 2399): `main` runs on a thread
+  whose stack is 1 GB (choice 1821), and on macOS, M3 Max, a loop over arrays that lie in the last 64 KB or so
+  below the top of that stack (`0x7040000000`) runs up to 3.2 times slower than the same loop elsewhere. The
+  stencil of [Arrays of arrays](arrays.md) at N = 64 takes 186 ms, and 45 ms in C; the C SG writes takes 62 ms
+  once its two arrays are `static`. Plain C reproduces it with no SG at all: the same function takes 202 ms on a
+  thread with a stack of 1 GB, and 62 to 69 ms on one of 8 MB, 512 MB, 2 GB or 1 GB and 64 KB, and on the first
+  thread of the program. **Why: our library** (the runtime's size of `main`'s stack), by what is known; the cause
+  inside the system or the processor is not. Not yet looked at on Linux or Windows. Candidates, to be measured
+  first: another size or place for the stack of `main`, kept at least as deep as 1 GB.
+
 - **A small function not put in the place of its call** (the package `unicode`, slice 202): `codeAt`, the code
   of a character decoded from three or four bytes, was called, not inlined, by the C compiler, at each character
   of the quick check of the normal forms, and the call took a fifth of the time. **Why: our code.** Each

@@ -1,0 +1,11 @@
+// Two rows lent by `ref` at once are held apart while the program runs (choice 2394, as 194).
+void main() {
+    var m = int[2][3]
+    var i = 0
+    var j = 0
+    var a = ref m[i]
+    var b = ref m[j]
+    a[0] = 1
+    b[0] = 2
+    print(m)
+}

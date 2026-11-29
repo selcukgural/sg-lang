@@ -1,0 +1,5 @@
+error: `embed` gives the bytes of a file, one after another, and not an array of arrays
+  --> error_array_embed_nested.sg:1:7
+ 1 | const byte[][4] Data = embed("consts/bytes.bin")
+   |       ^^^^^^^^^
+  hint: `const byte[] Data = embed("...")`, and an item at `Data[row * Width + column]`

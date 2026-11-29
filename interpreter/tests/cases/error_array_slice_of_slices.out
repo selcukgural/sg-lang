@@ -1,0 +1,5 @@
+error: rows of `int` with no length written are not one block of items
+  --> error_array_slice_of_slices.sg:1:11
+ 1 | int first(read int[][] rows) {
+   |           ^^^^^^^^^^^^
+  hint: rows of one length: `read int[][4]`; rows of any length: `List<List<int>>`

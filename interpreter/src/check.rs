@@ -3041,18 +3041,17 @@ fn resolve_type(ty: &TypeExpr, names: &Names, allow_void: bool) -> Res<Ty> {
             }
         }
         // A slice that may be missing (1774) is lent: `read T[]?`, checked where the mode is.
+        // `read int[][]`, `int[3][]`: the rows of a block all have one length, written (2395).
+        if let (Ty::Slice(item), Suffix::Slice | Suffix::Array(_) | Suffix::Named(..)) = (&resolved, suffix) {
+            return Err(Diag::error(ty.span, format!("rows of `{item}` with no length written are not one block of items"))
+                .hint(format!("rows of one length: `read {item}[][4]`; rows of any length: `List<List<{item}>>`")));
+        }
         if matches!(resolved, Ty::Slice(_)) && *suffix != Suffix::Nullable {
             return Err(bare_slice(ty.span, &resolved));
         }
         resolved = match suffix {
             Suffix::Array(0) => return Err(Diag::error(ty.span, "an array has at least one item")),
-            Suffix::Array(_) if matches!(resolved, Ty::Array(..)) => {
-                return Err(Diag::error(ty.span, "an array of arrays is not in the interpreter yet"));
-            }
             Suffix::Array(length) => Ty::Array(Box::new(resolved), *length),
-            Suffix::Named(..) if matches!(resolved, Ty::Array(..)) => {
-                return Err(Diag::error(ty.span, "an array of arrays is not in the interpreter yet"));
-            }
             Suffix::Named(written, at) => Ty::Array(Box::new(resolved), named_size(written, *at, names)?),
             Suffix::Slice => Ty::Slice(Box::new(resolved)),
             Suffix::Pointer => Ty::Ptr(Box::new(resolved)),
@@ -3241,6 +3240,14 @@ fn early_value(expr: &Expr, decl: &ConstDecl, consts: &HashMap<&str, &ConstDecl>
     }
 }
 
+/// What an array of arrays holds at the bottom: `int` for an `int[2][3]`.
+pub fn innermost(ty: &Ty) -> &Ty {
+    match ty {
+        Ty::Array(item, _) => innermost(item),
+        other => other,
+    }
+}
+
 /// The type of a const, with the count of `T[]` taken from `embed` (`{ ... }` was counted by the
 /// parser). What it holds is plain data the program can read from every thread.
 fn const_type(decl: &ConstDecl, names: &Names, structs: &HashMap<String, StructInfo>, enums: &HashMap<String, EnumInfo>, copyable: &HashSet<String>, embeds: &[usize]) -> Res<Ty> {
@@ -3270,7 +3277,8 @@ fn const_type(decl: &ConstDecl, names: &Names, structs: &HashMap<String, StructI
             return Err(Diag::error(decl.init.span, "the file is empty, and an array has at least one item"));
         }
         if matches!(ty, Ty::Array(..)) {
-            return Err(Diag::error(written.span, "an array of arrays is not in the interpreter yet"));
+            return Err(Diag::error(written.span, "`embed` gives the bytes of a file, one after another, and not an array of arrays")
+                .hint("`const byte[] Data = embed(\"...\")`, and an item at `Data[row * Width + column]`"));
         }
         ty = Ty::Array(Box::new(ty), count);
     }
@@ -9323,27 +9331,51 @@ impl<'a> Checker<'a> {
         self.settle(expr)?;
         // `byte[16]`: a type name and a number in brackets build an array of zeros. An integer
         // const may give the number: `byte[BlockSize]`.
-        if let ExprKind::Index { recv, index, .. } = &mut expr.kind {
-            if let (ExprKind::Var(name), ExprKind::Var(count)) = (&recv.kind, &index.kind) {
-                let is_type = Ty::from_name(name).is_some() || self.names.full(name, recv.span)?.is_some_and(|full| self.names.kinds.contains_key(&full));
-                if is_type && self.var_named(name).is_none() && self.var_named(count).is_none() {
-                    if let Some(full) = self.const_named(count, index.span)? {
-                        match self.consts.values.get(&full) {
-                            Some((_, ConstVal::Int(_, value))) => index.kind = ExprKind::Int(*value, IntTy::Nint),
-                            _ => {
-                                return Err(Diag::error(index.span, format!("`{count}` cannot give the count of an array: it is a `{}`", self.consts.types[&full]))
-                                    .note("the count of an array is a number or an integer `const`"));
+        // `int[Rows][Cols]`: the base of a chain of indexes is a type and no variable, so each
+        // count named is an integer const.
+        if let ExprKind::Index { .. } = &expr.kind {
+            let mut base = &*expr;
+            while let ExprKind::Index { recv, .. } = &base.kind {
+                base = recv;
+            }
+            let typed = match &base.kind {
+                ExprKind::Var(name) => (Ty::from_name(name).is_some() || self.names.full(name, base.span)?.is_some_and(|full| self.names.kinds.contains_key(&full))) && self.var_named(name).is_none(),
+                _ => false,
+            };
+            let mut place = &mut *expr;
+            while let (true, ExprKind::Index { recv, index, .. }) = (typed, &mut place.kind) {
+                if let ExprKind::Var(count) = &index.kind {
+                    if self.var_named(count).is_none() {
+                        if let Some(full) = self.const_named(count, index.span)? {
+                            match self.consts.values.get(&full) {
+                                Some((_, ConstVal::Int(_, value))) => index.kind = ExprKind::Int(*value, IntTy::Nint),
+                                _ => {
+                                    return Err(Diag::error(index.span, format!("`{count}` cannot give the count of an array: it is a `{}`", self.consts.types[&full]))
+                                        .note("the count of an array is a number or an integer `const`"));
+                                }
                             }
                         }
                     }
                 }
+                place = recv;
             }
         }
-        if let ExprKind::Index { recv, index, .. } = &expr.kind {
-            if let (ExprKind::Var(name), ExprKind::Int(length, _)) = (&recv.kind, &index.kind) {
-                let is_type = Ty::from_name(name).is_some() || self.names.full(name, recv.span)?.is_some_and(|full| self.names.kinds.contains_key(&full));
-                if self.find(name).is_none() && name != "this" && is_type && *length >= 0 {
-                    let ty = TypeExpr { mode: None, holder: None, checked: false, locked: false, atomic: None, raw: 0, name: name.clone(), args: Vec::new(), suffixes: vec![Suffix::Array(*length as usize)], span };
+        // `int[3][4]` alone, all zero: counts written outermost first (2391), the suffixes kept
+        // innermost first.
+        if let ExprKind::Index { .. } = &expr.kind {
+            let (mut base, mut suffixes) = (&*expr, Vec::new());
+            while let ExprKind::Index { recv, index, .. } = &base.kind {
+                let ExprKind::Int(length, _) = index.kind else { break };
+                if length < 0 {
+                    break;
+                }
+                suffixes.push(Suffix::Array(length as usize));
+                base = recv;
+            }
+            if let (ExprKind::Var(name), false) = (&base.kind, suffixes.is_empty()) {
+                let is_type = Ty::from_name(name).is_some() || self.names.full(name, base.span)?.is_some_and(|full| self.names.kinds.contains_key(&full));
+                if self.find(name).is_none() && name != "this" && is_type {
+                    let ty = TypeExpr { mode: None, holder: None, checked: false, locked: false, atomic: None, raw: 0, name: name.clone(), args: Vec::new(), suffixes, span };
                     expr.kind = ExprKind::Array { ty, args: Vec::new(), items: None };
                     return Ok(None);
                 }
@@ -10575,20 +10607,29 @@ impl<'a> Checker<'a> {
                     }
                     (Some(items), []) => {
                         if items.len() != *length {
-                            return Err(Diag::error(span, format!("`{built}` needs {length} item(s), {} written", items.len())));
+                            let diag = Diag::error(span, format!("`{built}` needs {length} item(s), {} written", items.len()));
+                            // `int[2][3] { 1, 2, 3, 4, 5, 6 }`: each row is written in braces.
+                            if let (Ty::Array(_, inner), true) = (&**item, items.iter().all(|given| !matches!(given.kind, ExprKind::Array { .. }))) {
+                                let row: Vec<String> = (1..=*inner).map(|n| n.to_string()).collect();
+                                return Err(diag.hint(format!("each item is an `{item}`, written in braces of its own: `{built} {{ {{{}}}, ... }}`", row.join(", "))));
+                            }
+                            return Err(diag);
                         }
                         for given in items.iter_mut() {
                             self.typed(given, item)?;
                         }
                     }
+                    // An array of arrays is filled item by item of the innermost array (2392).
                     (None, [value]) => {
+                        let item = innermost(item);
                         if !item.is_copyable(self.copyable) {
                             return Err(Diag::error(value.span, format!("`{item}` is not `Copyable`, so one value cannot be put in every item")).hint(one_by_one));
                         }
                         self.typed(value, item)?;
                     }
                     (None, []) => {
-                        if !matches!(**item, Ty::Int(_) | Ty::Bool | Ty::Nullable(_)) {
+                        let item = innermost(item);
+                        if !matches!(item, Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Nullable(_)) {
                             return Err(Diag::error(span, format!("`{item}` has no zero value, so `{built}` alone cannot fill the array"))
                                 .note("the zero values are 0 for a number, `false` for a `bool` and `null` for a `T?`")
                                 .hint(one_by_one));

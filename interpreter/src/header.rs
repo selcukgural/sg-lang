@@ -32,10 +32,7 @@ pub fn header(prog: &Program, name: &str, links: &[String]) -> String {
     for full in &plain {
         let decl = prog.structs.iter().find(|decl| decl.name == *full).expect("a plain struct is declared");
         for (field, ty) in decl.fields.iter().zip(&prog.plain[full].fields) {
-            let ty = match ty {
-                Ty::Array(item, _) => item,
-                other => other,
-            };
+            let ty = crate::raw::array_parts(ty).0;
             if matches!(ty, Ty::CFunc(..)) && callback(&callbacks, ty).is_none() {
                 let typedef = format!("{}_{}", short_name(full), field.name);
                 let _ = writeln!(callback_text, "typedef {};", declare(ty, &typedef, &callbacks));
@@ -274,6 +271,8 @@ fn declare(ty: &Ty, inner: &str, callbacks: &Callbacks) -> String {
         Ty::Nullable(target) => declare(target, inner, callbacks),
         Ty::Read(target) if **target == Ty::CString => base("const char *").replace("* ", "*"),
         Ty::Read(target) => format!("const {}", declare(target, &format!("*{inner}"), callbacks)),
+        // `int (*rows)[4]`: a pointer to an array is in parentheses before its count.
+        Ty::Array(item, length) if inner.starts_with('*') => declare(item, &format!("({inner})[{length}]"), callbacks),
         Ty::Array(item, length) => declare(item, &format!("{inner}[{length}]"), callbacks),
         Ty::CFunc(params, ret) => match callback(callbacks, ty) {
             Some(typedef) => base(typedef),

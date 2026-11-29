@@ -63,6 +63,41 @@ When it depends on the data, a wrong index is a panic as the program runs, and `
 (see [`null` and errors](./06-null-and-errors.md)). Arrays also have `indexOf`, `contains`, `sort`, `reverse`
 and the searches that lists have.
 
+### Arrays of arrays
+
+The item of an array may be an array, and the counts read as in C: `int[2][3]` is two rows, each an `int[3]`.
+
+```sg
+void main() {
+    var board = int[3][3]
+    board[1][1] = 5
+    var m = int[2][3] { {1, 2, 3}, {4, 5, 6} }
+    print(board)
+    print($"{m[1][2]} {m.length()} {m[0].length()}")
+    var row = m[0]
+    row[0] = 100
+    print($"{m[0]} {row}")
+    for r in m {
+        print(r[0] + r[1] + r[2])
+    }
+}
+```
+
+It prints:
+
+```text
+[[0, 0, 0], [0, 5, 0], [0, 0, 0]]
+6 2 3
+[1, 2, 3] [100, 2, 3]
+6
+15
+```
+
+The whole is one block, row after row, as C lays out `int m[2][3]`. Each row is written in braces of its own, and
+each index is checked against its own count. `m[0]` is a row, copied into `row` like any array of numbers, so
+changing `row` leaves `m` as it was. A function that takes rows of one length takes `read int[][3]`, and `m[..]`
+gives it every row. Rows of different lengths are a list of lists, `List<List<int>>`, each row a block of its own.
+
 ## Slices
 
 A slice is a window onto items that a list or an array owns: a pointer and a length, nothing copied. A function

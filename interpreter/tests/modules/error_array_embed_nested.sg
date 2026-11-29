@@ -1,0 +1,4 @@
+const byte[][4] Data = embed("consts/bytes.bin")
+
+void main() {
+}

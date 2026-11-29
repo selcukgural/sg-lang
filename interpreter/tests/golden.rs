@@ -2212,12 +2212,12 @@ fn libraries() {
     std::fs::create_dir_all(&other).unwrap();
     std::fs::write(
         other.join("words.sg"),
-        "// Counts the words of a text with a map and a task, as the calculator uses both.\nint countIn(string text) {\n    var seen = HashSet<string>()\n    for word in text.split(\" \") {\n        if word.length() > 0 {\n            _ = seen.add(word.clone())\n        }\n    }\n    return (int)seen.length()\n}\n\nexport int words_distinct(read CString text) {\n    var copy = string.fromCString(text) ?? \"\"\n    var task = Task.run(countIn, copy)\n    return task.wait()\n}\n\n// C's `long` crosses as it is.\nexport CLong words_next(CLong at) {\n    return (CLong)((long)at + 1)\n}\n",
+        "// Counts the words of a text with a map and a task, as the calculator uses both.\nint countIn(string text) {\n    var seen = HashSet<string>()\n    for word in text.split(\" \") {\n        if word.length() > 0 {\n            _ = seen.add(word.clone())\n        }\n    }\n    return (int)seen.length()\n}\n\nexport int words_distinct(read CString text) {\n    var copy = string.fromCString(text) ?? \"\"\n    var task = Task.run(countIn, copy)\n    return task.wait()\n}\n\n// C's `long` crosses as it is.\nexport CLong words_next(CLong at) {\n    return (CLong)((long)at + 1)\n}\n\n// An array of arrays as C has it (choice 2396).\npublic struct Grid : Copyable {\n    int tag\n    int[2][3] cells\n}\n\nexport long words_grid(raw Grid g, raw int[3] rows, nint count) {\n    var grid = unsafe g[0]\n    long sum = grid.tag + grid.cells[1][2]\n    for i in 0..count {\n        var row = unsafe rows[i]\n        sum += row[0] + row[2]\n    }\n    return sum\n}\n",
     )
     .unwrap();
     std::fs::write(
         other.join("both.c"),
-        "#include <stdio.h>\n#include \"calclib.h\"\n#include \"words.h\"\nint main(void) {\n    Calculator *calc = calc_new();\n    double value = 0;\n    calc_eval(calc, \"6 * 7\", &value);\n    printf(\"%g %d %ld\\n\", value, (int)words_distinct(\"to be or not to be\"), words_next(41L));\n    calc_free(calc);\n    return 0;\n}\n",
+        "#include <stdio.h>\n#include \"calclib.h\"\n#include \"words.h\"\nint main(void) {\n    Calculator *calc = calc_new();\n    double value = 0;\n    calc_eval(calc, \"6 * 7\", &value);\n    Grid grid = { 7, { {1, 2, 3}, {4, 5, 6} } };\n    int32_t rows[2][3] = { {10, 0, 20}, {30, 0, 40} };\n    printf(\"%g %d %ld %lld\\n\", value, (int)words_distinct(\"to be or not to be\"), words_next(41L), (long long)words_grid(&grid, rows, 2));\n    calc_free(calc);\n    return 0;\n}\n",
     )
     .unwrap();
     let (calclib, words) = match cfg!(windows) {
@@ -2228,10 +2228,11 @@ fn libraries() {
     sg(&["words.sg", "--library", "-o", words], &other);
     let header = std::fs::read_to_string(other.join("words.h")).unwrap();
     assert!(header.contains("long words_next(long at);"), "{header}");
+    assert!(header.contains("int32_t cells[2][3];") && header.contains("int64_t words_grid(Grid *g, int32_t (*rows)[3], int64_t count);"), "{header}");
     let both = program_at(&other, "both");
     cc(&["-Wall".as_ref(), "-Werror".as_ref(), static_define, "-DWORDS_STATIC".as_ref(), "-I".as_ref(), other.as_os_str(), "-o".as_ref(), both.as_os_str(), other.join("both.c").as_os_str(), other.join(calclib).as_os_str(), other.join(words).as_os_str()]);
     let ran = std::process::Command::new(&both).output().unwrap();
-    assert_eq!(printed(&ran.stdout), "42 4 42\n", "{}", String::from_utf8_lossy(&ran.stderr));
+    assert_eq!(printed(&ran.stdout), "42 4 42 113\n", "{}", String::from_utf8_lossy(&ran.stderr));
 
     // C calls the library from threads of its own, each with a calculator, under the thread
     // sanitizer: the runtime starts what it needs on first use, from any thread.

@@ -1,0 +1,4 @@
+void main() {
+    var m = string[2][2]("x")
+    print(m)
+}

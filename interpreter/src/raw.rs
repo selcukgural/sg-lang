@@ -584,6 +584,17 @@ pub fn layout_for(ty: &Ty, plain: &PlainTypes, abi: Abi) -> (usize, usize) {
     }
 }
 
+/// What an array holds at the bottom and its counts as C writes them after a name: `int32_t`
+/// and `[3][4]` for an `int[3][4]` (2396).
+pub fn array_parts(ty: &Ty) -> (&Ty, String) {
+    let (mut at, mut counts) = (ty, String::new());
+    while let Ty::Array(item, length) = at {
+        counts.push_str(&format!("[{length}]"));
+        at = item;
+    }
+    (at, counts)
+}
+
 /// Where each field of a struct or a union of plain data lies, on this machine.
 pub fn places(name: &str, plain: &PlainTypes) -> Vec<Place> {
     shape_for(name, plain, HOST).places
@@ -700,15 +711,19 @@ pub fn c_definition(name: &str, decl: &Plain, c_type: &dyn Fn(&Ty) -> String, me
         members.push_str(&match (field, decl.bits[index]) {
             (_, Some(width)) => format!(" {} {named} : {width};", c_type(field)),
             // An atomic value is aligned to its size, where its type may be aligned to less.
-            (Ty::Array(item, length), None) if matches!(**item, Ty::Atomic(_)) => {
+            (Ty::Array(..), None) if matches!(array_parts(field).0, Ty::Atomic(_)) => {
+                let (item, counts) = array_parts(field);
                 let ctype = c_type(item);
-                format!("{aligned} _Alignas(sizeof({ctype})) {ctype} {named}[{length}];")
+                format!("{aligned} _Alignas(sizeof({ctype})) {ctype} {named}{counts};")
             }
             (Ty::Atomic(_), None) => {
                 let ctype = c_type(field);
                 format!("{aligned} _Alignas(sizeof({ctype})) {ctype} {named};")
             }
-            (Ty::Array(item, length), None) => format!("{aligned} {} {named}[{length}];", c_type(item)),
+            (Ty::Array(..), None) => {
+                let (item, counts) = array_parts(field);
+                format!("{aligned} {} {named}{counts};", c_type(item))
+            }
             (other, None) => format!("{aligned} {} {named};", c_type(other)),
         });
     }

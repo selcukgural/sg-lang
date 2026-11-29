@@ -77,7 +77,11 @@
 - **Of the hundred-and-sixth slice**: a range goes down only by one (no step, Rust's `step_by`), and only a
   range is gone over backwards: a list is gone over from its end by its positions,
   `for i in (0..xs.length()).reversed()`. C#'s `$$"""`, where a brace is written once, is not taken (1154).
-- **Of consts**: a text inside an array, a struct or an enum (1110); an array of arrays, as anywhere.
+- **Of consts**: a text inside an array, a struct or an enum (1110).
+- **Of arrays of arrays (2398)**: one `read T[]` that looks at every item of an array of arrays at once, row after
+  row; an array of arrays seen in another shape; C#'s `T[,]`; counts that come from a variable, which a
+  `List` holds; an array as a key. `embed` gives one level. An array of atomic items is built only with its
+  items written, at one level as at several (`atomic uint[3]` alone and `atomic uint[3](0)` are refused).
 - **Of statics**: a static that holds a function is copied to a local to be called (`var f = Double`, 1140); a `static
   locked` value aligned to more than 16 bytes is refused by the C compiler (1145). Without an operating
   system a circle through a function value spins instead of panicking (1142).
@@ -239,7 +243,7 @@
   number (`nextUp` and `nextDown` do it), the sign of Γ beside `logGamma`, `lround` and the other roundings
   to an integer (`round()` and then a conversion do it), `fdim`, `fenv` and the rounding modes (1225-1236).
   `saturatingDivide`, `saturatingNegate`, `saturatingAbs` and a saturating shift.
-- Arrays of arrays, `read T[]?`, an array as a key, looking for a run of items in a slice. `addAll` of
+- An array as a key, looking for a run of items in a slice. `addAll` of
   items that are not `Copyable`, moving every item of one list into another, adding a range of a list to
   the same list (`extend_from_within`), a sort that does not allocate (choices 235, 236, 239). A sort or
   a search in order with a function that compares, or by a key (`sortBy`, `binarySearchBy`; 1254).

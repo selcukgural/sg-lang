@@ -2574,9 +2574,18 @@ fn as_list(value: Value) -> Value {
     }
 }
 
-/// The value every item of `byte[16]` starts with.
+/// An item of `int[2][3](7)`: the value itself, or a row of it in an array of arrays (2392).
+fn filled(item: &Ty, value: &Value) -> Value {
+    match item {
+        Ty::Array(inner, length) => Value::Array(Rc::new((0..*length).map(|_| cell(filled(inner, value))).collect())),
+        _ => fresh(value),
+    }
+}
+
+/// The value every item of `byte[16]` starts with; a row of zeros in an array of arrays.
 fn zero(ty: &Ty) -> Value {
     match ty {
+        Ty::Array(item, length) => Value::Array(Rc::new((0..*length).map(|_| cell(zero(item))).collect())),
         Ty::Int(ty) => Value::Int(*ty, 0),
         Ty::Float(ty) => Value::Float(*ty, 0.0),
         Ty::Bool => Value::Bool(false),
@@ -6045,7 +6054,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                 }
                 (None, Some(value)) => {
                     let value = self.expr(value, frame)?;
-                    cells.extend((0..*length).map(|_| cell(fresh(&value))));
+                    cells.extend((0..*length).map(|_| cell(filled(item, &value))));
                 }
                 (None, None) => cells.extend((0..*length).map(|_| cell(zero(item)))),
             }

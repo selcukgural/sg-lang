@@ -1,0 +1,23 @@
+// An array of arrays handed to C (choice 2396): a plain struct with an `int[2][3]` field, read
+// and changed by C as its `int32_t cells[2][3]`, and the rows of an `int[4][3]` as C's
+// `int32_t (*rows)[3]`. The bytes are C's in the interpreter as in compiled code.
+struct Grid : Copyable {
+    int tag
+    int[2][3] cells
+}
+
+extern "./native.c" {
+    long sumGrid(read Grid g)
+    void bumpGrid(ref Grid g)
+    long sumRows(raw int[3] rows, long count)
+}
+
+void main() {
+    var g = Grid { tag = 7, cells = int[2][3] { {1, 2, 3}, {4, 5, 6} } }
+    print(unsafe sumGrid(read g))
+    unsafe bumpGrid(ref g)
+    print(g.cells)
+    var m = int[4][3] { {1, 1, 1}, {2, 2, 2}, {3, 3, 3}, {4, 4, 4} }
+    print(unsafe sumRows(m.pointer(), 4))
+    print(Memory.sizeOf<Grid>())
+}
