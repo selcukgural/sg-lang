@@ -25,6 +25,15 @@ use crate::types::{FloatTy, IntTy, TextIter, Ty};
 
 type Cell = Rc<RefCell<Value>>;
 
+/// A part of a `$"..."` whose values are computed and not yet written.
+#[derive(Clone, Debug)]
+pub enum FmtPiece {
+    Text(Rc<str>),
+    Value(Value, Option<Spec>, Span),
+    /// A `$"..."` inside the line, written there or kept in a variable.
+    Line(Rc<Vec<FmtPiece>>, Option<Spec>),
+}
+
 #[derive(Clone, Debug)]
 pub enum Value {
     Int(IntTy, i128),
@@ -35,6 +44,9 @@ pub enum Value {
     Char(char),
     Str(Rc<String>),
     Fmt(Rc<String>),
+    /// A `$"..."` kept in a variable: its values, looked at where it was kept, and the text
+    /// between them; written each time the variable is used (choice 2343).
+    FmtKept(Rc<Vec<FmtPiece>>),
     Void,
     Null,
     /// The struct's name and its fields in declaration order.
@@ -4912,6 +4924,16 @@ impl<'a, 'e> Interp<'a, 'e> {
 
     fn stmt_in(&mut self, stmt: &'a Stmt, frame: &mut Frame) -> Res<Flow> {
         match &stmt.kind {
+            // A `$"..."` kept in a variable: what it names is looked at here, and it is
+            // written where the variable is used (choice 2343).
+            StmtKind::Let { name, init: init @ Expr { kind: ExprKind::Interp(parts), .. }, .. } if init.ty == Ty::Fmt => {
+                let line = self.interp_pieces(parts, frame)?;
+                frame.declare(name, Value::FmtKept(Rc::new(line)));
+            }
+            StmtKind::Let { name, init: init @ Expr { kind: ExprKind::Var(from), .. }, .. } if init.ty == Ty::Fmt => {
+                let value = fresh(&frame.slot(from).borrow());
+                frame.declare(name, value);
+            }
             StmtKind::Let { name, init, .. } => {
                 let value = self.expr(init, frame)?;
                 frame.declare(name, value);
@@ -5377,6 +5399,15 @@ impl<'a, 'e> Interp<'a, 'e> {
             // behind would otherwise count as one more owner of a `shared` value. A moved
             // writer is the only one that writes its buffer, when it is dropped.
             ExprKind::Var(_) | ExprKind::Field { .. } if expr.moved => Ok(self.place(expr, frame)?.replace(Value::Null)),
+            // A `$"..."` kept in a variable is written each time the variable is used (choice 2343).
+            ExprKind::Var(name) if expr.ty == Ty::Fmt => match fresh(&frame.slot(name).borrow()) {
+                Value::FmtKept(line) => {
+                    let mut text = String::new();
+                    self.write_pieces(&line, &mut text)?;
+                    Ok(Value::Fmt(text.into()))
+                }
+                value => Ok(value),
+            },
             ExprKind::Var(_) | ExprKind::Field { .. } | ExprKind::Index { .. } => {
                 let value = fresh(&self.place(expr, frame)?.borrow());
                 Ok(value)
@@ -5559,40 +5590,65 @@ impl<'a, 'e> Interp<'a, 'e> {
     #[inline(never)]
     fn interp_value(&mut self, expr: &'a Expr, frame: &mut Frame) -> Res<Value> {
         let ExprKind::Interp(parts) = &expr.kind else { unreachable!() };
-        {
-            // The values are computed first, from left to right; they are written after
-            // that, so a `format` method runs when every value of the line is there.
-            let mut values = Vec::new();
-            for part in parts {
-                if let InterpPart::Expr(inner, _) = part {
-                    values.push(self.expr(inner, frame)?);
-                }
-            }
-            let mut values = values.iter();
-            let mut text = String::new();
-            for part in parts {
-                match part {
-                    InterpPart::Text(piece) => text.push_str(piece),
-                    InterpPart::Expr(inner, spec) => {
-                        let value = values.next().expect("one value for each part");
-                        let shown = match spec.and_then(|spec| spec.letter) {
-                            Some((letter, digits)) => written_as(&owned(value.clone()), letter, digits.unwrap_or(letter.default_digits()) as usize),
-                            None => self.show(value, false, inner.span)?,
-                        };
-                        let width = spec.map_or(0, |spec| spec.width);
-                        let fill = (width.unsigned_abs() as usize).saturating_sub(shown.chars().count());
-                        if width > 0 {
-                            text.extend(std::iter::repeat_n(' ', fill));
-                        }
-                        text.push_str(&shown);
-                        if width < 0 {
-                            text.extend(std::iter::repeat_n(' ', fill));
-                        }
-                    }
-                }
-            }
-            Ok(Value::Fmt(text.into()))
+        // The values are computed first, from left to right; they are written after that, so
+        // a `format` method runs when every value of the line is there.
+        let pieces = self.interp_pieces(parts, frame)?;
+        let mut text = String::new();
+        self.write_pieces(&pieces, &mut text)?;
+        Ok(Value::Fmt(text.into()))
+    }
+
+    /// The values of a `$"..."`, computed from left to right, with the text between them. A
+    /// `$"..."` inside it, written there or kept in a variable, is part of the line (choices
+    /// 2342, 2343): its values are among the others, and it is written with them.
+    fn interp_pieces(&mut self, parts: &'a [InterpPart], frame: &mut Frame) -> Res<Vec<FmtPiece>> {
+        let mut pieces = Vec::with_capacity(parts.len());
+        for part in parts {
+            pieces.push(match part {
+                InterpPart::Text(text) => FmtPiece::Text(text.as_str().into()),
+                InterpPart::Expr(Expr { kind: ExprKind::Interp(inner), .. }, spec) => FmtPiece::Line(Rc::new(self.interp_pieces(inner, frame)?), *spec),
+                InterpPart::Expr(inner @ Expr { kind: ExprKind::Var(name), .. }, spec) if inner.ty == Ty::Fmt => match fresh(&frame.slot(name).borrow()) {
+                    Value::FmtKept(line) => FmtPiece::Line(line, *spec),
+                    value => FmtPiece::Value(value, *spec, inner.span),
+                },
+                InterpPart::Expr(inner, spec) => FmtPiece::Value(self.expr(inner, frame)?, *spec, inner.span),
+            });
         }
+        Ok(pieces)
+    }
+
+    /// Writes what `interp_pieces` gave, each value as its spec says.
+    fn write_pieces(&mut self, pieces: &[FmtPiece], text: &mut String) -> Res<()> {
+        for piece in pieces {
+            let (shown, spec) = match piece {
+                FmtPiece::Text(piece) => {
+                    text.push_str(piece);
+                    continue;
+                }
+                FmtPiece::Value(value, spec, span) => (
+                    match spec.and_then(|spec| spec.letter) {
+                        Some((letter, digits)) => written_as(&owned(value.clone()), letter, digits.unwrap_or(letter.default_digits()) as usize),
+                        None => self.show(value, false, *span)?,
+                    },
+                    spec,
+                ),
+                FmtPiece::Line(line, spec) => {
+                    let mut inner = String::new();
+                    self.write_pieces(line, &mut inner)?;
+                    (inner, spec)
+                }
+            };
+            let width = spec.map_or(0, |spec| spec.width);
+            let fill = (width.unsigned_abs() as usize).saturating_sub(shown.chars().count());
+            if width > 0 {
+                text.extend(std::iter::repeat_n(' ', fill));
+            }
+            text.push_str(&shown);
+            if width < 0 {
+                text.extend(std::iter::repeat_n(' ', fill));
+            }
+        }
+        Ok(())
     }
 
     #[inline(never)]

@@ -1,0 +1,9 @@
+// A `$"..."` kept in a variable finds its index where it is kept: out of range, it panics there.
+
+void main() {
+    var xs = List<string> { "a", "b" }
+    print("before")
+    var line = $"{xs[5]}"
+    print("after")
+    print(line)
+}

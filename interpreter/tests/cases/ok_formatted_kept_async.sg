@@ -1,0 +1,15 @@
+// A `$"..."` kept in a variable of an async function lasts across its awaits.
+
+async int later(int x) {
+    await Task.delay(1)
+    return x
+}
+
+async void main() {
+    var xs = List<string> { "a", "b" }
+    var n = await later(4)
+    var line = $"{xs[1]} {n} {xs}"
+    var m = await later(5)
+    print($"{line} {m}")
+    print(line)
+}

@@ -1,0 +1,134 @@
+// `try` and `?? return` anywhere in a statement (choice 2340). What comes before them is computed
+// first, in its turn, and a way out drops each value made before it that owns something; on the
+// way that goes on, nothing is dropped twice.
+
+struct Ticket : Disposable {
+    int number
+
+    void dispose(ref this) {
+        print($"  ticket {this.number} dropped")
+    }
+}
+
+string text(int number) {
+    return $"text{number}".toString()
+}
+
+struct Pair : Disposable {
+    Ticket first
+    int second
+
+    void dispose(ref this) {
+        print($"  pair of {this.first.number} dropped")
+    }
+}
+
+Ticket ticket(int number) {
+    print($"  ticket {number} made")
+    return Ticket { number = number }
+}
+
+Result<int, string> check(int n) {
+    print($"  check {n}")
+    if n < 0 {
+        return Error($"{n} is negative".toString())
+    }
+    return Ok(n)
+}
+
+Result<string, string> word(int n) {
+    if n < 0 {
+        return Error("no word")
+    }
+    return Ok($"  w{n}  ".toString())
+}
+
+int? find(int n) {
+    if n < 0 {
+        return null
+    }
+    return n * 10
+}
+
+int both(Ticket a, int b) {
+    print($"  both {a.number} {b}")
+    return a.number + b
+}
+
+int three(Ticket a, Ticket b, int c) {
+    return a.number + b.number + c
+}
+
+Result<int, string> calls(int n, int m) {
+    print(both(ticket(1), try check(m)))
+    print(three(ticket(2), ticket(3), try check(m)))
+    // Nested: the inner call takes its ticket before the outer `try` can leave.
+    print(both(ticket(4), both(ticket(5), try check(m)) + try check(n)))
+    return Ok(0)
+}
+
+Result<int, string> others(int n) {
+    var p = Pair { first = ticket(6), second = try check(n) }
+    print(p.second)
+    print((try word(n)).trim())
+    print((try word(n)).length() + try check(n))
+    var xs = List<int> { 7, 8 }
+    print(xs[1] + try check(n))
+    print($"{xs[0]} {try check(n)} {ticket(9).number}")
+    var lists = List<List<string>>()
+    lists.add(List<string>())
+    lists[0].add(try word(n))
+    print(lists[0].length())
+    return Ok(0)
+}
+
+int coalesce(int n) {
+    var xs = List<int>()
+    xs.add(find(n) ?? return -1)
+    print(both(ticket(10), find(n) ?? return -2))
+    print(xs[0])
+    return 1
+}
+
+Result<int, string> right(int n) {
+    int? none = null
+    print(both(ticket(11), none ?? try check(n)))
+    var s = (find(-1) ?? try check(n)).toString()
+    print(s)
+    return Ok(0)
+}
+
+Result<int, string> branches(int n) {
+    // An owned receiver, an owned left side, and a `match` or `?:` that leaves in a part.
+    print(text(12).length() + try check(n))
+    print(both(ticket(13), match n {
+        0 => return Error("zero")
+        _ => n
+    }))
+    print((word(1) ?? "") == (try word(n)))
+    print($"{text(14)} {(n > 5 ? 1 : try check(n))}")
+    return Ok(0)
+}
+
+void main() {
+    print("calls, all good:")
+    print(calls(1, 1) is Ok(_))
+    print("calls, the first check fails:")
+    print(calls(1, -1) is Ok(_))
+    print("calls, the last check fails, after the inner call took its ticket:")
+    print(calls(-2, 1) is Ok(_))
+    print("others, all good:")
+    print(others(1) is Ok(_))
+    print("others, the checks fail:")
+    print(others(-1) is Ok(_))
+    print("coalesce:")
+    print(coalesce(2))
+    print(coalesce(-1))
+    print("branches:")
+    print(branches(2) is Ok(_))
+    print(branches(0) is Ok(_))
+    print(branches(-1) is Ok(_))
+    print("right of ??:")
+    print(right(3) is Ok(_))
+    print(right(-3) is Ok(_))
+}

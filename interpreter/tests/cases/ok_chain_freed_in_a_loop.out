@@ -1,0 +1,12 @@
+300000
+long chain freed
+true
+4 5
+checked and locked freed
+box 2
+box 1
+box 0
+cell 2 c2
+cell 1 c1
+cell 0 c0
+end

@@ -1,0 +1,17 @@
+  (noisy 3)
+  (format 1)
+outer inner L1 x 3
+  (noisy 4)
+  (noisy 5)
+  (format 2)
+  (format 1)
+L2       [L1 4] 5
+a b ann c (1, 2) d [3, 4]
+[annann]
+[    ann:(1, 2)] [8   ] [   ann04]
+<   (1, 2) 10>
+(1, 2) ann|(1, 2) [3, 4]
+      1.5 é true|
+2127794
+200000 [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
+item49998", "item49999"] 50000
