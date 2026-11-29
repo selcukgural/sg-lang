@@ -1,7 +1,7 @@
 ---
 name: packed
 kind: keyword
-summary: A struct with no padding between its fields and an alignment of 1, for a layout a file or a device gives.
+summary: A struct with no padding between its fields and an alignment of 1, or packed to N bytes, for a layout a file or a device gives.
 see: struct, union, align, raw, unsafe
 learn: ../docs/learn/book/11-c.md#cs-types
 ---
@@ -11,6 +11,7 @@ learn: ../docs/learn/book/11-c.md#cs-types
 | Form | What it is |
 |---|---|
 | `packed struct Header { ... }` | a struct whose fields lie one after another, with no gap |
+| `packed(2) struct Record { ... }` | a struct whose fields lie at a multiple of 2 bytes at most: 2, 4, 8 or 16 |
 | `Memory.sizeOf<Header>()`, `Memory.alignOf<Header>()` | the sum of the sizes of its fields, and 1 |
 | `Memory.offsetOf<Header>(size)` | the byte a field starts at: the sizes of the fields before it |
 | `header.size += 1` | a field read, written and changed as in any struct |
@@ -26,10 +27,16 @@ gaps. Its fields lie one after another, so its size is the sum of their sizes an
 may lie at any byte. It is for a layout that a file, a network packet or a device gives, byte for byte; in C
 it is a struct between `#pragma pack(push, 1)` and `#pragma pack(pop)`.
 
+`packed(N)` packs less tightly: each field lies at a multiple of its own alignment or of N, whichever is
+smaller, and the struct is aligned to its largest field or to N. A `uint` in a `packed(2)` struct lies at an
+even byte; a `ushort` lies where it would anyway. N is 2, 4, 8 or 16, as `#pragma pack(push, N)` takes it, and
+`packed` alone is the packing to 1. Everything below holds for `packed(N)` too.
+
 It holds plain data only: numbers, `bool`, `char`, raw pointers, `CFunc`, and arrays, structs and unions of
 them. A struct inside it keeps its own layout, gaps and all; a packed struct inside another struct needs no
 gap before it. It has no bit fields, holds no type written with `align(N)` and no
-atomic value, and is not `align(N)` itself.
+atomic value, and is not `align(N)` itself; no field in it is `align(N)`, and it holds no struct with such a
+field.
 
 Its fields are read, written and changed as in any struct, with no `unsafe`. A field whose type has an
 alignment above 1 is not lent, since it may lie where that type cannot be reached through a pointer: not with
@@ -81,6 +88,41 @@ void main() {
 make the size a multiple of four. `Tight` is the seven bytes of its fields. `Memory.offsetOf` shows where `port`
 starts: at byte 8 after the gap, and at byte 5 with none. `+=` works on its fields as on any
 other.
+
+### Packed to 2 bytes
+
+```sg
+packed(2) struct Record {
+    byte kind
+    uint length
+    ulong stamp
+}
+
+packed(4) struct Frame {
+    ushort tag
+    ulong stamp
+}
+
+void main() {
+    print($"{Memory.sizeOf<Record>()} {Memory.alignOf<Record>()}")
+    print($"{Memory.offsetOf<Record>(length)} {Memory.offsetOf<Record>(stamp)}")
+    print($"{Memory.sizeOf<Frame>()} {Memory.alignOf<Frame>()} {Memory.offsetOf<Frame>(stamp)}")
+    var r = Record { kind = 1, length = 10, stamp = 1700000000 }
+    r.length *= 3
+    print($"{r.kind} {r.length} {r.stamp}")
+}
+```
+
+```text
+14 2
+2 6
+12 4 4
+1 30 1700000000
+```
+
+In `Record` one byte stays empty after `kind`, so that `length` starts at an even byte, and `stamp` follows at
+byte 6, where a struct that is not packed would put it at 8. In `Frame` the `ulong` lies at a multiple of 4,
+and the struct is aligned to 4.
 
 ### A file header
 
@@ -399,6 +441,27 @@ error: a type is `packed` or `align(N)`, not both
  1 | packed align(8) struct Header {
    | ^^^^^^^^^^^^^^^
 ```
+
+### `packed(1)`, and a packing C does not take
+
+```sg error
+packed(1) struct Header {
+    byte kind
+    uint size
+}
+
+void main() {
+}
+```
+
+```text
+error: `packed(1)` is written `packed`
+  --> example.sg:1:1
+ 1 | packed(1) struct Header {
+   | ^^^^^^^^^
+```
+
+`packed(3)` is refused too: the packings are 2, 4, 8 and 16.
 
 ### A field that owns memory
 

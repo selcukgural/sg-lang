@@ -1,0 +1,8 @@
+// `align(N)` on a field makes its alignment larger, never smaller.
+struct Header {
+    byte kind
+    align(2) int size
+}
+
+void main() {
+}

@@ -1,0 +1,14 @@
+// A field of a `packed(2)` struct is copied out, not lent, as a `packed` struct's is.
+packed(2) struct Header {
+    byte kind
+    long size
+}
+
+void show(read long size) {
+    print(size)
+}
+
+void main() {
+    var header = Header { kind = 1, size = 2 }
+    show(read header.size)
+}

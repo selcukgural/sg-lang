@@ -1,7 +1,7 @@
 ---
 name: align
 kind: keyword
-summary: align(N) struct keeps every value of the type at a multiple of N bytes, wherever it is kept.
+summary: align(N) struct keeps every value of the type at a multiple of N bytes, wherever it is kept; align(N) on a field puts that field at one.
 see: struct, packed, union, raw, new, atomic
 learn: ../docs/learn/book/11-c.md#cs-types
 ---
@@ -14,6 +14,8 @@ learn: ../docs/learn/book/11-c.md#cs-types
 | `align(16) union Vector { ... }` | the same for a union |
 | `public align(64) struct Slot { ... }` | with `public` in front, as for any type |
 | `Memory.sizeOf<Slot>()`, `Memory.alignOf<Slot>()` | a multiple of 64, and 64 |
+| `align(16) float[4] lanes` | a field that starts at a multiple of 16 bytes, in front of its type |
+| `public align(64) atomic long hits` | with `public` (and `readonly`) in front, as for any field |
 
 ## What it means
 
@@ -32,14 +34,21 @@ tests nothing, and `Memory.readUnaligned` and `writeUnaligned` reach one anywher
 It is for a layout that the machine or C asks for: a line of the cache to each value, so that tasks on
 different cores do not pass one line between them; 16 or 32 bytes for the instructions that work on several
 numbers at once; a page of 4096 bytes. A type is [`packed`](packed.md) or `align(N)`, not both, and a packed
-struct holds no type written with `align(N)`. An alignment is written on a type, not on one field.
+struct holds no type written with `align(N)`.
+
+`align(N)` in front of the type of a field puts that field at a multiple of N, with empty bytes before it where
+needed, and makes the struct or union that holds it aligned to at least N. N is a power of two up to 4096, and
+not below the alignment of the field's type on any system: `align(4)` on a C `long` is refused, since it asks
+for 8 on Linux and macOS. A field of any struct may have it, also of one that owns memory, but not a bit field,
+and not a field of a packed struct; a packed struct holds no struct with such a field either. It is C's
+`_Alignas(N)` on a member.
 
 A block of `Memory.allocate` for a type aligned beyond 16 bytes is given back with `Memory.free` through a
 pointer to that type: on Windows such a block is given back another way. `Memory.reallocate` moves such a block
 to a new one aligned as the type asks, since C's `realloc` keeps only the alignment `malloc` gives. The interpreter stops a block given
 back through a pointer to another type; compiled code does not test it.
 
-`align` is a word only in front of a declaration of a type: a variable or a function may still be named
+`align` is a word only in front of a declaration of a type and of the type of a field: a variable or a function may still be named
 `align`.
 
 ## Examples
@@ -169,6 +178,45 @@ Each task adds to its own lane, and each lane fills 64 bytes, the size of a line
 processors. Without `align(64)` the four lanes share 32 bytes, so every addition takes the line away from the
 other cores: built with `--release`, with twenty million additions to each lane, that made the program ten
 times slower on the machine these pages were checked on. The answer is the same either way.
+
+### One field aligned
+
+```sg
+struct Samples {
+    byte tag
+    align(16) float[4] lanes
+    ushort count
+}
+
+struct Counters {
+    string name
+    align(64) atomic long hits
+    align(64) atomic long misses
+}
+
+void main() {
+    print($"{Memory.sizeOf<Samples>()} {Memory.alignOf<Samples>()}")
+    print($"{Memory.offsetOf<Samples>(lanes)} {Memory.offsetOf<Samples>(count)}")
+    var s = Samples { tag = 1, lanes = float[4] { 1.0, 2.0, 3.0, 4.0 }, count = 4 }
+    s.lanes[0] += 0.5
+    print(s.lanes)
+    var c = Counters { name = "cache", hits = atomic 0, misses = atomic 0 }
+    _ = c.hits.fetchAdd(3)
+    _ = c.misses.fetchAdd(1)
+    print($"{c.name}: {c.hits.load()} {c.misses.load()}")
+}
+```
+
+```text
+48 16
+16 32
+[1.5, 2, 3, 4]
+cache: 3 1
+```
+
+`lanes` starts at byte 16, after fifteen empty bytes, and `count` after its sixteen bytes; the struct takes the
+alignment of `lanes` and is rounded up to 48. In `Counters`, which owns a text, each counter has a line of the
+cache to itself, so tasks on two cores that add to one each do not pass a line between them.
 
 ### In raw memory
 
@@ -375,6 +423,26 @@ error: a `packed` struct holds no `Block`, which is `align(N)`
 ```
 
 The compilers of C would lay the struct out in two ways, so it would not be one layout on every system.
+
+### A field aligned below its type
+
+```sg error
+struct Header {
+    byte kind
+    align(2) int size
+}
+
+void main() {
+}
+```
+
+```text
+error: `align(2)` asks for less than the 4 bytes an `int` asks for
+  `align(N)` makes the alignment larger; `packed(N)` on the struct makes it smaller
+  --> example.sg:3:5
+ 3 |     align(2) int size
+   |     ^^^^^^^^
+```
 
 ### Written twice
 

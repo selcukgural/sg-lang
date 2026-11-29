@@ -1,0 +1,49 @@
+// `packed(2)`: each field lies at a multiple of at most 2 bytes and the struct is aligned to 2,
+// the layout of C's `#pragma pack(2)`. Its fields are copied out, as a `packed` struct's are.
+packed(2) struct Record : Copyable, Formattable, Equatable {
+    short tag
+    int length
+    long stamp
+}
+
+packed(4) struct Frame : Copyable {
+    byte kind
+    Record record
+    double weight
+}
+
+packed(2) union Word {
+    uint whole
+    ushort[2] halves
+}
+
+const assert(Memory.sizeOf<Record>() == 14, "a record takes 14 bytes")
+
+void main() {
+    print($"{Memory.sizeOf<Record>()} {Memory.alignOf<Record>()}")
+    print($"{Memory.offsetOf<Record>(length)} {Memory.offsetOf<Record>(stamp)}")
+    print($"{Memory.sizeOf<Frame>()} {Memory.alignOf<Frame>()}")
+    print($"{Memory.offsetOf<Frame>(record.stamp)} {Memory.offsetOf<Frame>(weight)}")
+    print($"{Memory.sizeOf<Word>()} {Memory.alignOf<Word>()}")
+    var bytes = List<byte> { 1, 0, 2, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0 }
+    var record = Record.fromBytes(read bytes)
+    print(record)
+    record.length += 40
+    print(record.length)
+    print(record == Record.fromBytes(read bytes))
+    var frame = Frame { kind = 7, record = record, weight = 0.25 }
+    frame.weight *= 2.0
+    frame.record.stamp = 1 << 40
+    unsafe {
+        var many = Memory.allocate<Frame>(3)
+        many[1] = frame
+        many[2].record.tag = -5
+        print($"{many[1].record.length} {many[1].record.stamp} {many[1].weight} {many[2].record.tag}")
+        // The byte of `kind` of the second frame, right after the first.
+        print(((raw byte)many)[Memory.sizeOf<Frame>()])
+        Memory.free(many)
+    }
+    var word = Word { whole = 0x00020001 }
+    var halves = unsafe word.halves
+    print($"{halves[0]} {halves[1]}")
+}

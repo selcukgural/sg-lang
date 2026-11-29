@@ -959,6 +959,7 @@ impl<'a> Parser<'a> {
         let mut marked = false;
         loop {
             match self.peek_at(at) {
+                Tok::Ident(word) if word == "packed" && *self.peek_at(at + 1) == Tok::LParen && matches!(self.peek_at(at + 2), Tok::Int(_)) && *self.peek_at(at + 3) == Tok::RParen => at += 4,
                 Tok::Ident(word) if word == "packed" => at += 1,
                 Tok::Ident(word) if word == "align" && *self.peek_at(at + 1) == Tok::LParen && matches!(self.peek_at(at + 2), Tok::Int(_)) && *self.peek_at(at + 3) == Tok::RParen => at += 4,
                 _ => break,
@@ -993,11 +994,28 @@ impl<'a> Parser<'a> {
         let mut layout = LayoutDecl::default();
         loop {
             if self.at_word("packed") {
-                let span = self.bump().span;
+                let mut span = self.bump().span;
+                // `packed(2)`: each field aligned to at most that many bytes (choice 2371).
+                let mut pack = 1;
+                if *self.peek() == Tok::LParen {
+                    self.bump();
+                    let Tok::Int(value) = *self.peek() else { return Err(self.unexpected("a number of bytes")) };
+                    self.bump();
+                    self.expect(Tok::RParen, "`)`")?;
+                    span = Span::new(span.start, self.prev_end());
+                    if value == 1 {
+                        return Err(Diag::error(span, "`packed(1)` is written `packed`"));
+                    }
+                    if ![2, 4, 8, 16].contains(&value) {
+                        return Err(Diag::error(span, format!("`packed(N)` packs to 2, 4, 8 or 16 bytes, and this is {value}"))
+                            .note("`packed` alone takes all the padding out; these are the packings every compiler of C takes"));
+                    }
+                    pack = value;
+                }
                 if layout.packed.is_some() {
                     return Err(Diag::error(span, "`packed` is written once"));
                 }
-                layout.packed = Some(span);
+                layout.packed = Some((pack, span));
             } else if self.at_word("align") && *self.peek_at(1) == Tok::LParen {
                 let start = self.bump().span.start;
                 self.bump();
@@ -1013,9 +1031,13 @@ impl<'a> Parser<'a> {
                 break;
             }
         }
-        if let (Some(packed), Some((_, align))) = (layout.packed, layout.align) {
-            return Err(Diag::error(Span::new(packed.start.min(align.start), packed.end.max(align.end)), "a type is `packed` or `align(N)`, not both")
-                .note("`packed` takes the padding out and makes the alignment 1; `align` makes it larger"));
+        if let (Some((pack, packed)), Some((_, align))) = (layout.packed, layout.align) {
+            let written = if pack == 1 { "`packed`".to_string() } else { format!("`packed({pack})`") };
+            return Err(Diag::error(Span::new(packed.start.min(align.start), packed.end.max(align.end)), format!("a type is {written} or `align(N)`, not both"))
+                .note(match pack {
+                    1 => "`packed` takes the padding out and makes the alignment 1; `align` makes it larger".to_string(),
+                    pack => format!("`packed({pack})` makes the alignment at most {pack}; `align` makes it larger"),
+                }));
         }
         if self.at_word("union") {
             layout.union = true;
@@ -1043,11 +1065,25 @@ impl<'a> Parser<'a> {
             let is_async = self.eat_async()?;
             let readonly_span = self.span();
             let readonly = self.eat(&Tok::Readonly);
+            // `align(16) float[4] lanes`: where the field starts (choice 2374).
+            let align = if self.at_word("align") && *self.peek_at(1) == Tok::LParen {
+                let start = self.bump().span.start;
+                self.bump();
+                let Tok::Int(value) = *self.peek() else { return Err(self.unexpected("a number of bytes").hint("`align(16) float[4] lanes`")) };
+                self.bump();
+                self.expect(Tok::RParen, "`)`")?;
+                Some((value, Span::new(start, self.prev_end())))
+            } else {
+                None
+            };
             let ty = self.type_expr()?;
             let (member, span) = self.ident("a field or method name")?;
             if *self.peek() == Tok::LParen {
                 if readonly {
                     return Err(Diag::error(readonly_span, "`readonly` is written on a field, not on a function"));
+                }
+                if let Some((_, span)) = align {
+                    return Err(Diag::error(span, "`align` is written on a field, not on a function"));
                 }
                 let mut method = self.func(ty, member, span, true)?;
                 method.public = public;
@@ -1076,10 +1112,13 @@ impl<'a> Parser<'a> {
                     if public || readonly {
                         return Err(Diag::error(span, "bits left empty have no name, so they are neither `public` nor `readonly`"));
                     }
+                    if let Some((_, span)) = align {
+                        return Err(Diag::error(span, "bits left empty have no address, so they are not `align(N)`"));
+                    }
                     layout.gaps.push(Gap { before: fields.len(), ty, bits: width, span: Span::new(span.start, self.prev_end()) });
                 } else {
                     let default = if *self.peek() == Tok::Assign { Some(self.field_default(&name, &member, span, &ty, layout.union)?) } else { None };
-                    fields.push(FieldDecl { public, readonly, ty, name: member, span, bits, default });
+                    fields.push(FieldDecl { public, readonly, ty, name: member, span, bits, align, default });
                 }
             }
             if *self.peek() != Tok::RBrace {
@@ -1271,7 +1310,7 @@ impl<'a> Parser<'a> {
                 while *self.peek() != Tok::RParen {
                     let ty = self.type_expr()?;
                     let (field, span) = self.ident("a field name")?;
-                    fields.push(FieldDecl { public: true, readonly: false, ty, name: field, span, bits: None, default: None });
+                    fields.push(FieldDecl { public: true, readonly: false, ty, name: field, span, bits: None, align: None, default: None });
                     if !self.eat(&Tok::Comma) {
                         break;
                     }

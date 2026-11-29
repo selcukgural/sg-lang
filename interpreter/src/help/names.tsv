@@ -1,6 +1,6 @@
 # Made by website/plain/build.mjs for `sg help`; change website/words/ and build the site.
 alias	keyword	Keywords	gives a type a second name: the same type, which builds what it builds	alias	https://sg-lang.org/reference/alias
-align	keyword	Keywords	align(N) struct keeps every value of the type at a multiple of N bytes, wherever it is kept	align	https://sg-lang.org/reference/align
+align	keyword	Keywords	align(N) struct keeps every value of the type at a multiple of N bytes, wherever it is kept; align(N) on a field puts that field at one	align	https://sg-lang.org/reference/align
 as	keyword	Keywords	names a value lent for a block: a shared value opened, a locked value taken, an item a select receives	as	https://sg-lang.org/reference/as
 assert	keyword	Keywords	stops the program, or fails the test, when a condition is false	assert	https://sg-lang.org/reference/assert
 async	keyword	Keywords	makes a function a light task, which may await and never holds its thread	async	https://sg-lang.org/reference/async
@@ -26,7 +26,7 @@ match	keyword	Keywords	chooses by the shape of a value; every case must be cover
 new	keyword	Keywords	puts a value on the heap and gives the pointer that owns it	new	https://sg-lang.org/reference/new
 not	keyword	Keywords	turns the test of is around: x is not P, whose names are seen where the test failed	not	https://sg-lang.org/reference/not
 or	keyword	Keywords	joins patterns: the arm, or the is, fits when one of them does	or	https://sg-lang.org/reference/or
-packed	keyword	Keywords	a struct with no padding between its fields and an alignment of 1, for a layout a file or a device gives	packed	https://sg-lang.org/reference/packed
+packed	keyword	Keywords	a struct with no padding between its fields and an alignment of 1, or packed to N bytes, for a layout a file or a device gives	packed	https://sg-lang.org/reference/packed
 public	keyword	Keywords	shows a name to other modules; without it, a name stays inside its own module	public	https://sg-lang.org/reference/public
 raw	keyword	Keywords	an address of C, which owns nothing, may be null, and is not checked by the compiler	raw	https://sg-lang.org/reference/raw
 read	keyword	Keywords	lends a value to be looked at, not changed	read	https://sg-lang.org/reference/read

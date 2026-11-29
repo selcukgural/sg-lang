@@ -1,0 +1,4 @@
+error: an alignment is a power of two up to 4096, and this is 24
+  --> error_align_field_power.sg:4:5
+ 4 |     align(24) int size
+   |     ^^^^^^^^^

@@ -1,0 +1,8 @@
+// Bits left empty have no address, so they are not `align(N)`.
+struct Flags {
+    uint low : 3
+    align(8) uint _ : 5
+}
+
+void main() {
+}

@@ -1,0 +1,13 @@
+// A packed struct holds no struct with a field that is `align(N)`.
+struct Vector {
+    byte tag
+    align(16) float[4] lanes
+}
+
+packed struct Frame {
+    byte kind
+    Vector vector
+}
+
+void main() {
+}

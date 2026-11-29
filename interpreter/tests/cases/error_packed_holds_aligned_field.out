@@ -1,0 +1,5 @@
+error: a `packed` struct holds no `Vector`, which has a field that is `align(N)`
+  Windows keeps that alignment inside a packed struct, the other systems do not
+  --> error_packed_holds_aligned_field.sg:9:5
+ 9 |     Vector vector
+   |     ^^^^^^

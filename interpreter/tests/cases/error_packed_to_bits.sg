@@ -1,0 +1,8 @@
+// A `packed(N)` struct has no bit fields, as a `packed` struct has none.
+packed(4) struct Flags {
+    uint low : 3
+    uint high : 5
+}
+
+void main() {
+}

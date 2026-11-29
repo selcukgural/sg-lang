@@ -1,0 +1,8 @@
+// A `packed(N)` struct holds no atomic value, as a `packed` struct holds none.
+packed(4) struct Counter {
+    byte kind
+    atomic long count
+}
+
+void main() {
+}

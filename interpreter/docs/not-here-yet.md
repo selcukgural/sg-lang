@@ -114,8 +114,7 @@
   own memory (the design's `put`, `take` and `moveItems`); the address of a variable (85,
   `Memory.addressOf`). In the interpreter a window of `Memory.viewRef` over memory C gave does not see what
   C writes there after it was made (819).
-- **Of the layout of C**: `packed(2)` and the other packings of `#pragma pack`; an alignment written on one
-  field; `toBytes`; bit fields in a union, and in a `packed` struct (808); a union or a
+- **Of the layout of C**: `toBytes`; bit fields in a union, and in a `packed` struct (808); a union or a
   struct without a name inside another; a struct by value to a function of the program's own C file (824).
 - **Of a program without an operating system**: machines of 32 bits (906); a `HashMap` and a `HashSet`,
   whose key would have to come from the machine; the functions of `<math.h>` written in SG or taken from

@@ -644,7 +644,7 @@ fn text_error() -> StructDecl {
     let nowhere = Span::new(0, 0);
     let interfaces = ["Copyable", "Formattable", "Equatable"].iter().map(|name| (name.to_string(), nowhere)).collect();
     let ty = TypeExpr { mode: None, holder: None, checked: false, locked: false, atomic: None, raw: 0, name: "nint".to_string(), args: Vec::new(), suffixes: Vec::new(), span: nowhere };
-    let position = FieldDecl { public: true, readonly: true, ty, name: "position".to_string(), span: nowhere, bits: None, default: None };
+    let position = FieldDecl { public: true, readonly: true, ty, name: "position".to_string(), span: nowhere, bits: None, align: None, default: None };
     StructDecl { public: true, name: TEXT_ERROR.to_string(), name_span: nowhere, sources: Vec::new(), interfaces, fields: vec![position], methods: Vec::new(), opaque: false, layout: LayoutDecl::default() }
 }
 
@@ -658,7 +658,7 @@ fn number_error() -> EnumDecl {
     let nowhere = Span::new(0, 0);
     let interfaces = ["Copyable", "Formattable", "Equatable"].iter().map(|name| (name.to_string(), nowhere)).collect();
     let ty = TypeExpr { mode: None, holder: None, checked: false, locked: false, atomic: None, raw: 0, name: "nint".to_string(), args: Vec::new(), suffixes: Vec::new(), span: nowhere };
-    let position = FieldDecl { public: true, readonly: true, ty, name: "position".to_string(), span: nowhere, bits: None, default: None };
+    let position = FieldDecl { public: true, readonly: true, ty, name: "position".to_string(), span: nowhere, bits: None, align: None, default: None };
     let variants = vec![
         VariantDecl { name: "Invalid".to_string(), span: nowhere, fields: vec![position], number: None },
         VariantDecl { name: "OutOfRange".to_string(), span: nowhere, fields: Vec::new(), number: None },
@@ -740,7 +740,7 @@ fn io_error() -> EnumDecl {
     let interfaces = ["Copyable", "Formattable", "Equatable"].iter().map(|name| (name.to_string(), nowhere)).collect();
     let field = |ty: &str, name: &str| {
         let ty = TypeExpr { mode: None, holder: None, checked: false, locked: false, atomic: None, raw: 0, name: ty.to_string(), args: Vec::new(), suffixes: Vec::new(), span: nowhere };
-        FieldDecl { public: true, readonly: true, ty, name: name.to_string(), span: nowhere, bits: None, default: None }
+        FieldDecl { public: true, readonly: true, ty, name: name.to_string(), span: nowhere, bits: None, align: None, default: None }
     };
     let variant = |name: &str, fields: Vec<FieldDecl>| VariantDecl { name: name.to_string(), span: nowhere, fields, number: None };
     let variants = vec![
@@ -1282,7 +1282,8 @@ pub fn check(prog: &mut Program, src: &str, tests: bool) -> Res<()> {
             bits: decl.fields.iter().map(|field| field.bits.map(|(width, _)| width as u32)).collect(),
             gaps: decl.layout.gaps.iter().map(|gap| Ok((gap.before, resolve_type(&gap.ty, &names, false)?, gap.bits as u32))).collect::<Res<_>>()?,
             union: decl.layout.union,
-            packed: decl.layout.packed.is_some(),
+            pack: decl.layout.packed.map_or(0, |(pack, _)| pack as usize),
+            aligns: decl.fields.iter().map(|field| field.align.map_or(0, |(align, _)| align as usize)).collect(),
             align: decl.layout.align.map_or(0, |(align, _)| align as usize),
         };
         structs.insert(decl.name.clone(), StructInfo { fields, open, readonly, defaults, methods, disposable, closable, opaque, shape });
@@ -1353,6 +1354,7 @@ pub fn check(prog: &mut Program, src: &str, tests: bool) -> Res<()> {
     // end on a struct that holds itself.
     layout_rules(prog, &structs)?;
     let layouts = value_layouts(prog, &structs, &enums)?;
+    field_aligns(prog, &structs, &layouts)?;
     prog.value_layouts = layouts.clone();
     names.layouts = Some(layouts);
     // The signatures of the methods were read before the sizes were known.
@@ -2274,6 +2276,23 @@ fn too_big(ty: &Ty, layouts: &HashMap<String, (u64, u64)>, at: Span) -> Res<()> 
     }
 }
 
+/// An alignment written on a field makes it larger, on every system the program is built for: a
+/// C `long` asks for 8 bytes on Linux and macOS and 4 on Windows, and `value_layout` gives the
+/// largest (choice 2374).
+fn field_aligns(prog: &Program, structs: &HashMap<String, StructInfo>, layouts: &HashMap<String, (u64, u64)>) -> Res<()> {
+    for decl in prog.structs.iter().filter(|decl| !decl.opaque) {
+        for (field, (_, ty)) in decl.fields.iter().zip(&structs[&decl.name].fields) {
+            let Some((align, span)) = field.align else { continue };
+            let natural = value_layout(ty, layouts).map_or(1, |(_, natural)| natural);
+            if align < natural {
+                return Err(Diag::error(span, format!("`align({align})` asks for less than the {natural} bytes a `{ty}` asks for"))
+                    .note("`align(N)` makes the alignment larger; `packed(N)` on the struct makes it smaller"));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The layout of every struct and enum, after the check that none holds itself. One that
 /// would take more than `VALUE_BYTES` is an error at its name.
 fn value_layouts(prog: &Program, structs: &HashMap<String, StructInfo>, enums: &HashMap<String, EnumInfo>) -> Res<HashMap<String, (u64, u64)>> {
@@ -2296,12 +2315,13 @@ fn value_layouts(prog: &Program, structs: &HashMap<String, StructInfo>, enums: &
         let found = match (structs.get(name), enums.get(name)) {
             (Some(_), _) => {
                 let decl = prog.structs.iter().find(|decl| decl.name == name).expect("a struct the checker knows");
-                let packed = decl.layout.packed.is_some();
+                let pack = decl.layout.packed.map(|(pack, _)| pack);
                 let mut size = 0u64;
                 let mut align = decl.layout.align.map_or(1, |(align, _)| align);
-                for field in &fields {
+                for (field, written) in fields.iter().zip(&decl.fields) {
                     let (field_size, field_align) = value_layout(field, layouts)?;
-                    let field_align = if packed { 1 } else { field_align };
+                    let field_align = field_align.max(written.align.map_or(0, |(align, _)| align));
+                    let field_align = pack.map_or(field_align, |pack| field_align.min(pack));
                     align = align.max(field_align);
                     size = match decl.layout.union {
                         true => size.max(field_size),
@@ -18133,6 +18153,14 @@ fn plain_types(structs: &HashMap<String, StructInfo>) -> crate::raw::PlainTypes 
     plain
 }
 
+/// How a packing is written: `packed`, or `packed(2)` (choice 2371).
+fn packed_word(pack: usize) -> String {
+    match pack {
+        1 => "`packed`".to_string(),
+        pack => format!("`packed({pack})`"),
+    }
+}
+
 /// What a struct may say about how C lays it out: a union, a `packed` struct and a struct with
 /// bit fields hold plain data; a bit field is an integer or a `bool` that fits its bits; a union
 /// has no bit fields and is neither compared, hashed, ordered nor written out by its fields;
@@ -18148,14 +18176,15 @@ fn layout_rules(prog: &Program, structs: &HashMap<String, StructInfo>) -> Res<()
         if let (true, Some(span)) = (decl.layout.union, bits_written) {
             return Err(Diag::error(span, "a union has no bit fields").note("a struct of bit fields can be a field of the union"));
         }
-        if let (Some(_), Some(span)) = (decl.layout.packed, bits_written) {
-            return Err(Diag::error(span, "a `packed` struct has no bit fields: the compilers of C lay the two out in different ways")
+        let packed = decl.layout.packed.map(|(pack, _)| packed_word(pack as usize));
+        if let (Some(packed), Some(span)) = (&packed, bits_written) {
+            return Err(Diag::error(span, format!("a {packed} struct has no bit fields: the compilers of C lay the two out in different ways"))
                 .note("on Windows bit fields are packed by units of their type, elsewhere bit by bit"));
         }
-        let named = match (decl.layout.union, decl.layout.packed.is_some(), bits_written.is_some()) {
-            (true, _, _) => Some("a union"),
-            (_, true, _) => Some("a `packed` struct"),
-            (_, _, true) => Some("a struct with bit fields"),
+        let named = match (decl.layout.union, &packed, bits_written.is_some()) {
+            (true, _, _) => Some("a union".to_string()),
+            (_, Some(packed), _) => Some(format!("a {packed} struct")),
+            (_, _, true) => Some("a struct with bit fields".to_string()),
             _ => None,
         };
         if let Some(named) = named {
@@ -18167,7 +18196,7 @@ fn layout_rules(prog: &Program, structs: &HashMap<String, StructInfo>) -> Res<()
                     let diag = Diag::error(field.ty.span, format!("{named} holds no atomic value"));
                     return Err(match decl.layout.union {
                         true => diag.note("a task that writes another field of the union writes over it, and no atomic operation sees that"),
-                        false => diag.note("in a `packed` struct it may lie where an atomic operation cannot reach it in one step"),
+                        false => diag.note(format!("in {named} it may lie where an atomic operation cannot reach it in one step")),
                     });
                 }
                 if let Some(part) = not_plain(ty, structs) {
@@ -18230,6 +18259,20 @@ fn layout_rules(prog: &Program, structs: &HashMap<String, StructInfo>) -> Res<()
                 return Err(Diag::error(span, format!("an alignment is a power of two up to 4096, and this is {align}")));
             }
         }
+        // `align(16)` on a field (choices 2374, 2375).
+        for field in &decl.fields {
+            let Some((align, span)) = field.align else { continue };
+            if !align.is_power_of_two() || align > 4096 {
+                return Err(Diag::error(span, format!("an alignment is a power of two up to 4096, and this is {align}")));
+            }
+            if field.bits.is_some() {
+                return Err(Diag::error(span, "a bit field is not `align(N)`: it has no address of its own"));
+            }
+            if let Some((pack, _)) = decl.layout.packed {
+                return Err(Diag::error(span, format!("a field of a {} struct is not `align(N)`", packed_word(pack as usize)))
+                    .note("Windows keeps that alignment inside a packed struct, the other systems do not"));
+            }
+        }
     }
     // The alignment `align(N)` asks for is not below the one the fields ask for, and a `packed`
     // struct holds no type with an alignment of its own: Windows keeps it, the others do not.
@@ -18247,7 +18290,7 @@ fn layout_rules(prog: &Program, structs: &HashMap<String, StructInfo>) -> Res<()
         if decl.layout.packed.is_some() {
             for (field, ty) in decl.fields.iter().zip(&plain[&decl.name].fields) {
                 if let Some(inner) = holds_aligned(ty, &plain) {
-                    return Err(Diag::error(field.ty.span, format!("a `packed` struct holds no `{inner}`, which is `align(N)`"))
+                    return Err(Diag::error(field.ty.span, format!("a {} struct holds no `{inner}`", packed_word(plain[&decl.name].pack)))
                         .note("Windows keeps that alignment inside a packed struct, the other systems do not"));
                 }
             }
@@ -18277,7 +18320,8 @@ fn not_any_bits(ty: &Ty, structs: &HashMap<String, StructInfo>) -> Option<Ty> {
 fn holds_aligned(ty: &Ty, plain: &crate::raw::PlainTypes) -> Option<String> {
     match ty {
         Ty::Array(item, _) => holds_aligned(item, plain),
-        Ty::Struct(name) if plain[name].align > 0 => Some(short_name(name).to_string()),
+        Ty::Struct(name) if plain[name].align > 0 => Some(format!("{}`, which is `align(N)", short_name(name))),
+        Ty::Struct(name) if plain[name].aligns.iter().any(|align| *align > 0) => Some(format!("{}`, which has a field that is `align(N)", short_name(name))),
         Ty::Struct(name) => plain[name].fields.iter().find_map(|field| holds_aligned(field, plain)),
         _ => None,
     }
@@ -18378,12 +18422,12 @@ fn not_lent(place: &Expr, structs: &HashMap<String, StructInfo>, src: &str, writ
                         return Some(Diag::error(place.span, "a bit field is not lent: it has no address of its own")
                             .hint(format!("copy it out: `var part = {text}`")));
                     }
-                    if info.shape.packed {
+                    if info.shape.pack > 0 {
                         let plain = plain.get_or_insert_with(|| plain_types(structs));
                         let (_, align) = crate::raw::layout(&info.fields[*index].1, plain);
                         if align > 1 {
                             let field = &src[at.span.start..at.span.end];
-                            return Some(Diag::error(place.span, format!("a field of a `packed` struct is not lent: `{field}` may lie where a `{}` cannot be reached", info.fields[*index].1))
+                            return Some(Diag::error(place.span, format!("a field of a {} struct is not lent: `{field}` may lie where a `{}` cannot be reached", packed_word(info.shape.pack), info.fields[*index].1))
                                 .hint(format!("copy it out: `var part = {field}`{}", if writes { ", and write it back whole" } else { "" })));
                         }
                     }

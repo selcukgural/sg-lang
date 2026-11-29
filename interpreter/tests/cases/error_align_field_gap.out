@@ -1,0 +1,4 @@
+error: bits left empty have no address, so they are not `align(N)`
+  --> error_align_field_gap.sg:4:5
+ 4 |     align(8) uint _ : 5
+   |     ^^^^^^^^

@@ -1,0 +1,70 @@
+// `align(N)` on a field: the field lies at a multiple of N bytes, and what holds it is aligned to
+// at least N, wherever it is kept; C's `_Alignas` on a member.
+struct Vector : Copyable {
+    byte tag
+    align(16) float[4] lanes
+    short count
+}
+
+struct Holder : Copyable {
+    byte kind
+    Vector vector
+}
+
+union Either {
+    int number
+    align(32) byte tag
+}
+
+// Each counter on a cache line of its own, in a struct that is not plain data.
+struct Counters {
+    string name
+    align(64) atomic long hits
+    public align(64) atomic long misses
+}
+
+Vector grown(Vector vector) {
+    var local = vector
+    local.lanes[0] *= 10.0
+    return local
+}
+
+void main() {
+    print($"{Memory.sizeOf<Vector>()} {Memory.alignOf<Vector>()} {Memory.offsetOf<Vector>(lanes)} {Memory.offsetOf<Vector>(count)}")
+    print($"{Memory.sizeOf<Holder>()} {Memory.offsetOf<Holder>(vector.lanes)}")
+    print($"{Memory.sizeOf<Either>()} {Memory.alignOf<Either>()}")
+    var vector = Vector { tag = 1, lanes = float[4] { 1.0, 2.0, 3.0, 4.0 }, count = 4 }
+    vector.lanes[3] += 0.5
+    print($"{vector.lanes[3]} {vector.count}")
+    var counters = Counters { name = "cache", hits = atomic 0, misses = atomic 0 }
+    for i in 0..10 {
+        if i % 3 == 0 {
+            _ = counters.misses.fetchAdd(1)
+        } else {
+            _ = counters.hits.fetchAdd(1)
+        }
+    }
+    print($"{counters.name}: {counters.hits.load()} hits, {counters.misses.load()} misses")
+    // Behind `new`, in a list, in a `shared` value and in a task: C's own alignment of the type.
+    var boxed = new Vector { tag = 2, lanes = float[4] { 0.5, 0.5, 0.5, 0.5 }, count = 1 }
+    boxed.lanes[1] += 1.0
+    var holders = List<Holder>()
+    for i in 0..20 {
+        holders.add(Holder { kind = (byte)i, vector = vector })
+    }
+    var owned = new shared checked Vector { tag = 3, lanes = float[4] { 1.0, 1.0, 1.0, 1.0 }, count = 2 }
+    owned.count += 1
+    var task = Task.run(grown, vector)
+    print($"{boxed.lanes[1]} {holders[19].kind} {holders[19].vector.lanes[3]} {owned.count} {task.wait().lanes[0]}")
+    var all = List<Counters>()
+    all.add(Counters { name = "a", hits = atomic 1, misses = atomic 2 })
+    all.add(Counters { name = "b", hits = atomic 3, misses = atomic 4 })
+    print(all[1].misses.load())
+    unsafe {
+        var many = Memory.allocate<Holder>(3)
+        many[2].vector = vector
+        print((nuint)((raw byte)(many + 2) + Memory.offsetOf<Holder>(vector.lanes)) % 16 == 0)
+        print(many[2].vector.lanes[0])
+        Memory.free(many)
+    }
+}
