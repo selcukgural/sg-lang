@@ -1,4 +1,5 @@
-// A place in raw memory is not lent yet: the checker cannot follow how long it lives.
+// A place in raw memory is lent inside `unsafe`: the checker does not follow how long the
+// memory lives.
 struct Point {
     int x
     int y
@@ -10,5 +11,6 @@ int width(read Point p) {
 
 void main() {
     var points = Memory.allocate<Point>(1)
-    print(width(unsafe read points[0]))
+    print(width(read points[0]))
+    unsafe Memory.free(points)
 }

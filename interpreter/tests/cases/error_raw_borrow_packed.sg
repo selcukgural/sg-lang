@@ -1,0 +1,17 @@
+// A field of a packed item of raw memory is not lent, as a field of a packed struct is not.
+packed struct Header {
+    byte kind
+    uint size
+}
+
+void bump(ref uint n) {
+    n += 1
+}
+
+void main() {
+    var headers = Memory.allocate<Header>(1)
+    unsafe {
+        bump(ref headers[0].size)
+        Memory.free(headers)
+    }
+}

@@ -2320,7 +2320,9 @@ fn windows_out(plain: &crate::raw::PlainTypes) {
                 }
             }
         }
-        windows.retain(|window| Rc::strong_count(&window.items) > 1);
+        // A window lives while its items or one of them is used: a place in raw memory lent is
+        // a window of one item that only the borrow holds.
+        windows.retain(|window| Rc::strong_count(&window.items) > 1 || window.items.iter().any(|held| Rc::strong_count(held) > 1));
     });
 }
 
@@ -5324,9 +5326,21 @@ impl<'a, 'e> Interp<'a, 'e> {
     /// The cell an expression names. Field access looks through pointers and borrows.
     /// An expression that is not a place gets a temporary cell.
     fn place(&mut self, expr: &'a Expr, frame: &mut Frame) -> Res<Cell> {
-        // What lies in raw memory is not lent: a place there is read as a copy.
+        // A place in raw memory is lent as a window of one item, kept in step with the memory
+        // as a window of `Memory.viewRef` is (choice 2380); a bit field, which has no address,
+        // is read as a copy.
         if expr.in_raw_memory() {
-            return Ok(cell(self.raw_place(expr, "read", frame)?.read(self.plain, expr.span)?));
+            let spot = self.raw_place(expr, "read", frame)?;
+            if spot.bits.is_some() {
+                return Ok(cell(spot.read(self.plain, expr.span)?));
+            }
+            let value = load(spot.at.addr, &spot.ty, self.plain, expr.span)?;
+            let (size, _) = raw::layout(&spot.ty, self.plain);
+            let written = bytes_of(&value, &spot.ty, self.plain);
+            let held = cell(value);
+            let window = Window { items: Rc::new(vec![held.clone()]), at: spot.at, item: spot.ty, memory: bytes_at(spot.at.addr, size), cells: written };
+            WINDOWS.with(|windows| windows.borrow_mut().push(window));
+            return Ok(held);
         }
         match &expr.kind {
             ExprKind::Var(name) => Ok(frame.slot(name)),

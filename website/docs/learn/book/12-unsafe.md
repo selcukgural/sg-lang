@@ -111,6 +111,12 @@ It prints:
 8
 ```
 
+Reading an item copies it out, as `var p = unsafe points[i]` does in the loop. To change an item where it lies,
+or to hand it to a function that takes `read` or `ref`, it is lent: `unsafe move(ref points[1])`,
+`unsafe points[1].shift(3)` for a method that takes `ref this`, or `var second = unsafe ref points[1]`, a
+borrow used with no `unsafe` after that line. The borrow lives no longer than the variable that holds the
+pointer, and that the memory is not given back while it is used is the program's promise.
+
 `(raw byte)p` reads the same memory as another type, `Memory.copy(source, target, count)` copies items (also
 when the two overlap), and `Memory.readUnaligned(p)` and `Memory.writeUnaligned(p, v)` reach an item at an
 address that is not aligned for its type. `Memory.sizeOf<T>()` and `Memory.alignOf<T>()` give what C has,

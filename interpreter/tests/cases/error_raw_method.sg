@@ -1,4 +1,4 @@
-// A method is lent the value it is called on, so it is called on a copy.
+// A method is lent the value it is called on, and a place in raw memory is lent inside `unsafe`.
 struct Point {
     int x
     int y
@@ -10,5 +10,6 @@ struct Point {
 
 void main() {
     var points = Memory.allocate<Point>(1)
-    print(unsafe points[0].sum())
+    print(points[0].sum())
+    unsafe Memory.free(points)
 }

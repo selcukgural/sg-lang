@@ -4895,11 +4895,23 @@ fn store_path(expr: &Expr) -> Option<(&str, String)> {
     }
 }
 
+/// The pointer a place in raw memory is reached through: `p` of `p[i].values[2]`.
+fn raw_pointer(place: &Expr) -> Option<&Expr> {
+    match &place.kind {
+        ExprKind::Index { recv, kind: IndexKind::Raw, .. } => Some(recv),
+        ExprKind::Field { recv, .. } | ExprKind::Index { recv, kind: IndexKind::Array, .. } => raw_pointer(recv),
+        _ => None,
+    }
+}
+
 /// The place a call is lent: that of the items a range looks at (`ref xs[0..2]`), as an item
 /// is counted as its whole collection. Two ranges of one place clash however far apart they
 /// are, as in Rust.
 fn lent_path(expr: &Expr) -> Option<(&str, String)> {
     match &expr.kind {
+        // Two places in raw memory lent at once (`f(ref p[0], ref p[1])`) do not overlap: the
+        // program's promise, under `unsafe` (choice 2378).
+        _ if expr.in_raw_memory() => None,
         ExprKind::Slice { recv, .. } => lent_path(recv),
         _ => store_path(expr),
     }
@@ -6174,6 +6186,12 @@ impl<'a> Checker<'a> {
     /// What lending this place gives the borrower: a loan on the place, and whatever the
     /// variable it starts at has borrowed itself.
     fn place_loans(&self, place: &Expr, mutable: bool, span: Span) -> Vec<Loan> {
+        // A place in raw memory lent borrows the variable that holds the pointer, as `read`, so
+        // that the borrow does not outlive it and items of one pointer are lent at once (choice
+        // 2378); that the block lives is the program's promise.
+        if let Some(pointer) = raw_pointer(place) {
+            return self.place_loans(pointer, false, span);
+        }
         if self.through_borrow(place) {
             return self.held_by(place, span);
         }
@@ -6188,6 +6206,25 @@ impl<'a> Checker<'a> {
         let mut loans = self.held_by(place, span);
         loans.push(Loan { root: var.id, path, mutable, held: false, span });
         loans
+    }
+
+    /// A place in raw memory is lent inside `unsafe` (choice 2377), when its pointer is held by
+    /// a variable or a field, which the borrow borrows (choice 2378).
+    fn raw_lent(&self, place: &Expr) -> Res<()> {
+        let Some(pointer) = raw_pointer(place) else { return Ok(()) };
+        let mut at = pointer;
+        loop {
+            match &at.kind {
+                ExprKind::Var(_) => return Ok(()),
+                ExprKind::Field { recv, .. } => at = recv,
+                _ => break,
+            }
+        }
+        let text = &self.src[pointer.span.start..pointer.span.end];
+        let text = text.strip_prefix('(').and_then(|inner| inner.strip_suffix(')')).unwrap_or(text);
+        Err(Diag::error(pointer.span, "a place in raw memory is lent from a pointer held by a variable or a field, which the borrow borrows")
+            .hint(format!("`var at = {text}` first, then lend `at[...]`"))
+            .note("the borrow does not outlive the variable that holds its pointer"))
     }
 
     /// What an argument gives a result that borrows from it. `held`: only what it holds.
@@ -6483,6 +6520,11 @@ impl<'a> Checker<'a> {
     /// together with (any touch with a `ref`; a change or a move with a `read`), it is kept
     /// as a possible error until it is known whether that variable is used again.
     fn touch(&mut self, expr: &Expr, access: Access) {
+        // A place in raw memory changed or lent changes the memory, not the pointer: the
+        // variable that holds it is read (choice 2378).
+        if let Some(pointer) = raw_pointer(expr) {
+            return self.touch(pointer, Access::Read);
+        }
         let Some((name, path)) = store_path(expr) else { return };
         let Some(var) = self.find(name) else { return };
         let root = var.id;
@@ -11008,14 +11050,7 @@ impl<'a> Checker<'a> {
                     }
                     None => (self.expr(inner, None)?, false),
                 };
-                if Expr::in_raw_memory(inner) {
-                    let text = &self.src[inner.span.start..inner.span.end];
-                    let diag = Diag::error(span, "a place in raw memory is not lent yet: the checker cannot follow how long it lives");
-                    return Err(match mutable {
-                        true => diag.hint(format!("write it where it is: `unsafe {{ {text} = ... }}`")),
-                        false => diag.hint(format!("copy it out: `var item = unsafe {text}`")),
-                    });
-                }
+                self.raw_lent(inner)?;
                 if let Some(diag) = not_lent(inner, self.structs, self.src, *mutable) {
                     return Err(diag);
                 }
@@ -15863,10 +15898,8 @@ impl<'a> Checker<'a> {
         };
         // A method of a struct or an array is lent its receiver, and a place in raw memory is
         // not lent.
-        if is_place && Expr::in_raw_memory(recv) && matches!(recv_ty, Ty::Struct(_) | Ty::Array(..)) {
-            let text = &self.src[recv.span.start..recv.span.end];
-            return Err(Diag::error(recv.span, "a place in raw memory is not lent yet, and a method is lent the value it is called on")
-                .hint(format!("copy it out first: `var item = unsafe {text}`, then `item.{name}(...)`")));
+        if is_place && matches!(recv_ty, Ty::Struct(_) | Ty::Array(..)) {
+            self.raw_lent(recv).map_err(|diag| diag.note("a method is lent the value it is called on"))?;
         }
         if is_place && matches!(recv_ty.strip_borrow(), Ty::Struct(_) | Ty::Array(..)) {
             // An array is changed only by these; `length` and the others only read (#42).

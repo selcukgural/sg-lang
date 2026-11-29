@@ -1,5 +1,5 @@
-error: a place in raw memory is not lent yet, and a method is lent the value it is called on
-  --> error_raw_method.sg:13:18
- 13 |     print(unsafe points[0].sum())
-    |                  ^^^^^^^^^
-  hint: copy it out first: `var item = unsafe points[0]`, then `item.sum(...)`
+error: this reaches raw memory, whose size and life the checker does not know, so it is written inside `unsafe`
+  --> error_raw_method.sg:13:11
+ 13 |     print(points[0].sum())
+    |           ^^^^^^^^^
+  hint: `unsafe points[0]`, or `unsafe { ... }` around several statements

@@ -110,7 +110,8 @@
   run by the interpreter sees a pipe for its output and standard error (609), and what a started one
   writes there comes out when it is waited for (629). A `Process` named by `is Ok(process)` is lent, so
   the rule that it is waited for does not see it; it is stopped where the value it is lent from ends.
-- **Of raw memory**: a place in it lent (`read p[i]`, `ref p[i]`, a method called on `p[i]`, 511); items that
+- **Of raw memory**: in the interpreter, memory given back while a place in it is still lent (`var node =
+  unsafe ref p[i]`, then `Memory.free(p)`), which a later use of the borrow does not stop; items that
   own memory (the design's `put`, `take` and `moveItems`); the address of a variable (85,
   `Memory.addressOf`). In the interpreter a window of `Memory.viewRef` over memory C gave does not see what
   C writes there after it was made (819).

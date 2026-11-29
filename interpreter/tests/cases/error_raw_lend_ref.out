@@ -1,5 +1,6 @@
-error: a place in raw memory is not lent yet: the checker cannot follow how long it lives
-  --> error_raw_lend_ref.sg:9:14
- 9 |         bump(ref numbers[0])
-   |              ^^^^^^^^^^^^^^
-  hint: write it where it is: `unsafe { numbers[0] = ... }`
+error: a place in raw memory is lent from a pointer held by a variable or a field, which the borrow borrows
+  the borrow does not outlive the variable that holds its pointer
+  --> error_raw_lend_ref.sg:10:18
+ 10 |         bump(ref (numbers + 1)[0])
+    |                  ^^^^^^^^^^^^^
+  hint: `var at = numbers + 1` first, then lend `at[...]`

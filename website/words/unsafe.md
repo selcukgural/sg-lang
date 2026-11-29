@@ -27,7 +27,7 @@ The word is asked for by what touches memory, not by where a pointer came from. 
 `Memory.allocate`, keeping and copying a pointer, comparing two (`p == null`, `p < q`) and counting the items
 between them (`q - p`) need no `unsafe`. These need it, and nothing else does:
 
-- an item of raw memory, read or written: `p[i]`, `p[i].x`;
+- an item of raw memory, read, written or lent: `p[i]`, `p[i].x`, `ref p[i]`, `p[i].grow(4)`;
 - moving a pointer: `p + n`;
 - a cast between raw pointers, from a number to a raw pointer, from a `raw void` to a `CFunc`, and
   `(ref T)p` or `(read T)p`, which lend the value at an address `Memory.addressOf` gave;

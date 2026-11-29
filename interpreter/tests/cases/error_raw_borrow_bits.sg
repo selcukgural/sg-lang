@@ -1,0 +1,17 @@
+// A bit field in raw memory is not lent: it has no address of its own.
+struct Flags {
+    uint low : 3
+    uint high : 5
+}
+
+void bump(ref uint n) {
+    n += 1
+}
+
+void main() {
+    var flags = Memory.allocate<Flags>(1)
+    unsafe {
+        bump(ref flags[0].low)
+        Memory.free(flags)
+    }
+}

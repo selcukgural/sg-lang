@@ -1,0 +1,18 @@
+// An item lent where its type may not lie stops the program, as one read there does.
+struct Pair {
+    int low
+    int high
+}
+
+void bump(ref Pair pair) {
+    pair.low += 1
+}
+
+void main() {
+    var block = Memory.allocate<byte>(16)
+    var pairs = unsafe (raw Pair)(block + 1)
+    unsafe {
+        bump(ref pairs[0])
+        Memory.free(block)
+    }
+}

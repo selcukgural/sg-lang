@@ -1,0 +1,9 @@
+error: `numbers` cannot be changed here: `item` borrows from it and is used again later
+  --> error_raw_borrow_reassigned.sg:6:5
+ 6 |     numbers = other
+   |     ^^^^^^^
+  `item` borrowed it here:
+  --> error_raw_borrow_reassigned.sg:5:16
+ 5 |     var item = unsafe ref numbers[0]
+   |                ^^^^^^^^^^^^^^^^^^^^^
+  hint: finish with `item` before this line: a borrow ends at its last use

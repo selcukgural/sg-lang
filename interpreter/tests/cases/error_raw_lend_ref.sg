@@ -1,11 +1,13 @@
-// Not lent to be changed either; it is written where it is.
+// A place in raw memory is lent from a pointer held by a variable or a field, which the borrow
+// borrows.
 void bump(ref int n) {
     n += 1
 }
 
 void main() {
-    var numbers = Memory.allocate<int>(1)
+    var numbers = Memory.allocate<int>(2)
     unsafe {
-        bump(ref numbers[0])
+        bump(ref (numbers + 1)[0])
+        Memory.free(numbers)
     }
 }

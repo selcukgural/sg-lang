@@ -36,8 +36,8 @@ for a layout that C, a file or a device gives.
 
 A field is written whole. Changing what lies inside it (`word.halves.low = 1`, `bits.bytes[0] = 1`) or
 changing it in place (`bits.word += 1`) would read it first, so the field is read, changed as a copy and
-written back. A field is never lent, as a place in raw memory is not: `read bits.word` is an error whose hint
-copies it out. A method of the union itself is lent the whole value as usual.
+written back. A field is never lent: `read bits.word` is an error whose hint copies it out, since the checker does not know
+that the union holds that field. A method of the union itself is lent the whole value as usual.
 
 A union is not compared, hashed or ordered by its fields: `: Equatable`, `: Hashable` and `: Comparable` are
 errors, and so is `: Formattable` without a `format` of its own. There is no `match` on a union. Each of these

@@ -1,0 +1,4 @@
+panic: raw memory is reached 1 byte(s) past a multiple of 4, the alignment of `Pair`: `Memory.readUnaligned` and `Memory.writeUnaligned` reach it there
+  --> panic_raw_borrow_misaligned.sg:15:18
+ 15 |         bump(ref pairs[0])
+    |                  ^^^^^^^^

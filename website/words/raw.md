@@ -16,6 +16,8 @@ learn: ../docs/learn/book/12-unsafe.md#raw-memory
 | `Memory.allocate<T>(n)` | room for `n` items, all zero, as a `raw T` |
 | `unsafe Memory.reallocate(p, old, new)` | the block of `p`, which holds `old` items, made to hold `new`, as a new `raw T` |
 | `unsafe p[i]`, `unsafe (p + n)` | an item, and the address `n` items further |
+| `unsafe f(ref p[i])`, `var node = unsafe ref p[i]` | a place in the memory lent, to a call or to a variable |
+| `unsafe p[i].grow(4)` | a method called on an item, which it is lent |
 | `unsafe (raw U)p` | the same address, read as another type |
 | `(nuint)p`, `unsafe (raw T)n` | the address as a number, and a number as an address |
 | `ref raw T` | in a function of C, a variable C writes an address into: C's `T**` |
@@ -51,6 +53,15 @@ Making room, keeping a pointer, copying it, comparing two (`p == null`, `p < q`)
 between them (`q - p`) need no `unsafe`. What touches the memory does: an item, `p + n`, a cast, `Memory.free`,
 `Memory.reallocate`, `Memory.view`. The page of [`unsafe`](unsafe.md) lists them all. A raw pointer has no fields of its own
 (`p[0].x`, not `p.x`), no `+=`, and is not printed, since an address differs from one run to the next.
+
+Reading an item copies it out. To change an item where it lies, or hand it to a function that takes `read T`
+or `ref T`, it is lent: `unsafe f(ref p[i])`, `unsafe f(read p[i].values[2])`, `unsafe p[i].grow(4)`, or `var
+node = unsafe ref p[i]`, used with no `unsafe` after that line. The borrow borrows the variable that holds the
+pointer, so it lives no longer than that variable, and the variable is not given another address while it is
+used; several items of one pointer may be lent at once. That the memory is not given back while the borrow is
+used is the program's promise. The pointer is a variable or a field, a field of a `packed` item and a bit field
+are not lent, and a function gives a borrow back only through a `read raw T` parameter, whose pointer the caller
+keeps.
 
 `raw T` is how functions of C are declared: a parameter or a result of an `extern` function, `ref raw T` where
 C writes an address back, and `raw sqlite3` for a type that C keeps to itself, declared as `struct sqlite3`
@@ -242,6 +253,57 @@ The struct owns the block: `dispose` frees it once, when `canvas` ends, and `plo
 one write that is not checked. `show` reads through a view, so a row is a plain slice of bytes. `main` sees no
 pointer.
 
+### Items lent where they lie
+
+```sg
+struct Node : Copyable {
+    int count
+    int[3] marks
+
+    void grow(ref this, int by) {
+        this.count += by
+        this.marks[0] = this.count
+    }
+}
+
+void bump(ref int n) {
+    n += 1
+}
+
+void exchange(ref Node a, ref Node b) {
+    var kept = a
+    a = b
+    b = kept
+}
+
+void main() {
+    var nodes = Memory.allocate<Node>(3)
+    unsafe {
+        bump(ref nodes[0].count)
+        nodes[1].grow(10)
+        exchange(ref nodes[0], ref nodes[2])
+    }
+    var middle = unsafe ref nodes[1]
+    middle.marks[2] = 7
+    middle.count *= 2
+    for i in 0..3 {
+        var node = unsafe nodes[i]
+        print($"{node.count} {node.marks}")
+    }
+    unsafe Memory.free(nodes)
+}
+```
+
+```text
+0 [0, 0, 0]
+20 [10, 0, 7]
+1 [0, 0, 0]
+```
+
+`bump` changes a field of the first node where it lies, and `grow` the second node, which it is lent as `ref
+this`. `exchange` is lent two items of one pointer at once, and swaps them. `middle` is a borrow of the second
+node, used with no `unsafe`; the loop reads copies.
+
 ### A buffer that grows
 
 ```sg
@@ -392,29 +454,57 @@ error: a raw pointer can be `null` already, so it is not written with `?`
   hint: write `raw int`, and compare it with `null` using `==` or `!=`
 ```
 
-### An item of raw memory lent
+### A place lent from a pointer with no name
 
 ```sg error
-struct Point {
-    int x
-    int y
+void bump(ref int n) {
+    n += 1
 }
 
 void main() {
-    var points = Memory.allocate<Point>(2)
-    var first = unsafe read points[0]
-    print(first.x)
-    unsafe Memory.free(points)
+    var numbers = Memory.allocate<int>(2)
+    unsafe {
+        bump(ref (numbers + 1)[0])
+        Memory.free(numbers)
+    }
 }
 ```
 
 ```text
-error: a place in raw memory is not lent yet: the checker cannot follow how long it lives
-  --> example.sg:8:24
- 8 |     var first = unsafe read points[0]
-   |                        ^^^^^^^^^^^^^^
-  hint: copy it out: `var item = unsafe points[0]`
+error: a place in raw memory is lent from a pointer held by a variable or a field, which the borrow borrows
+  the borrow does not outlive the variable that holds its pointer
+  --> example.sg:8:18
+ 8 |         bump(ref (numbers + 1)[0])
+   |                  ^^^^^^^^^^^^^
+  hint: `var at = numbers + 1` first, then lend `at[...]`
 ```
+
+`bump(ref numbers[1])` lends the same item.
+
+### A borrow that outlives its pointer
+
+```sg error
+ref int first(raw int p) {
+    return unsafe ref p[0]
+}
+
+void main() {
+    var numbers = Memory.allocate<int>(1)
+    var slot = first(numbers)
+    slot = 3
+    unsafe Memory.free(numbers)
+}
+```
+
+```text
+error: this returns a borrow of `p`, and `p` is gone when the function returns
+  --> example.sg:2:12
+ 2 |     return unsafe ref p[0]
+   |            ^^^^^^^^^^^^^^^
+  hint: take `p` as `read`, so that the caller keeps it
+```
+
+With `ref int first(read raw int p)`, called as `first(read numbers)`, the borrow lives as long as `numbers`.
 
 ### An item of `raw void`
 

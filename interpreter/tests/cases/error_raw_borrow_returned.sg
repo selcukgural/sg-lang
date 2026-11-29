@@ -1,0 +1,11 @@
+// A borrow of a place in raw memory does not outlive the variable that holds its pointer.
+ref int first(raw int p) {
+    return unsafe ref p[0]
+}
+
+void main() {
+    var numbers = Memory.allocate<int>(1)
+    var slot = first(numbers)
+    slot = 3
+    unsafe Memory.free(numbers)
+}

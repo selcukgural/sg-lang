@@ -1,0 +1,11 @@
+// The borrow borrows the variable that holds its pointer, which is not changed while it is used.
+void main() {
+    var numbers = Memory.allocate<int>(2)
+    var other = Memory.allocate<int>(2)
+    var item = unsafe ref numbers[0]
+    numbers = other
+    item = 4
+    unsafe {
+        Memory.free(numbers)
+    }
+}
