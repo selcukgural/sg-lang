@@ -162,6 +162,10 @@ fn build(path: &str, out: Option<String>, release: bool, made: Made, machine: &M
     };
     let mut cc = std::process::Command::new(&compiler);
     cc.args(["-std=c11", level, "-ffp-contract=off"]);
+    // A vector of 32 or 64 bytes given by value where AVX is not on goes through memory, as C
+    // passes it there; GCC says at each such function that AVX would pass it otherwise. Every
+    // part of the program is built with the same flags, so that is told nowhere (choice 2420).
+    cc.arg("-Wno-psabi");
     if made != Made::Freestanding {
         cc.args(sg::cc::compile_flags(!release));
     }
