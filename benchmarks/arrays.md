@@ -24,26 +24,29 @@ has: [the checks left](method.md#the-checks-left) lists none in these loops, whi
 
 ## Results
 
-Apple M3 Max, macOS 27, best of five runs, 29 November 2026:
+Apple M3 Max, macOS 27, best of five runs, 29 November 2026, with `main`'s stack of 1 GB less 1 MB (choice 2401):
 
 | Case | N | SG `double[N][N]` | SG `List<List<double>>` | SG flat `List<double>` | Zig `[N][N]f64` | C `double[N][N]` |
 |---|---|---|---|---|---|---|
-| product | 64 | 84 ms | 445 ms | 80 ms | 238 ms | 93 ms |
-| product | 256 | 135 ms | 385 ms | 96 ms | 207 ms | 99 ms |
-| product | 512 | 136 ms | 375 ms | 95 ms | 195 ms | 95 ms |
-| stencil | 64 | 186 ms | 274 ms | 49 ms | 92 ms | 45 ms |
-| stencil | 256 | 52 ms | 233 ms | 50 ms | 81 ms | 49 ms |
-| stencil | 512 | 53 ms | 250 ms | 54 ms | 86 ms | 53 ms |
+| product | 64 | 83 ms | 446 ms | 82 ms | 238 ms | 94 ms |
+| product | 256 | 135 ms | 386 ms | 98 ms | 208 ms | 96 ms |
+| product | 512 | 135 ms | 378 ms | 96 ms | 195 ms | 96 ms |
+| stencil | 64 | 46 ms | 273 ms | 49 ms | 92 ms | 44 ms |
+| stencil | 256 | 51 ms | 234 ms | 50 ms | 83 ms | 51 ms |
+| stencil | 512 | 53 ms | 249 ms | 54 ms | 86 ms | 53 ms |
 
 ## What the numbers say
 
-- **An array of arrays** takes C's time in the stencil at 256 and 512, and is quicker than C in the product at 64.
+- **An array of arrays** takes C's time in the stencil, within two milliseconds, and is quicker than C in the
+  product at 64.
 - **The product at 256 and 512** is 1.4 times C. That is where the arrays lie, not the code SG writes: the same
   C with its three arrays on the stack instead of `static` takes 149 ms at 256, as SG does. The flat list, whose
   items are on the heap, takes C's time.
-- **The stencil at 64** is 4.1 times C, from the place of `main`'s stack on macOS: plain C, run on a thread with
-  a stack of 1 GB as SG's `main` is, takes 202 ms where it takes 62 ms on the first thread of the program. It is
-  listed in [Slower than C](slower-than-c.md#compiled-code), to be mended on its own.
+<!-- site: leave out -->
+- **The stencil at 64** took 186 ms before `main`'s stack was made 1 GB less 1 MB: on macOS the top of a stack
+  of 1 GB lay on `0x7040000000`, and on the M3 two arrays on either side of such an address are read and
+  written up to seven times slower ([the choice](../design/decisions/2026-11-29.md#stack-size)).
+<!-- site: end -->
 - **A list of rows** is 2.8 to 5 times C: each row is a block of its own, reached through the list.
 - **Zig** is 1.6 to 2.6 times C here, since Zig 0.17.1 does not turn these loops into vector instructions: its
   LLVM IR holds no vector type, in each of four ordinary ways of writing them (global arrays, arrays in `main`,
