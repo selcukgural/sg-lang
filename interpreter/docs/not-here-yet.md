@@ -66,7 +66,6 @@
 - **Of the hundred-and-thirteenth slice**: a `for` that awaits (`for await job in jobs`, with
   `linesAsync`), a channel of a `StreamWriter` (1293), and a `Sender` this function did not make by name followed
   by the rule of 1285 (1294).
-- **Of the hundred-and-twelfth slice**: a time limit and a cancellation of `lock ... when` (`cnd_timedwait`; 1264).
 - **Of the hundred-and-eighth slice**: `a?.b = 5` and `a?[i]` (1200); a default found where the value is built,
   as C#'s initializer (1194); a default on a field of a variant, on one that borrows and on one of a union
   (1203); `with` on a variant of an enum, and in a const; a field narrowed by `a.b?.c is not null` (fields are
@@ -137,9 +136,9 @@
   or a list; a header of its own for a program's `export` functions; `pkg-config`; names of the header
   with a prefix chosen for them; Windows (874). C can still give a freed or forged address to compiled
   code, which only the interpreter catches (865), as C can give one to any library of C.
-- **Of atomics**: `fetchMax`, `fetchMin`, `fetchNand` and `fetchUpdate` (a loop of `compareExchangeWeak`
-  does their work); atomic values of 128 bits; waiting on an atomic value until it changes (C++'s `wait` and
-  `notify`, a futex); an atomic `shared T`; an order given as a variable (835); a queue of
+- **Of atomics**: `fetchNand` and `fetchUpdate` (a loop of `compareExchangeWeak` does their work); atomic
+  values of 128 bits; a time limit or a token on `wait` (2384); the system's own wait in place of the table of
+  waiters by address (2385); an atomic `shared T`; an order given as a variable (835); a queue of
   `examples/queue` for values of any type, which waits for generics. In the interpreter an atomic value in
   raw memory is read and written as plain memory, so a thread of C that changes it at the same time is not
   seen in one step (850), and since one task runs at a time a program that leans on an order weaker than it

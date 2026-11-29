@@ -1,0 +1,94 @@
+// `lock (read token) ... when ... { } cancelled { }`: the wait gives up when the token is
+// cancelled before the condition holds, and `cancelled` runs instead, without the locks. The
+// condition is looked at first, so one that holds runs the block even with a cancelled token. A
+// wait whose token can cancel never waits alone: the clock ends it.
+struct Queue {
+    List<int> items
+    bool done
+}
+
+// Takes an item, or gives up when the token is cancelled first.
+int? take(shared locked Queue queue, CancellationToken token) {
+    int? item = null
+    lock (read token) queue as q when q.items.length() > 0 || q.done {
+        if q.items.length() > 0 {
+            item = q.items.removeLast()
+        }
+    } cancelled {
+        print("gave up")
+    }
+    return item
+}
+
+void fill(shared locked Queue queue) {
+    lock queue as q {
+        q.items.add(7)
+    }
+}
+
+void stop(CancellationSource source) {
+    source.cancel()
+}
+
+async void waitDone(shared locked Queue queue, CancellationToken token) {
+    await lock (read token) queue as q when q.done {
+        print("done")
+    } cancelled {
+        print("the async wait gave up")
+    }
+}
+
+// Waits for what never comes; an exit with an error lets it go, and its wait ends there.
+async void waitLetGo(shared locked Queue queue) {
+    await lock (read CancellationToken.None) queue as q when q.done {
+        print("done")
+    } cancelled {
+        print("let go")
+    }
+}
+
+async Result<void, IoError> leaves(shared locked Queue queue) {
+    var waiter = waitLetGo(share queue)
+    _ = try await File.readTextAsync("no such file")
+    await waiter
+    return Ok()
+}
+
+async void main() {
+    // Nobody else owns the queue: the time limit ends the wait, without a panic.
+    var empty = new shared locked Queue { items = List<int>(), done = false }
+    var limit = CancellationSource.after(30)
+    print(await Task.run(take, share empty, limit.token()) ?? -1)
+
+    // Cancelled already, but the condition holds: the block runs.
+    var full = new shared locked Queue { items = List<int>(), done = false }
+    lock full as q {
+        q.items.add(5)
+    }
+    var gone = CancellationSource()
+    gone.cancel()
+    print(await Task.run(take, share full, gone.token()) ?? -1)
+    // Cancelled already, and the condition fails: `cancelled` at once.
+    print(await Task.run(take, share full, gone.token()) ?? -1)
+
+    // Another task fills the queue long before the time is up.
+    var later = CancellationSource.after(10000)
+    var filler = Task.run(fill, share full)
+    print(await Task.run(take, share full, later.token()) ?? -1)
+    await filler
+
+    // Another task cancels the source while the wait sleeps.
+    var source = CancellationSource()
+    var token = source.token()
+    var stopper = Task.run(stop, source)
+    print(await Task.run(take, share empty, token) ?? -1)
+    await stopper
+
+    // In an async function the task waits and its thread goes on.
+    var soon = CancellationSource.after(20)
+    await waitDone(share empty, soon.token())
+
+    if await leaves(share empty) is Error(e) {
+        print($"leaves: {e}")
+    }
+}

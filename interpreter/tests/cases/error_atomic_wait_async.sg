@@ -1,0 +1,8 @@
+async void watch(shared atomic int level) {
+    level.wait(0)
+}
+
+async void main() {
+    var level = new shared atomic 0
+    await watch(share level)
+}

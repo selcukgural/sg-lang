@@ -409,6 +409,7 @@ A value that several tasks own and change. What it holds follows the thread rule
 | `lock a as x, b as y { ... }` | Takes two together, in a fixed order |
 | `lock v as c when condition { ... }` | Waits, with the lock let go, until the condition holds |
 | `await lock v as c when condition { ... }` | The same in an async function |
+| `lock (read token) v as c when condition { ... } cancelled { ... }` | Gives up once the token is cancelled, if the condition still fails, and runs `cancelled` without the lock |
 
 A `lock` block does not wait: no other `lock`, no `wait`, no send or receive, and no call of a function that
 does one, followed through the calls. So locks cannot deadlock. A `when` is woken each time a `lock` block on
@@ -492,6 +493,9 @@ every method works through `read`.
 | `T fetchAdd(read this, T n)`, `fetchSub` | On numbers; the value before. Overflow follows the rule of the numbers |
 | `T wrappingFetchAdd(read this, T n)` | Wraps in every build |
 | `T fetchAnd(read this, T n)`, `fetchOr`, `fetchXor` | On integers and `bool` |
+| `T fetchMax(read this, T n)`, `fetchMin` | On integers: keeps the larger or the smaller; the value before |
+| `void wait(read this, T old)` | On integers, `bool` and `raw T`: sleeps while the value is `old`, until a notify finds it changed. Not in an async function or a `lock` block |
+| `void notifyOne(read this)`, `notifyAll` | Wakes one thread asleep in `wait` on the value, or all of them |
 | `Atomic.fence(MemoryOrder order)`, `Atomic.compilerFence(order)`, `Atomic.spinLoop()` | A fence, one for the compiler only, a hint inside a spin loop |
 
 Each operation is sequentially consistent unless an order is written last, a variant of `MemoryOrder`:

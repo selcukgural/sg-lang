@@ -1,0 +1,12 @@
+struct Board {
+    int posted
+}
+
+void main() {
+    var board = new shared locked Board { posted = 0 }
+    var turn = atomic 1
+    lock board as b {
+        turn.wait(0)
+        b.posted += 1
+    }
+}

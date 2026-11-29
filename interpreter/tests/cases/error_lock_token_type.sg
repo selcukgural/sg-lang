@@ -1,0 +1,12 @@
+struct Box {
+    int value
+}
+
+void main() {
+    var box = new shared locked Box { value = 1 }
+    lock (read 500) box as b when b.value > 1 {
+        b.value -= 1
+    } cancelled {
+        print("late")
+    }
+}

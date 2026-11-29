@@ -1,0 +1,15 @@
+// A task waits on an atomic value that only `main` changes and notifies, and `main` waits for the
+// task first: every task waits, and nothing is left that could end a wait. A `wait` ends only at
+// a `notifyOne` or a `notifyAll` of its value, so the interpreter stops here as compiled code,
+// which counts the threads that sleep, does.
+void sleeper(shared atomic int go) {
+    go.wait(0)
+}
+
+void main() {
+    var go = new shared atomic 0
+    var task = Task.run(sleeper, share go)
+    task.wait()
+    go.store(1)
+    go.notifyOne()
+}

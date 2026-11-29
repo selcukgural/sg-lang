@@ -159,7 +159,10 @@ impl<'a> Scan<'a> {
                 self.expr(value);
                 self.block(body);
             }
-            StmtKind::Lock { items, when, body, .. } => {
+            StmtKind::Lock { items, when, body, token, cancelled, .. } => {
+                if let Some(token) = token {
+                    self.expr(token);
+                }
                 for item in items {
                     self.expr(&item.value);
                 }
@@ -167,6 +170,9 @@ impl<'a> Scan<'a> {
                     self.expr(when);
                 }
                 self.block(body);
+                if let Some(cancelled) = cancelled {
+                    self.block(cancelled);
+                }
             }
             StmtKind::Unsafe(body) => self.block(body),
             StmtKind::Return(value) => {

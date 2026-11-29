@@ -1,0 +1,5 @@
+error: a `lock` given a token has a `cancelled` block, which runs when the token is cancelled before the condition holds
+  --> error_lock_token_no_cancelled.sg:8:5
+ 8 |     lock (read limit.token()) box as b when b.value > 1 {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  hint: `} cancelled { ... }` after the block, on the line of its `}`

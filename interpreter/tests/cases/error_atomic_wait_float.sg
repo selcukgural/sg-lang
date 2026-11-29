@@ -1,0 +1,4 @@
+void main() {
+    var level = atomic 0.5
+    level.wait(0.5)
+}

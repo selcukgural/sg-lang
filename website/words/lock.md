@@ -15,6 +15,7 @@ library: ../docs/library/tasks.md#shared-locked-t
 | `lock a as x, b as y { ... }` | takes several values together, in a fixed order |
 | `lock v as name when condition { ... }` | waits, with the lock let go, until the condition holds |
 | `await lock v as name when condition { ... }` | the same in an `async` function |
+| `lock (read token) v as name when condition { ... } cancelled { ... }` | gives up when the token is cancelled first, and runs `cancelled` instead |
 | `lock Name as name { ... }` | takes a `static locked` value |
 
 ## What it means
@@ -35,6 +36,11 @@ read; while it fails the lock is let go and the task sleeps. Each `lock` block o
 those that wait to look again, so no task wakes another by hand. The condition looks only at the locked
 values, since a change elsewhere would wake nobody. That no more will come is said by a field of the value,
 set in a `lock` block.
+
+A token written after `lock`, `lock (read token)`, lets the wait give up. The condition is looked at first, so
+one that already holds runs the block even when the token is cancelled. Otherwise, once the token is cancelled,
+the lock is let go and the `cancelled` block runs, where the names of the `lock` are not seen. A time limit is
+a token of `CancellationSource.after(ms)`.
 
 In the interpreter one task runs at a time, so the output is the same on every run. Compiled code runs the
 tasks at the same time, and `lock` takes a mutex of the system.
@@ -209,6 +215,31 @@ void main() {
 Each worker sleeps until there is a job or `done` is set. Every `lock` block in `main` wakes them to look
 again; nothing calls a `notify`. Once the list is empty and `done` is set, `removeLast` gives `null` and the
 worker ends.
+
+### Giving up after a time
+
+```sg
+struct Inbox {
+    List<string> messages
+}
+
+void main() {
+    var inbox = new shared locked Inbox { messages = List<string>() }
+    var limit = CancellationSource.after(50)
+    lock (read limit.token()) inbox as box when box.messages.length() > 0 {
+        print(box.messages.removeLast() ?? "")
+    } cancelled {
+        print("nothing came in time")
+    }
+}
+```
+
+```text
+nothing came in time
+```
+
+No message comes, so after 50 milliseconds the token is cancelled and `cancelled` runs, with the lock let go.
+Had a message been in the inbox, the block would have run at once, whatever the token said.
 
 ### In an async function
 
@@ -567,6 +598,30 @@ error: `jobs` cannot be moved here: `j` borrows from it and is used again later
 
 The block lets go of the lock at its `}`, so the value must still be there: it is not given away or written over
 inside. `keep(share jobs)` gives one more owner and keeps this one.
+
+### A token without `cancelled`
+
+```sg error
+struct Inbox {
+    List<string> messages
+}
+
+void main() {
+    var inbox = new shared locked Inbox { messages = List<string>() }
+    var limit = CancellationSource.after(50)
+    lock (read limit.token()) inbox as box when box.messages.length() > 0 {
+        print(box.messages.length())
+    }
+}
+```
+
+```text
+error: a `lock` given a token has a `cancelled` block, which runs when the token is cancelled before the condition holds
+  --> example.sg:8:5
+ 8 |     lock (read limit.token()) inbox as box when box.messages.length() > 0 {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  hint: `} cancelled { ... }` after the block, on the line of its `}`
+```
 
 ### A value that is not locked
 

@@ -1,0 +1,5 @@
+error: an async function does not `wait` on an atomic value: that would hold the thread, which other tasks need, until the value changes
+  --> error_atomic_wait_async.sg:2:11
+ 2 |     level.wait(0)
+   |           ^^^^
+  hint: `await lock ... when` waits for a condition without holding the thread

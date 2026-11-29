@@ -275,6 +275,36 @@ It prints:
 The condition reads only the locked values: an atomic value, the clock or input would change without a
 `lock` block ending, and nothing would look again.
 
+A wait can give up. A token written after `lock` ends it once the token is cancelled, and the `cancelled`
+block runs instead, without the lock and without its names. The condition is looked at first, so a condition
+that already holds runs the block even when the token is cancelled:
+
+```sg
+struct Queue {
+    List<int> items
+    bool done
+}
+
+void main() {
+    var queue = new shared locked Queue { items = List<int>(), done = false }
+    var limit = CancellationSource.after(100)
+    lock (read limit.token()) queue as q when q.items.length() > 0 || q.done {
+        print(q.items.length())
+    } cancelled {
+        print("no item within 100 ms")
+    }
+}
+```
+
+It prints:
+
+```text
+no item within 100 ms
+```
+
+In an async function it is `await lock (read token) ...`. Any token will do: a time limit, or a source that
+another task cancels.
+
 ## Channels
 
 A channel carries items from tasks that send to tasks that receive. `Channel<T>(n)` is the end that receives,
@@ -591,8 +621,9 @@ its own limit ended the wait; the caller's source is cancelled: false
 
 For a counter or a flag, a lock is more than is needed. `atomic T` holds an integer, a `bool`, a `float`, a
 `double` or a raw pointer that tasks change without a lock, through a `read` borrow or a `shared` owner:
-`load`, `store`, `exchange`, `compareExchange`, `fetchAdd`, `fetchSub`, `fetchAnd`, `fetchOr` and `fetchXor`.
-Each gives the value before it changed.
+`load`, `store`, `exchange`, `compareExchange`, `fetchAdd`, `fetchSub`, `fetchAnd`, `fetchOr`, `fetchXor`,
+and on integers `fetchMax` and `fetchMin`, which keep the larger or the smaller. Each gives the value before it
+changed.
 
 ```sg
 void count(shared atomic long hits, int times) {
@@ -662,6 +693,58 @@ error: `store` cannot keep the order `Acquire`
  3 |     ready.store(1, MemoryOrder.Acquire)
    |                    ^^^^^^^^^^^^^^^^^^^
 ```
+
+A thread that waits for an atomic value to change need not spin. `x.wait(old)` sleeps while the value is `old`,
+and `x.notifyOne()` or `x.notifyAll()`, called after the value is changed, wakes it; a change without a notify
+wakes nobody. On this pair a program builds its own ways of waiting, such as a semaphore:
+
+```sg
+void take(read atomic int permits) {
+    while true {
+        var now = permits.load()
+        if now == 0 {
+            permits.wait(0)
+        } else if permits.compareExchangeWeak(now, now - 1) is Ok(_) {
+            return
+        }
+    }
+}
+
+void give(read atomic int permits) {
+    _ = permits.fetchAdd(1)
+    permits.notifyOne()
+}
+
+void work(shared atomic int permits, shared atomic int inside, shared atomic int most) {
+    for _ in 0..100 {
+        take(read permits)
+        _ = most.fetchMax(inside.fetchAdd(1) + 1)
+        _ = inside.fetchSub(1)
+        give(read permits)
+    }
+}
+
+void main() {
+    var permits = new shared atomic 2
+    var inside = new shared atomic 0
+    var most = new shared atomic 0
+    var tasks = List<Task<void>>()
+    for _ in 0..4 {
+        tasks.add(Task.run(work, share permits, share inside, share most))
+    }
+    Task.whenAll(tasks).wait()
+    print($"at most two inside: {most.load() <= 2}")
+}
+```
+
+It prints:
+
+```text
+at most two inside: true
+```
+
+`wait` holds its thread while it sleeps, so an async function waits with `await lock ... when` instead, and a
+`lock` block, which never waits, does not call it.
 
 `fetchAdd` follows the rule of overflow (a panic in a debug build, a wrap in a release build), and
 `wrappingFetchAdd` wraps in both. `Atomic.fence(order)` orders memory without a value. With atomic values and

@@ -2131,6 +2131,19 @@ impl<'a> Parser<'a> {
     /// `lock a as x, b as y when c { ... }`, from the word `lock`; `when c` may be left out.
     fn lock_stmt(&mut self, awaited: bool) -> Res<StmtKind> {
         self.bump();
+        // `lock (read token) queue as q when ...`: a token in parentheses, as `select` takes
+        // one. `lock (queue) as q` is a value in parentheses, followed by `as`.
+        let mut token = None;
+        if *self.peek() == Tok::LParen {
+            let at = self.i;
+            self.bump();
+            let inner = self.bracketed(|p| p.expr())?;
+            self.expect(Tok::RParen, "`)`")?;
+            match self.peek() {
+                Tok::Ident(word) if word == "as" => self.i = at,
+                _ => token = Some(Box::new(inner)),
+            }
+        }
         let mut items = Vec::new();
         loop {
             let value = self.head_expr(false)?;
@@ -2152,7 +2165,15 @@ impl<'a> Parser<'a> {
             _ => None,
         };
         let body = self.block()?;
-        Ok(StmtKind::Lock { items, when, awaited, body })
+        // `cancelled { ... }` after the block of a `lock` given a token: a word only there.
+        let cancelled = match (&token, self.peek()) {
+            (Some(_), Tok::Ident(word)) if word == "cancelled" && *self.peek_at(1) == Tok::LBrace => {
+                self.bump();
+                Some(self.block()?)
+            }
+            _ => None,
+        };
+        Ok(StmtKind::Lock { items, when, awaited, body, token, cancelled })
     }
 
     fn as_block_ahead(&mut self) -> Res<bool> {

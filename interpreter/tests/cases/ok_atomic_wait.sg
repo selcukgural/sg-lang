@@ -1,0 +1,89 @@
+// `wait`, `notifyOne` and `notifyAll` on atomic values. A counting semaphore is built on them:
+// a task that finds no permit sleeps until one is given back, and no more tasks than permits are
+// ever inside together. A flag is handed from one task to another without a spin, a wait on a
+// value that is already something else goes on at once, and one notify wakes many waiters.
+
+// Takes a permit: while there is none, sleeps until one is given back.
+void take(read atomic int permits) {
+    while true {
+        var now = permits.load(MemoryOrder.Relaxed)
+        if now == 0 {
+            permits.wait(0, MemoryOrder.Relaxed)
+        } else if permits.compareExchangeWeak(now, now - 1, MemoryOrder.Acquire, MemoryOrder.Relaxed) is Ok(_) {
+            return
+        }
+    }
+}
+
+void give(read atomic int permits) {
+    _ = permits.fetchAdd(1, MemoryOrder.Release)
+    permits.notifyOne()
+}
+
+void work(int rounds, shared atomic int permits, shared atomic int inside, shared atomic int most, shared atomic long done) {
+    for _ in 0..rounds {
+        take(read permits)
+        var now = inside.fetchAdd(1) + 1
+        _ = most.fetchMax(now)
+        // Holds the permit a while, so that the others find none and sleep.
+        for _ in 0..200 {
+            Atomic.spinLoop()
+        }
+        _ = inside.fetchSub(1)
+        _ = done.fetchAdd(1)
+        give(read permits)
+    }
+}
+
+void raise(shared atomic bool ready, shared atomic int data) {
+    data.store(42, MemoryOrder.Relaxed)
+    ready.store(true, MemoryOrder.Release)
+    ready.notifyAll()
+}
+
+// Waits until the phase is no longer 0, and counts itself.
+void await_phase(shared atomic int phase, shared atomic int through) {
+    phase.wait(0)
+    _ = through.fetchAdd(1)
+}
+
+void main() {
+    var permits = new shared atomic 2
+    var inside = new shared atomic 0
+    var most = new shared atomic 0
+    var done = new shared atomic (long)0
+    var tasks = List<Task<void>>()
+    for _ in 0..4 {
+        tasks.add(Task.run(work, 25, share permits, share inside, share most, share done))
+    }
+    Task.whenAll(tasks).wait()
+    print($"{done.load()} rounds, at most 2 inside: {most.load() <= 2}, permits back: {permits.load()}")
+
+    var ready = new shared atomic false
+    var data = new shared atomic 0
+    var writer = Task.run(raise, share ready, share data)
+    ready.wait(false, MemoryOrder.Acquire)
+    print(data.load(MemoryOrder.Relaxed))
+    writer.wait()
+
+    // The value is already not the one given: the wait goes on at once, with no notify.
+    var seven = atomic 7
+    seven.wait(3)
+    print("not 3")
+
+    var phase = new shared atomic 0
+    var through = new shared atomic 0
+    var waiters = List<Task<void>>()
+    for _ in 0..3 {
+        waiters.add(Task.run(await_phase, share phase, share through))
+    }
+    phase.store(1)
+    phase.notifyAll()
+    Task.whenAll(waiters).wait()
+    print($"{through.load()} through")
+
+    // A notify with nobody waiting does nothing.
+    seven.notifyOne()
+    seven.notifyAll()
+    print(seven.load())
+}

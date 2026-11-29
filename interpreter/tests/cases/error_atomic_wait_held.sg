@@ -1,0 +1,8 @@
+void settle(read atomic int level) {
+    level.wait(0)
+}
+
+async void main() {
+    var level = atomic 1
+    settle(read level)
+}

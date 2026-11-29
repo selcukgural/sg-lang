@@ -1,0 +1,5 @@
+error: expected `read CancellationToken`, found `read int`
+  a token is lent: `read token`, or `read source.token()`
+  --> error_lock_token_type.sg:7:11
+ 7 |     lock (read 500) box as b when b.value > 1 {
+   |           ^^^^^^^^

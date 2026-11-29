@@ -352,6 +352,10 @@ struct State {
     lock_waits: Vec<LockWait>,
     /// The fibers that wait on a channel, in the order they began.
     chan_waits: Vec<ChanWait>,
+    /// The fibers that wait on an atomic value (`wait(old)`), with the address of its cell, in
+    /// the order they began: only a `notifyOne` or a `notifyAll` of the value wakes them, as in
+    /// compiled code, where a change without one wakes nobody (2384).
+    atomic_waits: Vec<(usize, usize)>,
     /// What chooses among the arms of a `select` that are ready together: the same numbers on
     /// every run, so a run goes the same way every time (1988).
     select_seed: u64,
@@ -376,6 +380,10 @@ struct LockWait {
     /// program: this one, and the copy the `lock` took of a value that lies in a place. Empty
     /// when one of the values is a static, which every task reaches.
     held: Vec<(Rc<Held>, usize)>,
+    /// Given a token (2386): an exit with an error that lets this task go ends the wait.
+    told: bool,
+    /// Given a token that can be cancelled: the wait ends then, so it is never alone.
+    cancellable: bool,
 }
 
 impl LockWait {
@@ -383,7 +391,7 @@ impl LockWait {
     /// at one of them (`weak`, beside the look the leak report keeps): no other task could
     /// change what it waits for.
     fn alone(&self) -> bool {
-        !self.held.is_empty() && self.held.iter().all(|(held, extra)| Rc::strong_count(held) == extra + 1 && Rc::weak_count(held) == 1)
+        !self.cancellable && !self.held.is_empty() && self.held.iter().all(|(held, extra)| Rc::strong_count(held) == extra + 1 && Rc::weak_count(held) == 1)
     }
 }
 
@@ -414,6 +422,7 @@ impl Sched {
             lazy: Vec::new(),
             lock_waits: Vec::new(),
             chan_waits: Vec::new(),
+            atomic_waits: Vec::new(),
             select_seed: 0x9E37_79B9_7F4A_7C15,
             group_waits: BTreeSet::new(),
             cut_fibers: BTreeSet::new(),
@@ -631,6 +640,10 @@ impl Sched {
                 state.chan_waits.remove(at);
                 state.cut.insert(fiber);
                 state.ready.push_back(fiber);
+            } else if let Some(at) = state.lock_waits.iter().position(|wait| wait.fiber == fiber) {
+                // `lock (read token) ... when`: it looks at its condition again, then gives up.
+                state.lock_waits.remove(at);
+                state.ready.push_back(fiber);
             } else if state.group_waits.remove(&fiber) {
                 state.ready.push_back(fiber);
             }
@@ -675,6 +688,9 @@ impl Sched {
         } else if let Some(at) = state.chan_waits.iter().position(|wait| wait.fiber == fiber && wait.told) {
             state.chan_waits.remove(at);
             state.cut.insert(fiber);
+            state.ready.push_back(fiber);
+        } else if let Some(at) = state.lock_waits.iter().position(|wait| wait.fiber == fiber && wait.told) {
+            state.lock_waits.remove(at);
             state.ready.push_back(fiber);
         } else if state.group_waits.remove(&fiber) {
             state.ready.push_back(fiber);
@@ -4265,6 +4281,45 @@ impl<'a, 'e> Interp<'a, 'e> {
             }
         };
         let values = self.values(args, frame)?.into_iter().map(strip).collect::<Vec<Value>>();
+        // The value is known by the address of its cell, or by its address in raw memory.
+        let key = match &spot {
+            Ok(at) => Rc::as_ptr(at) as usize,
+            Err(raw) => raw.at.addr,
+        };
+        match op {
+            // The fiber sleeps until a notify of the value, and looks again: it goes on only
+            // when the value is not `old`.
+            AtomicOp::Wait => loop {
+                // What a task of `Task.run` that has not started yet does may change it: such a
+                // task runs until it waits, so the value is read after it.
+                self.start_lazy()?;
+                let now = match &spot {
+                    Ok(at) => strip(at.borrow().clone()),
+                    Err(raw) => raw.read(self.plain, span)?,
+                };
+                if !same_bits(&now, &values[0]) {
+                    return Ok(Value::Void);
+                }
+                self.io.sched.lock().atomic_waits.push((self.me, key));
+                let waited = self.io.sched.block(self.me, span);
+                self.io.sched.lock().atomic_waits.retain(|(fiber, _)| *fiber != self.me);
+                waited?;
+            },
+            AtomicOp::NotifyOne | AtomicOp::NotifyAll => {
+                let mut state = self.io.sched.lock();
+                let mut woken = Vec::new();
+                state.atomic_waits.retain(|(fiber, on)| {
+                    let wakes = *on == key && (op == AtomicOp::NotifyAll || woken.is_empty());
+                    if wakes {
+                        woken.push(*fiber);
+                    }
+                    !wakes
+                });
+                state.ready.extend(woken);
+                return Ok(Value::Void);
+            }
+            _ => {}
+        }
         // A hand-over costs a wake of a thread, so the turn goes every so many operations: a
         // loop that spins on a value does at least one in each round.
         self.atomics = self.atomics.wrapping_add(1);
@@ -4316,7 +4371,14 @@ impl<'a, 'e> Interp<'a, 'e> {
                 };
                 (Some(new), old.clone())
             }
-            AtomicOp::Fence | AtomicOp::CompilerFence | AtomicOp::SpinLoop => unreachable!("handled above"),
+            AtomicOp::FetchMax | AtomicOp::FetchMin => {
+                let new = match (&old, &values[0]) {
+                    (Value::Int(ty, a), Value::Int(_, b)) => Value::Int(*ty, if op == AtomicOp::FetchMax { *a.max(b) } else { *a.min(b) }),
+                    _ => unreachable!("the checker takes the larger and the smaller of integers"),
+                };
+                (Some(new), old.clone())
+            }
+            AtomicOp::Fence | AtomicOp::CompilerFence | AtomicOp::SpinLoop | AtomicOp::Wait | AtomicOp::NotifyOne | AtomicOp::NotifyAll => unreachable!("handled above"),
         };
         if let Some(new) = new {
             match &spot {
@@ -4334,28 +4396,46 @@ impl<'a, 'e> Interp<'a, 'e> {
     /// fiber lets them go and waits until a `lock` block on one of them ends, then looks again.
     /// A fiber that is the only owner of every value waits for what nobody could change: a panic.
     #[allow(clippy::too_many_arguments)]
-    fn lock_wait(&mut self, items: &'a [LockItem], when: &'a Expr, taken: &[Rc<Held>], placed: &[bool], keys: &[usize], statics: bool, at: Span, frame: &mut Frame) -> Res<()> {
+    /// With a token (`source`: `Some(None)` for `CancellationToken.None`), gives `true` when the
+    /// token is cancelled before the condition holds: the condition is looked at first, so a
+    /// condition that holds runs the block even then (2386).
+    fn lock_wait(&mut self, items: &'a [LockItem], when: &'a Expr, taken: &[Rc<Held>], placed: &[bool], keys: &[usize], statics: bool, source: Option<&Option<Rc<RefCell<Cancel>>>>, at: Span, frame: &mut Frame) -> Res<bool> {
+        let told = source.is_some();
+        let source = source.and_then(Option::as_ref);
         loop {
             self.locking += 1;
             let holds = self.condition(when, frame);
             self.locking -= 1;
             if holds? {
-                return Ok(());
+                return Ok(false);
+            }
+            if source.is_some_and(|source| source.borrow().cancelled) || (told && self.cut_now()) {
+                return Ok(true);
             }
             let held = match statics {
                 true => Vec::new(),
                 false => taken.iter().zip(placed).map(|(held, placed)| (held.clone(), 1 + usize::from(*placed))).collect(),
             };
-            let wait = LockWait { fiber: self.me, keys: keys.to_vec(), held };
+            let wait = LockWait { fiber: self.me, keys: keys.to_vec(), held, told, cancellable: source.is_some() };
             if wait.alone() {
                 return Err(Diag::panic(when.span, lonely_wait(&self.src[when.span.start..when.span.end], items, |item| &self.src[item.value.span.start..item.value.span.end]))
                     .hint(lonely_hint(&self.src[items[0].value.span.start..items[0].value.span.end], &items[0].name, &items[0].value.ty))
                     .into());
             }
-            // What a task of `Task.run` that has not started yet does may end the wait.
+            // What a task of `Task.run` that has not started yet does may end the wait: a change
+            // of the value waits for the lock this fiber holds, but a cancel does not.
             self.start_lazy()?;
+            if source.is_some_and(|source| source.borrow().cancelled) || (told && self.cut_now()) {
+                return Ok(true);
+            }
             self.io.sched.lock().lock_waits.push(wait);
+            if let Some(source) = source {
+                source.borrow_mut().waits.push(self.me);
+            }
             let waited = self.io.sched.block(self.me, at);
+            if let Some(source) = source {
+                source.borrow_mut().waits.retain(|fiber| *fiber != self.me);
+            }
             self.io.sched.lock().lock_waits.retain(|wait| wait.fiber != self.me);
             waited?;
         }
@@ -5261,7 +5341,12 @@ impl<'a, 'e> Interp<'a, 'e> {
 
     #[inline(never)]
     fn stmt_lock(&mut self, stmt: &'a Stmt, frame: &mut Frame) -> Res<Flow> {
-        let StmtKind::Lock { items, when, body, .. } = &stmt.kind else { unreachable!() };
+        let StmtKind::Lock { items, when, body, token, cancelled, .. } = &stmt.kind else { unreachable!() };
+        // The token is lent before the locks are taken.
+        let source = match token {
+            Some(token) => Some(self.token(token, frame)?),
+            None => None,
+        };
         {
             let mut taken: Vec<Rc<Held>> = Vec::new();
             let mut keys: Vec<usize> = Vec::new();
@@ -5293,9 +5378,18 @@ impl<'a, 'e> Interp<'a, 'e> {
                 taken.push(held);
             }
             if let Some(when) = when {
-                if let Err(unwind) = self.lock_wait(items, when, &taken, &placed, &keys, !statics.is_empty(), stmt.span, frame) {
-                    frame.scopes.pop();
-                    return Err(unwind);
+                match self.lock_wait(items, when, &taken, &placed, &keys, !statics.is_empty(), source.as_ref(), stmt.span, frame) {
+                    Err(unwind) => {
+                        frame.scopes.pop();
+                        return Err(unwind);
+                    }
+                    // Cancelled first: the `cancelled` block runs without the locks.
+                    Ok(true) => {
+                        frame.scopes.pop();
+                        let cancelled = cancelled.as_ref().expect("the checker gives a token a `cancelled` block");
+                        return self.block(cancelled, frame);
+                    }
+                    Ok(false) => {}
                 }
             }
             self.locking += 1;

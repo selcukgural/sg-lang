@@ -1,0 +1,4 @@
+void main() {
+    var level = atomic 2
+    level.notifyAll(MemoryOrder.Release)
+}
