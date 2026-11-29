@@ -1216,3 +1216,46 @@ pub(crate) fn temp_folder() -> String {
 pub(crate) fn refine(_path: &str, error: std::io::Error) -> std::io::Error {
     error
 }
+
+/// Whether `fd` is an open socket of datagrams (`SO_TYPE` is `SOCK_DGRAM`), for `System.udpAdopt`.
+pub(crate) fn is_datagram_socket(fd: RawFd) -> bool {
+    use std::ffi::{c_int, c_void};
+    extern "C" {
+        fn getsockopt(fd: c_int, level: c_int, name: c_int, value: *mut c_void, len: *mut u32) -> c_int;
+    }
+    #[cfg(target_os = "linux")]
+    const NAMES: (c_int, c_int) = (1, 3); // SOL_SOCKET, SO_TYPE
+    #[cfg(not(target_os = "linux"))]
+    const NAMES: (c_int, c_int) = (0xffff, 0x1008);
+    const SOCK_DGRAM: c_int = 2;
+    let (mut kind, mut len): (c_int, u32) = (0, 4);
+    // SAFETY: `kind` is a whole `int` that lives across the call, and `len` says so.
+    let got = unsafe { getsockopt(fd, NAMES.0, NAMES.1, (&mut kind as *mut c_int).cast(), &mut len) };
+    got == 0 && kind == SOCK_DGRAM
+}
+
+/// A socket not bound yet has a name on Linux and macOS (`0.0.0.0:0`), so its family is never asked
+/// this way there.
+pub(crate) fn unbound_v6(_fd: RawFd) -> Option<bool> {
+    None
+}
+
+/// A socket the program made itself, taken by a `UdpSocket`: not handed to programs this one
+/// starts, as one of `System.udpBind` is not (`connected` is for Windows).
+pub(crate) fn adopted(fd: RawFd, _connected: bool) -> std::io::Result<()> {
+    // SAFETY: the socket is open (its kind was just read); F_SETFD, FD_CLOEXEC.
+    match unsafe { fcntl(fd, 2, 1) } {
+        0 => Ok(()),
+        _ => Err(std::io::Error::last_os_error()),
+    }
+}
+
+/// `System.interfaceIndex`: the number of the network interface of that name, 0 for none.
+pub(crate) fn interface_index(name: &str) -> u32 {
+    extern "C" {
+        fn if_nametoindex(name: *const std::ffi::c_char) -> std::ffi::c_uint;
+    }
+    let Ok(name) = std::ffi::CString::new(name) else { return 0 };
+    // SAFETY: a text ended by a zero byte, which lives across the call.
+    unsafe { if_nametoindex(name.as_ptr()) }
+}

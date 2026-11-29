@@ -1,0 +1,101 @@
+use netoptions
+
+// The options of `netoptions` that every machine answers the same way: broadcast on and off, the
+// time to live and the sizes of the buffers in range and out of it, a port shared by `bindShared`
+// (and not by `UdpSocket.bind`), and what is not a group or not an interface. What the network of
+// the machine decides (a send to every host, a group's datagrams, link-local addresses) is checked
+// by `environment/check.sg`.
+Result<void, IoError> main() {
+    var socket = try UdpSocket.bind("0.0.0.0:0")
+    try UdpOptions.setBroadcast(read socket, true)
+    try UdpOptions.setBroadcast(read socket, false)
+    print("broadcast on and off")
+    for hops in (List<int> { 0, 1, 64, 255, 256, -1 }) {
+        match UdpOptions.setTimeToLive(read socket, hops) {
+            Ok => print($"time to live {hops}: set")
+            Error(cause) => print($"time to live {hops}: {cause}")
+        }
+    }
+    try UdpOptions.setReceiveBufferSize(read socket, 65536)
+    print(try UdpOptions.receiveBufferSize(read socket) >= 65536)
+    try UdpOptions.setSendBufferSize(read socket, 32768)
+    print(try UdpOptions.sendBufferSize(read socket) >= 32768)
+    for bytes in (List<long> { 0, -5, 0x80000000 }) {
+        match UdpOptions.setReceiveBufferSize(read socket, (nint)bytes) {
+            Ok => print($"buffer {bytes}: set")
+            Error(cause) => print($"buffer {bytes}: {cause}")
+        }
+        match UdpOptions.setSendBufferSize(read socket, (nint)bytes) {
+            Ok => print($"send buffer {bytes}: set")
+            Error(cause) => print($"send buffer {bytes}: {cause}")
+        }
+    }
+    var six = try UdpSocket.bind("[::1]:0")
+    try UdpOptions.setTimeToLive(read six, 9)
+    try Multicast.setHops(read six, 3)
+    try Multicast.setLoop(read six, false)
+    print("v6: time to live, hops and loop set")
+    for hops in (List<int> { -1, 0, 255, 256 }) {
+        match Multicast.setHops(read socket, hops) {
+            Ok => print($"hops {hops}: set")
+            Error(cause) => print($"hops {hops}: {cause}")
+        }
+    }
+    // A port shared by every socket that `bindShared` made, and by no other.
+    var first = try UdpOptions.bindShared("127.0.0.1:0")
+    var port = first.port()
+    var second = try UdpOptions.bindShared(read $"127.0.0.1:{port}".toString())
+    print(second.port() == port)
+    match UdpSocket.bind(read $"127.0.0.1:{port}".toString()) {
+        Ok(_) => print("bound by UdpSocket.bind too")
+        Error(cause) => print($"UdpSocket.bind: {cause}")
+    }
+    var lone = try UdpSocket.bind("127.0.0.1:0")
+    match UdpOptions.bindShared(read $"127.0.0.1:{lone.port()}".toString()) {
+        Ok(_) => print("shared a port that was not shared")
+        Error(cause) => print($"bindShared on a port of UdpSocket.bind: {cause}")
+    }
+    var anywhere = try UdpOptions.bindShared(":0")
+    print(anywhere.localAddress().host())
+    var near = try UdpOptions.bindShared("localhost:0")
+    print(near.localAddress().host())
+    var everyV6 = try UdpOptions.bindShared("[::]:0")
+    print(everyV6.localAddress().host())
+    for text in "example.com:53 1.2.3.4 :70000 [::1]".split(' ') {
+        match UdpOptions.bindShared(text) {
+            Ok(_) => print($"{text}: bound")
+            Error(cause) => print($"{text}: {cause}")
+        }
+    }
+    // A datagram goes between two sockets of `bindShared` as between any two.
+    try first.sendTo("shared".asBytes(), near.localAddress())
+    var buffer = byte[16]
+    var got = try near.receiveFrom(ref buffer)
+    print($"{string.fromUtf8(buffer[..got.count]) ?? "not text"} {got.from.port() == port}")
+    var group = SocketAddress.parse("239.1.2.3:0") ?? panic("a group")
+    var host = SocketAddress.parse("10.0.0.1:0") ?? panic("a host")
+    var hostV6 = SocketAddress.parse("[2001:db8::1]:0") ?? panic("a host")
+    match Multicast.join(read socket, host, null) {
+        Ok => print("joined a host")
+        Error(cause) => print($"a host is no group: {cause}")
+    }
+    match Multicast.join(read six, hostV6, null) {
+        Ok => print("joined a host")
+        Error(cause) => print($"a v6 host is no group: {cause}")
+    }
+    for name in "no-such-interface0 % ] 4294967296".split(' ') {
+        match Multicast.join(read socket, group, name) {
+            Ok => print($"joined through {name}")
+            Error(cause) => print($"through {name}: {cause}")
+        }
+        match Multicast.setInterface(read socket, name) {
+            Ok => print($"sends through {name}")
+            Error(cause) => print($"sends through {name}: {cause}")
+        }
+    }
+    match Multicast.join(read socket, group, "") {
+        Ok => print("joined through nothing")
+        Error(cause) => print($"through no name: {cause}")
+    }
+    return Ok()
+}

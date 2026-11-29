@@ -1,0 +1,8 @@
+// `UdpSocket.fromHandle` takes the socket as the program's own and closes it where it ends: the
+// checker cannot see that nothing else uses or closes it, so it is written inside `unsafe`.
+Result<void, IoError> main() {
+    var socket = try UdpSocket.bind("127.0.0.1:0")
+    var other = try UdpSocket.fromHandle(socket.handle())
+    print(other.port())
+    return Ok()
+}

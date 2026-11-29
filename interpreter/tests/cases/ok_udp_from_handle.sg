@@ -1,0 +1,57 @@
+// The door to the system under a datagram socket (choices 2320, 2321): `handle()` gives the socket
+// of the system as a number, which the `UdpSocket` still owns; `unsafe UdpSocket.fromHandle(h)` takes
+// a socket a function of C made as the program's own. A handle that is not a datagram socket of v4
+// or v6 is `InvalidInput`, and is left open: here a socket of TCP, which is then closed by C.
+extern {
+    int socket(int family, int kind, int protocol)
+    int close(int fd)
+    long WSASocketW(int family, int kind, int protocol, raw void info, uint group, uint flags)
+    int closesocket(long socket)
+}
+
+// A socket of v4 of the kind given (1 a stream, 2 datagrams), made by C.
+long made(int kind) {
+    if OperatingSystem.isWindows() {
+        return unsafe WSASocketW(2, kind, 0, null, 0, 0x81)
+    } else {
+        return (long)unsafe socket(2, kind, 0)
+    }
+}
+
+int closed(long handle) {
+    if OperatingSystem.isWindows() {
+        return unsafe closesocket(handle)
+    } else {
+        return unsafe close((int)handle)
+    }
+}
+
+Result<void, IoError> main() {
+    var server = try UdpSocket.bind("127.0.0.1:0")
+    print(server.handle() >= 0)
+    print(server.handle() == server.handle())
+    match unsafe UdpSocket.fromHandle(-1) {
+        Ok(_) => print("took -1")
+        Error(cause) => print($"-1: {cause}")
+    }
+    var stream = made(1)
+    print(stream >= 0)
+    match unsafe UdpSocket.fromHandle(stream) {
+        Ok(_) => print("took a stream")
+        Error(cause) => print($"a stream: {cause}")
+    }
+    // Still open: C closes it once.
+    print(closed(stream))
+    var handle = made(2)
+    var adopted = try unsafe UdpSocket.fromHandle(handle)
+    print(adopted.handle() == handle)
+    try adopted.sendTo("from C".asBytes(), server.localAddress())
+    var buffer = byte[16]
+    var got = try server.receiveFrom(ref buffer)
+    print(string.fromUtf8(buffer[..got.count]) ?? "not text")
+    print(got.from.port() == adopted.port())
+    try server.sendTo("back".asBytes(), got.from)
+    var n = try adopted.receive(ref buffer)
+    print(string.fromUtf8(buffer[..n]) ?? "not text")
+    return Ok()
+}

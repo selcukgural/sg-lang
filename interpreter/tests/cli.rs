@@ -3861,3 +3861,81 @@ fn help_has_every_page_of_the_site() {
     }
     assert!(count >= 9, "{count}");
 }
+
+/// What the network of the machine decides about datagrams (choices 2317, 2324-2326), run by
+/// `packages/netoptions/tests/environment/check.sg` interpreted and compiled, each check on the
+/// machines where it can be seen; one that cannot is said, with why, on the standard error.
+#[test]
+fn datagrams_on_this_machine() {
+    let env = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("packages/netoptions/tests/environment");
+    let check = env.join("check.sg").to_string_lossy().into_owned();
+    let dir = work("datagrams_on_this_machine");
+    let built = has_compiler().then(|| {
+        let out = program(&dir, "check").to_string_lossy().into_owned();
+        assert_eq!(ran(&sg(&dir, &["build", &check, "-o", &out])), (0, String::new(), String::new()));
+        out
+    });
+    let run = |words: &[&str], expected: &str| {
+        let words_of = [&[check.as_str()][..], words].concat();
+        assert_eq!(ran(&sg(&dir, &words_of)), (0, expected.to_string(), String::new()), "interpreted: {words:?}");
+        if let Some(out) = &built {
+            let compiled = Command::new(out).args(words).current_dir(&dir).stdin(Stdio::null()).finished();
+            assert_eq!(ran(&compiled), (0, expected.to_string(), String::new()), "compiled: {words:?}");
+        }
+    };
+    // Linux in a container of no network (`--network none`) has only its loopback, which has no
+    // route to 255.255.255.255, no group of the network and no link-local address.
+    let routed = !cfg!(target_os = "linux") || std::fs::read_to_string("/proc/net/route").is_ok_and(|table| table.lines().skip(1).any(|line| line.split_whitespace().nth(1) == Some("00000000")));
+    if cfg!(target_os = "macos") {
+        eprintln!("datagrams: broadcast not checked: macOS sends to 255.255.255.255 only through a socket bound to one interface, and refuses a program the permission of the local network was not given (EHOSTUNREACH, a C program too)");
+    } else if !routed {
+        eprintln!("datagrams: broadcast not checked: this machine has no route but its loopback");
+    } else {
+        run(&["broadcast"], "without broadcast: permission denied\nsent with broadcast\n");
+    }
+    let both = "the first got to the group\nthe second got to the group\n";
+    if cfg!(target_os = "macos") {
+        // The loopback, which macOS sends a group to without the permission of the local network.
+        run(&["multicast", "lo0", "loop"], &format!("{both}with the loop off: cancelled\n"));
+    } else if cfg!(windows) {
+        eprintln!("datagrams: `setLoop(false)` not checked on Windows, where `IP_MULTICAST_LOOP` is read on the side that receives");
+        run(&["multicast", "-", "noloop"], both);
+    } else if routed {
+        run(&["multicast", "-", "loop"], &format!("{both}with the loop off: cancelled\n"));
+    } else {
+        eprintln!("datagrams: multicast through the loopback, without `setLoop(false)`: what Linux sends through `lo` comes back whatever the loop says");
+        run(&["multicast", "lo", "noloop"], both);
+    }
+    let link_local = link_local_address();
+    match &link_local {
+        Some(host) => run(&["linklocal", host], "bound with a zone: true\nit came from the zone: true, from the sender: true\nthe answer came back: pong\n"),
+        None if cfg!(target_os = "macos") => eprintln!("datagrams: link-local not checked: macOS does not hand a datagram to fe80::1%lo0 back, and refuses those of other interfaces to a program the permission of the local network was not given"),
+        None => eprintln!("datagrams: link-local not checked: this machine has no link-local address but on its loopback"),
+    }
+}
+
+/// A link-local address of this machine with its zone (`fe80::1c2:3%eth0`), of an interface that is
+/// not the loopback: from `/proc/net/if_inet6` on Linux, from PowerShell on Windows.
+fn link_local_address() -> Option<String> {
+    if cfg!(target_os = "linux") {
+        let table = std::fs::read_to_string("/proc/net/if_inet6").ok()?;
+        return table.lines().find_map(|line| {
+            let words: Vec<&str> = line.split_whitespace().collect();
+            let (hex, name) = (*words.first()?, *words.last()?);
+            if !hex.starts_with("fe80") || name == "lo" || hex.len() != 32 {
+                return None;
+            }
+            let groups: Vec<String> = (0..8).map(|at| format!("{:x}", u16::from_str_radix(&hex[at * 4..at * 4 + 4], 16).unwrap_or(0))).collect();
+            Some(format!("{}%{name}", groups.join(":")))
+        });
+    }
+    if cfg!(windows) {
+        let found = Command::new("powershell")
+            .args(["-NoProfile", "-Command", "(Get-NetIPAddress -AddressFamily IPv6 | Where-Object { $_.IPAddress -like 'fe80*' -and $_.InterfaceAlias -notlike '*Loopback*' } | Select-Object -First 1).IPAddress"])
+            .stdin(Stdio::null())
+            .finished();
+        let host = text(&found.stdout).trim().to_string();
+        return (host.starts_with("fe80") && host.contains('%')).then_some(host);
+    }
+    None
+}

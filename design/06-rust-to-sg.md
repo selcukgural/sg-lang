@@ -588,7 +588,16 @@ Last brought up to date: 28 November 2026, the hundred-and-sixty-sixth slice (`d
 | `"[::1]:53".parse::<SocketAddr>()?` | `try SocketAddress.parse("[::1]:53")` | built | `IoError.InvalidInput` for a text that is not an address; printed as it is read (RFC 5952) |
 | `("example.com", 53).to_socket_addrs()?` | `try SocketAddress.lookup("example.com:53")` | built | A `List<SocketAddress>`; `HostNotFound` when the name has none. `lookupAsync` looks it up on a thread. On Windows the name goes to the system in UTF-16 (`GetAddrInfoW`), not through the code page as Rust's |
 | `addr.ip()`, `addr.port()` | `address.host()`, `address.port()` | built | `host()` is text: there is no `IpAddr` type |
-| `socket.join_multicast_v4(...)`, `set_broadcast(true)`, `set_ttl`, `peek_from` | none yet | designed | Later |
+| `addr.ip()`, `ip.octets()`, `ip.is_ipv6()` | `address.hostBytes()`, `address.isV6()` | built | `hostBytes()` is a `List<byte>` of 4 or 16 bytes, first byte first (2319) |
+| `SocketAddrV6::new(ip, port, 0, scope)`, `addr.scope_id()`, `"[fe80::1%3]:53".parse()` | `try SocketAddress.parse("[fe80::1%3]:53")`, `address.scope()` | built | The zone may be the name of an interface (`%en0`), found on this machine; printed by its number; two zones are two addresses (2317) |
+| `socket.peek_from(&mut buf)?`, `socket.peek(&mut buf)?` | `try socket.peekFrom(ref buffer)`, `try socket.peek(ref buffer)`, and `peekFromAsync`, `peekAsync` | built | The datagram stays; one longer than the buffer is `MessageTooLong` and stays too, where Rust cuts the copy short (2318) |
+| `socket.as_raw_fd()`, `as_raw_socket()`; `unsafe { UdpSocket::from_raw_fd(fd) }` | `socket.handle()`; `try unsafe UdpSocket.fromHandle(handle)` | built | One `long` on every system; `fromHandle` refuses what is not a datagram socket of v4 or v6 with `InvalidInput` and leaves it open (2320, 2321) |
+| `socket.set_broadcast(true)?`, `set_ttl(64)?` | `try UdpOptions.setBroadcast(read socket, true)`, `try UdpOptions.setTimeToLive(read socket, 64)` | built | In the package `sg-lang.org/netoptions`, taken with `unsafe` on its `require` line; a TTL outside 1 to 255 is `InvalidInput` (2323, 2324) |
+| `socket2::Socket::set_recv_buffer_size`, `set_send_buffer_size`, `recv_buffer_size()` | `UdpOptions.setReceiveBufferSize`, `setSendBufferSize`, `receiveBufferSize` | built | In `netoptions` (2324) |
+| `socket.join_multicast_v4(&group, &iface)?`, `join_multicast_v6(&group, index)?`, `leave_multicast_*` | `try Multicast.join(read socket, group, "en0")`, `Multicast.leave(...)` | built | One call for v4 and v6; the interface by name or number, or `null` for the system's choice; not a group is `InvalidInput`, an unknown interface `NotFound` (2325) |
+| `set_multicast_ttl_v4`, `set_multicast_loop_v4`, `set_multicast_loop_v6`, `socket2`'s `set_multicast_if_v4` | `Multicast.setHops`, `Multicast.setLoop`, `Multicast.setInterface` | built | v4 and v6 together on a socket of v6; Windows reads the loop on the side that receives (2325) |
+| `socket2` with `set_reuse_address(true)`, `set_reuse_port(true)`, then `bind` | `try UdpOptions.bindShared(":5353")` | built | Only sockets of `bindShared` share a port; on Windows another program may take it too (2326) |
+| `sendmmsg`, `recvmmsg`, GSO, `IP_PKTINFO` (crates) | none | not here | A package can make them through `handle()` (2327, 2328) |
 
 ## HTTP
 

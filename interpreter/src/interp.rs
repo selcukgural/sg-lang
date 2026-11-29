@@ -8166,6 +8166,8 @@ impl<'a, 'e> Interp<'a, 'e> {
                 | SystemCall::StreamName
                 | SystemCall::StreamOption
                 | SystemCall::CloseSocket
+                | SystemCall::UdpAdopt
+                | SystemCall::InterfaceIndex
                 | SystemCall::Lookup
                 | SystemCall::LookupAsync
         ) {
@@ -8518,6 +8520,8 @@ impl<'a, 'e> Interp<'a, 'e> {
             | SystemCall::StreamName
             | SystemCall::StreamOption
             | SystemCall::CloseSocket
+            | SystemCall::UdpAdopt
+            | SystemCall::InterfaceIndex
             | SystemCall::Lookup
             | SystemCall::LookupAsync
             | SystemCall::SignalListen
@@ -9057,7 +9061,7 @@ impl<'a, 'e> Interp<'a, 'e> {
             _ => unreachable!("the checker makes it a number"),
         };
         let flag = |at: usize| matches!(values[at], Value::Bool(true));
-        let address = |at: usize| crate::net::address_of(flag(at), number(at + 1) as u64, number(at + 2) as u64, number(at + 3) as u16);
+        let address = |at: usize| crate::net::address_of(flag(at), number(at + 1) as u64, number(at + 2) as u64, number(at + 3) as u16, number(at + 4) as u32);
         let io_failed = |error: std::io::Error| {
             let error = crate::net::udp_error(error);
             failed(io_cause(Some(&error), error.raw_os_error()))
@@ -9111,15 +9115,20 @@ impl<'a, 'e> Interp<'a, 'e> {
                 let cells = cells_of(&values[1]);
                 let mut block = vec![0u8; cells.len() + 1];
                 let socket = socket();
+                let peek = flag(3);
                 loop {
-                    match socket.recv_from(&mut block) {
+                    let got = match peek {
+                        true => socket.peek_from(&mut block),
+                        false => socket.recv_from(&mut block),
+                    };
+                    match got {
                         Ok((got, _)) if got > cells.len() => break failed(io_cause(None, Some(crate::sys::MESSAGE_TOO_LONG))),
                         Ok((got, from)) => {
                             for (slot, byte) in cells.iter().zip(&block[..got]) {
                                 *slot.borrow_mut() = Value::Int(IntTy::Byte, i128::from(*byte));
                             }
-                            let [v6, high, low, port] = crate::net::bits_of(from);
-                            put(&values[2], &[got as u64, v6, high, low, port]);
+                            let [v6, high, low, port, scope] = crate::net::bits_of(from);
+                            put(&values[2], &[got as u64, v6, high, low, port, scope]);
                             break ok(Value::Void);
                         }
                         Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
@@ -9170,6 +9179,14 @@ impl<'a, 'e> Interp<'a, 'e> {
                 drop(unsafe { crate::sys::udp_of_fd(fd()) });
                 Value::Void
             }
+            SystemCall::UdpAdopt => match crate::net::udp_adopt(fd()) {
+                Ok(v6) => ok(Value::Bool(v6)),
+                Err(error) => io_failed(error),
+            },
+            SystemCall::InterfaceIndex => {
+                let Value::Str(name) = &values[0] else { unreachable!("the checker makes the name text") };
+                Value::Int(IntTy::Uint, i128::from(crate::sys::interface_index(&name.to_string())))
+            }
             SystemCall::Lookup | SystemCall::LookupAsync if cancelled => failed(io_cancelled()),
             SystemCall::Lookup | SystemCall::LookupAsync => {
                 let Value::Str(host) = &values[0] else { unreachable!("the checker makes the host text") };
@@ -9197,7 +9214,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                     Some(Some(found)) => {
                         let Value::List(into) = &values[1] else { unreachable!("the checker makes it a list") };
                         for ip in found {
-                            let [v6, high, low, _] = crate::net::bits_of(std::net::SocketAddr::new(ip, 0));
+                            let [v6, high, low, _, _] = crate::net::bits_of(std::net::SocketAddr::new(ip, 0));
                             into.borrow_mut().extend([v6, high, low].iter().map(|value| cell(Value::Int(IntTy::Ulong, i128::from(*value)))));
                         }
                         ok(Value::Void)

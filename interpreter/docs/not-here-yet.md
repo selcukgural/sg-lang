@@ -90,9 +90,11 @@
   a console through a window that is only a stand-in there (1046 says how it closes one now), and the
   server of `examples/curl`'s tests, by all that was seen, ended at a reset from a client that gave up,
   which took the next request down with its listener; a reset there now ends only that connection.)
-- **Of datagrams**: multicast, sending to every host of a network (broadcast), the options of a socket (the
-  time to live, the size of its buffers), a look at a datagram that leaves it in the socket (`peek`), and the
-  zone of a v6 address (`fe80::1%en0`), so a link-local address cannot be answered (648).
+- **Of datagrams**: many datagrams sent or received in one call (`sendmmsg`, `recvmmsg`) and the offloads of
+  segmentation (GSO, GRO), which local address a datagram came to (`IP_PKTINFO`) and the class of what is sent
+  (TOS): a package can make each through `socket.handle()`, as `sg-lang.org/netoptions` makes broadcast, the time
+  to live, the buffers and multicast (2327, 2328). The door is on `UdpSocket` alone: the streams have no
+  `handle()` yet (2322).
 - **Of other programs**: what a program at a terminal of its own wrote, read whole by `output` (as `script`
   does; only `start` starts one now, 2046); keys read as events, with the sequences a key sends taken apart
   (`Stdin` reads the bytes, 2052); a `Signal.WindowChange` on Windows, whose console tells of a new size among

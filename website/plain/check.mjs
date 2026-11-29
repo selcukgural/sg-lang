@@ -26,7 +26,7 @@ function project(body) {
   const used = official.filter((name) => new RegExp(`^use ${name}$`, 'm').test(body));
   const file = join(work, 'sg.project');
   if (used.length === 0) return rmSync(file, { force: true });
-  const lines = used.flatMap((name) => [`require ${name} sg-lang.org/${name} 0.1.0`, `local ${name} ${join(packages, name)}`]);
+  const lines = used.flatMap((name) => [`require ${name} sg-lang.org/${name} 0.1.0${writesUnsafe(name) ? ' unsafe' : ''}`, `local ${name} ${join(packages, name)}`]);
   writeFileSync(file, `${lines.join('\n')}\n`);
 }
 
@@ -177,4 +177,10 @@ if (!existsSync(join(manRoot, 'man7'))) {
 }
 
 console.log(`${programs} programs of SG on the pages of the words and the front page, ${manuals} manual pages read by mandoc${mandoc ? '' : ' (no mandoc here)'}, ${failures} wrong`);
-process.exit(failures === 0 ? 0 : 1);
+process.exit(failures === 0 ? 0 : 1);/** Whether a package writes `unsafe` (`netoptions` does), which its `require` line then allows. */
+function writesUnsafe(name) {
+  const folder = join(packages, name);
+  return readdirSync(folder).some((file) => file.endsWith('.sg') && /\bunsafe\b/.test(readFileSync(join(folder, file), 'utf8')));
+}
+
+

@@ -26,6 +26,12 @@ function usedBy(name) {
   return [...own.matchAll(/^require (\S+)/gm)].map((match) => match[1]);
 }
 
+/** Whether a package writes `unsafe` (`netoptions` does), which its `require` line then allows. */
+function writesUnsafe(name) {
+  const folder = join(packages, name);
+  return readdirSync(folder).some((file) => file.endsWith('.sg') && /\bunsafe\b/.test(readFileSync(join(folder, file), 'utf8')));
+}
+
 /** The `sg.project` of a program: the official packages it names with `use`, and those they use, from their folders. */
 function project(body) {
   const named = official.filter((name) => new RegExp(`^use ${name}$`, 'm').test(body));
@@ -35,7 +41,7 @@ function project(body) {
     rmSync(file, { force: true });
     return;
   }
-  const lines = used.flatMap((name) => [`require ${name} sg-lang.org/${name} 0.1.0`, `local ${name} ${join(packages, name)}`]);
+  const lines = used.flatMap((name) => [`require ${name} sg-lang.org/${name} 0.1.0${writesUnsafe(name) ? ' unsafe' : ''}`, `local ${name} ${join(packages, name)}`]);
   writeFileSync(file, `${lines.join('\n')}\n`);
 }
 

@@ -50,6 +50,7 @@ pub const OFFICIAL_PACKAGES: &[(&str, &[&str])] = &[
     ("encoding", &["Hex", "Base64", "Percent", "DecodeError"]),
     ("commandline", &["CommandLine", "Arguments", "CommandLineError"]),
     ("unicode", &["Unicode", "NormalizationForm"]),
+    ("netoptions", &["UdpOptions", "Multicast"]),
 ];
 
 /// The version of the official packages a hint writes on the `require` line it gives.

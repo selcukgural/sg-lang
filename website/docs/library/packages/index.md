@@ -1,16 +1,17 @@
 ---
 title: Official packages
-description: JSON, regular expressions, compression and zip archives, HTTP, hex and Base64, the command line and the normal forms of Unicode, each a package of its own that a program takes with one require line.
+description: JSON, regular expressions, compression and zip archives, HTTP, hex and Base64, the command line, the normal forms of Unicode and the options of a datagram socket, each a package of its own that a program takes with one require line.
 sidebar_position: 100
 ---
 
 # Official packages
 
-Seven parts of the library are packages, not part of the language: they are written in SG by the language's
+Eight parts of the library are packages, not part of the language: they are written in SG by the language's
 authors, tested with it and kept in step with it, but a program takes one only when it asks for it, with a line
 of its `sg.project` and a `use` in the file that names its types. They have no privilege a
-package of anyone else lacks: they reach the system only through `std`, the same way any program does, and none
-writes `unsafe`, so the `require` line needs no `unsafe` after it.
+package of anyone else lacks: they reach the system only through `std`, the same way any program does. All but
+`netoptions` write no `unsafe`, so their `require` line needs no `unsafe` after it; `netoptions` calls the system's
+functions of sockets on a socket's handle, and its line ends in `unsafe`.
 
 | Package | Address | Types | Page |
 |---|---|---|---|
@@ -21,6 +22,7 @@ writes `unsafe`, so the `require` line needs no `unsafe` after it.
 | `encoding` | `sg-lang.org/encoding` | `Hex`, `Base64`, `Percent`, `DecodeError` | [Hex, Base64 and percent](./encoding.md) |
 | `commandline` | `sg-lang.org/commandline` | `CommandLine`, `Arguments`, `CommandLineError` | [The command line](./commandline.md) |
 | `unicode` | `sg-lang.org/unicode` | `Unicode`, `NormalizationForm` | [Normal forms of Unicode](./unicode.md) |
+| `netoptions` | `sg-lang.org/netoptions` | `UdpOptions`, `Multicast` | [Socket options](./netoptions.md) |
 
 Each starts at version 0.1.0. Zip archives are in the package `compression`, since they are read and written by
 its DEFLATE. `compression` uses `unicode` (two names of a zip archive are one when they differ only in their

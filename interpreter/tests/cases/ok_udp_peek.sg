@@ -1,0 +1,25 @@
+// `peek` and `peekFrom` without async (choice 2318): the datagram stays in the socket for the next
+// receive; one longer than the buffer is `MessageTooLong` and stays too. (`ok_udp_peek_async` for the
+// async versions and a cancel.)
+Result<void, IoError> main() {
+    var here = try UdpSocket.bind("127.0.0.1:0")
+    var there = try UdpSocket.bind("127.0.0.1:0")
+    var buffer = byte[16]
+    var small = byte[2]
+    try there.sendTo("again".asBytes(), here.localAddress())
+    match here.peekFrom(ref small) {
+        Ok(got) => print($"small peek {got.count}")
+        Error(cause) => print($"small peek: {cause}")
+    }
+    var b = try here.peekFrom(ref buffer)
+    print($"{b.count} {b.from == there.localAddress()} {string.fromUtf8(buffer[..b.count]) ?? "not text"}")
+    var c = try here.receiveFrom(ref buffer)
+    print($"{c.count} {c.from == b.from}")
+    try there.connect(here.localAddress())
+    try here.connect(there.localAddress())
+    try there.send("joined".asBytes())
+    var n = try here.peek(ref buffer)
+    var m = try here.receive(ref buffer)
+    print($"connected {n} {m}")
+    return Ok()
+}

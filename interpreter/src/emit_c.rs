@@ -7551,7 +7551,9 @@ const NET_RUNTIME: &str = r#"
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <mstcpip.h>
+#include <iphlpapi.h>
 #pragma comment(lib, "ws2_32.lib")
+#pragma comment(lib, "iphlpapi.lib")
 #define SG_SOCK(fd) ((SOCKET)(intptr_t)(fd))
 typedef ADDRINFOW sg_addrinfo;
 #define sg_freeaddrinfo FreeAddrInfoW
@@ -7582,6 +7584,7 @@ static void sg_wsa_start(void) {
 #include <sys/uio.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
+#include <net/if.h>
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <poll.h>
@@ -8230,13 +8233,15 @@ static int sg_net_unix_connect(sg_str path, sg_socket* out) {
    it. It blocks until an async call first uses it (see `sg_udp_nonblock`), so a call that is not
    async is one call of the system; every call still waits with `poll` when the socket is not
    ready, so the two kinds of call share a socket. An address comes as the module gives it: whether it is v6, the high and the low 64 bits
-   of the host (a v4 host is the last 32 of `low`), and the port. */
-static inline socklen_t sg_udp_at(bool v6, uint64_t high, uint64_t low, int32_t port, sg_sockaddr* at) {
+   of the host (a v4 host is the last 32 of `low`), the port, and the zone of a v6 host (the number of its interface, 0 for
+   none). */
+static inline socklen_t sg_udp_at(bool v6, uint64_t high, uint64_t low, int32_t port, uint32_t scope, sg_sockaddr* at) {
     memset(at, 0, sizeof *at);
     if (v6) {
         struct sockaddr_in6* a = (struct sockaddr_in6*)at;
         a->sin6_family = AF_INET6;
         a->sin6_port = htons((uint16_t)port);
+        a->sin6_scope_id = scope;
         for (int i = 0; i < 8; i++) {
             a->sin6_addr.s6_addr[i] = (uint8_t)(high >> (56 - 8 * i));
             a->sin6_addr.s6_addr[8 + i] = (uint8_t)(low >> (56 - 8 * i));
@@ -8313,9 +8318,9 @@ static sg_reader sg_net_reader(sg_socket* s, int64_t limit, const char* loc) {
 /// connecting, a send and a receive that block, the addresses of a socket, and a lookup of a
 /// name. After `NET_RUNTIME`.
 const UDP_RUNTIME: &str = r#"
-/* The four values of an address the system gave, into `out`: v6 (1 or 0), high, low, port. */
+/* The five values of an address the system gave, into `out`: v6 (1 or 0), high, low, port, scope. */
 static inline void sg_udp_bits(const sg_sockaddr* at, uint64_t* out, int64_t n) {
-    uint64_t v[4] = { 0, 0, 0, 0 };
+    uint64_t v[5] = { 0, 0, 0, 0, 0 };
     if (at->sa.sa_family == AF_INET6) {
         const struct sockaddr_in6* a = (const struct sockaddr_in6*)at;
         v[0] = 1;
@@ -8324,12 +8329,13 @@ static inline void sg_udp_bits(const sg_sockaddr* at, uint64_t* out, int64_t n) 
             v[2] = v[2] << 8 | a->sin6_addr.s6_addr[8 + i];
         }
         v[3] = ntohs(a->sin6_port);
+        v[4] = a->sin6_scope_id;
     } else if (at->sa.sa_family == AF_INET) {
         const struct sockaddr_in* a = (const struct sockaddr_in*)at;
         v[2] = ntohl(a->sin_addr.s_addr);
         v[3] = ntohs(a->sin_port);
     }
-    for (int64_t i = 0; i < 4 && i < n; i++) out[i] = v[i];
+    for (int64_t i = 0; i < 5 && i < n; i++) out[i] = v[i];
 }
 /* A received datagram: how many bytes, then the address it came from. */
 static inline void sg_udp_got(int64_t got, const sg_sockaddr* from, uint64_t* out, int64_t n) {
@@ -8353,9 +8359,9 @@ static inline void sg_udp_tell(SOCKET s, DWORD code, BOOL on) {
 /* No other socket may take the port while this one has it (`SO_EXCLUSIVEADDRUSE`); and, as on
    Linux and macOS, a datagram that came back undelivered is not told to an unconnected socket,
    which would otherwise see the next receive fail for a send to anyone. */
-static inline int sg_udp_bind(bool v6, uint64_t high, uint64_t low, int32_t port, int64_t* fd) {
+static inline int sg_udp_bind(bool v6, uint64_t high, uint64_t low, int32_t port, uint32_t scope, int64_t* fd) {
     sg_sockaddr at;
-    socklen_t len = sg_udp_at(v6, high, low, port, &at);
+    socklen_t len = sg_udp_at(v6, high, low, port, scope, &at);
     sg_wsa_start();
     SOCKET s = WSASocketW(at.sa.sa_family, SOCK_DGRAM, IPPROTO_UDP, NULL, 0, WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT);
     if (s == INVALID_SOCKET) return sg_net_error();
@@ -8374,17 +8380,17 @@ static inline int sg_udp_bind(bool v6, uint64_t high, uint64_t low, int32_t port
 }
 /* A connected socket is told of a datagram that came back as "port unreachable", as on Linux
    and macOS (a refused connection, see `sg_udp_error`). */
-static inline int sg_udp_connect(int64_t fd, bool v6, uint64_t high, uint64_t low, int32_t port) {
+static inline int sg_udp_connect(int64_t fd, bool v6, uint64_t high, uint64_t low, int32_t port, uint32_t scope) {
     sg_sockaddr at;
-    socklen_t len = sg_udp_at(v6, high, low, port, &at);
+    socklen_t len = sg_udp_at(v6, high, low, port, scope, &at);
     if (connect(SG_SOCK(fd), (struct sockaddr*)&at, len) != 0) return sg_net_error();
     sg_udp_tell(SG_SOCK(fd), SIO_UDP_CONNRESET, TRUE);
     return 0;
 }
 #else
-static inline int sg_udp_bind(bool v6, uint64_t high, uint64_t low, int32_t port, int64_t* fd) {
+static inline int sg_udp_bind(bool v6, uint64_t high, uint64_t low, int32_t port, uint32_t scope, int64_t* fd) {
     sg_sockaddr at;
-    socklen_t len = sg_udp_at(v6, high, low, port, &at);
+    socklen_t len = sg_udp_at(v6, high, low, port, scope, &at);
 #if defined(__linux__)
     int s = socket(at.sa.sa_family, SOCK_DGRAM | SOCK_CLOEXEC, 0);
 #else
@@ -8401,18 +8407,18 @@ static inline int sg_udp_bind(bool v6, uint64_t high, uint64_t low, int32_t port
     *fd = s;
     return 0;
 }
-static inline int sg_udp_connect(int64_t fd, bool v6, uint64_t high, uint64_t low, int32_t port) {
+static inline int sg_udp_connect(int64_t fd, bool v6, uint64_t high, uint64_t low, int32_t port, uint32_t scope) {
     sg_sockaddr at;
-    socklen_t len = sg_udp_at(v6, high, low, port, &at);
+    socklen_t len = sg_udp_at(v6, high, low, port, scope, &at);
     while (connect((int)fd, (struct sockaddr*)&at, len) != 0) {
         if (errno != EINTR) return sg_os_error();
     }
     return 0;
 }
 #endif
-static inline int sg_udp_send(int64_t fd, const uint8_t* from, int64_t len, bool to, bool v6, uint64_t high, uint64_t low, int32_t port) {
+static inline int sg_udp_send(int64_t fd, const uint8_t* from, int64_t len, bool to, bool v6, uint64_t high, uint64_t low, int32_t port, uint32_t scope) {
     sg_sockaddr at;
-    socklen_t at_len = to ? sg_udp_at(v6, high, low, port, &at) : 0;
+    socklen_t at_len = to ? sg_udp_at(v6, high, low, port, scope, &at) : 0;
     for (;;) {
         int code = sg_udp_send_now((int)fd, from, len, to ? &at : NULL, at_len, 0);
         if (code == SG_E_INTR) continue;
@@ -8420,11 +8426,11 @@ static inline int sg_udp_send(int64_t fd, const uint8_t* from, int64_t len, bool
         if ((code = sg_net_poll((int)fd, true))) return code;
     }
 }
-static inline int sg_udp_recv(int64_t fd, uint8_t* to, int64_t len, uint64_t* out, int64_t n) {
+static inline int sg_udp_recv(int64_t fd, uint8_t* to, int64_t len, uint64_t* out, int64_t n, bool peek) {
     sg_sockaddr from;
     for (;;) {
         int64_t got = 0;
-        int code = sg_udp_recv_now((int)fd, to, len, &from, &got, 0);
+        int code = sg_udp_recv_now((int)fd, to, len, &from, &got, peek ? MSG_PEEK : 0);
         if (!code) {
             sg_udp_got(got, &from, out, n);
             return 0;
@@ -8433,6 +8439,49 @@ static inline int sg_udp_recv(int64_t fd, uint8_t* to, int64_t len, uint64_t* ou
         if (code != SG_E_AGAIN) return code;
         if ((code = sg_net_poll((int)fd, false))) return code;
     }
+}
+/* `System.udpAdopt`: a socket the program made itself, taken as `sg_udp_bind` makes one (not handed
+   to programs this one starts; on Windows, not told of a datagram that came back while it is not
+   connected); whether it is v6. `InvalidInput` for a handle that is not a datagram socket of v4 or v6,
+   which is left as it was. A socket that blocks or one that does not are both used as they are,
+   since every call waits with `poll` when it is not ready. */
+static inline int sg_udp_adopt(int64_t fd, bool* v6) {
+    int kind = 0;
+    socklen_t kind_len = sizeof kind;
+    sg_sockaddr at;
+    memset(&at, 0, sizeof at);
+    socklen_t len = sizeof at;
+#if defined(_WIN32)
+    sg_wsa_start();
+    if (fd < 0 || getsockopt(SG_SOCK(fd), SOL_SOCKET, SO_TYPE, (char*)&kind, &kind_len) != 0 || kind != SOCK_DGRAM) return SG_INVALID_INPUT;
+    if (getsockname(SG_SOCK(fd), (struct sockaddr*)&at, &len) != 0) {
+        /* A socket not bound yet has no name on Windows (Linux and macOS give 0.0.0.0:0): its
+           family is in what Winsock says of its protocol. */
+        WSAPROTOCOL_INFOW info;
+        int info_len = sizeof info;
+        if (getsockopt(SG_SOCK(fd), SOL_SOCKET, SO_PROTOCOL_INFOW, (char*)&info, &info_len) == 0) at.sa.sa_family = (ADDRESS_FAMILY)info.iAddressFamily;
+    }
+    if (at.sa.sa_family != AF_INET && at.sa.sa_family != AF_INET6) return SG_INVALID_INPUT;
+    if (!SetHandleInformation((HANDLE)SG_SOCK(fd), HANDLE_FLAG_INHERIT, 0)) return (int)GetLastError();
+    sg_sockaddr peer;
+    socklen_t peer_len = sizeof peer;
+    sg_udp_tell(SG_SOCK(fd), SIO_UDP_CONNRESET, getpeername(SG_SOCK(fd), (struct sockaddr*)&peer, &peer_len) == 0);
+    sg_udp_tell(SG_SOCK(fd), SIO_UDP_NETRESET, FALSE);
+#else
+    if (fd < 0 || fd > 0x7fffffff || getsockopt((int)fd, SOL_SOCKET, SO_TYPE, &kind, &kind_len) != 0 || kind != SOCK_DGRAM) return SG_INVALID_INPUT;
+    if (getsockname((int)fd, (struct sockaddr*)&at, &len) != 0 || (at.sa.sa_family != AF_INET && at.sa.sa_family != AF_INET6)) return SG_INVALID_INPUT;
+    if (fcntl((int)fd, F_SETFD, FD_CLOEXEC) != 0) return sg_os_error();
+#endif
+    *v6 = at.sa.sa_family == AF_INET6;
+    return 0;
+}
+/* `System.interfaceIndex`: the number of the network interface of that name, 0 for none. */
+static inline uint32_t sg_udp_interface(sg_str name) {
+    char text[256];
+    if (name.len < 1 || name.len > 255 || memchr(name.ptr, 0, (size_t)name.len)) return 0;
+    memcpy(text, name.ptr, (size_t)name.len);
+    text[name.len] = 0;
+    return (uint32_t)if_nametoindex(text);
 }
 /* `System.socketAddress` and `System.streamAddress`: false when the socket has no such address. */
 static inline bool sg_udp_name(int fd, bool remote, uint64_t* out, int64_t n) {
@@ -10488,7 +10537,7 @@ static void sg_lookup_lost(sg_far* f) {
 /* An async call of the network, in the frame of the task: what it is, where it is, and what it
    gives (`code`: 0, the code of the system, SG_HOST_NOT_FOUND, or SG_CUT for a cancel; `out`:
    the socket that `acceptAsync` and `connectAsync` give, `done`: the bytes of `receiveAsync`). */
-enum { SG_ACCEPT, SG_RECEIVE, SG_SEND, SG_CONNECT, SG_UDP_SEND, SG_UDP_RECEIVE, SG_SENDV, SG_FILL };
+enum { SG_ACCEPT, SG_RECEIVE, SG_SEND, SG_CONNECT, SG_UDP_SEND, SG_UDP_RECEIVE, SG_UDP_PEEK, SG_SENDV, SG_FILL };
 enum { SG_NET_TRY, SG_NET_WAIT, SG_NET_LOOKUP, SG_NET_CONNECT, SG_NET_DONE };
 #define SG_CUT (-6)
 typedef struct {
@@ -10564,15 +10613,16 @@ static inline sg_net_op sg_net_sendv_op(sg_socket* s, const sg_piece* pieces, in
 }
 /* A datagram socket may be waited for by several tasks at once (a `shared` `UdpSocket`), as a
    listener may. */
-static inline sg_net_op sg_net_udp_send_op(int64_t fd, const uint8_t* from, int64_t len, bool to, bool v6, uint64_t high, uint64_t low, int32_t port, sg_cancel* token, const char* loc) {
+static inline sg_net_op sg_net_udp_send_op(int64_t fd, const uint8_t* from, int64_t len, bool to, bool v6, uint64_t high, uint64_t low, int32_t port, uint32_t scope, sg_cancel* token, const char* loc) {
     sg_udp_nonblock((int)fd);
     sg_net_op op = { .kind = SG_UDP_SEND, .fd = (int)fd, .token = token, .loc = loc, .from = from, .len = len, .out = -1 };
-    if (to) op.at_len = sg_udp_at(v6, high, low, port, &op.at);
+    if (to) op.at_len = sg_udp_at(v6, high, low, port, scope, &op.at);
     return op;
 }
-static inline sg_net_op sg_net_udp_receive_op(int64_t fd, uint8_t* to, int64_t len, sg_cancel* token, const char* loc) {
+/* `peek` leaves the datagram in the socket (`SG_UDP_PEEK`). */
+static inline sg_net_op sg_net_udp_receive_op(int64_t fd, uint8_t* to, int64_t len, bool peek, sg_cancel* token, const char* loc) {
     sg_udp_nonblock((int)fd);
-    return (sg_net_op){ .kind = SG_UDP_RECEIVE, .fd = (int)fd, .token = token, .loc = loc, .to = to, .len = len, .out = -1 };
+    return (sg_net_op){ .kind = peek ? SG_UDP_PEEK : SG_UDP_RECEIVE, .fd = (int)fd, .token = token, .loc = loc, .to = to, .len = len, .out = -1 };
 }
 static sg_net_op sg_net_connect_op(sg_str address, sg_cancel* token, const char* loc) {
     sg_net_op op = { .kind = SG_CONNECT, .fd = -1, .token = token, .loc = loc, .out = -1 };
@@ -10705,8 +10755,8 @@ static bool sg_net_go(sg_net_op* op) {
 #endif
         } else if (op->kind == SG_UDP_SEND) {
             code = sg_udp_send_now(op->fd, op->from, op->len, op->at_len ? &op->at : NULL, op->at_len, 0);
-        } else if (op->kind == SG_UDP_RECEIVE) {
-            code = sg_udp_recv_now(op->fd, op->to, op->len, &op->at, &op->done, 0);
+        } else if (op->kind == SG_UDP_RECEIVE || op->kind == SG_UDP_PEEK) {
+            code = sg_udp_recv_now(op->fd, op->to, op->len, &op->at, &op->done, op->kind == SG_UDP_PEEK ? MSG_PEEK : 0);
         } else if (op->kind == SG_FILL) {
             /* More since the call began, or the end: done. A full block is `TooLong`. A receive
                that took less than the room emptied the connection, as for `SG_RECEIVE`. */
@@ -14706,7 +14756,8 @@ static int sg_io_kind(int code) {
     case SG_NOT_A_TERMINAL: return 21;
     case SG_OUTSIDE_ROOT: return 22;
     case ERROR_FILE_NOT_FOUND: case ERROR_PATH_NOT_FOUND: case ERROR_INVALID_DRIVE: case ERROR_BAD_NETPATH: case ERROR_BAD_NET_NAME: return 0;
-    case ERROR_ACCESS_DENIED: case ERROR_WRITE_PROTECT: case ERROR_PRIVILEGE_NOT_HELD: return 1;
+    /* WSAEACCES: a broadcast without `SO_BROADCAST`, or a port another socket holds alone; EACCES elsewhere. */
+    case ERROR_ACCESS_DENIED: case ERROR_WRITE_PROTECT: case ERROR_PRIVILEGE_NOT_HELD: case WSAEACCES: return 1;
     case ERROR_DIRECTORY_NOT_SUPPORTED: return 2;
     case ERROR_HANDLE_DISK_FULL: case ERROR_DISK_FULL: case ERROR_DISK_QUOTA_EXCEEDED: return 3;
     case WSAECONNREFUSED: return 7;
@@ -25413,25 +25464,41 @@ impl<'a> Emitter<'a> {
             SystemCall::WaitAsync | SystemCall::UdpSendAsync | SystemCall::UdpReceiveAsync | SystemCall::LookupAsync | SystemCall::SignalNextAsync | SystemCall::WatchWaitAsync => {
                 unreachable!("the checker has the async calls of `System` awaited where they are written")
             }
-            SystemCall::UdpBind | SystemCall::UdpConnect | SystemCall::UdpSend | SystemCall::UdpReceive | SystemCall::SocketName | SystemCall::StreamName | SystemCall::StreamOption | SystemCall::CloseSocket | SystemCall::Lookup => {
+            SystemCall::UdpBind
+            | SystemCall::UdpConnect
+            | SystemCall::UdpSend
+            | SystemCall::UdpReceive
+            | SystemCall::SocketName
+            | SystemCall::StreamName
+            | SystemCall::StreamOption
+            | SystemCall::CloseSocket
+            | SystemCall::UdpAdopt
+            | SystemCall::InterfaceIndex
+            | SystemCall::Lookup => {
                 self.made.extend(["net".to_string(), "udp".to_string()]);
                 let fd = || Ty::Int(IntTy::Long);
-                let address = || [Ty::Bool, Ty::Int(IntTy::Ulong), Ty::Int(IntTy::Ulong), Ty::Int(IntTy::Int)];
+                let address = || [Ty::Bool, Ty::Int(IntTy::Ulong), Ty::Int(IntTy::Ulong), Ty::Int(IntTy::Int), Ty::Int(IntTy::Uint)];
                 let bits = || Ty::Ref(Box::new(Ty::Slice(Box::new(Ty::Int(IntTy::Ulong)))));
                 let buffer = |mode: fn(Box<Ty>) -> Ty| mode(Box::new(Ty::Slice(Box::new(Ty::Int(IntTy::Byte)))));
                 match call {
                     SystemCall::UdpBind => (
                         "sg_system_udp_bind",
                         address().to_vec(),
-                        format!("int64_t fd = -1; int code = sg_udp_bind(a0, a1, a2, a3, &fd); if (code) {} return ({gives}){{ .tag = 0, .u.v0 = {{ fd }} }};", failed("sg_io_error(code)")),
+                        format!("int64_t fd = -1; int code = sg_udp_bind(a0, a1, a2, a3, a4, &fd); if (code) {} return ({gives}){{ .tag = 0, .u.v0 = {{ fd }} }};", failed("sg_io_error(code)")),
                     ),
-                    SystemCall::UdpConnect => ("sg_system_udp_connect", [vec![fd()], address().to_vec()].concat(), plain("sg_udp_connect(a0, a1, a2, a3, a4)")),
+                    SystemCall::UdpConnect => ("sg_system_udp_connect", [vec![fd()], address().to_vec()].concat(), plain("sg_udp_connect(a0, a1, a2, a3, a4, a5)")),
                     SystemCall::UdpSend => (
                         "sg_system_udp_send",
                         [vec![fd(), buffer(Ty::Read), Ty::Bool], address().to_vec()].concat(),
-                        plain("sg_udp_send(a0, a1.ptr, a1.len, a2, a3, a4, a5, a6)"),
+                        plain("sg_udp_send(a0, a1.ptr, a1.len, a2, a3, a4, a5, a6, a7)"),
                     ),
-                    SystemCall::UdpReceive => ("sg_system_udp_receive", vec![fd(), buffer(Ty::Ref), bits()], plain("sg_udp_recv(a0, a1.ptr, a1.len, a2.ptr, a2.len)")),
+                    SystemCall::UdpReceive => ("sg_system_udp_receive", vec![fd(), buffer(Ty::Ref), bits(), Ty::Bool], plain("sg_udp_recv(a0, a1.ptr, a1.len, a2.ptr, a2.len, a3)")),
+                    SystemCall::UdpAdopt => (
+                        "sg_system_udp_adopt",
+                        vec![fd()],
+                        format!("bool v6 = false; int code = sg_udp_adopt(a0, &v6); if (code) {} return ({gives}){{ .tag = 0, .u.v0 = {{ v6 }} }};", failed("sg_io_error(code)")),
+                    ),
+                    SystemCall::InterfaceIndex => ("sg_system_interface_index", vec![text()], "return sg_udp_interface(a0);".to_string()),
                     SystemCall::SocketName => ("sg_system_socket_address", vec![fd(), Ty::Bool, bits()], "return sg_udp_name((int)a0, a1, a2.ptr, a2.len);".to_string()),
                     SystemCall::StreamName => (
                         "sg_system_stream_address",
@@ -26014,15 +26081,17 @@ impl<'a> Emitter<'a> {
                         let high = self.value_as(&args[4], &Ty::Int(IntTy::Ulong))?;
                         let low = self.value_as(&args[5], &Ty::Int(IntTy::Ulong))?;
                         let port = self.value_as(&args[6], &Ty::Int(IntTy::Int))?;
-                        let token = format!("(*{})", self.value(&args[7])?);
-                        (format!("sg_net_udp_send_op({fd}, {tmp}b.ptr, {tmp}b.len, {to}, {v6}, {high}, {low}, {port}, {token}, {loc})"), None)
+                        let scope = self.value_as(&args[7], &Ty::Int(IntTy::Uint))?;
+                        let token = format!("(*{})", self.value(&args[8])?);
+                        (format!("sg_net_udp_send_op({fd}, {tmp}b.ptr, {tmp}b.len, {to}, {v6}, {high}, {low}, {port}, {scope}, {token}, {loc})"), None)
                     }
                     _ => {
                         let bits = self.value(&args[2])?;
                         let bits_c = self.ctype(&args[2].ty, args[2].span)?;
                         self.pre.push(format!("{bits_c} {tmp}o = {bits};"));
-                        let token = format!("(*{})", self.value(&args[3])?);
-                        (format!("sg_net_udp_receive_op({fd}, {tmp}b.ptr, {tmp}b.len, {token}, {loc})"), Some(format!("{tmp}o")))
+                        let peek = self.value(&args[3])?;
+                        let token = format!("(*{})", self.value(&args[4])?);
+                        (format!("sg_net_udp_receive_op({fd}, {tmp}b.ptr, {tmp}b.len, {peek}, {token}, {loc})"), Some(format!("{tmp}o")))
                     }
                 };
                 self.pre.push(format!("sg_net_op {op} = {made}; sg_net_go(&{op});"));

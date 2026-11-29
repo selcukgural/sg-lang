@@ -10,6 +10,9 @@
 [1:2:3:4:5:6:7::]:1 -> [1:2:3:4:5:6:7:0]:1, host 1:2:3:4:5:6:7:0, port 1
 [::1.2.3.4]:2 -> [::102:304]:2, host ::102:304, port 2
 [1::]:5 -> [1::]:5, host 1::, port 5
+[fe80::1%3]:53 -> [fe80::1%3]:53, host fe80::1%3, port 53
+[FE80::2%4294967295]:7 -> [fe80::2%4294967295]:7, host fe80::2%4294967295, port 7
+[::ffff:1.2.3.4%2]:9 -> [::ffff:1.2.3.4%2]:9, host ::ffff:1.2.3.4%2, port 9
 01.2.3.4:5 -> invalid input
 1.2.3:4 -> invalid input
 1.2.3.4.5:6 -> invalid input
@@ -22,7 +25,13 @@
 [1:2:3:4:5:6:7:8:9]:1 -> invalid input
 [12345::]:1 -> invalid input
 [::1.2.3]:1 -> invalid input
-[fe80::1%en0]:1 -> invalid input
+[fe80::1%nosuch-interface]:1 -> invalid input
+[fe80::1%]:1 -> invalid input
+[fe80::1%4294967296]:1 -> invalid input
+[fe80::1%-1]:1 -> invalid input
+[1.2.3.4%1]:1 -> invalid input
+1.2.3.4%1:1 -> invalid input
+[%1]:1 -> invalid input
 x:1 -> invalid input
 :53 -> invalid input
 [::1:53 -> invalid input
@@ -33,6 +42,15 @@ false
 true
 true
 3
+false
+false
+true
+true
+true
+3 0 0 true false true
+[127, 0, 0, 1]
+[254, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 127, 0, 0, 1]
 [[::1]:80]
 example.com -> host not found
 1.2.3.4: -> host not found

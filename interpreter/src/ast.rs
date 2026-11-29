@@ -1257,21 +1257,23 @@ pub enum SystemCall {
     /// `System.writer(end)`: the writer of the end of a pipe made by `start`, which it owns.
     PipeWriter,
     /// `System.udpBind(v6, high, low, port)`: a datagram socket bound to the address; gives the
-    /// socket of the system. An address goes to the system as four values: whether it is v6, the
-    /// high and the low 64 bits of the host (a v4 host is the last 32), and the port.
+    /// socket of the system. An address goes to the system as five values: whether it is v6, the
+    /// high and the low 64 bits of the host (a v4 host is the last 32), the port, and the zone of a
+    /// v6 host (the number of its interface, 0 for none).
     UdpBind,
-    /// `System.udpConnect(fd, v6, high, low, port)`: the address `send` sends to and `receive`
-    /// receives from.
+    /// `System.udpConnect(fd, v6, high, low, port, scope)`: the address `send` sends to and
+    /// `receive` receives from.
     UdpConnect,
-    /// `System.udpSend(fd, read bytes, to, v6, high, low, port)`: one datagram, to the address
+    /// `System.udpSend(fd, read bytes, to, v6, high, low, port, scope)`: one datagram, to the address
     /// when `to`, and to that of `connect` otherwise. One the system cannot send whole is
     /// `MessageTooLong`.
     UdpSend,
     /// `System.udpSendAsync(..., read token)`: the same without holding the thread.
     UdpSendAsync,
-    /// `System.udpReceive(fd, ref buffer, ref bits)`: one datagram into the buffer; `bits` gets
-    /// how many bytes, then the address it came from (v6, high, low, port). One longer than the
-    /// buffer is `MessageTooLong`.
+    /// `System.udpReceive(fd, ref buffer, ref bits, peek)`: one datagram into the buffer; `bits`
+    /// gets how many bytes, then the address it came from (v6, high, low, port, scope). One longer
+    /// than the buffer is `MessageTooLong`. With `peek` the datagram stays for the next receive,
+    /// also one that did not fit.
     UdpReceive,
     /// `System.udpReceiveAsync(..., read token)`: the same without holding the thread.
     UdpReceiveAsync,
@@ -1285,6 +1287,14 @@ pub enum SystemCall {
     StreamOption,
     /// `System.closeSocket(fd)`: `close`.
     CloseSocket,
+    /// `System.udpAdopt(handle)`: a datagram socket of the system that a program made itself, taken
+    /// as a `UdpSocket` takes its own (not handed to programs this one starts, not told of a
+    /// datagram that came back undelivered while it is unconnected); whether it is v6.
+    /// `InvalidInput` for a handle that is not a datagram socket of v4 or v6, which is left open.
+    UdpAdopt,
+    /// `System.interfaceIndex(name)`: the number of the network interface of that name, 0 when
+    /// the machine has none.
+    InterfaceIndex,
     /// `System.lookup(host, ref bits)`: the addresses of a host name, three numbers each (v6,
     /// high, low).
     Lookup,

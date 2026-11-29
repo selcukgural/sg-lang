@@ -3,7 +3,8 @@
 The packages the language's authors write, test and keep in step with SG, and which a program takes on purpose:
 they left `std` in the two-hundred-and-first slice (choices 2266-2286,
 [decisions of 28 November 2026](../design/decisions/2026-11-28.md#slice-201)) and the two-hundred-and-second
-(choices 2287-2295, [the same day](../design/decisions/2026-11-28.md#slice-202)).
+(choices 2287-2295, [the same day](../design/decisions/2026-11-28.md#slice-202)); `netoptions` was written as one,
+for the options of a datagram socket (choices 2317-2329, [29 November 2026](../design/decisions/2026-11-29.md#datagrams-rest)).
 
 | Folder | Address | What it gives | Page of the site |
 |---|---|---|---|
@@ -14,6 +15,7 @@ they left `std` in the two-hundred-and-first slice (choices 2266-2286,
 | [`encoding/`](encoding/README.md) | `sg-lang.org/encoding` | Hex, Base64 and percent-encoding, read back strictly | [Hex, Base64 and percent](https://sg-lang.org/library/packages/encoding) |
 | [`commandline/`](commandline/README.md) | `sg-lang.org/commandline` | The command line, declared and read the GNU way | [The command line](https://sg-lang.org/library/packages/commandline) |
 | [`unicode/`](unicode/README.md) | `sg-lang.org/unicode` | The normal forms of Unicode (NFC, NFD, NFKC, NFKD) | [Normal forms of Unicode](https://sg-lang.org/library/packages/unicode) |
+| [`netoptions/`](netoptions/README.md) | `sg-lang.org/netoptions` | Broadcast, the time to live, the buffers, a shared port and multicast of a datagram socket | [Socket options](https://sg-lang.org/library/packages/netoptions) |
 
 Each is at version 0.1.0. `compression` uses `unicode` (two names in a zip archive are one when they differ only
 in their normal form): its `sg.project` has the `require` line, and a program that takes `compression` from a
@@ -67,11 +69,12 @@ Everything of the repository that uses a package takes it with a `local` line:
 The compiler knows the packages by name in one place only, `OFFICIAL_PACKAGES` in
 `interpreter/src/source.rs`, for the hint of a type named without its package; `tests/golden.rs`
 (`official_packages_are_as_the_compiler_says`) holds that table to the public types of each package, its
-`package` line and the rule that none writes `unsafe`.
+`package` line and the rule that none writes `unsafe` but `netoptions`.
 
 A package has no privilege of `std`: it reaches the system only through `std`'s public types, writes no `unsafe`,
 and a panic inside it is shown at the line of the program that called it, as it is for every package (choice
-2285).
+2285). One exception: `netoptions` sets the options of a socket with the system's own functions on the socket's
+handle, inside `unsafe`, so a program takes it with `unsafe` at the end of its `require` line (choice 2323).
 
 ## At the preview
 

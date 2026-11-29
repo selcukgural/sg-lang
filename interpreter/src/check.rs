@@ -13513,6 +13513,11 @@ impl<'a> Checker<'a> {
             return Err(Diag::error(name_span, format!("`{name}` works on a value, not on the type `{owner}`"))
                 .hint(format!("call it on a `{owner}` value: `value.{name}(...)`")));
         }
+        // `UdpSocket.fromHandle(handle)` (2321): the socket becomes the `UdpSocket`'s, which closes
+        // it, so whatever else holds the handle must no longer use it.
+        if owner == format!("{STD_MODULE}.UdpSocket") && name == "fromHandle" {
+            self.needs_unsafe(span, "`UdpSocket.fromHandle` takes the socket of the handle as its own and closes it when it ends, and the checker cannot see that nothing else uses or closes it")?;
+        }
         let bits = owner == format!("{STD_MODULE}.SecureRandom") && name == "nextLong" && args.is_empty();
         self.fill_defaults(name, sig, args, span)?;
         self.args(name, args, &sig.params, span).map_err(|diag| match bits {
@@ -14943,9 +14948,9 @@ impl<'a> Checker<'a> {
             "rootClose" => (SystemCall::RootClose, vec![Ty::Int(IntTy::Long)], Ty::Void),
             "reader" => (SystemCall::PipeReader, vec![Ty::Int(IntTy::Long)], Ty::Reader(false)),
             "writer" => (SystemCall::PipeWriter, vec![Ty::Int(IntTy::Long)], Ty::Writer),
-            "udpBind" | "udpConnect" | "udpSend" | "udpSendAsync" | "udpReceive" | "udpReceiveAsync" | "socketAddress" | "streamAddress" | "streamOption" | "unixStreamOption" | "closeSocket" | "lookup" | "lookupAsync" => {
+            "udpBind" | "udpConnect" | "udpSend" | "udpSendAsync" | "udpReceive" | "udpReceiveAsync" | "socketAddress" | "streamAddress" | "streamOption" | "unixStreamOption" | "closeSocket" | "udpAdopt" | "interfaceIndex" | "lookup" | "lookupAsync" => {
                 let fd = || Ty::Int(IntTy::Long);
-                let address = || [Ty::Bool, Ty::Int(IntTy::Ulong), Ty::Int(IntTy::Ulong), Ty::Int(IntTy::Int)];
+                let address = || [Ty::Bool, Ty::Int(IntTy::Ulong), Ty::Int(IntTy::Ulong), Ty::Int(IntTy::Int), Ty::Int(IntTy::Uint)];
                 let bits = || Ty::Ref(Box::new(Ty::Slice(Box::new(Ty::Int(IntTy::Ulong)))));
                 let buffer = |mode: fn(Box<Ty>) -> Ty| mode(Box::new(Ty::Slice(Box::new(Ty::Int(IntTy::Byte)))));
                 let token = || Ty::Read(Box::new(Ty::Token));
@@ -14957,14 +14962,16 @@ impl<'a> Checker<'a> {
                     "udpConnect" => (SystemCall::UdpConnect, [vec![fd()], address().to_vec()].concat(), io(Ty::Void)),
                     "udpSend" => (SystemCall::UdpSend, send(), io(Ty::Void)),
                     "udpSendAsync" => (SystemCall::UdpSendAsync, [send(), vec![token()]].concat(), task(Ty::Void)),
-                    "udpReceive" => (SystemCall::UdpReceive, vec![fd(), buffer(Ty::Ref), bits()], io(Ty::Void)),
-                    "udpReceiveAsync" => (SystemCall::UdpReceiveAsync, vec![fd(), buffer(Ty::Ref), bits(), token()], task(Ty::Void)),
+                    "udpReceive" => (SystemCall::UdpReceive, vec![fd(), buffer(Ty::Ref), bits(), Ty::Bool], io(Ty::Void)),
+                    "udpReceiveAsync" => (SystemCall::UdpReceiveAsync, vec![fd(), buffer(Ty::Ref), bits(), Ty::Bool, token()], task(Ty::Void)),
                     "socketAddress" => (SystemCall::SocketName, vec![fd(), Ty::Bool, bits()], Ty::Bool),
                     "streamAddress" => (SystemCall::StreamName, vec![Ty::Read(Box::new(Ty::Socket(Net::Tcp))), Ty::Bool, bits()], Ty::Bool),
                     "streamOption" => (SystemCall::StreamOption, vec![Ty::Read(Box::new(Ty::Socket(Net::Tcp))), Ty::Int(IntTy::Int), Ty::Int(IntTy::Long)], io(Ty::Void)),
                     // `closeSending` of a `UnixStream` (1965); its other options are TCP's.
                     "unixStreamOption" => (SystemCall::StreamOption, vec![Ty::Read(Box::new(Ty::Socket(Net::Unix))), Ty::Int(IntTy::Int), Ty::Int(IntTy::Long)], io(Ty::Void)),
                     "closeSocket" => (SystemCall::CloseSocket, vec![fd()], Ty::Void),
+                    "udpAdopt" => (SystemCall::UdpAdopt, vec![fd()], io(Ty::Bool)),
+                    "interfaceIndex" => (SystemCall::InterfaceIndex, vec![text()], Ty::Int(IntTy::Uint)),
                     "lookup" => (SystemCall::Lookup, vec![text(), found()], io(Ty::Void)),
                     _ => (SystemCall::LookupAsync, vec![text(), found(), token()], task(Ty::Void)),
                 }
