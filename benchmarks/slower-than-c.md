@@ -7,11 +7,13 @@ check off.
 Since the trials (choice 1418) the list also holds the cases where SG is slower than Rust or Zig. Each entry
 says what is slower, by how much and against what, the choice that measured it, and what would fix it.
 
-What SG is held to is safe Rust doing the same work; C is the yardstick ([the rule](method.md#the-rival-and-the-yardstick),
-choice 2078). So an entry also says **why** SG is slower, one of:
+What SG is measured against is Zig doing the same work, built ReleaseFast, and C written by hand is the ceiling
+([the rule](method.md#the-rival-and-the-yardstick), choice 2389; before it, choice 2078 held SG to safe Rust). So
+an entry also says **why** SG is slower, one of:
 
-- **a check safety needs**: the bounds of a list, the count of a `shared` value, a check that text is UTF-8. Safe
-  Rust pays it too, and it is not turned off; the entry stays as what the guarantee costs there;
+- **a check safety needs**: the bounds of a list, the count of a `shared` value, a check that text is UTF-8. Zig
+  built ReleaseFast and C do not run it; it is not turned off, and the entry stays as what the guarantee costs
+  there;
 - **our code**: what SG writes for the C compiler is worse than what a programmer of C writes. Ours to mend;
 - **our library**: the way `std` or the runtime does the work costs more than it has to. Ours to mend;
 - **the system or the tools**: another C compiler, another kernel, a call the system does not have.
