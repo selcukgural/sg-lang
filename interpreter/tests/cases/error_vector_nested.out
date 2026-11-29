@@ -1,0 +1,5 @@
+error: a `vector` is one count of numbers: whether more counts make an array of vectors or a vector of arrays would not show
+  --> error_vector_nested.sg:3:5
+ 3 |     vector byte[16][4] rows = (vector byte[16][4])byte[16][4]
+   |     ^^^^^^^^^^^^^^^^^^
+  hint: an array of vectors with an alias: `alias Block = vector byte[16]`, then `Block[4]`; or a `List<vector ...>`

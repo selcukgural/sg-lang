@@ -123,6 +123,11 @@ fn build(path: &str, out: Option<String>, release: bool, made: Made, machine: &M
         }
     };
     let Some(out) = out else { return say(&code) };
+    // A `vector` lives in the registers of SIMD, which some flags of C take away (choice 2417).
+    if let (Some(site), Some(flag)) = (sg::emit_c::vector_site(&code), sg::cc::no_simd_flag(&machine.flags)) {
+        tell!("error: {flag} in the C flags: the program holds a `vector` ({site}), which lives in the registers of SIMD that the flag takes away");
+        return ExitCode::FAILURE;
+    }
     let work = match sg::cc::Work::new() {
         Ok(work) => work,
         Err(error) => {

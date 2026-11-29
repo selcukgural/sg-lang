@@ -1,0 +1,7 @@
+// A `for` does not go over a vector (choice 2414).
+void main() {
+    var a = (vector int[4])int[4]
+    for x in a {
+        print(x)
+    }
+}

@@ -169,7 +169,7 @@
         },
         {
           "name": "storage.modifier.sg",
-          "match": "\\b(?:public|readonly|read|ref|shared|weak|checked|locked|atomic|raw|share|new)\\b"
+          "match": "\\b(?:public|readonly|read|ref|shared|weak|checked|locked|atomic|vector|raw|share|new)\\b"
         },
         {
           "name": "constant.language.sg",

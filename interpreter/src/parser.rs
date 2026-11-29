@@ -437,6 +437,11 @@ impl<'a> Parser<'a> {
                     .note("`raw` is written right before the type it points at: `raw byte`, `shared raw byte`"));
             }
         }
+        // `vector byte[16]`: a word only here, right before the name of a type (2413).
+        let vector = self.at_word("vector") && matches!(self.peek_at(1), Tok::Ident(_));
+        if vector {
+            self.bump();
+        }
         let (mut name, _) = self.ident("a type name")?;
         // `billing.Line`: the module is written in front.
         while *self.peek() == Tok::Dot && matches!(self.peek_at(1), Tok::Ident(_)) {
@@ -515,7 +520,7 @@ impl<'a> Parser<'a> {
             suffixes[at..at + run].reverse();
             at += run.max(1);
         }
-        Ok(TypeExpr { mode, holder, checked, locked, atomic, raw, name, args, suffixes, span: Span::new(start.start, self.prev_end()) })
+        Ok(TypeExpr { mode, holder, checked, locked, atomic, raw, vector, name, args, suffixes, span: Span::new(start.start, self.prev_end()) })
     }
 
     /// The full name of a const of a block around here, written `name`.
@@ -577,7 +582,7 @@ impl<'a> Parser<'a> {
         };
         self.expect(Tok::RParen, "`)`")?;
         let span = Span::new(start.start, self.prev_end());
-        let ty = TypeExpr { mode: None, holder: None, checked: false, locked: false, atomic: None, raw: 0, name: "bool".into(), args: Vec::new(), suffixes: Vec::new(), span: name_span };
+        let ty = TypeExpr { mode: None, holder: None, checked: false, locked: false, atomic: None, raw: 0, vector: false, name: "bool".into(), args: Vec::new(), suffixes: Vec::new(), span: name_span };
         let name = format!("assert#{}", start.start);
         Ok(ConstDecl { public: false, name, name_span, ty, init, local: None, visible, assert: Some(ConstAssert { message, span }) })
     }
@@ -1334,7 +1339,7 @@ impl<'a> Parser<'a> {
                     return Err(Diag::error(span, "a variant with a number carries nothing"));
                 }
                 let full = format!("{variant}#{}", span.start);
-                let ty = TypeExpr { mode: None, holder: None, checked: false, locked: false, atomic: None, raw: 0, name: ty.name().to_string(), args: Vec::new(), suffixes: Vec::new(), span: ty_span };
+                let ty = TypeExpr { mode: None, holder: None, checked: false, locked: false, atomic: None, raw: 0, vector: false, name: ty.name().to_string(), args: Vec::new(), suffixes: Vec::new(), span: ty_span };
                 let visible: Vec<(String, String)> = self.visible.iter().flatten().cloned().collect();
                 self.in_const = true;
                 let init = self.expr();
@@ -1621,6 +1626,9 @@ impl<'a> Parser<'a> {
             first += 1;
         }
         while matches!(self.peek_at(first), Tok::Ident(word) if word == "raw" || word == "atomic") {
+            first += 1;
+        }
+        if matches!(self.peek_at(first), Tok::Ident(word) if word == "vector") && matches!(self.peek_at(first + 1), Tok::Ident(_)) {
             first += 1;
         }
         if !matches!(self.peek_at(first), Tok::Ident(_)) {
@@ -2858,7 +2866,9 @@ impl<'a> Parser<'a> {
             }
             // `(raw byte)p`: a raw pointer read as one to another type; `(CFunc<int, int>)p`:
             // an address as a function of C; `(ref State)data`: an address lent as a value.
-            Tok::LParen if matches!(self.peek_at(1), Tok::Ident(word) if word == "raw" || word == "CFunc") || self.lends_address() => {
+            // `(vector byte[16])items` and `(byte[16])v`: an array made a vector and a vector made
+            // an array again (2414), read as the casts with `raw` are and told apart by the checker.
+            Tok::LParen if matches!(self.peek_at(1), Tok::Ident(word) if word == "raw" || word == "CFunc") || self.lends_address() || self.vector_cast() => {
                 self.bump();
                 let ty = self.type_expr()?;
                 self.expect(Tok::RParen, "`)`")?;
@@ -2920,6 +2930,22 @@ impl<'a> Parser<'a> {
         }
         let Some(n) = self.type_len(2) else { return false };
         *self.peek_at(2 + n) == Tok::RParen && matches!(self.peek_at(3 + n), Tok::Ident(_) | Tok::LParen)
+    }
+
+    /// `(vector byte[16])items`, `(byte[16])v`: `vector` and a type in parentheses, or a number
+    /// type with one count, with a value right after it.
+    fn vector_cast(&self) -> bool {
+        let vector = matches!(self.peek_at(1), Tok::Ident(word) if word == "vector");
+        let numbers = matches!(self.peek_at(1), Tok::Ident(word) if Ty::from_name(word).is_some_and(|ty| ty.is_number()));
+        if !vector && !numbers {
+            return false;
+        }
+        let Some(n) = self.type_len(1) else { return false };
+        // A number type alone is a cast of a number, and one with no count no cast at all.
+        if !vector && *self.peek_at(n) != Tok::RBracket {
+            return false;
+        }
+        *self.peek_at(1 + n) == Tok::RParen && matches!(self.peek_at(2 + n), Tok::Ident(_) | Tok::LParen)
     }
 
     fn cast_type(&self) -> Option<Ty> {

@@ -1,0 +1,6 @@
+error: a `vector` holds numbers, and `bool` is not one
+  its items are integers of a size of their own, `float` or `double`; `CLong` and `CULong` change size from system to system
+  --> error_vector_item_bool.sg:3:5
+ 3 |     vector bool[16] v = (vector bool[16])bool[16]
+   |     ^^^^^^^^^^^^^^^
+  hint: an array: `bool[16]`

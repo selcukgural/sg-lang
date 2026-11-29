@@ -1529,6 +1529,9 @@ pub struct TypeExpr {
     /// How many times `raw` is written in front of the name: `raw byte` is 1, `raw raw byte`
     /// 2. A raw pointer goes around the type before `?` does, as a holder does.
     pub raw: u8,
+    /// `vector` right before the name: `vector byte[16]`, the array as one vector of C
+    /// (choices 2408, 2413).
+    pub vector: bool,
     /// With its module when one is written: `billing.Line`.
     pub name: String,
     /// The types between `<` and `>`: `Result<int, ParseError>`.

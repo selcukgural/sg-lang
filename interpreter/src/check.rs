@@ -643,7 +643,7 @@ pub const TEXT_ERROR: &str = "std.TextError";
 fn text_error() -> StructDecl {
     let nowhere = Span::new(0, 0);
     let interfaces = ["Copyable", "Formattable", "Equatable"].iter().map(|name| (name.to_string(), nowhere)).collect();
-    let ty = TypeExpr { mode: None, holder: None, checked: false, locked: false, atomic: None, raw: 0, name: "nint".to_string(), args: Vec::new(), suffixes: Vec::new(), span: nowhere };
+    let ty = TypeExpr { mode: None, holder: None, checked: false, locked: false, atomic: None, raw: 0, vector: false, name: "nint".to_string(), args: Vec::new(), suffixes: Vec::new(), span: nowhere };
     let position = FieldDecl { public: true, readonly: true, ty, name: "position".to_string(), span: nowhere, bits: None, align: None, default: None };
     StructDecl { public: true, name: TEXT_ERROR.to_string(), name_span: nowhere, sources: Vec::new(), interfaces, fields: vec![position], methods: Vec::new(), opaque: false, layout: LayoutDecl::default() }
 }
@@ -657,7 +657,7 @@ pub const NUMBER_ERROR: &str = "std.NumberError";
 fn number_error() -> EnumDecl {
     let nowhere = Span::new(0, 0);
     let interfaces = ["Copyable", "Formattable", "Equatable"].iter().map(|name| (name.to_string(), nowhere)).collect();
-    let ty = TypeExpr { mode: None, holder: None, checked: false, locked: false, atomic: None, raw: 0, name: "nint".to_string(), args: Vec::new(), suffixes: Vec::new(), span: nowhere };
+    let ty = TypeExpr { mode: None, holder: None, checked: false, locked: false, atomic: None, raw: 0, vector: false, name: "nint".to_string(), args: Vec::new(), suffixes: Vec::new(), span: nowhere };
     let position = FieldDecl { public: true, readonly: true, ty, name: "position".to_string(), span: nowhere, bits: None, align: None, default: None };
     let variants = vec![
         VariantDecl { name: "Invalid".to_string(), span: nowhere, fields: vec![position], number: None },
@@ -739,7 +739,7 @@ fn io_error() -> EnumDecl {
     let nowhere = Span::new(0, 0);
     let interfaces = ["Copyable", "Formattable", "Equatable"].iter().map(|name| (name.to_string(), nowhere)).collect();
     let field = |ty: &str, name: &str| {
-        let ty = TypeExpr { mode: None, holder: None, checked: false, locked: false, atomic: None, raw: 0, name: ty.to_string(), args: Vec::new(), suffixes: Vec::new(), span: nowhere };
+        let ty = TypeExpr { mode: None, holder: None, checked: false, locked: false, atomic: None, raw: 0, vector: false, name: ty.to_string(), args: Vec::new(), suffixes: Vec::new(), span: nowhere };
         FieldDecl { public: true, readonly: true, ty, name: name.to_string(), span: nowhere, bits: None, align: None, default: None }
     };
     let variant = |name: &str, fields: Vec<FieldDecl>| VariantDecl { name: name.to_string(), span: nowhere, fields, number: None };
@@ -2237,6 +2237,12 @@ pub(crate) fn value_layout(ty: &Ty, layouts: &HashMap<String, (u64, u64)>) -> Op
             let (size, align) = value_layout(item, layouts)?;
             (size.checked_mul(*count as u64)?, align)
         }
+        // A vector is aligned to its size (2415).
+        Ty::Vector(item, count) => {
+            let (size, _) = value_layout(item, layouts)?;
+            let size = size.checked_mul(*count as u64)?;
+            (size, size)
+        }
         Ty::Struct(name) | Ty::Enum(name) => *layouts.get(name).unwrap_or(&(0, 1)),
         Ty::Atomic(inner) => {
             let (size, _) = value_layout(inner, layouts)?;
@@ -2378,7 +2384,7 @@ fn type_bytes(ty: &Ty, structs: &HashMap<String, StructInfo>, enums: &HashMap<St
         Ty::Float(FloatTy::Float) | Ty::Char => 4,
         Ty::Float(_) => 8,
         Ty::Bool => 1,
-        Ty::Array(item, count) => type_bytes(item, structs, enums).saturating_mul(*count as u64),
+        Ty::Array(item, count) | Ty::Vector(item, count) => type_bytes(item, structs, enums).saturating_mul(*count as u64),
         Ty::Struct(name) => structs[name].fields.iter().map(|(_, field)| type_bytes(field, structs, enums)).fold(0, u64::saturating_add),
         Ty::Enum(name) => 8 + enums[name].variants.iter().map(|(_, fields)| fields.iter().map(|(_, field)| type_bytes(field, structs, enums)).fold(0, u64::saturating_add)).max().unwrap_or(0),
         _ => 0,
@@ -2759,6 +2765,38 @@ fn check_tests(
     Ok(seen)
 }
 
+/// What is said where a `vector` is used as if it had operations (2414): its items are read
+/// through the array, and the operations of the machine are those of a library of C.
+fn vector_hint(diag: Diag, ty: &Ty, text: &str) -> Diag {
+    let Ty::Vector(item, count) = ty else { return diag };
+    diag.note("a `vector` has no operations of its own: a library of C gives those of the processor")
+        .hint(format!("its items as an array: `(({item}[{count}]){})`", text.trim()))
+}
+
+/// `vector T[N]`: numbers only, 8, 16, 32 or 64 bytes in all (2413).
+fn vector_of(item: Ty, count: usize, span: Span) -> Res<Ty> {
+    let bytes = match &item {
+        Ty::Int(int) if !int.is_c() => u64::from(int.bits() / 8),
+        Ty::Float(FloatTy::Float) => 4,
+        Ty::Float(_) => 8,
+        _ => {
+            return Err(Diag::error(span, format!("a `vector` holds numbers, and `{item}` is not one"))
+                .note("its items are integers of a size of their own, `float` or `double`; `CLong` and `CULong` change size from system to system")
+                .hint(format!("an array: `{item}[{count}]`")))
+        }
+    };
+    let size = bytes.saturating_mul(count as u64);
+    if ![8, 16, 32, 64].contains(&size) {
+        let diag = Diag::error(span, format!("a `vector` is 8, 16, 32 or 64 bytes, and `vector {item}[{count}]` is {size}"))
+            .note("it is one register of the processor, or two or four of them");
+        return Err(match [8u64, 16, 32, 64].iter().find(|fits| **fits > size) {
+            Some(fits) => diag.hint(format!("`vector {item}[{}]`, {fits} bytes", fits / bytes)),
+            None => diag,
+        });
+    }
+    Ok(Ty::Vector(Box::new(item), count))
+}
+
 fn resolve_type(ty: &TypeExpr, names: &Names, allow_void: bool) -> Res<Ty> {
     // `std.List<int>`, `std.StreamReader`: the language's type, also where the program has a
     // type of that name (choice 2251).
@@ -3030,7 +3068,28 @@ fn resolve_type(ty: &TypeExpr, names: &Names, allow_void: bool) -> Res<Ty> {
         }
         resolved = atomic_of(resolved, ty.span)?;
     }
-    for suffix in &ty.suffixes {
+    // `vector byte[16]`: the first count makes the vector, and no other count follows (2413).
+    let mut suffixes = &ty.suffixes[..];
+    if ty.vector {
+        let (count, rest) = match suffixes.split_first() {
+            Some((Suffix::Array(count), rest)) => (*count, rest),
+            Some((Suffix::Named(written, at), rest)) => (named_size(written, *at, names)?, rest),
+            _ => {
+                return Err(Diag::error(ty.span, "`vector` is written in front of an array of numbers with its count")
+                    .hint("`vector float[4]`: four `float` in 16 bytes"))
+            }
+        };
+        if ty.atomic.is_some() {
+            return Err(Diag::error(ty.span, "a `vector` is not atomic: it is read and written as one value of C, not as one step every task sees"));
+        }
+        if rest.iter().any(|suffix| matches!(suffix, Suffix::Array(_) | Suffix::Named(..) | Suffix::Slice)) {
+            return Err(Diag::error(ty.span, "a `vector` is one count of numbers: whether more counts make an array of vectors or a vector of arrays would not show")
+                .hint("an array of vectors with an alias: `alias Block = vector byte[16]`, then `Block[4]`; or a `List<vector ...>`"));
+        }
+        resolved = vector_of(resolved, count, ty.span)?;
+        suffixes = rest;
+    }
+    for suffix in suffixes {
         if *suffix == Suffix::Nullable {
             if raw > 0 {
                 return Err(Diag::error(ty.span, "a raw pointer can be `null` already, so it is not written with `?`")
@@ -3308,6 +3367,7 @@ fn not_const_type(ty: &Ty, top: bool, structs: &HashMap<String, StructInfo>, enu
         Ty::Str if top => None,
         Ty::Str => Some("a text inside an array, a struct or an enum is not in a const yet".to_string()),
         Ty::Array(item, _) => not_const_type(item, false, structs, enums, copyable),
+        Ty::Vector(..) => Some("a `vector` is made from an array when the program runs: keep the array in the const, and cast it where it is used".to_string()),
         Ty::Struct(name) => {
             let info = &structs[name];
             if info.shape.union {
@@ -3910,7 +3970,7 @@ fn endian_hint(name: &str, from: bool) -> Option<&'static str> {
 /// the order of an enum with numbers that writes none.
 fn number_compare(decl: &EnumDecl, numbers: IntTy) -> Func {
     let span = decl.name_span;
-    let ty = |mode: Option<Mode>, name: &str| TypeExpr { mode, holder: None, checked: false, locked: false, atomic: None, raw: 0, name: name.to_string(), args: Vec::new(), suffixes: Vec::new(), span };
+    let ty = |mode: Option<Mode>, name: &str| TypeExpr { mode, holder: None, checked: false, locked: false, atomic: None, raw: 0, vector: false, name: name.to_string(), args: Vec::new(), suffixes: Vec::new(), span };
     let expr = |kind: ExprKind| Expr { kind, span, ty: Ty::Void, moved: false };
     let number = |name: &str| expr(ExprKind::Cast { ty: Ty::Int(numbers), expr: Box::new(expr(ExprKind::Var(name.to_string()))) });
     let compared = expr(ExprKind::Method { recv: Box::new(number("this")), name: "compare".to_string(), name_span: span, args: vec![number("other")], callee: Callee::Plain });
@@ -8023,6 +8083,7 @@ impl<'a> Checker<'a> {
                                 let text = &self.src[place.start..place.end];
                                 diag.hint(format!("the numbers from 0 up to it: `for {var} in 0..{text}`"))
                             }
+                            Ty::Vector(..) => vector_hint(diag, inner, &self.src[iter.span.start..iter.span.end]),
                             _ => diag,
                         });
                     }
@@ -9375,7 +9436,7 @@ impl<'a> Checker<'a> {
             if let (ExprKind::Var(name), false) = (&base.kind, suffixes.is_empty()) {
                 let is_type = Ty::from_name(name).is_some() || self.names.full(name, base.span)?.is_some_and(|full| self.names.kinds.contains_key(&full));
                 if self.find(name).is_none() && name != "this" && is_type {
-                    let ty = TypeExpr { mode: None, holder: None, checked: false, locked: false, atomic: None, raw: 0, name: name.clone(), args: Vec::new(), suffixes, span };
+                    let ty = TypeExpr { mode: None, holder: None, checked: false, locked: false, atomic: None, raw: 0, vector: false, name: name.clone(), args: Vec::new(), suffixes, span };
                     expr.kind = ExprKind::Array { ty, args: Vec::new(), items: None };
                     return Ok(None);
                 }
@@ -10200,6 +10261,26 @@ impl<'a> Checker<'a> {
 
     fn expr_untyped(&mut self, expr: &mut Expr, expected: Option<&Ty>) -> Res<Ty> {
         let span = expr.span;
+        // `(Block)items` with `alias Block = vector byte[16]`: the cast of a vector below.
+        if let ExprKind::Cast { ty: ty @ Ty::Struct(_), .. } = &mut expr.kind {
+            let Ty::Struct(written) = &*ty else { unreachable!("matched") };
+            let target = match self.names.full(written, span) {
+                Ok(Some(full)) => self.alias_target(&full, span).ok().flatten(),
+                _ => None,
+            };
+            if let Some(target @ (Ty::Vector(..) | Ty::Array(..))) = target {
+                *ty = target;
+            }
+        }
+        // `(vector byte[16])items`, `(byte[16])v`: read as a cast with `raw` is, a cast of its
+        // own from here on (2414).
+        if let ExprKind::RawCast { ty, .. } = &expr.kind {
+            if ty.vector || (ty.raw == 0 && ty.mode.is_none() && ty.holder.is_none() && matches!(ty.suffixes.last(), Some(Suffix::Array(_) | Suffix::Named(..)))) {
+                let target = resolve_type(ty, self.names, false)?;
+                let ExprKind::RawCast { expr: inner, .. } = std::mem::replace(&mut expr.kind, ExprKind::Null) else { unreachable!("matched") };
+                expr.kind = ExprKind::Cast { ty: target, expr: inner };
+            }
+        }
         // `read Masks`: a const array, struct or enum is lent already, for the whole run.
         // `ref Masks` would change it.
         if let ExprKind::Borrow { mutable, expr: inner } = &mut expr.kind {
@@ -10725,6 +10806,28 @@ impl<'a> Checker<'a> {
                 Ok(Ty::Bool)
             }
             ExprKind::Binary(op, left, right) => self.binary(*op, left, right, expected, span),
+            ExprKind::Cast { ty, expr: operand } if matches!(ty, Ty::Vector(..) | Ty::Array(..)) => {
+                // The array a vector is made from has its items and count, and the other way.
+                let from = match &*ty {
+                    Ty::Vector(item, count) => Ty::Array(item.clone(), *count),
+                    Ty::Array(item, count) => Ty::Vector(item.clone(), *count),
+                    _ => unreachable!("matched"),
+                };
+                let found = self.operand(operand, Some(&from))?;
+                let given = found.strip_borrow().clone();
+                if given != from {
+                    let text = self.src[operand.span.start..operand.span.end].trim();
+                    let diag = Diag::error(operand.span, format!("a cast to `{ty}` is made from a `{from}`, and this is a `{given}`"));
+                    return Err(match (&*ty, &given) {
+                        (Ty::Array(..), Ty::Array(..)) => diag.note("a cast to an array turns a `vector` into its items; an array is copied as it is"),
+                        (Ty::Vector(..), Ty::Vector(..)) => diag.note("a `vector` changes to another one through the arrays: the items are the same numbers of C"),
+                        (Ty::Vector(..), Ty::List(_)) => diag.hint(format!("an array of the items first: `{from}` from the list, with `copyFrom`")),
+                        _ => diag.note(format!("`{text}` is not an array of the same items and count")),
+                    });
+                }
+                self.coerce(operand, found, &given)?;
+                Ok(ty.clone())
+            }
             ExprKind::Cast { ty, expr: operand } => {
                 // `(Big)n`: an alias of a number type, or of `char`, casts as its type does.
                 if let Ty::Struct(written) = &*ty {
@@ -11321,6 +11424,7 @@ impl<'a> Checker<'a> {
             Ty::Nullable(_) => Err(Diag::error(span, format!("this is `{ty}` and may be `null`; an index needs a value"))
                 .hint("test it first with `is not null`, or give a fallback with `??`")),
             Ty::Fmt => Err(Diag::error(span, "`$\"...\"` is not a `string` and cannot be indexed").hint("add `.toString()` first")),
+            vector @ Ty::Vector(..) => Err(vector_hint(Diag::error(span, format!("`{vector}` cannot be indexed")), vector, &self.src[span.start..span.end])),
             other => Err(Diag::error(span, format!("`{other}` cannot be indexed"))
                 .note("an index is written on a `string` (one byte), a `List`, an array, a slice and a `HashMap`")),
         }
@@ -12739,6 +12843,11 @@ impl<'a> Checker<'a> {
                 return Err(self.locked_outside(side.span));
             }
         }
+        // A vector has no operations (2414).
+        if let Some(side) = [&*left, &*right].into_iter().find(|side| matches!(peel(&side.ty), Ty::Vector(..))) {
+            let diag = Diag::error(span, format!("operator `{}` is not defined for `{left_ty}` and `{right_ty}`", op.symbol()));
+            return Err(vector_hint(diag, peel(&side.ty), &self.src[side.span.start..side.span.end]));
+        }
         // An atomic value is read with `load`, and changed in one step by its methods.
         if let Some(side) = [&*left, &*right].into_iter().find(|side| matches!(peel(&side.ty), Ty::Atomic(_))) {
             let text = &self.src[side.span.start..side.span.end];
@@ -13205,6 +13314,7 @@ impl<'a> Checker<'a> {
                 Err(Diag::error(span, format!("an `{inner}` is not written as text: another task may change it while it is written"))
                     .hint(format!("read it first: `{text}.load()`")))
             }
+            vector @ Ty::Vector(..) => Err(vector_hint(Diag::error(span, format!("a `{vector}` value cannot be written as text")), vector, &self.src[span.start..span.end])),
             other => Err(Diag::error(span, format!("a `{other}` value cannot be written as text"))),
         }
     }
@@ -16886,6 +16996,9 @@ impl<'a> Checker<'a> {
             }
             _ => {
                 let diag = Diag::error(name_span, format!("type `{target}` has no method `{name}`"));
+                if let Ty::Vector(..) = target {
+                    return Err(vector_hint(diag, target, &self.src[recv.span.start..recv.span.end]));
+                }
                 if matches!(target, Ty::Int(_)) && (FRACTIONAL.contains(&name) || FLOAT_ONE.contains(&name)) {
                     let text = &self.src[recv.span.start..recv.span.end];
                     let given = if matches!(name, "atan2" | "pow" | "fusedMultiplyAdd" | "hypot" | "copySign" | "ieeeRemainder" | "scaleByPowerOfTwo") { "..." } else { "" };
@@ -18104,12 +18217,28 @@ fn foreign_sig(func: &Func, sig: &FuncSig, structs: &HashMap<String, StructInfo>
     foreign_lib(foreign)?;
     let c_name = short_name(&func.name);
     let char_hint = |diag: Diag| diag.note("a `char` of SG is a Unicode character of 32 bits, and a `char` of C is a byte").hint("`byte`, or `sbyte` for a C `char` that is signed");
+    // A C file is compiled with the program, so its function sees its own struct, which C
+    // holds apart from the one of SG even when the fields are the same. A library is compiled
+    // apart, and sg writes its prototype, so a plain struct goes by value there.
+    if let Some(file) = &foreign.file {
+        let by_value = func.params.iter().zip(&sig.params).map(|(param, ty)| (param.ty.span, ty)).chain([(func.ret.span, &sig.ret)]).find(|(_, ty)| matches!(ty, Ty::Struct(_)));
+        if let Some((span, ty)) = by_value {
+            let gives = span == func.ret.span;
+            let what = if gives { format!("the C function `{c_name}` of `{file}` cannot give a `{ty}`") } else { format!("the C function `{c_name}` of `{file}` cannot take a `{ty}`") };
+            return Err(Diag::error(span, what)
+                .note(format!("`{file}` is compiled with the program, and its own struct is another type to C than `{ty}` of SG, even with the same fields"))
+                .hint(if gives { format!("let C fill one that SG lends: `ref {ty}`, which C takes as a pointer to its struct") } else { format!("lend it: `read {ty}`, which C takes as a `const` pointer to its struct") }));
+        }
+    }
     for ((param, ty), written) in func.params.iter().zip(&sig.params).zip(&func.params) {
         let fine = match ty {
             Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Raw(_) | Ty::CFunc(..) => true,
             Ty::Read(inner) if **inner == Ty::CString => true,
             Ty::Read(inner) | Ty::Ref(inner) => not_plain(inner, structs).is_none() && !matches!(**inner, Ty::Array(..)),
             Ty::Struct(_) => not_plain(ty, structs).is_none(),
+            // A vector goes by value to a library and to a C file: the file writes it with
+            // the same items and count, `uint8x16_t` or a `vector_size` of its own (2416).
+            Ty::Vector(..) => true,
             _ => false,
         };
         if fine {
@@ -18129,11 +18258,11 @@ fn foreign_sig(func: &Func, sig: &FuncSig, structs: &HashMap<String, StructInfo>
                 Some(part) => diag.note(format!("it holds a `{part}`, which is not plain data: C gets numbers, `bool`, raw pointers, and arrays and structs of them")),
                 None => diag,
             },
-            _ => diag.note("C takes integers, `float`, `double`, `bool`, `raw T`, plain structs, `ref T` and `read T` of plain data, and `read CString`"),
+            _ => diag.note("C takes integers, `float`, `double`, `bool`, `raw T`, plain structs, vectors, `ref T` and `read T` of plain data, and `read CString`"),
         };
         return Err(diag);
     }
-    let fine = matches!(sig.ret, Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Void | Ty::Raw(_) | Ty::CFunc(..)) || (matches!(sig.ret, Ty::Struct(_)) && not_plain(&sig.ret, structs).is_none());
+    let fine = matches!(sig.ret, Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Void | Ty::Raw(_) | Ty::CFunc(..) | Ty::Vector(..)) || (matches!(sig.ret, Ty::Struct(_)) && not_plain(&sig.ret, structs).is_none());
     if !fine {
         let diag = Diag::error(func.ret.span, format!("the C function `{c_name}` cannot give a `{}`", sig.ret));
         return Err(match &sig.ret {
@@ -18154,7 +18283,7 @@ fn foreign_sig(func: &Func, sig: &FuncSig, structs: &HashMap<String, StructInfo>
 /// `bool`, a raw pointer, a pointer to a function of C, or a struct of plain data.
 fn c_value(ty: &Ty, structs: &HashMap<String, StructInfo>) -> bool {
     match ty {
-        Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Raw(_) | Ty::CFunc(..) => true,
+        Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Raw(_) | Ty::CFunc(..) | Ty::Vector(..) => true,
         Ty::Struct(_) => not_plain(ty, structs).is_none(),
         _ => false,
     }
@@ -18279,7 +18408,7 @@ fn c_value_error(diag: Diag, ty: &Ty, structs: &HashMap<String, StructInfo>) -> 
 /// is numbers, `bool`, `char`, raw pointers, and arrays and structs of them.
 fn not_plain(ty: &Ty, structs: &HashMap<String, StructInfo>) -> Option<Ty> {
     match ty {
-        Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char | Ty::Raw(_) | Ty::CFunc(..) => None,
+        Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char | Ty::Raw(_) | Ty::CFunc(..) | Ty::Vector(..) => None,
         Ty::Array(item, _) | Ty::Atomic(item) => not_plain(item, structs),
         Ty::Struct(name) if structs.get(name).is_some_and(|info| info.disposable || info.opaque) => Some(ty.clone()),
         Ty::Struct(name) => structs.get(name).and_then(|info| info.fields.iter().find_map(|(_, field)| not_plain(field, structs))),
@@ -18449,7 +18578,7 @@ fn layout_rules(prog: &Program, structs: &HashMap<String, StructInfo>) -> Res<()
 /// `bool` (but a bit field of one), a `char`, a raw pointer or a `CFunc`.
 fn not_any_bits(ty: &Ty, structs: &HashMap<String, StructInfo>) -> Option<Ty> {
     match ty {
-        Ty::Int(_) | Ty::Float(_) => None,
+        Ty::Int(_) | Ty::Float(_) | Ty::Vector(..) => None,
         Ty::Array(item, _) => not_any_bits(item, structs),
         Ty::Struct(name) => {
             let info = &structs[name];
@@ -18466,6 +18595,7 @@ fn not_any_bits(ty: &Ty, structs: &HashMap<String, StructInfo>) -> Option<Ty> {
 fn holds_aligned(ty: &Ty, plain: &crate::raw::PlainTypes) -> Option<String> {
     match ty {
         Ty::Array(item, _) => holds_aligned(item, plain),
+        Ty::Vector(..) => Some(format!("{ty}`, which is aligned to its size, as every `vector")),
         Ty::Struct(name) if plain[name].align > 0 => Some(format!("{}`, which is `align(N)", short_name(name))),
         Ty::Struct(name) if plain[name].aligns.iter().any(|align| *align > 0) => Some(format!("{}`, which has a field that is `align(N)", short_name(name))),
         Ty::Struct(name) => plain[name].fields.iter().find_map(|field| holds_aligned(field, plain)),

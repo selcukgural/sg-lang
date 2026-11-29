@@ -1,0 +1,5 @@
+// A vector is no key of a map.
+void main() {
+    var seen = HashSet<vector int[4]>()
+    _ = seen
+}

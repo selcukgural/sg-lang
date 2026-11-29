@@ -1,0 +1,6 @@
+// A vector has no arithmetic: a library of C does it (choice 2414).
+void main() {
+    var a = (vector int[4])int[4]
+    var b = a + a
+    _ = b
+}

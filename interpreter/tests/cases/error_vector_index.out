@@ -1,0 +1,6 @@
+error: `vector byte[16]` cannot be indexed
+  a `vector` has no operations of its own: a library of C gives those of the processor
+  --> error_vector_index.sg:4:11
+ 4 |     print(v[0])
+   |           ^
+  hint: its items as an array: `((byte[16])v)`

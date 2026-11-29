@@ -1,0 +1,5 @@
+error: a cast to `byte[16]` is made from a `vector byte[16]`, and this is a `byte[16]`
+  a cast to an array turns a `vector` into its items; an array is copied as it is
+  --> error_vector_cast_array.sg:4:23
+ 4 |     var b = (byte[16])a
+   |                       ^

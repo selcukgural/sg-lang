@@ -339,6 +339,10 @@ pub enum Ty {
     Formatter,
     /// `T[N]`: a fixed number of items, kept where the value is.
     Array(Box<Ty>, usize),
+    /// `vector T[N]`: the items of a `T[N]` of numbers as one vector of C, 8, 16, 32 or 64
+    /// bytes, aligned to its size (choices 2408, 2413-2419). It has no operations: it is made
+    /// from a `T[N]` and turned back into one by a cast, and goes to C by value.
+    Vector(Box<Ty>, usize),
     /// `T[]`: the items a slice looks at. Only ever behind `read` or `ref`.
     Slice(Box<Ty>),
     /// What `text.chars()`, `text.split(...)` and the others give: it borrows the text.
@@ -435,6 +439,7 @@ impl Ty {
         match self {
             Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char | Ty::Fmt | Ty::Void | Ty::Never | Ty::Null | Ty::Read(_) | Ty::Ref(_) | Ty::Func(..) | Ty::CFunc(..) | Ty::Raw(_) => true,
             Ty::Nullable(inner) | Ty::Array(inner, _) => inner.is_copyable(declared),
+            Ty::Vector(..) => true,
             Ty::Result(ok, error) => ok.is_copyable(declared) && error.is_copyable(declared),
             Ty::Struct(name) | Ty::Enum(name) => declared.contains(name),
             Ty::Str | Ty::Ptr(_) | Ty::Shared(..) | Ty::Weak(..) | Ty::Formatter | Ty::List(_) | Ty::Map(..) | Ty::Set(_) | Ty::Entry(..) | Ty::Slice(_) | Ty::TextIter(_) | Ty::Reader(_) | Ty::Writer | Ty::Locked(_) | Ty::Atomic(_) | Ty::Task(_) | Ty::Group | Ty::Channel(_) | Ty::Sender(_) | Ty::Source | Ty::Token | Ty::Listener(_) | Ty::Socket(_) | Ty::CString => false,
@@ -485,6 +490,7 @@ impl fmt::Display for Ty {
                 write!(f, "{ret}>")
             }
             Ty::Entry(key, value) => write!(f, "entry of HashMap<{key}, {value}>"),
+            Ty::Vector(item, length) => write!(f, "vector {item}[{length}]"),
             // `int[3][4]`: the counts outermost first, as written (2391).
             Ty::Array(..) | Ty::Slice(_) => {
                 let (mut base, mut counts) = (self, String::new());
@@ -501,7 +507,11 @@ impl fmt::Display for Ty {
                         _ => break,
                     }
                 }
-                write!(f, "{base}{counts}")
+                match base {
+                    // An array of vectors, named with an alias: `(vector byte[16])[4]`.
+                    Ty::Vector(..) => write!(f, "({base}){counts}"),
+                    _ => write!(f, "{base}{counts}"),
+                }
             }
             Ty::TextIter(kind) => f.write_str(kind.name()),
             Ty::Reader(_) => f.write_str("StreamReader"),

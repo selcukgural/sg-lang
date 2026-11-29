@@ -1,0 +1,5 @@
+// A const holds the array, not the vector made from it (choice 2414).
+const vector byte[8] Mask = (vector byte[8])byte[8](1)
+
+void main() {
+}

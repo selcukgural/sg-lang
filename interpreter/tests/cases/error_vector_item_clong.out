@@ -1,0 +1,6 @@
+error: a `vector` holds numbers, and `CLong` is not one
+  its items are integers of a size of their own, `float` or `double`; `CLong` and `CULong` change size from system to system
+  --> error_vector_item_clong.sg:2:11
+ 2 | void take(vector CLong[2] v) {
+   |           ^^^^^^^^^^^^^^^
+  hint: an array: `CLong[2]`

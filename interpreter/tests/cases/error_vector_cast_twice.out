@@ -1,0 +1,5 @@
+error: a cast to `vector int[4]` is made from an `int[4]`, and this is a `vector byte[16]`
+  a `vector` changes to another one through the arrays: the items are the same numbers of C
+  --> error_vector_cast_twice.sg:4:28
+ 4 |     var w = (vector int[4])v
+   |                            ^

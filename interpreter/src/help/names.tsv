@@ -44,6 +44,7 @@ union	keyword	Keywords	a type whose fields all lie in the same bytes; it holds o
 unsafe	keyword	Keywords	marks code the checker cannot follow: raw memory, calls of C, the fields of a union	unsafe	https://sg-lang.org/reference/unsafe
 use	keyword	Keywords	brings the public names of a module into a file, to be written without the module in front	use	https://sg-lang.org/reference/use
 var	keyword	Keywords	declares a variable; its type comes from its value	var	https://sg-lang.org/reference/var
+vector	keyword	Keywords	vector byte[16] holds the items of an array of numbers as one vector of C, aligned to its size, for the instructions of SIMD in a library of C	vector	https://sg-lang.org/reference/vector
 weak	keyword	Keywords	weak T: a look at a shared value that does not keep it alive; share asks for an owner	weak	https://sg-lang.org/reference/weak
 when	keyword	Keywords	adds a condition to an arm of a match, or makes a lock block wait until one holds	when	https://sg-lang.org/reference/when
 while	keyword	Keywords	repeats a block as long as a condition holds	while	https://sg-lang.org/reference/while

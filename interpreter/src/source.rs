@@ -386,7 +386,7 @@ fn is_module_name(name: &str) -> bool {
 
 /// The words in front of a name that do not declare it: `share x`, `await t`, `lock x as c`.
 const NOT_DECLARING: &[&str] = &[
-    "share", "weak", "shared", "checked", "locked", "lock", "await", "async", "raw", "unsafe", "extern", "export", "atomic", "const", "static", "alias", "using", "not", "when", "take",
+    "share", "weak", "shared", "checked", "locked", "lock", "await", "async", "raw", "unsafe", "extern", "export", "atomic", "vector", "const", "static", "alias", "using", "not", "when", "take",
 ];
 
 /// The variables declared so far in the blocks open at a point of a file, as far as the words

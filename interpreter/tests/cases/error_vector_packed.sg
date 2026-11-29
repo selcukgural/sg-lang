@@ -1,0 +1,8 @@
+// A packed struct holds no vector, which is aligned to its size.
+packed struct Header {
+    byte kind
+    vector float[4] lanes
+}
+
+void main() {
+}

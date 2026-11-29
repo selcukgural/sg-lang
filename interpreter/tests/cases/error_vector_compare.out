@@ -1,0 +1,6 @@
+error: operator `==` is not defined for `vector int[4]` and `vector int[4]`
+  a `vector` has no operations of its own: a library of C gives those of the processor
+  --> error_vector_compare.sg:5:11
+ 5 |     print(a == b)
+   |           ^^^^^^
+  hint: its items as an array: `((int[4])a)`

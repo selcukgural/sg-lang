@@ -1,0 +1,5 @@
+// A vector is 8, 16, 32 or 64 bytes (choice 2413).
+void main() {
+    var v = (vector byte[12])byte[12]
+    _ = v
+}

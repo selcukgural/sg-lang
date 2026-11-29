@@ -576,6 +576,11 @@ pub fn layout_for(ty: &Ty, plain: &PlainTypes, abi: Abi) -> (usize, usize) {
             let (size, align) = layout_for(item, plain, abi);
             (size * length, align)
         }
+        // A vector of C is aligned to its size (2415).
+        Ty::Vector(item, length) => {
+            let (size, _) = layout_for(item, plain, abi);
+            (size * length, size * length)
+        }
         Ty::Struct(name) => {
             let shape = shape_for(name, plain, abi);
             (shape.size, shape.align)

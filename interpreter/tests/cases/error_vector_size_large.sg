@@ -1,0 +1,5 @@
+// No vector is larger than 64 bytes (choice 2413).
+void main() {
+    var v = (vector double[16])double[16]
+    _ = v
+}

@@ -1,0 +1,99 @@
+// `vector T[N]` (choices 2408, 2413-2419): the items of an array of numbers as one vector of C,
+// aligned to its size. It has no operations: a cast makes it from an array and turns it back,
+// and it is copied, kept in fields, lists, arrays and `shared` values, and given and returned.
+alias Block = vector byte[16]
+alias Quad = vector float[4]
+
+struct Particle : Copyable {
+    byte kind
+    Quad place
+    vector double[8] weights
+}
+
+const int Lanes = 4
+
+// What a library of SG would write around a vector: the work on the array, a cast each way.
+Quad scaled(Quad v, float by) {
+    var items = (float[4])v
+    for i in 0..4 {
+        items[i] *= by
+    }
+    return (Quad)items
+}
+
+Block? maybe(bool give, Block b) {
+    if give {
+        return b
+    }
+    return null
+}
+
+Result<vector int[2], string> pair(int a, int b) {
+    if a > b {
+        return Error("not in order")
+    }
+    return Ok((vector int[2])int[2] { a, b })
+}
+
+void main() {
+    // Every size and kind of number.
+    var b = (Block)byte[16] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 255 }
+    vector sbyte[8] s8 = (vector sbyte[8])sbyte[8](-128)
+    vector ushort[16] u16 = (vector ushort[16])ushort[16](65535)
+    vector long[8] l64 = (vector long[8])long[8](-9223372036854775807 - 1)
+    vector nuint[4] n = (vector nuint[4])nuint[4](7)
+    vector float[Lanes] q = (vector float[Lanes])float[Lanes] { 0.5, -0.0, 1e38, -1e-38 }
+    var back = (byte[16])b
+    print($"{back[0]} {back[15]} {((sbyte[8])s8)[7]} {((ushort[16])u16)[15]} {((long[8])l64)[0]} {((nuint[4])n)[3]}")
+    var qa = (float[4])q
+    print($"{qa[0]} {qa[1]} {qa[2]} {qa[3]}")
+    print($"{Memory.sizeOf<Block>()} {Memory.alignOf<Block>()} {Memory.sizeOf<vector sbyte[8]>()} {Memory.alignOf<vector sbyte[8]>()} {Memory.alignOf<vector ushort[16]>()} {Memory.alignOf<vector long[8]>()}")
+    print($"{Memory.sizeOf<Particle>()} {Memory.alignOf<Particle>()}")
+
+    // A copy is a value of its own.
+    var c = b
+    var items = (byte[16])c
+    items[0] = 100
+    c = (Block)items
+    print($"{((byte[16])b)[0]} {((byte[16])c)[0]}")
+
+    // In a struct, given to a function and back.
+    var p = Particle { kind = 1, place = (Quad)float[4] { 1.0, 2.0, 3.0, 4.0 }, weights = (vector double[8])double[8](0.25) }
+    var moved = p
+    moved.place = scaled(moved.place, 2.5)
+    var at = (float[4])moved.place
+    var was = (float[4])p.place
+    print($"{at[0]} {at[3]} {was[3]} {((double[8])moved.weights)[7]}")
+
+    // In a list, an array, a `T?`, a `Result` and a `shared` value.
+    var list = List<vector double[8]>()
+    for k in 0..20 {
+        list.add((vector double[8])double[8]((double)k))
+    }
+    _ = list.removeLast()
+    print($"{list.length()} {((double[8])list[3])[0]} {((double[8])list[18])[7]}")
+    Block[3] row = Block[3](b)
+    row[1] = c
+    print($"{((byte[16])row[1])[0]} {((byte[16])row[2])[0]}")
+    match maybe(true, b) {
+        null => print("none")
+        var got => print(((byte[16])got)[1])
+    }
+    print(maybe(false, b) is null)
+    match pair(3, 4) {
+        Ok(v) => print(((int[2])v)[1])
+        Error(why) => print(why)
+    }
+    match pair(5, 4) {
+        Ok(v) => print(((int[2])v)[1])
+        Error(why) => print(why)
+    }
+    shared Particle held = new shared p
+    print(((float[4])held.place)[2])
+
+    // A `read` array gives its items to a vector, and a vector lent is cast as itself.
+    var lent = read back
+    var fromLent = (Block)lent
+    var look = read fromLent
+    print(((byte[16])look)[15])
+}

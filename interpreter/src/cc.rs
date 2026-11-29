@@ -43,6 +43,13 @@ pub enum Judged {
 
 /// The flags of C after `--` judged together, so that a flag and the word after it (`-D SG_X`,
 /// `-z execstack`, `-Xlinker execstack`) are seen as one.
+/// The first flag of C that takes away the registers of SIMD, where a `vector` lives (choice
+/// 2417): a kernel's code is often built so, since the kernel does not keep those registers.
+pub fn no_simd_flag(flags: &[String]) -> Option<&str> {
+    const NO_SIMD: &[&str] = &["-mgeneral-regs-only", "-mno-sse", "-mno-sse2", "-msoft-float", "-mfloat-abi=soft"];
+    flags.iter().map(String::as_str).find(|flag| NO_SIMD.contains(flag))
+}
+
 pub fn judge_flags(flags: &[String]) -> Judged {
     const FRACTIONS: &[&str] = &[
         "-ffast-math",

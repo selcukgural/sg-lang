@@ -1,0 +1,5 @@
+// A vector has no index: its items are read through the array (choice 2414).
+void main() {
+    var v = (vector byte[16])byte[16]
+    print(v[0])
+}
