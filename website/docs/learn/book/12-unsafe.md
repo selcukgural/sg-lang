@@ -113,7 +113,8 @@ It prints:
 
 `(raw byte)p` reads the same memory as another type, `Memory.copy(source, target, count)` copies items (also
 when the two overlap), and `Memory.readUnaligned(p)` and `Memory.writeUnaligned(p, v)` reach an item at an
-address that is not aligned for its type. `Memory.sizeOf<T>()` and `Memory.alignOf<T>()` give what C has.
+address that is not aligned for its type. `Memory.sizeOf<T>()` and `Memory.alignOf<T>()` give what C has,
+and `Memory.offsetOf<Point>(y)` the byte a field starts at (4 here; `header.length` goes through a field).
 `Memory.free` also gives back memory that C allocated with `malloc`.
 
 `Memory.reallocate(p, oldCount, newCount)` makes a block hold another count of items, as C's `realloc` does,

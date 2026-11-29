@@ -2932,7 +2932,37 @@ impl<'a> Parser<'a> {
                 self.expect(Tok::Gt, "`>`")?;
                 self.expect(Tok::LParen, "`(`")?;
                 self.expect(Tok::RParen, "`)`")?;
-                let kind = ExprKind::SizeOf { item, align: name == "alignOf", of: Ty::Void };
+                let kind = ExprKind::SizeOf { item, align: name == "alignOf", of: Ty::Void, path: Box::new([]) };
+                expr = Expr { ty: Ty::Void, moved: false, kind, span: Span::new(start, self.prev_end()) };
+                continue;
+            }
+            // `Memory.offsetOf<Header>(length)`, `Memory.offsetOf<Packet>(header.length)`: where a
+            // field lies, a path of field names (choices 2363, 2364).
+            if name == "offsetOf" && *self.peek() == Tok::Lt && is_memory(&expr) {
+                let start = expr.span.start;
+                self.bump();
+                let item = self.type_expr()?;
+                self.expect(Tok::Gt, "`>`")?;
+                self.expect(Tok::LParen, "`(`")?;
+                let mut path = Vec::new();
+                loop {
+                    let (field, span) = self.ident("the name of a field").map_err(|diag| diag.hint(format!("`Memory.offsetOf<{}>(field)`", item.name)))?;
+                    let mut indexed = None;
+                    if *self.peek() == Tok::LBracket {
+                        let at = self.span().start;
+                        self.bump();
+                        self.expr()?;
+                        self.expect(Tok::RBracket, "`]`")?;
+                        indexed = Some(Span::new(at, self.prev_end()));
+                    }
+                    path.push(FieldStep { name: field, span, indexed, owner: String::new(), index: 0 });
+                    if *self.peek() != Tok::Dot {
+                        break;
+                    }
+                    self.bump();
+                }
+                self.expect(Tok::RParen, "`)`")?;
+                let kind = ExprKind::SizeOf { item, align: false, of: Ty::Void, path: path.into_boxed_slice() };
                 expr = Expr { ty: Ty::Void, moved: false, kind, span: Span::new(start, self.prev_end()) };
                 continue;
             }

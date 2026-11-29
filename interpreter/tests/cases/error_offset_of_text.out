@@ -1,0 +1,6 @@
+error: `Memory.offsetOf` takes a type of plain data, and `Person` is not
+  it holds a `string`
+  plain data is laid out as C lays it out, so its size is that of C; the size of another value is not part of the language
+  --> error_offset_of_text.sg:8:27
+ 8 |     print(Memory.offsetOf<Person>(name))
+   |                           ^^^^^^

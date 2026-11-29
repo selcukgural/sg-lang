@@ -1,0 +1,5 @@
+error: `Memory.offsetOf` names fields, not items of an array
+  --> error_offset_of_index.sg:9:40
+ 9 |     print(Memory.offsetOf<Packet>(ports[i + 1]))
+   |                                        ^^^^^^^
+  hint: `Memory.offsetOf<Packet>(ports) + (i + 1) * Memory.sizeOf<ushort>()`

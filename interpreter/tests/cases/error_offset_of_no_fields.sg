@@ -1,0 +1,9 @@
+// A path goes through structs and unions only.
+struct Header {
+    ushort tag
+    uint length
+}
+
+void main() {
+    print(Memory.offsetOf<Header>(length.low))
+}

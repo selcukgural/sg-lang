@@ -1,0 +1,9 @@
+// A struct that holds a text is not plain data: C does not lay it out.
+struct Person {
+    int age
+    string name
+}
+
+void main() {
+    print(Memory.offsetOf<Person>(name))
+}

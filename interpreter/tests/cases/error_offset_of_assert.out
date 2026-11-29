@@ -1,0 +1,6 @@
+error: const assert failed: length follows the tag
+  left:  4
+  right: 1
+  --> error_offset_of_assert.sg:7:14
+ 7 | const assert(Memory.offsetOf<Header>(length) == 1, "length follows the tag")
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

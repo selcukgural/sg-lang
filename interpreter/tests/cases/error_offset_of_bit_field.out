@@ -1,0 +1,5 @@
+error: `length` is a bit field, and a bit field has no address: it need not start at a byte
+  `Memory.offsetOf` gives the byte a field starts at
+  --> error_offset_of_bit_field.sg:8:34
+ 8 |     print(Memory.offsetOf<Flags>(length))
+   |                                  ^^^^^^

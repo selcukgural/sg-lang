@@ -676,6 +676,8 @@ const RUNTIME: &str = r#"#ifndef SG_FREESTANDING
 #include <math.h>
 #include <stdarg.h>
 #include <stdbool.h>
+/* `offsetof`, which `Memory.offsetOf` is: glibc's other headers do not bring it, macOS's do. */
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -18171,6 +18173,11 @@ fn int_name(ty: IntTy) -> &'static str {
     ty.name()
 }
 
+/// The member of C's `offsetof` for the path of `Memory.offsetOf`: `m_header.m_length`.
+fn offset_member(path: &[FieldStep]) -> String {
+    path.iter().map(|step| format!("m_{}", step.name)).collect::<Vec<_>>().join(".")
+}
+
 fn int_ctype(ty: IntTy) -> &'static str {
     match ty {
         IntTy::Sbyte => "int8_t",
@@ -23274,6 +23281,10 @@ impl<'a> Emitter<'a> {
     /// numbers, consts of numbers, the limits of the integer types, operators and casts.
     fn assert_c(&mut self, expr: &Expr, values: &std::collections::BTreeMap<String, (Ty, ConstVal)>) -> Res<String> {
         Ok(match &expr.kind {
+            ExprKind::SizeOf { of, path, .. } if !path.is_empty() => {
+                let ctype = self.ctype(of, expr.span)?;
+                format!("((int64_t)offsetof({ctype}, {}))", offset_member(path))
+            }
             ExprKind::SizeOf { align, of, .. } => {
                 let ctype = self.ctype(of, expr.span)?;
                 format!("((int64_t){}({ctype}))", if *align { "_Alignof" } else { "sizeof" })
@@ -28623,6 +28634,12 @@ impl<'a> Emitter<'a> {
                 Ok(format!("(({ctype}*)sg_raw_alloc({count}, sizeof({ctype}), _Alignof({ctype}), {}, {loc}))", c_string(&item.to_string())))
             }
             // `Memory.sizeOf<T>()`, `Memory.alignOf<T>()`: what the compiler of C has.
+            // `Memory.offsetOf<T>(header.length)`: what the compiler of C has, for the machine it
+            // compiles for.
+            ExprKind::SizeOf { of, path, .. } if !path.is_empty() => {
+                let ctype = self.ctype(of, expr.span)?;
+                Ok(format!("(({})offsetof({ctype}, {}))", int_ctype(IntTy::Nint), offset_member(path)))
+            }
             ExprKind::SizeOf { align, of, .. } => {
                 let ctype = self.ctype(of, expr.span)?;
                 Ok(format!("(({})({}({ctype})))", int_ctype(IntTy::Nint), if *align { "_Alignof" } else { "sizeof" }))

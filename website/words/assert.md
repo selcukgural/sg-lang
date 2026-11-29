@@ -33,8 +33,8 @@ condition is not moved, and can be used after it.
 `name ?? panic("...")`.
 
 `const assert` is checked by the compiler, not when the program runs. It goes at the top of a file or in a
-function, and its condition is made as a const is, with no call; `Memory.sizeOf<T>()` and `Memory.alignOf<T>()`
-are allowed there, and are measured for the machine the program is compiled for. A false one stops the build
+function, and its condition is made as a const is, with no call; `Memory.sizeOf<T>()`, `Memory.alignOf<T>()`
+and `Memory.offsetOf<T>(field)` are allowed there, and are measured for the machine the program is compiled for. A false one stops the build
 with the message, or the condition, and the two sides of a comparison.
 
 ## Examples

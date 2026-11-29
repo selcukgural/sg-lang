@@ -1,0 +1,5 @@
+use layout
+
+void main() {
+    print(Memory.offsetOf<Record>(secret))
+}

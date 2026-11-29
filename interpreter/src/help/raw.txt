@@ -36,6 +36,10 @@ SYNOPSIS
      unsafe Memory.viewRef(p, n)
             the same as a ref T[], to change them
 
+     Memory.sizeOf<T>(), Memory.offsetOf<T>(field)
+            the bytes a T takes, and the byte a field of it starts at, as C
+            has them
+
 DESCRIPTION
      A raw T is an address, as C has it: compiled, it is a T* of C and costs
      what C costs. It owns nothing. Nothing frees what it points at when it
@@ -62,8 +66,11 @@ DESCRIPTION
      nullable, so raw T? is not written.
 
      A raw pointer points at plain data only: numbers, bool, char, raw
-     pointers, and arrays and structs of them, laid out as C lays them out. A
-     string or a List owns memory of its own, so it never lies in raw memory.
+     pointers, and arrays and structs of them, laid out as C lays them out.
+     Memory.sizeOf<T>() gives the bytes a T takes, and
+     Memory.offsetOf<T>(field) the byte a field starts at (header.length goes
+     through a field), for code that reads a struct out of bytes. A string or
+     a List owns memory of its own, so it never lies in raw memory.
 
      Making room, keeping a pointer, copying it, comparing two (p == null, p <
      q) and counting the items between them (q - p) need no unsafe. What

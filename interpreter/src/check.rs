@@ -3323,6 +3323,11 @@ fn constant_only(expr: &Expr, measures: bool) -> Res<()> {
         // without running the program.
         ExprKind::Call { name_span, .. } | ExprKind::Method { name_span, .. } => Err(call_in_const(*name_span)),
         ExprKind::SizeOf { .. } if measures => Ok(()),
+        ExprKind::SizeOf { item, path, .. } if !path.is_empty() => {
+            let names: Vec<&str> = path.iter().map(|step| step.name.as_str()).collect();
+            Err(Diag::error(expr.span, "where a field lies differs from machine to machine, and a const holds the same value on every one")
+                .hint(format!("check it with `const assert(Memory.offsetOf<{}>({}) == ...)`, or find it when the program runs", item.name, names.join("."))))
+        }
         ExprKind::SizeOf { item, align, .. } => Err(Diag::error(expr.span, format!("the {} of a type differs from machine to machine, and a const holds the same value on every one", if *align { "alignment" } else { "size" }))
             .hint(format!("check it with `const assert(Memory.{}<{}>() == ...)`, or find it when the program runs", if *align { "alignOf" } else { "sizeOf" }, item.name))),
         ExprKind::Var(name) => Err(Diag::error(expr.span, format!("`{name}` is a variable, and the value of a const is found when the program is compiled"))),
@@ -5536,6 +5541,53 @@ impl<'a> Checker<'a> {
             return Diag::error(span, format!("`{}` keeps `{member}` to itself: its methods give what it holds", short_name(owner)));
         }
         Diag::error(span, format!("`{member}` is not public: it stays inside the `{}` module", module_of(owner)))
+    }
+
+    /// The path of `Memory.offsetOf<T>(header.length)`: each name a field of the struct or union
+    /// before it that this module sees, none a bit field, none an item of an array (choices 2364
+    /// to 2367). Each step is told which struct holds it and where.
+    fn offset_path(&self, ty: &Ty, path: &mut [FieldStep]) -> Res<()> {
+        let mut at = ty.clone();
+        for step in 0..path.len() {
+            let Ty::Struct(owner) = &at else {
+                let span = path[step].span;
+                return Err(match step {
+                    0 => Diag::error(span, format!("`Memory.offsetOf` takes a struct or a union, and `{at}` has no fields")),
+                    _ => Diag::error(span, format!("`{}` is a `{at}`, which has no fields", path[step - 1].name)),
+                });
+            };
+            let info = &self.structs[owner];
+            let name = path[step].name.clone();
+            let Some(index) = info.fields.iter().position(|(field, _)| *field == name) else {
+                let diag = Diag::error(path[step].span, format!("`{owner}` has no field `{name}`"));
+                return Err(match nearest(&name, info.fields.iter().map(|(field, _)| field.as_str())) {
+                    Some(close) => diag.hint(format!("`{close}`")),
+                    None => diag,
+                });
+            };
+            if !info.open[index] && !self.inside(owner) {
+                return Err(self.not_public(&name, owner, path[step].span));
+            }
+            if info.shape.bits.get(index).copied().flatten().is_some() {
+                return Err(Diag::error(path[step].span, format!("`{name}` is a bit field, and a bit field has no address: it need not start at a byte"))
+                    .note("`Memory.offsetOf` gives the byte a field starts at"));
+            }
+            let field_ty = info.fields[index].1.clone();
+            if let Some(indexed) = path[step].indexed {
+                let before: Vec<&str> = path[..=step].iter().map(|step| step.name.as_str()).collect();
+                let index_text = self.src[indexed.start + 1..indexed.end - 1].trim();
+                let index_text = if index_text.chars().all(|c| c.is_alphanumeric() || c == '_') { index_text.to_string() } else { format!("({index_text})") };
+                let hint = match &field_ty {
+                    Ty::Array(item, _) => format!("`Memory.offsetOf<{ty}>({}) + {index_text} * Memory.sizeOf<{item}>()`", before.join(".")),
+                    _ => format!("`Memory.offsetOf<{ty}>({})`", before.join(".")),
+                };
+                return Err(Diag::error(indexed, "`Memory.offsetOf` names fields, not items of an array").hint(hint));
+            }
+            path[step].owner = owner.clone();
+            path[step].index = index;
+            at = field_ty;
+        }
+        Ok(())
     }
 
     /// The module an expression names when it is written in front of a dot: `stock` in
@@ -10197,8 +10249,8 @@ impl<'a> Checker<'a> {
                 Ok(ty)
             }
             // `Memory.sizeOf<T>()`, `Memory.alignOf<T>()`: what C has for a type of plain data.
-            ExprKind::SizeOf { item, align, of } => {
-                let call = if *align { "Memory.alignOf" } else { "Memory.sizeOf" };
+            ExprKind::SizeOf { item, align, of, path } => {
+                let call = if !path.is_empty() { "Memory.offsetOf" } else if *align { "Memory.alignOf" } else { "Memory.sizeOf" };
                 if let Some(full) = self.names.full(&item.name, item.span)?.filter(|full| self.names.opaque.contains(full) && item.raw == 0 && item.suffixes.is_empty()) {
                     return Err(Diag::error(item.span, format!("`{}` is a type of C whose size SG does not know", short_name(&full))));
                 }
@@ -10211,6 +10263,7 @@ impl<'a> Checker<'a> {
                     let diag = if part == ty { diag } else { diag.note(format!("it holds a `{part}`")) };
                     return Err(diag.note("plain data is laid out as C lays it out, so its size is that of C; the size of another value is not part of the language"));
                 }
+                self.offset_path(&ty, path)?;
                 *of = ty;
                 Ok(Ty::Int(IntTy::Nint))
             }

@@ -21,6 +21,7 @@ learn: ../docs/learn/book/12-unsafe.md#raw-memory
 | `ref raw T` | in a function of C, a variable C writes an address into: C's `T**` |
 | `unsafe Memory.view(p, n)` | the `n` items at `p` lent as a `read T[]`, with the checks of a slice |
 | `unsafe Memory.viewRef(p, n)` | the same as a `ref T[]`, to change them |
+| `Memory.sizeOf<T>()`, `Memory.offsetOf<T>(field)` | the bytes a `T` takes, and the byte a field of it starts at, as C has them |
 
 ## What it means
 
@@ -43,7 +44,8 @@ the checker and does not outlive what it borrows. A `raw T` is copied freely, ke
 a function and compared with `null`; it is already nullable, so `raw T?` is not written.
 
 A raw pointer points at plain data only: numbers, `bool`, `char`, raw pointers, and arrays and structs of them,
-laid out as C lays them out. A `string` or a `List` owns memory of its own, so it never lies in raw memory.
+laid out as C lays them out. `Memory.sizeOf<T>()` gives the bytes a `T` takes, and `Memory.offsetOf<T>(field)`
+the byte a field starts at (`header.length` goes through a field), for code that reads a struct out of bytes. A `string` or a `List` owns memory of its own, so it never lies in raw memory.
 
 Making room, keeping a pointer, copying it, comparing two (`p == null`, `p < q`) and counting the items
 between them (`q - p`) need no `unsafe`. What touches the memory does: an item, `p + n`, a cast, `Memory.free`,

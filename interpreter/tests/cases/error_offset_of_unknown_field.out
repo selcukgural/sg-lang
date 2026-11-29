@@ -1,0 +1,5 @@
+error: `Header` has no field `lenght`
+  --> error_offset_of_unknown_field.sg:7:35
+ 7 |     print(Memory.offsetOf<Header>(lenght))
+   |                                   ^^^^^^
+  hint: `length`

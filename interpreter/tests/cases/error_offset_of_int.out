@@ -1,0 +1,4 @@
+error: `Memory.offsetOf` takes a struct or a union, and `int` has no fields
+  --> error_offset_of_int.sg:2:32
+ 2 |     print(Memory.offsetOf<int>(low))
+   |                                ^^^

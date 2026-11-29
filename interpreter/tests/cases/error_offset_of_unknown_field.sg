@@ -1,0 +1,8 @@
+struct Header {
+    ushort tag
+    uint length
+}
+
+void main() {
+    print(Memory.offsetOf<Header>(lenght))
+}

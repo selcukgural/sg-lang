@@ -1481,6 +1481,18 @@ impl StreamCall {
     }
 }
 
+/// One field of the path of `Memory.offsetOf<T>(header.length)`, as written; the checker fills
+/// in the struct that holds it, by its full name, and where it is among that struct's fields.
+#[derive(Clone)]
+pub struct FieldStep {
+    pub name: String,
+    pub span: Span,
+    /// `items[2]`, which is refused: where the index was written.
+    pub indexed: Option<Span>,
+    pub owner: String,
+    pub index: usize,
+}
+
 /// A type as written: `read Node*?`
 #[derive(Clone)]
 pub struct TypeExpr {
@@ -1695,8 +1707,10 @@ pub enum ExprKind {
     /// what was written between the parentheses.
     Allocate { item: TypeExpr, args: Vec<Expr> },
     /// `Memory.sizeOf<T>()`, or with `align` `Memory.alignOf<T>()`: a `nint` known when the
-    /// program is compiled. The checker fills in `ty` with the type it names.
-    SizeOf { item: TypeExpr, align: bool, of: Ty },
+    /// program is compiled. The checker fills in `ty` with the type it names. With a `path`,
+    /// `Memory.offsetOf<T>(header.length)`: how many bytes from the start of a `T` that field
+    /// lies (choices 2363 to 2370).
+    SizeOf { item: TypeExpr, align: bool, of: Ty, path: Box<[FieldStep]> },
     /// `(raw byte)p`: a raw pointer read as a pointer to another type.
     RawCast { ty: TypeExpr, expr: Box<Expr> },
     /// The address of a variable of C, by its full name, as a `raw T`: the checker turns a use
