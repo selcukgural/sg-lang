@@ -38,6 +38,11 @@ A function of a C file writes a vector with the same items and count: on Arm wit
 `raw` of a vector reach a C file as an address of its own type. A library built from SG declares in its header the
 vectors its `export` functions take (`sg_V4_float`).
 
+On x86 a program is built for the first level of x86-64, with SSE2, so that it runs on every such processor. A
+C file whose functions use SSSE3, SSE4 or AVX is built with a flag of C that names the level, `sg build main.sg --
+-march=x86-64-v2` (or `-mssse3`), or marks those functions with `__attribute__((target("ssse3")))` and picks one
+when it starts. Every Arm processor of 64 bits has NEON.
+
 A machine without SIMD runs a vector too: the C compiler makes plain code of it, and one of 32 or 64 bytes is then
 costly. Code built for a kernel often takes the registers of SIMD away, and `sg build` refuses a program that holds
 a vector with those flags of C.
