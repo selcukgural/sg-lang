@@ -23,7 +23,7 @@ void standard(ref StreamWriter writer) {
 }
 
 async Result<void, IoError> later(string path) {
-    var other = try await File.openTextAsync(read path)
+    var other = try await File.openAsync(read path)
     try await other.lockAsync()
     print("the other task has the lock")
     await Task.delay(30)
@@ -33,7 +33,7 @@ async Result<void, IoError> later(string path) {
 }
 
 async Result<void, IoError> asynchronous(string path) {
-    var a = try await File.openTextAsync(read path)
+    var a = try await File.openAsync(read path)
     tried(a.tryLock())
     var task = later(path.clone())
     await Task.delay(30)
@@ -84,8 +84,8 @@ Result<void, IoError> main() {
     var folder = try Directory.createTemp()
     var path = Path.join(read folder, "f.txt")
     try File.writeText(read path, "hello")
-    var a = try File.openText(read path)
-    var b = try File.openText(read path)
+    var a = try File.open(read path)
+    var b = try File.open(read path)
     var w = try File.openWrite(read path)
 
     // One alone: nobody else gets one.

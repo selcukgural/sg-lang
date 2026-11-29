@@ -1,0 +1,6 @@
+// `File.createTemp` is `File.createTempPath` since 29 November 2026 (choice 2305): it gives a
+// path, where `File.openTemp` gives a stream.
+Result<void, IoError> main() {
+    var path = try File.createTemp()
+    return Ok()
+}

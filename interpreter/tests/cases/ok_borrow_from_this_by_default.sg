@@ -1,0 +1,39 @@
+// A method that borrows `this` gives a borrow of `this` when it writes no `from` (choice 2303):
+// the key it was given is free again once the call is made, and `this` stays lent while the
+// result is used.
+struct Shelf {
+    List<string> names
+
+    read string find(read this, read string wanted) {
+        for name in read this.names {
+            if name.startsWith(wanted) {
+                return name
+            }
+        }
+        return ""
+    }
+
+    ref string first(ref this, read string unused) {
+        return ref this.names[0]
+    }
+
+    read string pick(read this, read string other) from other {
+        return other
+    }
+}
+
+void main() {
+    var shelf = Shelf { names = List<string> { "apples".clone(), "pears".clone() } }
+    var key = "pe".clone()
+    var found = shelf.find(read key)
+    key = "changed".clone()
+    print(found)
+    print(key)
+    var slot = shelf.first(read key)
+    slot.write("!")
+    print(shelf.names[0])
+    var mine = "mine".clone()
+    var picked = shelf.pick(read mine)
+    shelf.names.add("plums".clone())
+    print(picked)
+}

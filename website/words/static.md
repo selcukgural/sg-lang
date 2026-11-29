@@ -437,7 +437,7 @@ error: a static cannot hold a `Task<int>`: a task is waited for by the task that
 ### A file in a static
 
 ```sg error
-static StreamWriter Log = File.createText("log.txt") ?? panic("no log")
+static StreamWriter Log = File.create("log.txt") ?? panic("no log")
 
 void main() {
 }
@@ -446,7 +446,7 @@ void main() {
 ```text
 error: a static cannot hold a `StreamWriter`: a static is never dropped, so it would never be closed
   --> example.sg:1:8
- 1 | static StreamWriter Log = File.createText("log.txt") ?? panic("no log")
+ 1 | static StreamWriter Log = File.create("log.txt") ?? panic("no log")
    |        ^^^^^^^^^^^^
   hint: open it where it is used and lend it to the functions that need it, as a parameter
 ```

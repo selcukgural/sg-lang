@@ -79,6 +79,10 @@ read int value(read Node* n)
 // With more than one, from is required: the returned borrow may come from a or b
 read string longest(read string a, read string b) from a, b
 
+// A method that borrows this gives a borrow of this; from says otherwise (2303)
+read string get(read this, read string key)          // comes from this
+read string pick(read this, read string key) from key
+
 // from describes the return value, where describes the type constraint
 read T max<T>(read T a, read T b) from a, b where T : Comparable
 
@@ -136,11 +140,12 @@ has a single meaning. `shared T?` says the pointer may be absent:
 
 ```
 void clear(ref Node*? list)                      // Rust: &mut Option<Box<Node>>, the caller's variable may become null
-(ref Node)? find(ref Tree t, int key)            // Rust: Option<&mut Node>, the borrow may be absent
 read Node? find(read Tree t, int key)            // Rust: Option<&Node>
-read byte[]? header(read this, read string name) from this   // Rust: Option<&[u8]>; only read (1774)
+read byte[]? header(read this, read string name)  // Rust: Option<&[u8]>; only read (1774)
 shared checked DNode? next                       // Rust: Option<Rc<RefCell<DNode>>>
 ```
+
+A writable borrow that may be absent (Rust's `Option<&mut T>`) has no form; it comes when a program needs one.
 
 `T*` cannot be null, and `null` cannot be assigned through `ref T*`. Three intents, three signatures:
 
@@ -206,7 +211,8 @@ public struct Folder {
 `read this` is short for `read Folder this`. The full example is in the [example programs](05-examples.md) file.
 
 The result of `share` is a single `null`: `x is null` answers whether it is linked, `share x` answers whether it is
-alive. On `shared T`, `.clone()` means `share`, and `List<shared T>.clone()` shares the elements.
+alive. On a single `shared T`, `.clone()` is an error whose hint is `share x` (2304); `List<shared T>.clone()`
+shares the elements.
 
 A counter shared by two tasks. `Task.run` starts a function in parallel and gives a `Task<R>`, as in C#; the function
 and its arguments are given apart, since there are no lambdas. Because a panic stops the process, there is no lock
@@ -1468,7 +1474,7 @@ Result<void, IoError> main(List<string> args) {  // the words after the program'
     }
     var rest = try Stdin.readText()              // what is left of the input
 
-    var reader = try File.openText("app.log")    // StreamReader, read in blocks of 64 KB
+    var reader = try File.open("app.log")    // StreamReader, read in blocks of 64 KB
     while try reader.readLine(ref line) { }      // the same methods as Stdin
     for item in reader.lines() {                 // item: Result<string, IoError>, a text of its own
         var next = try item
@@ -1476,7 +1482,7 @@ Result<void, IoError> main(List<string> args) {  // the words after the program'
     var view = reader.buffered()                 // read byte[]: what the block holds, where it lies
     reader.consume(view.length())                // given out; more than it holds is a panic
     var more = try reader.fill()                 // one more read behind what it holds; false at the end
-    var writer = try File.createText("out.txt")  // StreamWriter, made or emptied
+    var writer = try File.create("out.txt")  // StreamWriter, made or emptied
     try writer.write(42)                         // what print takes
     try writer.writeLine($" lines")
     try writer.close()                           // closing is checked: see below
@@ -1485,8 +1491,8 @@ Result<void, IoError> main(List<string> args) {  // the words after the program'
     try log.writeLine("started")
     try log.close()
 
-    var input = try File.openText("data.bin")    // bytes come through the same reader
-    var output = try File.createText("copy.bin")
+    var input = try File.open("data.bin")    // bytes come through the same reader
+    var output = try File.create("copy.bin")
     byte[4096] buffer = byte[4096]
     while true {
         var got = try input.readBytes(ref buffer) // fills the buffer unless the end comes first
@@ -1500,11 +1506,11 @@ Result<void, IoError> main(List<string> args) {  // the words after the program'
 
 A reader and a writer of a file move with `seek`, which takes a `SeekFrom` and gives the new place, counted from the
 start of the file (Rust's `Seek`). `File.openWrite` writes from the start over what a file holds, so a part of it can
-be written again; `File.createText` empties it, and a writer of `File.openAppend` writes only at the end and cannot
+be written again; `File.create` empties it, and a writer of `File.openAppend` writes only at the end and cannot
 seek:
 
 ```
-var writer = try File.createText("table.bin")
+var writer = try File.create("table.bin")
 try writer.write("size=????\n")                  // the size is known only at the end
 try writer.write(read body)
 var size = try writer.seek(SeekFrom.End(0))      // what the buffer held is written first
@@ -1512,7 +1518,7 @@ _ = try writer.seek(SeekFrom.Start(5))           // the place is a value: droppe
 try writer.write($"{size:D4}")
 try writer.close()
 
-var reader = try File.openText("table.bin")
+var reader = try File.open("table.bin")
 _ = try reader.seek(SeekFrom.End(-16))           // the last 16 bytes; inside the block, the system is not asked
 var here = try reader.seek(SeekFrom.Current(0))  // where it stands
 var before = reader.seek(SeekFrom.Start(-1))     // Error(InvalidInput); a place past the end is no error
@@ -1568,7 +1574,7 @@ if loaded is Error(cause) {
 
 ```
 Result<void, IoError> save(read string path) {
-    var writer = try File.createText(path)
+    var writer = try File.create(path)
     try writer.writeLine("done")
     try writer.close()                           // the buffer is written to disk, the error shows up here
     return Ok()
@@ -1582,7 +1588,7 @@ normal exit without being closed or moved elsewhere, it is a compile error. A no
 
 ```
 Result<void, IoError> save(read string path) {
-    var writer = try File.createText(path)
+    var writer = try File.create(path)
     try writer.writeLine("done")                 // an error exit through try is exempt, dispose runs there
     return Ok()                                  // error: writer was not closed. Hint: try writer.close()
 }
@@ -2197,7 +2203,7 @@ var info = try File.info(read final)           // info.kind, info.size, info.mod
 try Directory.deleteAll(read scratch)          // a link inside is removed, not followed
 
 var work = try Directory.createTemp()          // a new folder only this user can go into
-var scratch = try File.createTemp()            // a new empty file only this user can open; deleting it is ours
+var scratch = try File.createTempPath()            // a new empty file only this user can open; deleting it is ours
 var home = Environment.get("HOME") ?? "/"      // a Result<string, VariableError>
 
 try File.createLink("notes-2026.txt", read latest)  // ln -s: the target as it is given

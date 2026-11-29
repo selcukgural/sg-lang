@@ -1,0 +1,6 @@
+error: `.clone()` of a `shared Node` would not copy what it points to, only add an owner
+  one more owner of a `shared` value is written with `share`, so that the count going up is seen
+  --> error_shared_clone_is_share.sg:9:24
+ 9 |     var second = first.clone()
+   |                        ^^^^^
+  hint: `share first`

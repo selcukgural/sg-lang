@@ -3,7 +3,7 @@
 // `..` goes back up through all of them, each step once. The system's own limit of a path does
 // not apply under a root.
 Result<string, IoError> textOf(read DirectoryRoot root, read string path) {
-    var reader = try root.openText(path)
+    var reader = try root.open(path)
     return reader.readText()
 }
 
@@ -57,7 +57,7 @@ Result<void, IoError> main() {
 
     // A file at the bottom, by the whole path.
     var file = $"{path}/bottom.txt".toString()
-    var out = try root.createText(read file)
+    var out = try root.create(read file)
     try out.write("bottom")
     try out.close()
     var text = try textOf(read root, read file)

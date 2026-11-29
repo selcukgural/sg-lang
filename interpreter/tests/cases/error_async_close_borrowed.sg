@@ -4,7 +4,7 @@ async Result<void, IoError> finish(ref StreamWriter w) {
 }
 
 async Result<void, IoError> main() {
-    var w = try await File.createTextAsync("out.txt")
+    var w = try await File.createAsync("out.txt")
     try await finish(ref w)
     try await w.closeAsync()
     return Ok()

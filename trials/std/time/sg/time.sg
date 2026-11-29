@@ -65,7 +65,7 @@ void format(long count) {
 }
 
 Result<void, IoError> parse(read string path) {
-    var reader = try File.openText(read path)
+    var reader = try File.open(read path)
     string line = ""
     long count = 0
     long seconds = 0

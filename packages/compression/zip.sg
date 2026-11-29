@@ -126,7 +126,7 @@ public struct ZipReader {
 
     // The archive in the file at `path`; what is wrong in it is found here (1503).
     public Result<ZipReader, ZipError> open(read string path) {
-        match File.openText(path) {
+        match File.open(path) {
             Ok(source) => return ZipReader.of(source)
             Error(error) => return Error(ZipError.Io(error))
         }
@@ -141,7 +141,7 @@ public struct ZipReader {
     }
 
     // The entries, in the order of the central directory, where the reader keeps them (1650).
-    public read List<ZipEntry> entries(read this) from this {
+    public read List<ZipEntry> entries(read this) {
         return read this.list
     }
 

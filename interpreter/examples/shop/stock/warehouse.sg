@@ -26,7 +26,7 @@ public struct Warehouse {
         return Ok()
     }
 
-    public read Product? get(read this, read string code) from this {
+    public read Product? get(read this, read string code) {
         var i = indexOf(read this.products, code) ?? return null
         return read this.products[i]
     }

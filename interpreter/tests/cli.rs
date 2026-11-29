@@ -275,7 +275,7 @@ fn streams_on_a_terminal() {
         return;
     }
     let dir = work("streams_on_a_terminal");
-    let source = "Result<void, IoError> main() {\n    var tty = try File.openText(\"/dev/tty\")\n    var back = try File.openAppend(\"/dev/tty\")\n    printError($\"err {Stderr.isTerminal()}\")\n    print($\"in {Stdin.isTerminal()} out {Stdout.isTerminal()} tty {tty.isTerminal()} {back.isTerminal()}\")\n    try back.close()\n    return Ok()\n}\n";
+    let source = "Result<void, IoError> main() {\n    var tty = try File.open(\"/dev/tty\")\n    var back = try File.openAppend(\"/dev/tty\")\n    printError($\"err {Stderr.isTerminal()}\")\n    print($\"in {Stdin.isTerminal()} out {Stdout.isTerminal()} tty {tty.isTerminal()} {back.isTerminal()}\")\n    try back.close()\n    return Ok()\n}\n";
     for (command, way) in both_ways(&dir, &[("terminal", source)]) {
         let program = std::iter::once(command.get_program()).chain(command.get_args()).map(|word| format!("'{}'", word.to_string_lossy())).collect::<Vec<_>>().join(" ");
         for (line, redirected) in [("", false), (" < /dev/null > out.txt 2> err.txt", true)] {
@@ -413,7 +413,7 @@ fn an_output_closed_early_with_the_signal_ignored() {
 #[test]
 fn closed_standard_streams() {
     let dir = work("closed_standard_streams");
-    let source = "Result<void, IoError> main() {\n    var writer = try File.createText(\"data.txt\")\n    try writer.writeLine(\"the data\")\n    print(\"a line for the output\")\n    printError(\"a line for the standard error\")\n    try writer.close()\n    return Ok()\n}\n";
+    let source = "Result<void, IoError> main() {\n    var writer = try File.create(\"data.txt\")\n    try writer.writeLine(\"the data\")\n    print(\"a line for the output\")\n    printError(\"a line for the standard error\")\n    try writer.close()\n    return Ok()\n}\n";
     for (command, way) in both_ways(&dir, &[("streams", source)]) {
         for closed in [">&-", "2>&-", "<&- >&- 2>&-"] {
             let _ = std::fs::remove_file(dir.join("data.txt"));
@@ -3409,7 +3409,7 @@ Result<void, IoError> main(List<string> args) {{
     showAsync(path.clone(), "a.txt").wait()
     showAsync(Path.join(read dir, "folder"), "folder").wait()
     showAsync("{device}", "device").wait()
-    var reader = try File.openText(read path)
+    var reader = try File.open(read path)
     var before = try reader.info()
     try File.appendText(read path, " world")
     var after = try reader.info()

@@ -7,10 +7,10 @@
 Result<void, ProcessError> main(List<string> args) {
     var dir = args[0].clone()
     var path = Path.join(read dir, "open.txt")
-    var writer = try File.createText(read path)
+    var writer = try File.create(read path)
     try writer.writeLine("kept open")
     try writer.flush()
-    var reader = try File.openText(read path)
+    var reader = try File.open(read path)
     var appender = try File.openAppend(read path)
     var listener = try TcpListener.bind("127.0.0.1:0")
 

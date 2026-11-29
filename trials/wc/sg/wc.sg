@@ -51,7 +51,7 @@ void main(List<string> args) {
     var total = Counts { lines = 0, words = 0, bytes = 0 }
     byte code = 0
     for name in read args {
-        match File.openText(read name) {
+        match File.open(read name) {
             Ok(reader) => {
                 match count(ref reader) {
                     Ok(c) => {

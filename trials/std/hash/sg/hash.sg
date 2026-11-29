@@ -13,7 +13,7 @@
 use encoding
 
 Result<void, IoError> sha256(read string path) {
-    var source = try File.openText(read path)
+    var source = try File.open(read path)
     var buffer = byte[65536]
     var h = Sha256()
     while true {
@@ -40,7 +40,7 @@ Result<void, IoError> hmac(read string path) {
     for i in 0..32 {
         key[i] = (byte)i
     }
-    var reader = try File.openText(read path)
+    var reader = try File.open(read path)
     string line = ""
     long lines = 0
     var all = byte[32]

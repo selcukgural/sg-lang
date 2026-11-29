@@ -158,6 +158,11 @@ owner
 
 ## What the borrow check refuses
 
+Every case below follows from four rules. A place is lent either to any number of readers or to one writer. A
+borrow lasts until its last use. Values are computed from left to right, and in an assignment the place written
+is found after the right side. A value that holds a borrow, a struct with `<from source>` or a list of them, is
+followed like the borrow itself.
+
 While a borrow is still going to be used, what it borrows from cannot be changed or moved. Here `clear` would
 free the text that `first` points to:
 
@@ -211,7 +216,9 @@ error: `shown` borrows from `guest` here, but `guest` is gone at the end of its 
 The same holds for a function: `return read local` is an error, since the local is freed as the function
 returns. A function may return a borrow of what it was lent: `read string longest(read List<string> words)` can
 `return read words[at]`, and the caller's borrow then lasts as one of `words` would. With two borrowed
-parameters the function says which one the result comes from, `from a` after the parameters.
+parameters the function says which one the result comes from, `from a` after the parameters; a method that
+borrows `this` gives a borrow of `this` unless `from` names another, so `read string name(read this, read string
+key)` needs nothing written.
 
 A `ref` borrow must be the only borrow of its value. Two names that change the same place at once are how a
 function ends up reading what it has just overwritten:
@@ -387,7 +394,10 @@ of a `T*` goes where a borrow of a `T` is expected.
 Some values have no single owner: one configuration read by several servers, the nodes of a graph.
 `new shared x` makes a `shared T`, one of the owners of a value on the heap; `share x` makes one more owner without moving
 `x`. The value is freed when its last owner ends. `weak x` gives a `weak T`, which looks at the value without
-keeping it alive: `share w` gives a `shared T?`, `null` once the last owner is gone.
+keeping it alive: `share w` gives a `shared T?`, `null` once the last owner is gone. A `weak` value can be stored,
+passed, assigned and tested with `is null`; everything else (printing it, comparing it, reaching into a field)
+goes through `share w`. One more owner is always written `share x`: `x.clone()` on a `shared` value is an error
+that points to it, since `.clone()` copies on every other type.
 
 ```sg
 struct Config {

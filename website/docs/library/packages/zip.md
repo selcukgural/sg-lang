@@ -59,7 +59,7 @@ use compression
 
 Result<void, ZipError> write(read string path) {
     var when = DateTime.utc(2026, 11, 20, 12, 0, 0) ?? DateTime.fromUnixSeconds(0)
-    var zip = ZipWriter.create(File.createText(path) ?? panic("cannot write"))
+    var zip = ZipWriter.create(File.create(path) ?? panic("cannot write"))
     try zip.addDirectory("notes", when)
     try zip.add("notes/todo.txt", "write the reference\n".repeat(20).asBytes(), ZipMethod.Deflated, when)
     try zip.add("notes/çay.txt", "two sugars\n".asBytes(), ZipMethod.Stored, when)
@@ -140,7 +140,7 @@ void show(read string what, Result<void, ZipError> result) {
 
 Result<void, ZipError> main() {
     var when = DateTime.fromUnixSeconds(0)
-    var zip = ZipWriter.create(File.createText("names.zip") ?? panic("cannot write"))
+    var zip = ZipWriter.create(File.create("names.zip") ?? panic("cannot write"))
     show("../escape", zip.add("../escape", "x".asBytes(), ZipMethod.Stored, when))
     show("aux.txt", zip.add("logs/aux.txt", "x".asBytes(), ZipMethod.Stored, when))
     show("a.txt", zip.add("a.txt", "x".repeat(5000).asBytes(), ZipMethod.Deflated, when))

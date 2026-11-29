@@ -1,6 +1,6 @@
 async Result<void, IoError> main() {
     var path = "out.txt"
-    var w = try File.createText(read path)
+    var w = try File.create(read path)
     try await w.closeAsync()
     return Ok()
 }

@@ -63,7 +63,7 @@ string lineOf(read byte[] digest, read string name) {
 }
 
 Result<byte[32], IoError> hashFile(read string path, ref List<byte> block) {
-    var reader = try File.openText(path)
+    var reader = try File.open(path)
     var hash = Sha256()
     while true {
         var got = try reader.readSome(ref block[0..Block])

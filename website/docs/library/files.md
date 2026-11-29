@@ -32,7 +32,7 @@ The programs on this page write into the folder they run in and remove what they
 | `Result<void, IoError> File.copy(read string from, read string to)` | A new file with the bytes and the permissions; `to` must not be there |
 | `Result<FileInfo, IoError> File.info(read string path)` | What the system knows of it, a link followed |
 | `bool File.exists(read string path)` | Whether the path names a file (a folder is not one) |
-| `Result<string, IoError> File.createTemp()` | A new empty file in `Directory.temp()` that only the user can read and write, and its path |
+| `Result<string, IoError> File.createTempPath()` | A new empty file in `Directory.temp()` that only the user can read and write, and its path |
 | `Result<StreamWriter, IoError> File.openTemp()` | A writer of a new file with no name, gone when it is closed (see [A file with no name](#a-file-with-no-name)) |
 | `Result<void, IoError> File.createLink(read string target, read string path)` | A symbolic link at `path` that holds `target` as it is given (see [Links and permissions](#links-and-permissions)) |
 | `Result<void, IoError> File.createHardLink(read string existing, read string path)` | One more name of the file |
@@ -174,7 +174,7 @@ It prints:
 
 | Signature | What it does |
 |---|---|
-| `Result<StreamWriter, IoError> File.createText(read string path)` | A writer of a new or emptied file |
+| `Result<StreamWriter, IoError> File.create(read string path)` | A writer of a new or emptied file |
 | `Result<StreamWriter, IoError> File.openAppend(read string path)` | One that writes after what the file holds |
 | `Result<StreamWriter, IoError> File.openWrite(read string path)` | One that writes from the start over what the file holds; a missing file is made |
 | `Result<StreamWriter, IoError> File.openUpdate(read string path)` | The same of a file that is there, opened to be read too (see [One file, read and written](#one-file-read-and-written)) |
@@ -203,7 +203,7 @@ too, with `Directory.sync`. This is how a program writes a file that a crash may
 Result<void, IoError> save(read string folder, read string text) {
     var path = Path.join(folder, "settings.json")
     var fresh = Path.join(folder, "settings.json.new")
-    var out = try File.createText(read fresh)
+    var out = try File.create(read fresh)
     try out.write(text)
     try out.syncData()
     try out.close()
@@ -238,7 +238,7 @@ error writing its last block would be lost without a word.
 
 ```sg error
 Result<void, IoError> main() {
-    var out = try File.createText("x.txt")
+    var out = try File.create("x.txt")
     try out.writeLine("hi")
     return Ok()
 }
@@ -251,7 +251,7 @@ error: `out` is not closed at this `return`, so an error writing its buffer woul
    |     ^^^^^^^^^^^
   it is opened here:
   --> example.sg:2:9
- 2 |     var out = try File.createText("x.txt")
+ 2 |     var out = try File.create("x.txt")
    |         ^^^
   hint: `try out.close()`; to drop the error on purpose, `_ = out.close()`
 ```
@@ -275,7 +275,7 @@ file. Nothing moves, and a writer writes nothing: what it still holds is counted
 the reader of a connection have no place (a compile error, as for `seek`); a pipe and a writer of
 `File.openAppend` are `NotSeekable`. Neither call waits, so neither has an async form.
 
-Only a writer of `File.openUpdate` or `File.openTemp` gives a reader: of `createText`, `openWrite` and `openAppend`,
+Only a writer of `File.openUpdate` or `File.openTemp` gives a reader: of `create`, `openWrite` and `openAppend`,
 whose files are opened to be written alone, `openReader` is `InvalidInput`.
 
 ```sg
@@ -325,7 +325,7 @@ seek let go of the block that still held `one`.
 `File.openTemp()` makes a new file in `Directory.temp()` that has **no name** (choice 2076), and gives its writer;
 `openTempAsync()` in an async function. What was written is read back through `writer.openReader()`. The file is
 gone when its last stream is closed, also when the program fails or is ended from outside, so there is nothing to
-remove and nothing another program can find by name. `File.createTemp()` is for a file that needs a name.
+remove and nothing another program can find by name. `File.createTempPath()` is for a file that needs a name.
 
 Linux makes the file without a name (`O_TMPFILE`); where the file system has none of that, and on macOS, it is made
 as `mkstemp` makes one and its name is taken away at once. On Windows the file has a name in the folder while it is
@@ -360,7 +360,7 @@ line 2
 
 | Signature | What it does |
 |---|---|
-| `Result<StreamReader, IoError> File.openText(read string path)` | A reader of the file |
+| `Result<StreamReader, IoError> File.open(read string path)` | A reader of the file |
 | `Result<StreamReader, IoError> File.openRegular(read string path)` | The same, but only of a regular file: a folder is `IsDirectory`, anything else `NotAFile` |
 | `Result<bool, IoError> readLine(ref this, ref string line)` | The next line into `line`, without its `\n` or `\r\n`; `false` at the end |
 | `Result<bool, IoError> readLineBytes(ref this, ref List<byte> line)` | The same with the bytes of the line as they are, none checked to be UTF-8, for a search with `isMatchBytes` |
@@ -389,7 +389,7 @@ is `File.info` of the open file, as Rust's `File::metadata` and Go's `f.Stat()` 
 the file the reader reads, also after its path has been given to another, and it walks no path, so it
 waits for nothing and an async function calls it as it is. A server opens a file with `openRegular` and
 asks the reader for its size and its time, which asks the disk once less than `File.info` and then
-`openText`. `Stdin` and the reader of a connection have no `info()`.
+`open`. `Stdin` and the reader of a connection have no `info()`.
 
 ### The lock of a file
 
@@ -422,7 +422,7 @@ Result<void, IoError> main() {
     var path = Path.join(read folder, "store.db")
     try File.writeText(read path, "")
     var first = try File.openWrite(read path)
-    var second = try File.openText(read path)
+    var second = try File.open(read path)
     print(try first.tryLock())
     print(try second.tryLockShared())
     try first.write("data")
@@ -466,11 +466,11 @@ a task looks at do not change under it. Tasks that only read lines of the input 
 // Records of a length byte and that many bytes.
 Result<void, IoError> main() {
     var path = "records.bin"
-    var out = try File.createText(read path)
+    var out = try File.create(read path)
     try out.writeBytes("\u{3}one\u{5}three\u{2}up".asBytes())
     try out.close()
 
-    var reader = try File.openText(read path)
+    var reader = try File.open(read path)
     while true {
         var view = reader.buffered()
         if view.length() > 0 && view.length() > view[0] {
@@ -504,19 +504,19 @@ struct Point : Formattable {
 
 Result<void, IoError> main() {
     var path = "points.txt"
-    var out = try File.createText(read path)
+    var out = try File.create(read path)
     try out.writeLine("# points")
     try out.writeLine(Point { x = 1, y = 2 })
     try out.writeBytes("end\n".asBytes())
     try out.close()
 
-    var reader = try File.openText(read path)
+    var reader = try File.open(read path)
     var line = string.withCapacity(80)
     while try reader.readLine(ref line) {
         print($"[{line}]")
     }
 
-    var again = try File.openText(read path)
+    var again = try File.open(read path)
     _ = try again.seek(SeekFrom.Start(2))
     var buffer = byte[6]
     var count = try again.readBytes(ref buffer)
@@ -542,7 +542,7 @@ end
 ```
 
 Each call has an async version for an async function: `File.readTextAsync`, `readBytesAsync`,
-`writeTextAsync`, `writeBytesAsync`, `appendTextAsync`, `openTextAsync`, `openRegularAsync`, `createTextAsync`, `openAppendAsync`;
+`writeTextAsync`, `writeBytesAsync`, `appendTextAsync`, `openAsync`, `openRegularAsync`, `createAsync`, `openAppendAsync`;
 on a reader `readLineAsync`, `readLineBytesAsync`, `readTextAsync`, `readBytesAsync`, `readSomeAsync`,
 `fillAsync`, `lockAsync`, `lockSharedAsync`; on a writer `writeAsync`, `writeLineAsync`, `writeBytesAsync`, `writePiecesAsync`, `flushAsync`, `closeAsync`,
 `syncDataAsync`, `syncAsync`, `setLengthAsync`, `seekAsync`, `lockAsync`, `lockSharedAsync`, `unlockAsync`. Each may take a `read CancellationToken` last (not
@@ -561,7 +561,7 @@ async function the calls without `Async` are an error here too, also through a f
 `Directory.current()` and `Directory.temp()` ask the process, not the disk, and are called as they are.
 
 A thread taken for each call costs a hand-over, as it costs `tokio::fs`. On Linux, compiled, `File.infoAsync`
-(and `existsAsync`, `Directory.existsAsync`), `File.openTextAsync`, `openRegularAsync` and a file reader's `readSomeAsync` are first
+(and `existsAsync`, `Directory.existsAsync`), `File.openAsync`, `openRegularAsync` and a file reader's `readSomeAsync` are first
 tried on the task's own thread in the forms the kernel answers only from what it already holds: a path found from
 its cache alone (`openat2` with `RESOLVE_CACHED`), a read of what its cache holds (`preadv2` with `RWF_NOWAIT`).
 Where it would wait, or has neither (a kernel before 5.12, a filter of system calls, overlayfs and tmpfs, which
@@ -791,9 +791,9 @@ by part, so that it **stays inside**:
 
 | Signature | What it does |
 |---|---|
-| `Result<StreamReader, IoError> openText(read this, read string path)` | A reader of the file, as `File.openText` |
+| `Result<StreamReader, IoError> open(read this, read string path)` | A reader of the file, as `File.open` |
 | `Result<StreamReader, IoError> openRegular(read this, read string path)` | Only of a regular file, as `File.openRegular` |
-| `Result<StreamWriter, IoError> createText(read this, read string path)` | A writer of the file, made or emptied |
+| `Result<StreamWriter, IoError> create(read this, read string path)` | A writer of the file, made or emptied |
 | `Result<StreamWriter, IoError> openWrite(read this, read string path)` | A writer from its start over what it holds; a missing file is made |
 | `Result<StreamWriter, IoError> openAppend(read this, read string path)` | A writer after what it holds; a missing file is made |
 | `Result<FileInfo, IoError> info(read this, read string path)` | What the system knows of it, a link followed |
@@ -836,14 +836,14 @@ Result<void, IoError> main() {
     try File.createLink("../secret.txt", read Path.join(read site, "notes.txt"))
 
     var root = try Directory.openRoot(read site)
-    print(shown(root.openText("index.html")))
-    print(shown(root.openText("css/../index.html")))
-    print(shown(root.openText("styles.css")))
-    print(shown(root.openText("../secret.txt")))
-    print(shown(root.openText("notes.txt")))
-    print(shown(root.openText("/etc/passwd")))
-    print(shown(root.openText("missing.html")))
-    print(shown(root.openText("css\\main.css")))
+    print(shown(root.open("index.html")))
+    print(shown(root.open("css/../index.html")))
+    print(shown(root.open("styles.css")))
+    print(shown(root.open("../secret.txt")))
+    print(shown(root.open("notes.txt")))
+    print(shown(root.open("/etc/passwd")))
+    print(shown(root.open("missing.html")))
+    print(shown(root.open("css\\main.css")))
 
     try Directory.deleteAll(read base)
     return Ok()

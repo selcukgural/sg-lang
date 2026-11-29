@@ -1,0 +1,5 @@
+// `File.openText` is `File.open` since 29 November 2026 (choice 2305): a reader of bytes as well as text.
+Result<void, IoError> main() {
+    var reader = try File.openText("data.txt")
+    return Ok()
+}

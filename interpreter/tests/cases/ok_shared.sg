@@ -49,8 +49,8 @@ void main() {
     print(same(a, c))
     print(a != c)
 
-    // `.clone()` of a `shared` value is one more owner too: the point is not copied.
-    var d = a.clone()
+    // `share` of a `shared` value is one more owner: the point is not copied (`.clone()` of one is an error, 2304).
+    var d = share a
     print(same(a, d))
 
     var kept = keep(share a)

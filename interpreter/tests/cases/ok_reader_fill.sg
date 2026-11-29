@@ -37,13 +37,13 @@ void show(read string what, Result<bool, IoError> filled) {
 Result<void, IoError> main(List<string> args) {
     var path = Path.join(read args[0], "lines.txt")
     try File.writeText(read path, "alpha\nbeta\ngamma")
-    var reader = try File.openText(read path)
+    var reader = try File.open(read path)
     var lines = try countLines(ref reader)
     print($"lines of the file: {lines}")
 
     // Nothing is in the block before the first `fill`; at the end `fill` gives `false`, and the
     // block keeps what it holds.
-    var again = try File.openText(read path)
+    var again = try File.open(read path)
     print($"before: {again.buffered().length()}")
     show("first fill", again.fill())
     show("at the end", again.fill())
@@ -51,7 +51,7 @@ Result<void, IoError> main(List<string> args) {
 
     // `readLine` goes on from the same block.
     try File.writeText(read path, "head\nbody line\n")
-    var mixed = try File.openText(read path)
+    var mixed = try File.open(read path)
     _ = try mixed.fill()
     mixed.consume(5)
     string line = ""
@@ -63,7 +63,7 @@ Result<void, IoError> main(List<string> args) {
     var big = Path.join(read args[0], "big.txt")
     var text = "x".repeat(70000)
     try File.writeText(read big, read text)
-    var whole = try File.openText(read big)
+    var whole = try File.open(read big)
     show("first", whole.fill())
     print($"holds: {whole.buffered().length()}")
     show("full", whole.fill())

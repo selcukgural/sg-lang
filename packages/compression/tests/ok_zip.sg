@@ -23,14 +23,14 @@ void refused(read string what, Result<void, ZipError> result) {
 Result<void, ZipError> write(read string path, read string streamed) {
     var when = DateTime.utc(2026, 11, 20, 13, 45, 31) ?? DateTime.fromUnixSeconds(0)
     var old = DateTime.utc(1975, 6, 1, 8, 0, 0) ?? DateTime.fromUnixSeconds(0)
-    var target = File.createText(path) ?? panic("cannot write the archive")
+    var target = File.create(path) ?? panic("cannot write the archive")
     var zip = ZipWriter.create(target)
     var body = text()
     try zip.addDirectory("docs", when)
     try zip.add("docs/stored.txt", body.asBytes(), ZipMethod.Stored, when)
     try zip.add("docs/deflated.txt", body.asBytes(), ZipMethod.Deflated, when)
     try zip.add("çay/şeker.txt", "Türkçe\n".asBytes(), ZipMethod.Deflated, old)
-    var source = File.openText(streamed) ?? panic("cannot read the file to stream")
+    var source = File.open(streamed) ?? panic("cannot read the file to stream")
     try zip.addFrom("streamed.txt", ref source, ZipMethod.Deflated, when)
     try zip.add("empty", "".asBytes(), ZipMethod.Stored, when)
     // What a reader would refuse is not written (1510).
@@ -75,20 +75,20 @@ Result<void, ZipError> main(List<string> args) {
     }
     // `copyTo` writes the entry a block at a time.
     var copyPath = Path.join(read args[0], "copy.txt")
-    var copy = File.createText(read copyPath) ?? panic("cannot write the copy")
+    var copy = File.create(read copyPath) ?? panic("cannot write the copy")
     try zip.copyTo(read deflated, ref copy, 1 << 20)
     _ = copy.close()
     print((File.readText(read copyPath) ?? "") == body)
-    var refusedCopy = File.createText(read copyPath) ?? panic("cannot write the copy")
+    var refusedCopy = File.create(read copyPath) ?? panic("cannot write the copy")
     print(zip.copyTo(read deflated, ref refusedCopy, 10) is Error(TooLarge))
     _ = refusedCopy.close()
     print((File.readText(read copyPath) ?? "?").length())
 
     // Any reader of a file, from where it stands; bytes that are no archive are `NotZip`.
-    var source = File.openText(read path) ?? panic("cannot open")
+    var source = File.open(read path) ?? panic("cannot open")
     var again = try ZipReader.of(source)
     print(again.entries().length())
-    var plain = File.openText(read streamed) ?? panic("cannot open")
+    var plain = File.open(read streamed) ?? panic("cannot open")
     match ZipReader.of(plain) {
         Ok(_) => print("an archive")
         Error(e) => print(e)

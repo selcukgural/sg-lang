@@ -61,8 +61,8 @@ ulong lastEight(read List<byte> bytes) {
 }
 
 Result<void, IoError> encode(read string path, read string out) {
-    var source = try File.openText(read path)
-    var target = try File.createText(read out)
+    var source = try File.open(read path)
+    var target = try File.create(read out)
     var buffer = byte[49152]
     var text = string.withCapacity(65536)
     long written = 0
@@ -82,8 +82,8 @@ Result<void, IoError> encode(read string path, read string out) {
 }
 
 Result<void, IoError> decode(read string path, read string out) {
-    var source = try File.openText(read path)
-    var target = try File.createText(read out)
+    var source = try File.open(read path)
+    var target = try File.create(read out)
     var buffer = byte[65536]
     var bytes = List<byte>.withCapacity(49152)
     long offset = 0

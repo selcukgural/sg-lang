@@ -4,7 +4,7 @@
 // each go through a block of 64 KB. `run.py` makes the log; both files are in `target/bench`.
 Result<void, IoError> main() {
     try File.writeText("target/bench/bytes-sg.out", "")
-    var reader = try File.openText("target/bench/lines.in")
+    var reader = try File.open("target/bench/lines.in")
     var writer = try File.openAppend("target/bench/bytes-sg.out")
     byte[4096] buffer = byte[4096]
     long total = 0

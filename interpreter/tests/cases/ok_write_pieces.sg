@@ -27,7 +27,7 @@ Result<void, IoError> write(read string path, read List<read byte[]> pieces, rea
     for piece in pieces {
         add(ref expected, piece)
     }
-    var w = try File.createText(path)
+    var w = try File.create(path)
     try w.writeBytes("<".asBytes())
     try w.writePieces(read pieces)
     try w.writeBytes(">".asBytes())
@@ -48,7 +48,7 @@ async Result<void, IoError> writeAsync(read string path, read List<read byte[]> 
         add(ref expected, piece)
     }
     expected.add(62)
-    var w = try await File.createTextAsync(path)
+    var w = try await File.createAsync(path)
     try await w.writeBytesAsync("<".asBytes())
     try await w.writePiecesAsync(read pieces)
     try await w.writeBytesAsync(">".asBytes())

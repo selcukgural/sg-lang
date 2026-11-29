@@ -17,7 +17,9 @@ SYNOPSIS
             it was called on
 
      x.clone()
-            of a shared T: the same as share x, nothing is copied
+            of a single shared T: an error whose hint is share x; .clone()
+            copies on every other type. Of a List<shared T> (and a map or a
+            set) it gives one more owner of each item
 
 DESCRIPTION
      A shared T is one owner of a value on the heap, made by new shared x.

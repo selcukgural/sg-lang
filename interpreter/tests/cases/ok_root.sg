@@ -3,7 +3,7 @@
 // while it stays inside; a path that leads out, by `..`, by starting at the root of the system or
 // through a link, is `OutsideRoot`, and nothing outside is read, made or removed.
 Result<string, IoError> textOf(read DirectoryRoot root, read string path) {
-    var reader = try root.openText(path)
+    var reader = try root.open(path)
     return reader.readText()
 }
 
@@ -48,7 +48,7 @@ void listed(read string what, Result<List<DirectoryEntry>, IoError> result) {
 }
 
 Result<void, IoError> put(read DirectoryRoot root, read string path, read string text) {
-    var out = try root.createText(path)
+    var out = try root.create(path)
     try out.write(text)
     return out.close()
 }

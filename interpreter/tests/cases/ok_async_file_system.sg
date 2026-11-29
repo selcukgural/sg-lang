@@ -29,7 +29,7 @@ async Result<void, IoError> main() {
         Ok => print("deleted?")
         Error(e) => print(e)
     }
-    var temp = try await File.createTempAsync()
+    var temp = try await File.createTempPathAsync()
     var made = try await File.infoAsync(read temp)
     print(made.size)
     try await File.deleteAsync(read temp)

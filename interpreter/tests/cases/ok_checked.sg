@@ -146,8 +146,8 @@ void main() {
         print(items.length())
     }
 
-    // `.clone()` of a `shared checked` value is one more owner.
-    var d = a.clone()
+    // `share` of a `shared checked` value is one more owner (`.clone()` of one is an error, 2304).
+    var d = share a
     d.count += 1
     print(a.count)
 }

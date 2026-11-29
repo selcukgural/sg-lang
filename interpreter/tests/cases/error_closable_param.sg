@@ -2,6 +2,6 @@
 void take(StreamWriter w) {
 }
 void main() {
-    var w = File.createText("x.txt") ?? return
+    var w = File.create("x.txt") ?? return
     take(w)
 }

@@ -378,9 +378,9 @@ const ASYNC_METHODS: [&str; 23] = [
     "std.UdpSocket.receive",
     "std.SignalListener.next",
     "std.DirectoryWatcher.next",
-    "std.DirectoryRoot.openText",
+    "std.DirectoryRoot.open",
     "std.DirectoryRoot.openRegular",
-    "std.DirectoryRoot.createText",
+    "std.DirectoryRoot.create",
     "std.DirectoryRoot.openAppend",
     "std.DirectoryRoot.openWrite",
     "std.DirectoryRoot.info",
@@ -443,12 +443,12 @@ fn shown(name: &str) -> String {
 }
 
 /// What a program writes for the functions of `FileInfo` that `File.info`, `File.exists` and
-/// `File.createTemp` are.
+/// `File.createTempPath` are.
 fn file_alias(full: &str) -> Option<&'static str> {
     match full {
         "std.FileInfo.of" => Some("info"),
         "std.FileInfo.isFile" => Some("exists"),
-        "std.FileInfo.makeTemp" => Some("createTemp"),
+        "std.FileInfo.makeTemp" => Some("createTempPath"),
         "std.FileInfo.openTemp" => Some("openTemp"),
         "std.FileInfo.ofLink" => Some("linkInfo"),
         "std.MappedFile.open" => Some("mapRead"),

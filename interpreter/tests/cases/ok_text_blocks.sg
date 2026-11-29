@@ -95,7 +95,7 @@ Result<void, IoError> main(List<string> args) {
     var bytes = made()
     var path = $"{args[0]}/text.txt".toString()
     try File.writeBytes(read path, read bytes)
-    var file = try File.openText(read path)
+    var file = try File.open(read path)
     print(try count(ref file))
     var listener = try TcpListener.bind("127.0.0.1:0")
     var address = $"127.0.0.1:{listener.port()}".toString()

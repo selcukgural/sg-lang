@@ -4,7 +4,7 @@
 // `readLine` on the same bytes stops at the first line that is not text.
 
 Result<void, IoError> run() {
-    var path = try File.createTemp()
+    var path = try File.createTempPath()
     var data = List<byte>()
     data.addAll("first\r\n".asBytes())
     var bad = fromHex("626164ff20c0af20eda080200a") ?? panic("hex")
@@ -18,7 +18,7 @@ Result<void, IoError> run() {
     data.add(0x97)
     try File.writeBytes(read path, read data)
 
-    var reader = try File.openText(read path)
+    var reader = try File.open(read path)
     var line = List<byte>()
     long count = 0
     while try reader.readLineBytes(ref line) {
@@ -31,7 +31,7 @@ Result<void, IoError> run() {
     }
     print($"{count} lines, the list empty at the end: {line.length() == 0}")
 
-    var text = try File.openText(read path)
+    var text = try File.open(read path)
     string first = ""
     print(try text.readLine(ref first))
     print(first)

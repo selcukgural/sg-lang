@@ -1,7 +1,7 @@
 // In an async function a writer syncs and sets its length as a task, on a thread that may wait
 // for the disk. The folder is the first word of the command line.
 async Result<void, IoError> run(string path) {
-    var w = try await File.createTextAsync(read path)
+    var w = try await File.createAsync(read path)
     try await w.writeAsync("hello world")
     try await w.syncDataAsync()
     try await w.setLengthAsync(5)

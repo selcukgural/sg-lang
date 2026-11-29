@@ -86,7 +86,7 @@ void main(List<string> args) {
         objects = 0, stringBytes = 0, nameBytes = 0, integerSum = 0, numberSum = 0.0,
     }
     if args[0] == "lines" {
-        match File.openText(read args[1]) {
+        match File.open(read args[1]) {
             Ok(reader) => {
                 string line = ""
                 long number = 0

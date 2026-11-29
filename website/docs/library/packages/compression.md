@@ -140,7 +140,7 @@ with no `\n` is a line.
 use compression
 
 Result<void, IoError> write(read string path) {
-    var writer = Gzip.writer(try File.createText(read path), 6)
+    var writer = Gzip.writer(try File.create(read path), 6)
     for i in 0..1000 {
         try writer.writeBytes($"event {i}\n".toString().asBytes())
     }
@@ -165,7 +165,7 @@ Result<void, IoError> main() {
     try write(read path)
     var info = try File.info(read path)
     print($"{info.size} bytes")
-    match count(try File.openText(read path)) {
+    match count(try File.open(read path)) {
         Ok(lines) => print($"{lines} lines")
         Error(cause) => print(cause)
     }

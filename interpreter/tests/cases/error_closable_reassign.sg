@@ -1,7 +1,7 @@
 // A variable given another writer while the one it holds is open.
 Result<void, IoError> main() {
-    var w = try File.createText("x.txt")
-    w = try File.createText("y.txt")
+    var w = try File.create("x.txt")
+    w = try File.create("y.txt")
     try w.close()
     return Ok()
 }

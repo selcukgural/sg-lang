@@ -241,7 +241,7 @@ thread, as SG did at first, gave SG 60,400 answers a second here; Rust, which ha
 its pool, gives 52,000.
 
 **After `File.openRegular` (25 November, SG and C only).** The server opened each file twice over: `File.info` and
-then `File.openText` each looked at the path through a descriptor of its own, so that no FIFO would be opened.
+then `File.open` each looked at the path through a descriptor of its own, so that no FIFO would be opened.
 Opened once with `File.openRegular`, which opens only a regular file, and its size and time asked of the open file
 (`reader.info()`, choice 1873), and measured again for SG and C (one run of each, the whole table at night):
 

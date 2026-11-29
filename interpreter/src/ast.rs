@@ -656,7 +656,7 @@ pub enum Callee {
     StructFromBytes(String),
     /// `Block.fromValue(n)`: the variant of an enum with numbers that has the number, or `null`.
     FromValue(String),
-    /// `File.readText(path)`, `File.openText(path)` and the other functions of `File`.
+    /// `File.readText(path)`, `File.open(path)` and the other functions of `File`.
     Io(IoCall),
     /// `File.readTextAsync(path)` and the other async functions of `File`: a task that gives
     /// what the function without `Async` gives. A token may come last.
@@ -1023,14 +1023,14 @@ pub enum IoCall {
     WriteBytes,
     /// `File.appendText(path, text)`: the text goes after what the file holds; a missing file is made.
     AppendText,
-    /// `File.openText(path)`: a `StreamReader` that reads the file piece by piece.
-    OpenText,
+    /// `File.open(path)`: a `StreamReader` that reads the file piece by piece, as text or bytes.
+    Open,
     /// `File.openRegular(path)`: the same, but only a regular file is opened; a folder is
     /// `IsDirectory`, and a pipe, a device or a socket `NotAFile`, refused before it is opened
     /// (choice 1873).
     OpenRegular,
-    /// `File.createText(path)`: a `StreamWriter` into the file, which is made or emptied.
-    CreateText,
+    /// `File.create(path)`: a `StreamWriter` into the file, which is made or emptied.
+    Create,
     /// `File.openAppend(path)`: a `StreamWriter` that writes after what the file holds; a
     /// missing file is made.
     OpenAppend,
@@ -1373,9 +1373,9 @@ impl IoCall {
             IoCall::WriteText => "writeText",
             IoCall::WriteBytes => "writeBytes",
             IoCall::AppendText => "appendText",
-            IoCall::OpenText => "openText",
+            IoCall::Open => "open",
             IoCall::OpenRegular => "openRegular",
-            IoCall::CreateText => "createText",
+            IoCall::Create => "create",
             IoCall::OpenAppend => "openAppend",
             IoCall::OpenWrite => "openWrite",
             IoCall::OpenUpdate => "openUpdate",

@@ -1,0 +1,13 @@
+// `.clone()` of a `shared checked` value, or of a borrow of one, has the same hint (choice 2304).
+struct Counter {
+    long count
+}
+
+void bump(read shared checked Counter counter) {
+    var other = counter.clone()
+    other.count += 1
+}
+
+void main() {
+    bump(read new shared checked Counter { count = 1 })
+}

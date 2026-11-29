@@ -1,5 +1,5 @@
 async Result<void, IoError> main() {
-    var w = try await File.createTextAsync("out.txt")
+    var w = try await File.createAsync("out.txt")
     var closing = w.closeAsync()
     try await closing
     return Ok()

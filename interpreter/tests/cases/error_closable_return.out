@@ -4,6 +4,6 @@ error: `w` is not closed at this `return`, so an error writing its buffer would 
    |     ^^^^^^^^^^^
   it is opened here:
   --> error_closable_return.sg:3:9
- 3 |     var w = try File.createText("x.txt")
+ 3 |     var w = try File.create("x.txt")
    |         ^
   hint: `try w.close()`; to drop the error on purpose, `_ = w.close()`

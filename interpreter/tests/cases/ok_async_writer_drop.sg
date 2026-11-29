@@ -10,7 +10,7 @@ struct Holder {
 }
 
 async Result<void, IoError> leaves(string path, string missing) {
-    var w = try await File.createTextAsync(read path)
+    var w = try await File.createAsync(read path)
     try await w.writeLineAsync("written before the error")
     var text = try await File.readTextAsync(read missing)
     print(text)
@@ -25,7 +25,7 @@ async Result<StreamWriter, IoError> given(StreamWriter w, string missing) {
 }
 
 async Result<void, IoError> pass(string path, string missing) {
-    var w = try await File.createTextAsync(read path)
+    var w = try await File.createAsync(read path)
     try await w.writeLineAsync("given to the task")
     var task = given(w, missing)
     var back = try await task
@@ -46,7 +46,7 @@ async void look(string path) {
 }
 
 async Result<void, IoError> ordered(string path, string missing) {
-    var w = try await File.createTextAsync(read path)
+    var w = try await File.createAsync(read path)
     try await w.writeLineAsync("closed after the task")
     var task = look(path.clone())
     var text = try await File.readTextAsync(read missing)
@@ -62,15 +62,15 @@ void discard(Log log) {
 async Result<void, IoError> held(string dir) {
     // In a struct: closed where the struct is dropped.
     var first = $"{dir}/first.txt".toString()
-    var log = Log { w = try await File.createTextAsync(read first), lines = 0 }
+    var log = Log { w = try await File.createAsync(read first), lines = 0 }
     try await log.w.writeLineAsync("first")
-    log = Log { w = try await File.createTextAsync(read $"{dir}/second.txt".toString()), lines = 0 }
+    log = Log { w = try await File.createAsync(read $"{dir}/second.txt".toString()), lines = 0 }
     print(try await File.readTextAsync(read first))
 
     // In a list: closed where the list lets them go.
     var logs = List<StreamWriter>()
     for i in 0..3 {
-        var w = try await File.createTextAsync(read $"{dir}/list{i}.txt".toString())
+        var w = try await File.createAsync(read $"{dir}/list{i}.txt".toString())
         try await w.writeLineAsync($"list {i}")
         logs.add(w)
     }
@@ -86,7 +86,7 @@ async Result<void, IoError> held(string dir) {
 
     // Dropped inside a `lock` block: closed once the lock is let go.
     var third = $"{dir}/third.txt".toString()
-    var w3 = try await File.createTextAsync(read third)
+    var w3 = try await File.createAsync(read third)
     try await w3.writeLineAsync("third")
     var holder = new shared locked Holder { w = w3 }
     lock holder as h {
@@ -96,7 +96,7 @@ async Result<void, IoError> held(string dir) {
     print(try await File.readTextAsync(read third))
 
     // At the end of the function, what it still holds.
-    var last = Log { w = try await File.createTextAsync(read $"{dir}/last.txt".toString()), lines = 0 }
+    var last = Log { w = try await File.createAsync(read $"{dir}/last.txt".toString()), lines = 0 }
     try await last.w.writeLineAsync("last")
     return Ok()
 }

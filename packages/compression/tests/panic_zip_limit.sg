@@ -5,7 +5,7 @@ use compression
 Result<void, ZipError> main(List<string> args) {
     nint limit = -1 + (nint)args.length() * 0
     var path = Path.join(read args[0], "one.zip")
-    var target = File.createText(read path) ?? panic("cannot write")
+    var target = File.create(read path) ?? panic("cannot write")
     var writer = ZipWriter.create(target)
     try writer.add("one.txt", "one".asBytes(), ZipMethod.Deflated, DateTime.fromUnixSeconds(0))
     try writer.close()

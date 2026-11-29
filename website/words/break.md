@@ -563,7 +563,7 @@ Without the `break`, the loop could end only once `parse` gave `Ok`, and `value`
 Result<void, IoError> main() {
     var names = List<string> { "a.txt", "b.txt", "c.txt" }
     for name in read names {
-        var out = try File.createText(read name)
+        var out = try File.create(read name)
         if name == "b.txt" {
             break
         }
