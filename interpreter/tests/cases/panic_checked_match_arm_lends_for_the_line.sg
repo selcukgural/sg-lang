@@ -1,0 +1,35 @@
+// What the arm of a `match` in a larger expression lends is lent until its statement ends.
+struct Folder {
+    string name
+    List<FolderRef> children
+}
+
+alias FolderRef = shared checked Folder
+
+FolderRef make(string name) {
+    return new FolderRef { name = name.clone(), children = List<FolderRef>() }
+}
+
+nint grow(FolderRef owner) {
+    for i in 0..1000 {
+        owner.children.add(make(i.toString()))
+    }
+    return 0
+}
+
+void show(read FolderRef child, nint extra) {
+    print(child.name)
+}
+
+void main() {
+    var f = make("a")
+    f.children.add(make("c"))
+    var g = make("b")
+    g.children.add(make("d"))
+    var other = share f
+    var n = f.children.length()
+    show(match n {
+        1 => read f.children[0]
+        _ => read g.children[0]
+    }, grow(other))
+}

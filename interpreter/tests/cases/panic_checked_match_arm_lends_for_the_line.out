@@ -1,0 +1,9 @@
+panic: this `Folder` is being read, so it cannot be changed here
+  a `shared checked` value is lent to one that changes it or to any number that read it, not both at once
+  --> panic_checked_match_arm_lends_for_the_line.sg:15:9
+ 15 |         owner.children.add(make(i.toString()))
+    |         ^^^^^
+  it is being read from here:
+  --> panic_checked_match_arm_lends_for_the_line.sg:32:19
+ 32 |         1 => read f.children[0]
+    |                   ^
