@@ -1,0 +1,7 @@
+// A `raw void` has no size of an item to count with.
+void main() {
+    raw void block = null
+    unsafe {
+        block = Memory.reallocate(block, 0, 16)
+    }
+}

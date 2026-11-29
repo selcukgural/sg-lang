@@ -1,0 +1,11 @@
+// `Memory.reallocate` takes memory, and this program has no `allocate`.
+export int start(int n) {
+    raw int none = null
+    var items = unsafe Memory.reallocate(none, 0, 4)
+    var seen = unsafe items[3]
+    unsafe Memory.free(items)
+    return seen + n
+}
+
+void onPanic(read string message) {
+}

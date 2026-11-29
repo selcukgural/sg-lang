@@ -1,0 +1,5 @@
+error: `Memory.reallocate` may move the block, and a pointer to where it was may still be used, so it is written inside `unsafe`
+  --> error_raw_reallocate_unsafe.sg:4:15
+ 4 |     numbers = Memory.reallocate(numbers, 4, 8)
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  hint: `unsafe Memory.reallocate(numbers, 4, 8)`, or `unsafe { ... }` around several statements

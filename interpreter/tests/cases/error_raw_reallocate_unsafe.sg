@@ -1,0 +1,5 @@
+// `Memory.reallocate` may move the block, so it is written inside `unsafe`, as `Memory.free` is.
+void main() {
+    var numbers = Memory.allocate<int>(4)
+    numbers = Memory.reallocate(numbers, 4, 8)
+}

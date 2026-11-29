@@ -1,0 +1,4 @@
+panic: `Memory.reallocate` is given a count below 0: -1
+  --> panic_raw_reallocate_negative.sg:5:15
+ 5 |     numbers = unsafe Memory.reallocate(numbers, 4, count)
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

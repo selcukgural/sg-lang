@@ -111,7 +111,7 @@
   writes there comes out when it is waited for (629). A `Process` named by `is Ok(process)` is lent, so
   the rule that it is waited for does not see it; it is stopped where the value it is lent from ends.
 - **Of raw memory**: a place in it lent (`read p[i]`, `ref p[i]`, a method called on `p[i]`, 511); items that
-  own memory (the design's `put`, `take` and `moveItems`); `Memory.resize`; the address of a variable (85,
+  own memory (the design's `put`, `take` and `moveItems`); the address of a variable (85,
   `Memory.addressOf`). In the interpreter a window of `Memory.viewRef` over memory C gave does not see what
   C writes there after it was made (819).
 - **Of the layout of C**: `packed(2)` and the other packings of `#pragma pack`; an alignment written on one

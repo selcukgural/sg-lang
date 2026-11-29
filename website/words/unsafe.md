@@ -32,7 +32,7 @@ between them (`q - p`) need no `unsafe`. These need it, and nothing else does:
 - a cast between raw pointers, from a number to a raw pointer, from a `raw void` to a `CFunc`, and
   `(ref T)p` or `(read T)p`, which lend the value at an address `Memory.addressOf` gave;
 - reading a field of a union;
-- `Memory.free`, `Memory.copy`, `Memory.view`, `Memory.viewRef`, `Memory.addressOf`,
+- `Memory.free`, `Memory.reallocate`, `Memory.copy`, `Memory.view`, `Memory.viewRef`, `Memory.addressOf`,
   `Memory.readVolatile`, `Memory.writeVolatile`, `Memory.readUnaligned` and `Memory.writeUnaligned`;
 - `File.mapRead`, the bytes of a file where the system keeps them;
 - a call of a function of C, a call through a `CFunc`, and a variable of C;

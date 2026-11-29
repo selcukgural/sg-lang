@@ -1,0 +1,4 @@
+panic: `Memory.reallocate` is given `null` and an old count of 3: `null` holds no items
+  --> panic_raw_reallocate_null_count.sg:4:19
+ 4 |     var numbers = unsafe Memory.reallocate(none, 3, 8)
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

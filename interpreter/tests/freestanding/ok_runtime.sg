@@ -64,6 +64,9 @@ export void start() {
             items[i] = (int)i * 7
         }
         say($"{items[3]}".toString())
+        // Grown through the program's `allocate`: the items kept, the new ones zero.
+        items = Memory.reallocate(items, 4, 9)
+        say($"{items[3]} {items[8]}".toString())
         Memory.free(items)
     }
     var c = CString.from("text") ?? panic("no zero byte")

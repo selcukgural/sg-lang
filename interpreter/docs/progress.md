@@ -117,7 +117,7 @@ goes on sending, and a line longer than 64 KB is an error; reading two million l
 loopback takes 1.14 times `getline` in C, which does not check that they are text (0.89 times without the
 check): a reader checks the text of its block at once, not line by line. A fractional number is printed
 with Dragonbox, in a third of the time of `printf("%.17g")` in C. Raw memory is there (`raw T`, `unsafe`,
-`Memory.allocate`, `Memory.copy`, `Memory.free`), checked by the interpreter and not by compiled code, and a
+`Memory.allocate`, `Memory.reallocate`, `Memory.copy`, `Memory.free`), checked by the interpreter and not by compiled code, and a
 ring buffer over it takes the time of C. C is called through `extern` blocks, linked with the libraries
 they name, with C text (`CString`) and the items of a buffer (`buffer.pointer()`), and zlib wrapped in a
 module of its own needs no `unsafe` where it is used; sixteen gigabytes through zlib's `crc32` take the time

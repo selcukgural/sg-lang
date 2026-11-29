@@ -35,7 +35,8 @@ numbers at once; a page of 4096 bytes. A type is [`packed`](packed.md) or `align
 struct holds no type written with `align(N)`. An alignment is written on a type, not on one field.
 
 A block of `Memory.allocate` for a type aligned beyond 16 bytes is given back with `Memory.free` through a
-pointer to that type: on Windows such a block is given back another way. The interpreter stops a block given
+pointer to that type: on Windows such a block is given back another way. `Memory.reallocate` moves such a block
+to a new one aligned as the type asks, since C's `realloc` keeps only the alignment `malloc` gives. The interpreter stops a block given
 back through a pointer to another type; compiled code does not test it.
 
 `align` is a word only in front of a declaration of a type: a variable or a function may still be named

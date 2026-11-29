@@ -1,0 +1,10 @@
+// The old pointer is not given back again after `Memory.reallocate`. Compiled code does not
+// check it.
+void main() {
+    var numbers = Memory.allocate<int>(4)
+    var grown = unsafe Memory.reallocate(numbers, 4, 8)
+    unsafe {
+        Memory.free(grown)
+        Memory.free(numbers)
+    }
+}

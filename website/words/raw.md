@@ -14,6 +14,7 @@ learn: ../docs/learn/book/12-unsafe.md#raw-memory
 | `raw void` | the address of memory of no known type, C's `void*` |
 | `raw raw byte` | the address of an address, C's `char**` |
 | `Memory.allocate<T>(n)` | room for `n` items, all zero, as a `raw T` |
+| `unsafe Memory.reallocate(p, old, new)` | the block of `p`, which holds `old` items, made to hold `new`, as a new `raw T` |
 | `unsafe p[i]`, `unsafe (p + n)` | an item, and the address `n` items further |
 | `unsafe (raw U)p` | the same address, read as another type |
 | `(nuint)p`, `unsafe (raw T)n` | the address as a number, and a number as an address |
@@ -28,6 +29,14 @@ Nothing frees what it points at when it ends, nothing stops two copies of it, an
 memory is gone. Memory from `Memory.allocate` is given back with `Memory.free`; memory C gave is given back
 the way C says, and `Memory.free` also takes what C's `malloc` gave.
 
+`Memory.reallocate(p, oldCount, newCount)` makes a block hold another count of items, as C's `realloc` does:
+the first items are kept, the new ones are zero, and it gives a new pointer, which may be the same address or
+another. The old pointer and every pointer made from it reach nothing after it. It is told how many items the
+block holds, so that it can zero the new ones and move a type aligned beyond 16 bytes, which `realloc` does
+not keep aligned. `null` holds no items, so `Memory.reallocate(null, 0, n)` is `Memory.allocate`, and a count
+of 0 leaves a block of no items, still given back with `Memory.free`. It also takes memory C gave with
+`malloc`.
+
 It differs from the other ways to reach a value. A `T*` owns its value, is freed where its owner ends, is
 moved and not copied, and is never `null` unless it is a `T*?`. A borrow, `read T` or `ref T`, is followed by
 the checker and does not outlive what it borrows. A `raw T` is copied freely, kept in a field, given back from
@@ -38,15 +47,16 @@ laid out as C lays them out. A `string` or a `List` owns memory of its own, so i
 
 Making room, keeping a pointer, copying it, comparing two (`p == null`, `p < q`) and counting the items
 between them (`q - p`) need no `unsafe`. What touches the memory does: an item, `p + n`, a cast, `Memory.free`,
-`Memory.view`. The page of [`unsafe`](unsafe.md) lists them all. A raw pointer has no fields of its own
+`Memory.reallocate`, `Memory.view`. The page of [`unsafe`](unsafe.md) lists them all. A raw pointer has no fields of its own
 (`p[0].x`, not `p.x`), no `+=`, and is not printed, since an address differs from one run to the next.
 
 `raw T` is how functions of C are declared: a parameter or a result of an `extern` function, `ref raw T` where
 C writes an address back, and `raw sqlite3` for a type that C keeps to itself, declared as `struct sqlite3`
 with no body in the `extern` block.
 
-The interpreter checks each item against its block, and stops the program outside it, after `Memory.free` and
-through `null`. Compiled code checks none of this. `Memory.view` and `Memory.viewRef` are the way back to
+The interpreter checks each item against its block, and stops the program outside it, after `Memory.free`,
+through a pointer from before `Memory.reallocate`, and through `null`; it also checks the old count
+`Memory.reallocate` is told. Compiled code checks none of this. `Memory.view` and `Memory.viewRef` are the way back to
 checked code: they lend the items as a slice, which the usual checks of an index guard in every build.
 
 ## Examples
@@ -230,7 +240,77 @@ The struct owns the block: `dispose` frees it once, when `canvas` ends, and `plo
 one write that is not checked. `show` reads through a view, so a row is a plain slice of bytes. `main` sees no
 pointer.
 
+### A buffer that grows
+
+```sg
+struct Numbers : Disposable {
+    raw int items
+    nint count
+    nint capacity
+
+    Numbers create() {
+        return Numbers { items = null, count = 0, capacity = 0 }
+    }
+
+    void add(ref this, int value) {
+        if this.count == this.capacity {
+            var larger = this.capacity == 0 ? 4 : this.capacity * 2
+            this.items = unsafe Memory.reallocate(this.items, this.capacity, larger)
+            this.capacity = larger
+        }
+        unsafe {
+            this.items[this.count] = value
+        }
+        this.count += 1
+    }
+
+    void dispose(ref this) {
+        unsafe Memory.free(this.items)
+    }
+}
+
+void main() {
+    var numbers = Numbers()
+    for i in 0..10 {
+        numbers.add((int)i * i)
+    }
+    var all = unsafe Memory.view(numbers.items, numbers.count)
+    print($"{numbers.count} of {numbers.capacity}: {all[9]}, then {unsafe numbers.items[numbers.count]}")
+}
+```
+
+```text
+10 of 16: 81, then 0
+```
+
+The first `add` grows `null` to four items, and each full buffer doubles: 4, 8, 16. What was written is kept, and
+the six items past the last one are zero, as `Memory.reallocate` leaves the new ones. The field takes the new
+pointer at once, since the old one reaches nothing after the call.
+
 ## What stops the program
+
+### A pointer from before `Memory.reallocate`
+
+```sg panic
+void main() {
+    var numbers = Memory.allocate<int>(4)
+    raw int kept = numbers
+    numbers = unsafe Memory.reallocate(numbers, 4, 2)
+    print(unsafe kept[0])
+}
+```
+
+```text
+panic: raw memory is read through a pointer from before `Memory.reallocate`, which gave a new one for what the block held
+  the pointer `Memory.reallocate` gave reaches the items; a pointer from before reaches nothing, also when the block stayed where it was
+  --> example.sg:5:11
+ 5 |     print(unsafe kept[0])
+   |           ^^^^^^^^^^^^^^
+```
+
+The block may well have stayed where it was when it shrank, and `kept` still holds that address: the
+interpreter stops it all the same, since only the pointer `Memory.reallocate` gave may reach the items. Compiled
+code does not check it, so the read finds whatever lies there.
 
 ### Freed twice
 
