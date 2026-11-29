@@ -198,8 +198,7 @@ false 128 6
 
 ## The bits of `float` and `double`
 
-A fractional number as the bits that hold it, and back, as Rust's `to_bits` and `from_bits` and C#'s
-`BitConverter.DoubleToUInt64Bits` (choice 1891). Every pattern of bits is a `float` or a `double`, so neither
+A fractional number as the bits that hold it, and back, as Rust's `to_bits` and `from_bits`. Every pattern of bits is a `float` or a `double`, so neither
 needs `unsafe`, and a `NaN` keeps the bits it has: a value can carry a tag in them (NaN boxing).
 
 | Signature | What it gives |

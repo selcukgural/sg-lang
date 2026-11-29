@@ -14,7 +14,8 @@ on 28 November 2026 (choice 2263).
 
 What it makes, and from what:
 
-- **Pages.** Every Markdown page of `../docs/` becomes a page, with the pages of its part (Learn, Library,
+- **Pages.** What goes on them is what a developer using SG needs ([the rule](../README.md)). Every Markdown page
+  of `../docs/` becomes a page, with the pages of its part (Learn, Library,
   Benchmarks, About) beside it and its headings on the right. A link to another `.md` page becomes a link to its
   page; `build.mjs` fails on a link to a page, or to a place on a page, that is not there. Every part has its
   place in the menu at the top, About too; the foot of each page, centred, has the license and four links.

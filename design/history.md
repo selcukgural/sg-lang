@@ -1,9 +1,3 @@
----
-title: How it got here
-description: How SG started, the design that was dropped, and how the first code was written.
-sidebar_position: 2
----
-
 # How it got here
 
 SG started on 4 November 2026 from a handful of questions about C, Rust, Zig, Go and C#: why C left memory to
@@ -34,7 +28,7 @@ gifsicle 1.99, `-j` on several threads with no lock among them, the same bytes i
 ## The full record
 
 Every slice and every choice is written down in the repository:
-[next steps](https://github.com/sg-language/sg-lang/blob/main/design/next-steps.md) tells the slices in order,
-[how far it has come](https://github.com/sg-language/sg-lang/blob/main/interpreter/docs/progress.md) says what each one built, and
-[the choices of each slice](https://github.com/sg-language/sg-lang/blob/main/design/decisions/README.md) keeps every choice, day by day, with
+[next steps](next-steps.md) tells the slices in order,
+[how far it has come](../interpreter/docs/progress.md) says what each one built, and
+[the choices of each slice](decisions/README.md) keeps every choice, day by day, with
 its number.

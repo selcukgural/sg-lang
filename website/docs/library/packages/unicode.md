@@ -49,12 +49,8 @@ fi2
 false
 ```
 
-The tables are those of Unicode 17.0, the version of the language's own (`char.isLetter`, `c.category()`), and
-are made from the Unicode Character Database by `interpreter/tools/unicode_tables.py`, which checks every code
-point against Python's normalization. The package passes every line of Unicode's `NormalizationTest.txt` and
-leaves each other code point as it is.
+The tables are those of Unicode 17.0, the version of the language's own (`char.isLetter`, `c.category()`).
 
-Each line of 100 MB of text in many writings goes into NFC and through `isNormalized` faster than Rust's ICU4X
-(0.830 s against 0.935, 0.338 against 0.426), and into NFD in 1.08 times its time (0.715 s against 0.664), on an
-Apple M3 Max ([the tables](../../benchmarks/library.md#unicode)). Run by the interpreter, `sg program.sg`, the
-forms are written in SG like the rest of the program, and take far longer than compiled.
+Compiled, each line of 100 MB of text in many writings goes into NFC in 0.83 seconds on an Apple M3 Max, a little
+faster than Rust's ICU4X ([the tables](../../benchmarks/library.md#unicode)). Run by the interpreter,
+`sg program.sg`, the forms take far longer than compiled.

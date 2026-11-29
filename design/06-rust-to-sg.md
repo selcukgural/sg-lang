@@ -11,11 +11,15 @@ The **Status** column says how far each line is:
 - **designed**: decided in the design, not built yet,
 - **not in SG**: left out on purpose; the note says what to write instead.
 
+<!-- site: leave out -->
+
 The details of each line are in [the decisions by topic](rules/README.md) and in the
 [choices of each slice](decisions/README.md). This file is brought up to date with every slice of the
 language, in the same commit.
 
 Last brought up to date: 28 November 2026, the hundred-and-sixty-sixth slice (`derive(Clone)`, `Rc::make_mut`, a reader of JSON's tokens, `(?x)`, the stack, 1813-1822), and after it 1823 and 1826; the hundred-and-sixty-seventh (JSON read and written with a loop, 1829); the hundred-and-sixty-eighth (JSON read and written by a recursion, with a list where the stack runs low, 1832-1834); the hundred-and-sixty-ninth (the walks of the interpreter measured, 1835: nothing of Rust changes); the hundred-and-seventieth (a large frame touched only near the bottom of the stack, 1836); the hundred-and-seventy-third (`regex::bytes`, `read_until` and `memmem` of bytes, 1840-1843); the hundred-and-seventy-fourth (`Regex` faster in any case: nothing of Rust changes); the hundred-and-seventy-fifth (`sync_data`, `set_len`, a folder synced, `Vec<u8>` as a key, 1852-1853), and after it `fs::rename` over a file that is open, on Windows too; the hundred-and-seventy-sixth (`available_parallelism`, 1856); the hundred-and-seventy-seventh (`tokio::fs` for the calls of the file system, `percent_encoding`, `httpdate`, a body of a known length, 1865-1867, 1871); the hundred-and-seventy-eighth (`File::metadata` of an open file, and a file opened only when it is a regular one, 1873); the hundred-and-seventy-ninth (a GIF tool, 1874-1881: nothing of Rust changes); the hundred-and-eightieth (`HashMap`'s lookup as hashbrown's, 1882: nothing of Rust changes); the hundred-and-eighty-first (an interpreter of Lox: `to_bits` and `from_bits`, `%e` and `%g`, a hash of a key of a fixed size as hashbrown's, 1891-1893); the hundred-and-eighty-second (`is_terminal`, 1901); the hundred-and-eighty-third (an `if` that gives a value is `c ? a : b`, 1910-1916); the hundred-and-eighty-fourth (`type X = T` is `alias X = T`, 1918-1920); the hundred-and-eighty-fifth (`v[v.len() - 1]` is `xs[^1]`, 1921-1926); the hundred-and-eighty-seventh (`RUSTFLAGS` and `CFLAGS` are the flags of C after `--`, 1935-1941); the hundred-and-eighty-eighth (`rust-gdb` on a debug build is gdb on a debug build, on the lines of SG, 1943-1949); the hundred-and-eighty-ninth (`OsString` is a `string` with what is not UTF-8 escaped, 1950-1959); the hundred-and-ninetieth (`UnixListener` and `UnixStream`, `shutdown(Write)`, `set_nodelay`, keep-alive, `[::]` for v4 too, `write_vectored` on a `BufWriter`, 1960-1972); the hundred-and-ninety-first (`symlink`, `hard_link`, `read_link`, `symlink_metadata`, `0o755`, `set_permissions`, `File::lock` and its kin, `memmap2::Mmap`, 1973-1986); the hundred-and-ninety-second (crossbeam's and tokio's `select!` over channels are `select`, 1987-2001); the hundred-and-ninety-third (threads that wait for each other end in a panic, compiled too, 2002-2010); the hundred-and-ninety-fourth (`split_at_mut`, `get_disjoint_mut` and `split_first_mut` are two windows of one place, held apart, 2011-2015); the hundred-and-ninety-sixth (`try_wait`, a `Stdio` of a file or of nothing, `2>&1`, `a | b`, a child let go of, `id`, `parent_id`, `kill` by a number, 2016-2029); the hundred-and-ninety-seventh (`process_group`, `setsid`, `killpg`, `tcsetpgrp`, `waitpid` with `WUNTRACED`, the signals of job control, 2023-2026, 2030-2041); the hundred-and-ninety-eighth (`portable_pty`, raw mode of `crossterm` or `termios`, the size of the terminal, 2042-2053), and after it `io::stdout()` into a pipe no one reads (2055); the hundred-and-ninety-ninth (`notify`'s watcher of a folder, 2056-2065); the two-hundredth (`cap-std`'s folder as a root, a file opened to read and write, `stream_position`, `tempfile::tempfile()`, 2066-2077); and on 28 November a `$"..."` kept in a variable borrows as `format_args!` does (2110); the two-hundred-and-first (the crates of JSON, regular expressions, compression and HTTP are official packages, `get_unchecked` has no counterpart, `char::to_lowercase` for folding is `c.foldCase()`, 2266-2286).
+
+<!-- site: end -->
 
 ## Functions and variables
 
@@ -39,7 +43,7 @@ Last brought up to date: 28 November 2026, the hundred-and-sixty-sixth slice (`d
 | `for i in (0..n).rev()` | `for i in (0..n).reversed()` | built | Only at the head of a `for`; `step_by` is not there |
 | `for (i, x) in xs.iter().enumerate()` | `for i in 0..xs.length()` and `xs[i]` | built | A `for` has one name; `for i, x in` says so, with this hint (2257) |
 | `for i in 3..0` | the same: no round | built | A `for` over a range that ends below its start runs no round, as in Rust; a slice that does is a panic (2258) |
-| the `unused_assignments` lint (`x = 2` never read after) | nothing | not in SG | Not looked at yet: a value given after the last read, or written over before it is read, passes; noted for later |
+| the `unused_assignments` lint (`x = 2` never read after) | nothing | not in SG | Not looked at yet: a value given after the last read, or written over before it is read, passes<!-- site: leave out -->; noted for later<!-- site: end --> |
 | `type Id = u64;` | `alias Id = ulong` | built | `public alias` from a module; `Id::MAX`, `x as Id` and `Id::from_str` are `Id.MaxValue`, `(Id)x` and `Id.parse(text)` (2214) |
 | `const BLOCK: usize = 4096;` | `const nint BlockSize = 4096` | built | At the top of a file (`public const` from a module) or in a block. Numbers, `bool`, `char`, a text, and arrays, structs and enums of numbers; the value is found when the program is compiled, an overflow there is a compile error. A name in PascalCase, as C#'s. Nothing changes it: writing into it, `ref` and a method that changes it (`Name.clear()`, `Order.sort()`) are compile errors (2264), where Rust changes a temporary copy and only warns (`const_item_mutation`) |
 | `const MASKS: [u32; 4] = [1, 3, 7, 15];` | `const uint[] Masks = { 1, 3, 7, 15 }` | built | The items are counted. Used where it lies, as a `read` borrow that lasts for the run; `var copy = Masks` copies it |
@@ -155,7 +159,7 @@ Last brought up to date: 28 November 2026, the hundred-and-sixty-sixth slice (`d
 | `v[i]`, `v.get(i)` | `xs[i]`, `xs.get(i)` | built | `get` gives a `T?`; the panic of `xs[i]` names it, where Rust's names nothing |
 | `v[v.len() - 1]`, `v[v.len() - n]`, `&v[1..v.len() - 1]` | `xs[^1]`, `xs[^n]`, `xs[1..^1]` | built | C#'s index from the end: `^n` is `xs.length() - n`, with the list found once (`next()[^1]` is one call). It is written only inside `[ ]`: a list, an array, a slice, a text; `^0` is the end, past the last item, so it ends a range. Outside the list it panics naming `^n`. `v.last()`, which gives an `Option`, has no method of its own: `xs.get(xs.length() - 1)` (1921-1926) |
 | `v.get(i).copied()` | `int? first = xs.get(i)` | built | A `read T?` is copied into a `T?` where one is written, when `T` is copyable; otherwise `xs.get(i)?.clone()` |
-| `unsafe { *v.get_unchecked(i) }` | `xs[i]` | built | No counterpart: the index is always checked, and where it is known to be inside, the C compiler leaves out the check by itself (`for i in 0..xs.length()`). `getUnchecked`, which only `std` wrote (1803), is gone since slice 201 (2280) |
+| `unsafe { *v.get_unchecked(i) }` | `xs[i]` | built | No counterpart: the index is always checked, and where it is known to be inside, the C compiler leaves out the check by itself (`for i in 0..xs.length()`). <!-- site: leave out -->`getUnchecked`, which only `std` wrote (1803), is gone since slice 201 (2280)<!-- site: end --> |
 | `v.extend_from_slice(&s)` | `xs.addAll(s)` | built | For `Copyable` items |
 | `dst.copy_from_slice(&src)` | `dst.copyFrom(src)` | built | For `Copyable` items; lengths that differ are a panic, as in Rust. `dst` is a list, an array, a `ref T[]` or a range (`buf[0..n].copyFrom(...)`) (1597) |
 | `v.copy_within(k..k + n, 0)` | `v[0..n].copyFrom(v[k..k + n])` | built | The two may be windows of one place: copied as `memmove` copies (1609) |
@@ -567,7 +571,7 @@ Last brought up to date: 28 November 2026, the hundred-and-sixty-sixth slice (`d
 | `socket2::SockRef::from(&stream).set_tcp_keepalive(&TcpKeepalive::new().with_time(t).with_interval(t))` | `try conn.setKeepAlive(Duration.fromSeconds(30))` | built | std has none; the time between asks is the idle time, rounded up to whole seconds; `null` turns it off |
 | `tokio::net::TcpListener`, `TcpStream`, `.await` | `await listener.acceptAsync()`, `connectAsync`, `receiveAsync`, `sendAsync` | built | A token may come last, and a cancel ends a wait at once; what came stays in the socket. A socket found empty or full waits for the loop at once, as Tokio's does; each call of an async function waits in one room of its frame, 224 bytes ([measured](../benchmarks/library.md#net)) |
 | `stream.peer_addr()?`, `stream.local_addr()?` | `try stream.remoteAddress()`, `stream.localAddress()` | built | A `SocketAddress`; the other side is `ConnectionReset` once it has broken the connection off |
-| `stream.into_split()`, `Arc<TcpStream>` sent on from several threads | none yet | designed | Later slices of the network |
+| `stream.into_split()`, `Arc<TcpStream>` sent on from several threads | none yet | designed | <!-- site: leave out -->Later slices of the network<!-- site: end --> |
 | `TcpListener::bind("[::]:8080")?` | `try TcpListener.bind("[::]:8080")` | built | Takes v4 too on every system (`IPV6_V6ONLY` off); Rust leaves it to the system, which on Windows takes v6 alone. A v4 peer is `127.0.0.1:port`, where Rust gives `[::ffff:127.0.0.1]:port`; a `UdpSocket` of `[::]` the same |
 | `std::os::unix::net::UnixListener::bind(path)?` | `try UnixListener.bind(path)` | built | Also on Windows 10 1803 and later. Its file is taken away where it ends, if it is still the one it made, which Rust leaves; a path too long is `TooLong`, where Rust says `InvalidInput` |
 | `listener.accept()?` of a `UnixListener` | `try listener.accept()`, `await listener.acceptAsync()` | built | Gives a `UnixStream` alone |
@@ -590,7 +594,7 @@ Last brought up to date: 28 November 2026, the hundred-and-sixty-sixth slice (`d
 
 | Rust | SG | Status | Note |
 |---|---|---|---|
-| `[dependencies] hyper = "1"` | `require http sg-lang.org/http 0.1.0` in `sg.project`, `use http` | built | An official package since slice 201 (2266): written with the language, taken on purpose; until the preview from `packages/http` by a `local` line |
+| `[dependencies] hyper = "1"` | `require http sg-lang.org/http 0.1.0` in `sg.project`, `use http` | built | An official package<!-- site: leave out --> since slice 201 (2266)<!-- site: end -->: written with the language, taken on purpose; until the preview from `packages/http` by a `local` line |
 | `http1::Builder::new().serve_connection(io, service_fn(answer))` (hyper) | `var conn = HttpConnection(stream)`, `while try await conn.receiveHeadAsync() { ... }` | built | No callback: the program pulls each request and answers it, as Zig's `std.http.Server` (1766); without `Async` the calls wait on the thread |
 | `req.method()`, `req.uri()`, `req.headers().get("x")` | `var req = conn.request()`, `req.method()`, `req.target()`, `req.header("x")` | built | A view of the request where it lies in the connection's block, `HttpRequest<from conn>`: nothing copied (1767); a header is `read byte[]?`, in any case |
 | `req.uri().authority()`, else the `Host` header | `req.host()` | built | The URL's host when the target is a whole URL, `Host`'s otherwise (1791); `Host` is checked to be `host[:port]` (1790) |
@@ -601,7 +605,7 @@ Last brought up to date: 28 November 2026, the hundred-and-sixty-sixth slice (`d
 | `tower_http::services::ServeDir` | none | not in SG | A file server is written on `HttpConnection`: `trials/server/files/sg/files.sg` serves ranges, `If-Modified-Since` and folders in some 420 lines |
 | `header_read_timeout`, `keep_alive(false)`, `graceful_shutdown()` | `HttpOptions { headTimeout, idleTimeout, maxHeadBytes, maxHeaders, maxBodyBytes }`, `conn.closeAfterAnswer()` | built | A malformed request is answered by the module (400, 413, 414, 431, 501, 505) and `conn.refused()` says with what; where SG and hyper answer differently, and why: [library.md](../benchmarks/library.md#against-hyper) |
 | `pipeline_flush(true)` | Answers held while the next request is whole in the block, `flushAsync()` | built | Up to 64 KB sent together (1777) |
-| hyper's client, HTTP/2, TLS | none yet | designed | Later slices (1765) |
+| hyper's client, HTTP/2, TLS | none yet | designed | <!-- site: leave out -->Later slices (1765)<!-- site: end --> |
 
 ## Time
 
@@ -682,7 +686,7 @@ Last brought up to date: 28 November 2026, the hundred-and-sixty-sixth slice (`d
 
 | Rust | SG | Status | Note |
 |---|---|---|---|
-| `[dependencies] serde_json = "1"` | `require json sg-lang.org/json 0.1.0` in `sg.project`, `use json` | built | An official package since slice 201 (2266): written with the language, taken on purpose; until the preview from `packages/json` by a `local` line |
+| `[dependencies] serde_json = "1"` | `require json sg-lang.org/json 0.1.0` in `sg.project`, `use json` | built | An official package<!-- site: leave out --> since slice 201 (2266)<!-- site: end -->: written with the language, taken on purpose; until the preview from `packages/json` by a `local` line |
 | `serde_json::from_str::<Value>(text)` | `Json.parse(read text)` | built | A `Result<JsonValue, JsonError>`; strict, a name twice is an error; 128 levels, as serde_json; with `JsonOptions { maxDepth = n }` as deep as memory holds, a recursion that goes on with a list past 256 levels (2279), where serde_json's `unbounded_depth` needs `serde_stacker` |
 | `Deserializer::from_str(text)` with `disable_recursion_limit()` | `Json.parse(read text, JsonOptions { maxDepth = 10000 })` | built | A depth of the program's choice, never none; read and written with a loop, so a depth of a million takes no stack (1829) |
 | `Value::Null`, `Bool`, `Number`, `String`, `Array`, `Object` | `JsonValue.Null`, `Bool`, `Integer`, `Number`, `String`, `Array`, `Object` | built | A whole number that fits a `long` is an `Integer`, every other a `Number` |
@@ -717,8 +721,8 @@ Last brought up to date: 28 November 2026, the hundred-and-sixty-sixth slice (`d
 
 | Rust | SG | Status | Note |
 |---|---|---|---|
-| `[dependencies] regex = "1"` | `require regex sg-lang.org/regex 0.1.0` in `sg.project`, `use regex` | built | An official package since slice 201 (2266): written with the language, taken on purpose; until the preview from `packages/regex` by a `local` line |
-| `Regex::new(r"\d+").unwrap()` | `Regex.of("""\d+""")` | built | A panic on a pattern that is not one, as `unwrap` (2270); checked when it is compiled until slice 201 |
+| `[dependencies] regex = "1"` | `require regex sg-lang.org/regex 0.1.0` in `sg.project`, `use regex` | built | An official package<!-- site: leave out --> since slice 201 (2266)<!-- site: end -->: written with the language, taken on purpose; until the preview from `packages/regex` by a `local` line |
+| `Regex::new(r"\d+").unwrap()` | `Regex.of("""\d+""")` | built | A panic on a pattern that is not one, as `unwrap` (2270)<!-- site: leave out -->; checked when it is compiled until slice 201<!-- site: end --> |
 | `static RE: LazyLock<Regex> = LazyLock::new(\|\| Regex::new(...).unwrap())` | `static Regex Re = Regex.of("...")` | built | Compiled the first time it is read; any task searches it. The states of its DFAs are kept in it behind a lock, where Rust's `regex` keeps a cache for each thread in a pool |
 | `Regex::new(&pattern)` | `Regex.compile(read pattern)` | built | A `Result<Regex, RegexError>`; the error has the column |
 | `re.is_match(text)`, `re.find(text)` | `re.isMatch(text)`, `re.find(text)` | built | A `Match?`: `start`, `end`, `m.of(text)`. Searched by lazy DFAs, as Rust's, after an inner text every match holds; Pike's machine only for the groups |
@@ -737,7 +741,7 @@ Last brought up to date: 28 November 2026, the hundred-and-sixty-sixth slice (`d
 
 | Rust | SG | Status | Note |
 |---|---|---|---|
-| `[dependencies] flate2 = "1"`, `zip = "2"` | `require compression sg-lang.org/compression 0.1.0` in `sg.project`, `use compression` | built | An official package since slice 201 (2266): written with the language, taken on purpose; until the preview from `packages/compression` by a `local` line |
+| `[dependencies] flate2 = "1"`, `zip = "2"` | `require compression sg-lang.org/compression 0.1.0` in `sg.project`, `use compression` | built | An official package<!-- site: leave out --> since slice 201 (2266)<!-- site: end -->: written with the language, taken on purpose; until the preview from `packages/compression` by a `local` line |
 | `flate2::write::GzEncoder::new(Vec::new(), Compression::new(6))`, `write_all`, `finish` | `Gzip.compress(read bytes, 6)` | built | zlib's bytes at every level; a level outside 0 to 9 written in the program is a compile error |
 | `flate2::read::GzDecoder::new(&bytes[..]).read_to_end(&mut out)` | `Gzip.decompress(read bytes, limit)` | built | Always a limit: `TooLarge` past it; flate2 leaves the bound to `take` |
 | `flate2::{ZlibEncoder, DeflateEncoder}`, `miniz_oxide::deflate::compress_to_vec` | `Zlib.compress`, `Deflate.compress` | built | The same calls on each format |

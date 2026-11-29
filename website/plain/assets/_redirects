@@ -17,3 +17,9 @@
 # Package addresses: `sg` fetches the package `sg-lang.org/NAME` from `https://sg-lang.org/NAME`, and git's
 # first request there is led to the repository of the package (choice 2268); git takes the rest from it.
 # A package gets its line here when it becomes a repository of its own, at the preview.
+
+# Pages that left the site for the repository (choice 2316): the site keeps what a developer using SG needs, and
+# the history of the project, the map of the repository and the list of what is still slower are kept there.
+/about/history              https://github.com/sg-language/sg-lang/blob/main/design/history.md            301
+/about/repository           https://github.com/sg-language/sg-lang/blob/main/design/repository.md         301
+/benchmarks/slower-than-c   https://github.com/sg-language/sg-lang/blob/main/benchmarks/slower-than-c.md  301

@@ -21,7 +21,7 @@ learn: ../docs/learn/book/05-structs-and-enums.md#built-in-interfaces
 | `Disposable` | your `void dispose(ref this)` runs where the last owner ends |
 | `Closable` | your `Result<void, E> close(this)` must be called before the value ends |
 | `unsafe Sendable` | the writer's promise that a struct with raw pointers may go to another task: see `unsafe` |
-| `interface Name { ... }` | refused: interfaces of your own are put off |
+| `interface Name { ... }` | refused: a program cannot write an interface of its own |
 
 ## What it means
 
@@ -31,7 +31,7 @@ for a copy, a comparison or a hash it did not want. A struct that is not `Format
 that is not `Equatable` cannot be compared with `==`, and the error says which interface to add.
 
 The language has eight interfaces, and a program cannot add to them: `interface` is a word of the language, but
-an `interface` of your own was put off, together with generics and `where`. An interface is not a type either:
+it starts no `interface` of your own, and there are no generics or `where`. An interface is not a type either:
 a function cannot take "any `Formattable` value". Each use is checked where the compiler sees the type, and
 costs a plain call of that type's method when the program runs.
 
@@ -272,7 +272,7 @@ error: expected a type name, found `interface`
   hint: only `use` lines, structs, enums, aliases, consts, statics, functions, `extern` blocks and tests are written at the top level: `void main() { ... }`
 ```
 
-Interfaces of your own were put off with generics, so `interface` starts nothing yet. A method that every
+A program cannot write an interface of its own, so `interface` starts nothing. A method that every
 kind of shape has is written in each type, or the shapes are the variants of one enum, whose method looks at
 each with `match`.
 

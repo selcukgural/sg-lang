@@ -13,7 +13,7 @@ SG is built from source for now; packages come with the preview. It runs on Linu
 - **A C compiler** to build programs: `sg build` compiles through C. On Linux and macOS that is `cc` (GCC or
   Clang); on Windows, LLVM's Clang (`winget install LLVM.LLVM`) with the Build Tools of Visual Studio.
 
-Running a program in the interpreter (`sg file.sg`) needs no C compiler.
+Running a program in the interpreter (`sg file.sg`) needs no C compiler, unless the program calls C.
 
 ## Build it
 

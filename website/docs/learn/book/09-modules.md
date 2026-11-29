@@ -385,8 +385,7 @@ require zlib example.com/bo/zlib 1.2.0 unsafe
 to a version that starts to use `unsafe` stops until you allow it.
 
 `sg` tells no one what you fetch or build: it sends no count and no telemetry, for the official packages
-too. How widely a package is used will be shown, once there is an index of packages, by how many published
-packages depend on it, beside signs of its quality, and not by a count of downloads.
+too.
 
 ## Type aliases: `alias`
 

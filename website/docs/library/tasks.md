@@ -236,8 +236,7 @@ A request is read where it lies: `conn.reader()` gives a block that starts at 4 
 request needs, `buffered()` lends it, the parser takes what is whole, `consume(n)` gives that out, and
 `fillAsync` reads more ([Reading from the block](files.md#reading-from-the-block)). An answer made of a head and a
 body built apart goes out with `sendPiecesAsync(read pieces)`, a `List<read byte[]>` cleared and filled again in
-every round, with no copy into one buffer. The store and the HTTP server of the measurements read this way, in
-the time and memory of a buffer of their own.
+every round, with no copy into one buffer.
 
 An error of one connection stays in its task: the group takes tasks that give nothing, so the function of the
 connection decides what to do with it (log it, say), and the server goes on.
@@ -294,12 +293,9 @@ It prints:
 stopped
 ```
 
-Measured on Linux against the servers as they were ([Servers](../benchmarks/server.md#a-group-of-tasks-slow-clients-and-a-limit-on-a-request)):
-the group costs nothing (1,361,000 answers a second with 50 connections, against 1,355,000 with a list), and an
-idle connection still holds 4.98 KB. A limit on the time of a request costs 3 to 4% of the answers and a tenth
-on the p99. Beside 10,000 clients that send a byte a second, it closes all of them within its 5 seconds, gives
-their 10,000 files back and answers 100 busy connections within 807 µs at p99, where the same server without a
-limit takes 2.75 ms, `tokio` 2.47 ms and C 5.36 ms.
+Measured on Linux, the group costs nothing beside a list, and a limit on the time of a request costs 3 to 4% of
+the answers; beside 10,000 clients that send a byte a second, that limit closes all of them within its 5 seconds
+([Servers](../benchmarks/server.md#a-group-of-tasks-slow-clients-and-a-limit-on-a-request)).
 
 ## `Channel<T>` and `Sender<T>`
 

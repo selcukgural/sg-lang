@@ -265,8 +265,6 @@ true
 ]
 ```
 
-The `jq` of the trials (`trials/jq/sg`) reads its input this way, 64 KB at a time.
-
 ## When the text is not JSON
 
 `Json.parse` gives a `JsonError`: `e.line` and `e.column`, counted from 1, the column in characters, and
@@ -324,8 +322,8 @@ Writing escapes only what JSON needs: the quote, the backslash and the control c
 as `\u001b`). Other characters stay as they are, in UTF-8. Writing a `Number` that is NaN or infinite is a
 panic, since no JSON reader would take it.
 
-The reader is tested with every parsing case of [JSONTestSuite](https://github.com/nst/JSONTestSuite). It is
-about 1.15 times as slow as cJSON on a document of 34 MB. `Json.parse` reads the whole text first, and the
+The reader is about 1.15 times as slow as cJSON on a document of 34 MB
+([against C](../../benchmarks/against-c.md)). `Json.parse` reads the whole text first, and the
 values take more room than the text (`JsonReader`, above, reads a stream): about 10 to 30 bytes for each byte of it (a
 `JsonValue` takes 32 bytes, and each array and each object with members is a block of its own), so 10 MB of
 zeros in an array take about 170 MB, as a tree of values does in Go or Rust too. A program that reads JSON from outside bounds
@@ -337,8 +335,7 @@ out, as `shift_remove` of Rust's `IndexMap` does.
 
 `toJson` writes as many levels as `Json.parse` reads, 128, and a value made in the program that is nested
 deeper is a panic, as NaN is: what is written is read back. `JsonOptions { maxDepth = n }` given to both
-writes and reads deeper. There is no upper bound: both call themselves for what is inside an array or an
-object, the fastest way, and where the stack of the thread runs low they go on with a list of their own, so
+writes and reads deeper. There is no upper bound: where the stack of the thread runs low, both go on with a list of their own, so
 `maxDepth = 3000000` reads and writes three million levels, as the memory of the value allows:
 
 ```sg

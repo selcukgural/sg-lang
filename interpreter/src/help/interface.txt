@@ -44,7 +44,7 @@ SYNOPSIS
             another task: see unsafe
 
      interface Name { ... }
-            refused: interfaces of your own are put off
+            refused: a program cannot write an interface of its own
 
 DESCRIPTION
      An interface says what a type can do. A type takes interfaces by naming
@@ -55,11 +55,11 @@ DESCRIPTION
      and the error says which interface to add.
 
      The language has eight interfaces, and a program cannot add to them:
-     interface is a word of the language, but an interface of your own was put
-     off, together with generics and where. An interface is not a type either:
-     a function cannot take "any Formattable value". Each use is checked where
-     the compiler sees the type, and costs a plain call of that type's method
-     when the program runs.
+     interface is a word of the language, but it starts no interface of your
+     own, and there are no generics or where. An interface is not a type
+     either: a function cannot take "any Formattable value". Each use is
+     checked where the compiler sees the type, and costs a plain call of that
+     type's method when the program runs.
 
      For most interfaces the compiler writes the method from the fields, and
      each field must be of a type that has the interface too: a Formattable
@@ -279,10 +279,10 @@ WHAT THE COMPILER REFUSES
             | ^^^^^^^^^
            hint: only `use` lines, structs, enums, aliases, consts, statics, functions, `extern` blocks and tests are written at the top level: `void main() { ... }`
 
-     Interfaces of your own were put off with generics, so interface starts
-     nothing yet. A method that every kind of shape has is written in each
-     type, or the shapes are the variants of one enum, whose method looks at
-     each with match.
+     A program cannot write an interface of its own, so interface starts
+     nothing. A method that every kind of shape has is written in each type,
+     or the shapes are the variants of one enum, whose method looks at each
+     with match.
 
    A name that is no interface
          struct Square : Printable {

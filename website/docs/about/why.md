@@ -150,8 +150,8 @@ and 11 are slower. Some of them (time of SG divided by time of C; 1.00 is the sa
 | Counting in a hash table | 1.00 |
 | Printing two million structs | 0.47 |
 
-The hash table uses a keyed hash by default, which protects against crafted keys, and still takes the time of C:
-each slot keeps part of its key's hash, so a search compares only the keys that may be the one. The same programs were measured on Windows 11 too (64-bit Arm, in a virtual machine):
+The hash table uses a keyed hash by default, which protects against crafted keys, and still takes the time of C.
+The same programs were measured on Windows 11 too (64-bit Arm, in a virtual machine):
 most take the time of C there as well, and those that lean on Windows' C library (`printf`, `fgets`) are
 several times faster in SG. These are small programs on two machines, not proof: [SG against C](../benchmarks/against-c.md).
 

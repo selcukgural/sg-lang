@@ -6,11 +6,10 @@ and while it is asked to stop. This page holds the two servers of the [server la
 that speaks a part of Redis's protocol and the HTTP server, each written in SG, Rust, Zig and C, to those
 clients (choices 1750 to 1763). The code is [`trials/server/load/stand.c`](../trials/server/load/stand.c).
 
-**These are the numbers of a short try**: the heavy level of choice 1759 with every count at 2% of what it is
-to be (`ROBUST_SCALE=0.02`), taken on 23 November 2026 after the 160th slice. The heavy level itself (a
+**These are the numbers of a short try**: the heavy level<!-- site: leave out --> of choice 1759<!-- site: end --> with every count at 2% of what it is
+to be (`ROBUST_SCALE=0.02`), taken on 23 November 2026<!-- site: leave out --> after the 160th slice<!-- site: end -->. The heavy level itself (a
 million resets, 100,000 clients beside 1,024 descriptors, 10,000 that do not read, SIGTERM with 50,000 open, a
-million requests that are not the protocol) runs for hours and is to be run at night; its numbers will replace
-these.
+million requests that are not the protocol) runs for hours<!-- site: leave out --> and is to be run at night; its numbers will replace these<!-- site: end -->.
 
 <!-- Linux 7.1.3-200.fc44.aarch64 aarch64, 8 cores; rustc 1.99.1 (58cf8f9c3 2026-10-13); zig 0.17.1; cc (Debian 14.2.0-19) 14.2.0 -->
 
@@ -87,6 +86,8 @@ do not read, 12,000 against 1,024 descriptors, 1,000 at SIGTERM, 20,000 requests
 
 ## What the stand found
 
+<!-- site: leave out -->
+
 **In SG's store, mended in the same slice.** Clients that ask for much and read nothing made the store hold
 everything they asked for: it answered every whole command in its block of 4 KB, about 150 GETs, and kept the
 answers until they were sent, so 20 clients asking for a value of 1 MB held 3 GB of the server. The C store
@@ -96,6 +97,8 @@ was set again only while no part of one was in the block: it never cut a client 
 cut a busy client whose block never emptied. Now it is set again each time a whole request is answered, and
 covers the sending of the answers. Both servers took `--grace` for the scenario of SIGTERM, and the HTTP server
 `--idle-limit`; none of this changes what the measured cases of [the server lane](server.md) do.
+
+<!-- site: end -->
 
 **In the others, as they are.**
 - C's two servers spin when their descriptors are taken: the listener is on each thread's epoll without
@@ -110,28 +113,29 @@ covers the sending of the answers. Both servers took `--grace` for the scenario 
   library keeps for the next: SG 575 MB, C 693 MB, Zig 750 MB, Rust 418 MB and growing. Zig's servers, a thread
   for each connection, hold 290 to 490 MB after 12,000 connections.
 
+<!-- site: leave out -->
+
 **Not understood yet, on macOS only.** When the stand ends many connections at once with a reset, some of
 SG's sockets stay `ESTABLISHED` in the kernel of the server, with nothing left on the client's side: in three
 runs of four of the scenario split, none of C's in four, and on Linux never. The kernel has the socket
 open, so no program could tell; the test on macOS ends its connections with a close instead. Without
 permission to watch the packets it was left here.
 
+<!-- site: end -->
+
 ## A client out of local ports
 
 The other side of the stand (choice 1751 i): an SG client on a machine given 100 local ports connects 300
 times to a server of its own and keeps every connection. Past the ports, `TcpStream.connect` and
-`connectAsync` give `IoError.AddressNotAvailable` (choice 1764; `EADDRNOTAVAIL`) and the program goes on; once its
+`connectAsync` give `IoError.AddressNotAvailable` (<!-- site: leave out -->choice 1764; <!-- site: end -->`EADDRNOTAVAIL`) and the program goes on; once its
 connections are let go, a new one connects and sends. On Linux 99 connections were made interpreted and 98
-compiled (the listener holds one of the 100 ports). It is the test `a_client_out_of_local_ports` of
-[`tests/cli.rs`](../interpreter/tests/cli.rs), which runs only on a machine so narrowed, since it would starve
-the tests beside it: a last step of the job on Linux narrows the range with `sysctl` and runs it alone, and on
-this machine `podman run --sysctl net.ipv4.ip_local_port_range="40000 40099"` does.
+compiled (the listener holds one of the 100 ports). <!-- site: leave out -->It is the test `a_client_out_of_local_ports` of [`tests/cli.rs`](../interpreter/tests/cli.rs), which runs only on a machine so narrowed, since it would starve the tests beside it: a last step of the job on Linux narrows the range with `sysctl` and runs it alone, and on this machine `podman run --sysctl net.ipv4.ip_local_port_range="40000 40099"` does.<!-- site: end -->
 
 ## What is not tried
 
 A limit of memory by cgroup on the server, TLS, a load over IPv6, Windows, a network that loses or delays
 packets and io_uring. The long run of 30 minutes is
-[on the page of the servers](server.md#the-long-run) and stays a run at night on this machine (choice 1757).
+[on the page of the servers](server.md#the-long-run)<!-- site: leave out --> and stays a run at night on this machine (choice 1757)<!-- site: end -->.
 
 ## How it is measured
 
@@ -141,6 +145,8 @@ the image of [`trials/server/Containerfile`](../trials/server/Containerfile), wi
 and the stand stopping a server that holds more than 6 GB. `ROBUST_SCALE=0.02` gives the short try. The results
 are written to `trials/target/server/robust-linux-*.json`.
 
+<!-- site: leave out -->
+
 The quick level runs in every `cargo test` on Linux and macOS (`interpreter/tests/cli.rs`,
 `the_servers_stand`) and in the continuous integration on Linux: SG's two servers, built for release and under
 the sanitizers, against 10,000 connections on Linux and a tenth of them on macOS, which keeps the port of a
@@ -148,3 +154,5 @@ connection the client closed 30 seconds and has 16,384 of them. It holds the ser
 the rule of rounds for memory, which needs a quiet machine: beside the other tests the arenas of glibc warm up
 round by round for ten rounds and more (the store's memory held idle went from 11.6 to 14.3 MB in ten rounds
 with the cores busy, 6.6 to 6.7 MB with them free); the bound on clients that do not read is kept.
+
+<!-- site: end -->

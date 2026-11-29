@@ -17,8 +17,8 @@ No measurement is made, chosen or reported so that it favours SG. In particular:
   changed or put out of sight because SG loses it; a case where SG loses stays in the table, and the
   difference goes into [Slower than C](slower-than-c.md) with what would fix it.
 - **SG as it ships.** SG is measured in its release build with every check of safety it has by default, and
-  once more with its arithmetic checked. Nothing is turned off, and nothing is tuned for a measurement alone
-  (1543): a change counts only where it serves every program.
+  once more with its arithmetic checked. Nothing is turned off, and nothing is tuned for a measurement alone (1543):
+  a change counts only where it serves every program.
 - **Said plainly.** The machine, the compilers and their versions, the build flags, how time, memory and
   size are taken, and what is left out (a shared library Zig loads) are written beside every table, and a
   difference that comes from the tools rather than the language (another C compiler, another LLVM) is
@@ -41,8 +41,7 @@ is read by what safe Rust does there:
 - safe Rust pays the same: the price of the guarantee;
 - safe Rust does not: ours to mend, in the code SG writes or in its library.
 
-[Slower than C](slower-than-c.md) says of each place which it is, as the places are looked at again; nothing was
-measured again for it. Where a mature program of Rust does the job (a regular expression, an HTTP server, zip), Rust
+[Slower than C](slower-than-c.md) says of each place which it is<!-- site: leave out -->, as the places are looked at again; nothing was measured again for it<!-- site: end -->. Where a mature program of Rust does the job (a regular expression, an HTTP server, zip), Rust
 is the rival in the table. Where the program that exists is C (a port of a tool of C), SG is measured against that,
 and the cause of a difference is written beside it; nothing new is written in Rust only to have a rival.
 
@@ -82,7 +81,7 @@ prove are never taken. Where SG is slower, the first question is often whether a
 information, and lists each check left in the machine code by its line of SG, with the kind of check, how many
 copies are left (a function inlined in several places can leave one in each) and the functions they ended up in.
 It does not say how hot a check is; a profiler says that. It says whether a change (an `assert`, a slice taken once
-before the loop, a `for` over the items) took a check away ([choice 2308](../design/decisions/2026-11-29.md#checks-left)).
+before the loop, a `for` over the items) took a check away <!-- site: leave out -->([choice 2308](../design/decisions/2026-11-29.md#checks-left))<!-- site: end -->.
 
 ```
 $ python3 bench/checks_left.py ../trials/lox/sg

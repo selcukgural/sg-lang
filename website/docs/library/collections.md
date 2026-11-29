@@ -387,7 +387,7 @@ again: a
 again: a
 ```
 
-A list is `Hashable` when what it holds is, and is a key (choice 1853): the bytes of a key-value store, a path
+A list is `Hashable` when what it holds is, and is a key: the bytes of a key-value store, a path
 as a `List<string>`. A set and a map are not keys, and no collection is `Comparable`: `xs < ys` is an error.
 
 ```sg

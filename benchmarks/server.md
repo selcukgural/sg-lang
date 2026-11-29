@@ -1,13 +1,13 @@
 # Servers against Rust, Zig and C
 
-SG is meant for servers: stores like Redis, databases, HTTP servers. Since 22 November 2026 the line it holds
-there is this: on the network SG is never to be worse than the best rival, in speed or in memory, under load or
+SG is meant for servers: stores like Redis, databases, HTTP servers. The line it holds
+there is this<!-- site: leave out --> (since 22 November 2026)<!-- site: end -->: on the network SG is never to be worse than the best rival, in speed or in memory, under load or
 idle. This page measures three servers written in SG, in Rust, in Zig and in C, under one load, and shows where
 SG stands, including where it does not hold the line yet (choices 1698-1707): a store, an HTTP server, and a
 server of files, with nginx beside it ([Files](#files)). The code is in
 [`trials/server`](../trials/server).
 
-The numbers of the store and of HTTP are those of one run of each case, taken on 22 November 2026 with the runtime of the 157th slice, a loop of the network on each thread of the pool (choices 1708-1714); the median of three runs will replace them. A cell of answers gives the answers a second, the p99 and the memory the server holds at the end; a cell of idle connections gives the memory each connection adds, the memory held, and the processor's time in 10 seconds of silence.
+The numbers of the store and of HTTP are those of one run of each case, taken on 22 November 2026<!-- site: leave out --> with the runtime of the 157th slice, a loop of the network on each thread of the pool (choices 1708-1714); the median of three runs will replace them<!-- site: end -->. A cell of answers gives the answers a second, the p99 and the memory the server holds at the end; a cell of idle connections gives the memory each connection adds, the memory held, and the processor's time in 10 seconds of silence.
 
 <!-- Linux 7.1.3-200.fc44.aarch64 aarch64, 8 cores; rustc 1.99.1 (58cf8f9c3 2026-10-13); zig 0.17.1; cc (Debian 14.2.0-19) 14.2.0 -->
 
@@ -34,9 +34,9 @@ The numbers of the store and of HTTP are those of one run of each case, taken on
 
 ### HTTP
 
-SG's column was measured with the server written by hand on `TcpStream`. Since the 162nd slice the lane's server
-is written on `std/http` (`HttpConnection`), which stood within 2.2% of the hand-written one with the same time
-limits ([library.md](library.md#http)); the next run of the lane, with it, replaces this column.
+SG's column was measured with the server written by hand on `TcpStream`. The lane's server
+is written on `std/http` (`HttpConnection`)<!-- site: leave out --> since the 162nd slice<!-- site: end -->, which stood within 2.2% of the hand-written one with the same time
+limits ([library.md](library.md#http))<!-- site: leave out -->; the next run of the lane, with it, replaces this column<!-- site: end -->.
 
 | Case | SG | Rust | Zig | C |
 |---|---|---|---|---|
@@ -52,9 +52,7 @@ limits ([library.md](library.md#http)); the next run of the lane, with it, repla
 **More than one core.** With 50 connections and a request in flight on each, SG's store answers 1,342,000
 times a second, 1.49 times Zig's threads and 2.2 times `tokio`, and 0.91 times C, which keeps a thread on each
 core with a listener and a loop of its own; HTTP the same (1,386,000, hyper 536,000, C 1,441,000), and values of
-4 KB go faster than in C. Before the 157th slice SG got 578,000: its loop of the network was waited on by one
-thread, which woke the tasks onto its ring for the others to take, so a request was read on one core and served
-on another, and on one core SG already answered more than C. Now each thread of the pool waits on a loop of its
+4 KB go faster than in C. <!-- site: leave out -->Before the 157th slice SG got 578,000: its loop of the network was waited on by one thread, which woke the tasks onto its ring for the others to take, so a request was read on one core and served on another, and on one core SG already answered more than C.<!-- site: end --> Now each thread of the pool waits on a loop of its
 own, a socket goes on the loop of the thread with the fewest and stays there, and a task woken by a loop runs on
 that loop's thread; the clock's thread looks at the loop of a thread busy with one task for long, so its sockets
 are not left waiting (choices 1708-1714).
@@ -73,7 +71,7 @@ answered within 6.8 ms at p99, against 2.3 s for `tokio`, 2.1 ms for Zig and 3.0
 time, about 0.6 ms at p50 and 1.2 to 1.6 ms at p99: that is the time the virtual machine takes to wake a core
 that has nothing to do, not the servers'. At 70% the loop on each thread costs SG its tail: the store's p99 is
 150 µs, the best of the four, but HTTP's is 1.01 ms against 195 µs for hyper, and 10,000 idle connections beside
-100 busy ones leave these a p99 of 805 µs against 339 µs for `tokio`; with one loop SG had 441 and 364 µs. C,
+100 busy ones leave these a p99 of 805 µs against 339 µs for `tokio`<!-- site: leave out -->; with one loop SG had 441 and 364 µs<!-- site: end -->. C,
 built the same way, has 997 and 668 µs. A request that comes to the loop of a busy thread, or of one asleep in a
 core that wakes slowly, waits, where with one loop any thread awake took it. The p50 is lower than `tokio`'s.
 This is not mended yet ([Slower than C](slower-than-c.md)), and a machine of its own is needed to measure it
@@ -86,7 +84,7 @@ from C; and with 1,000 connections and 16 in flight each, SG's p99 is 15.8 ms ag
 
 ## A group of tasks, slow clients and a limit on a request
 
-Since the 158th slice the SG servers keep their connections in a `TaskGroup`, which lets go of each as it
+The SG servers keep their connections in a `TaskGroup`<!-- site: leave out --> (since the 158th slice)<!-- site: end -->, which lets go of each as it
 ends, where they kept them in a list emptied with `Task.whenAny`; the store also takes `--idle-limit MS`, the
 time a request may take from when its first byte is awaited (choices 1715-1724). Two builds by the same
 compiler, the servers as they were and as they are, run in turn four times, give the medians below; single runs
@@ -122,11 +120,12 @@ program, and glibc does not give the pages in the middle of its heap back to the
 them again. The other servers have no such limit, as most servers of their kind do not; `tokio` and hyper
 would bound a request with `tokio::time::timeout`, Zig and C with a timer of their own.
 
+<!-- site: leave out -->
+
 ## A reader that lends its block
 
 Since the 159th slice the SG servers read through `conn.reader()` (`fillAsync`, `buffered`, `consume`), where
-they kept a buffer of 4 KB of their own and moved what was left of a request to its start after each read
-(choices 1734-1740). The block of the reader of a connection starts at 4 KB, as their buffer did, where it took
+they kept a buffer of 4 KB of their own and moved what was left of a request to its start after each read (choices 1734-1740). The block of the reader of a connection starts at 4 KB, as their buffer did, where it took
 64 KB before. The same compiler built both, run in turn four times; medians:
 
 | Case | A buffer of their own | The reader |
@@ -142,6 +141,8 @@ last receive emptied the connection, and it kept a room of its own in the frame 
 a connection fills its block as `receiveAsync` receives, in the one room every call of the network shares, and
 the fields of a reader lie with no room between them (96 bytes before, 72 now).
 
+<!-- site: end -->
+
 ## The breaking point
 
 The load rises until each server breaks (choice 1760), as Anton Putra's videos do it: each connection asks once
@@ -152,8 +153,7 @@ cores (0-1) and the load six (2-7, `load --ramp`), so the server is the limit; `
 --ramp`. The knee is where p99 is ten times that of the first stage or 100 ms, the saturation where less than 95%
 of what is asked is answered, and "most in time" the most answered in time in one stage.
 
-On Linux, 23 November 2026, after the 160th slice's change of `read` to `recv` (the Zig row is of the run before
-it, with SG's earlier numbers beside it):
+On Linux, 23 November 2026<!-- site: leave out -->, after the 160th slice's change of `read` to `recv` (the Zig row is of the run before it, with SG's earlier numbers beside it)<!-- site: end -->:
 
 | | SG | C | Rust | Zig |
 |---|---|---|---|---|
@@ -164,9 +164,15 @@ it, with SG's earlier numbers beside it):
 | HTTP: knee, saturation | 475,000, 500,000 | 525,000, 550,000 | 325,000, 350,000 | 175,000, 275,000 |
 | HTTP: past the breaking point | 375,000/s at 800,000 asked, p50 11 ms | 3,328/s at 525,000 | 211,000/s, p50 65 ms | 103,000/s, 1.5 GB held |
 
+<!-- site: leave out -->
+
 Before the change (the run of the same morning) SG's store broke at 403,919 a second and its HTTP server at
 438,384: SG read its sockets with `read`, the others with `recv`, which takes a shorter way through Linux with
-SELinux on ([Slower than C](slower-than-c.md#tasks-async-and-signals), "The breaking point of the store"). C, the fastest until it breaks,
+SELinux on ([Slower than C](slower-than-c.md#tasks-async-and-signals), "The breaking point of the store").
+
+<!-- site: end -->
+
+C, the fastest until it breaks,
 then answers almost nothing in time: each of its threads keeps reading every request that comes and answers each
 too late. SG and Rust keep answering as much as they can, and SG's waits are a fifth of Rust's.
 
@@ -178,15 +184,18 @@ load and the servers share the cores, so these say less):
 | Store: most in time, saturation | 99,020/s, 140,000 | 99,020/s, 120,000 | 99,020/s, 120,000 | 99,020/s, 120,000 |
 | HTTP: most in time, saturation | 119,020/s, 140,000 | 119,020/s, 140,000 | 99,020/s, 120,000 | 99,020/s, 120,000 |
 
+<!-- site: leave out -->
+
 The results are in `trials/target/server/ramp-*.json`. Three runs of each, for how far apart runs on the virtual
 machine lie, are to be taken at night (`--ramp --runs 3`).
+
+<!-- site: end -->
 
 ## The long run
 
 Thirty minutes of the store at half the slowest server's answers a second, 1,000 connections, each opened again
 after 1,000 answers (choice 1707); the server looked at every 10 seconds and for 30 seconds after the load
-stops. One run, SG and Rust, with the runtime before the 157th slice; it is to be run again, and Zig and C are to
-come.
+stops. One run, SG and Rust<!-- site: leave out -->, with the runtime before the 157th slice; it is to be run again, and Zig and C are to come<!-- site: end -->.
 
 | | SG | Rust |
 |---|---|---|
@@ -204,11 +213,10 @@ p99 is near a second, for a reason not looked into (the rival's, not SG's to men
 ## Files
 
 The third server of the lane serves the files under a folder over HTTP/1.1: GET and HEAD, `index.html`, ranges,
-`If-Modified-Since`, 404 and 403 (choices 1861-1872, [`trials/server/files`](../trials/server/files/README.md)).
+`If-Modified-Since`, 404 and 403 (<!-- site: leave out -->choices 1861-1872, <!-- site: end -->[`trials/server/files`](../trials/server/files/README.md)).
 SG, Rust, Zig and C send a body in pieces of 64 KB read into the program; C with `sendfile` and nginx, which
 sends with `sendfile` as it is usually run, are beside them, as what that copy costs. The files lie on a volume
-of xfs in the system's cache, read into it before each case. One run of each case, 24 November 2026; the median
-of three will replace them; nginx's column is of 25 November, after its room for connections was set to 4,096
+of xfs in the system's cache, read into it before each case. One run of each case, 24 November 2026<!-- site: leave out -->; the median of three will replace them<!-- site: end -->; nginx's column is of 25 November, after its room for connections was set to 4,096
 from 100,000, which it lays out when it starts and which had cost it 175 MB and up to a quarter of its answers. A
 cell gives the answers a second (or the bytes of the body a second, for one client), the p99 and the most memory
 the server held (nginx's is the sum of its five processes' proportional sets, which counts what they share
@@ -237,20 +245,19 @@ promise not to wait, and hands a call to a thread only when the kernel would wai
 the calls of the system C makes. What is left is the processor for each answer, 7.7 ms for a thousand in SG
 against 4.8 in C, spread over the parsing in `std/http`, the head of the answer, the task of a connection and
 its wakes ([Slower than C](slower-than-c.md#tasks-async-and-signals)). Every call of the disk handed to a
-thread, as SG did at first, gave SG 60,400 answers a second here; Rust, which hands every call of `tokio::fs` to
+thread<!-- site: leave out -->, as SG did at first<!-- site: end -->, gave SG 60,400 answers a second here; Rust, which hands every call of `tokio::fs` to
 its pool, gives 52,000.
 
-**After `File.openRegular` (25 November, SG and C only).** The server opened each file twice over: `File.info` and
-then `File.open` each looked at the path through a descriptor of its own, so that no FIFO would be opened.
-Opened once with `File.openRegular`, which opens only a regular file, and its size and time asked of the open file
-(`reader.info()`, choice 1873), and measured again for SG and C (one run of each, the whole table at night):
+**<!-- site: leave out -->After <!-- site: end -->`File.openRegular`<!-- site: leave out --> (25 November, SG and C only)<!-- site: end -->.** <!-- site: leave out -->The server opened each file twice over: `File.info` and then `File.open` each looked at the path through a descriptor of its own, so that no FIFO would be opened.<!-- site: end -->
+Each file is opened once with `File.openRegular`, which opens only a regular file, and its size and time are asked of the open file
+(`reader.info()`, choice 1873). SG and C, measured again (one run of each<!-- site: leave out -->, the whole table at night<!-- site: end -->):
 
 | Case | SG | C | SG / C | Processor, SG and C, for 1,000 answers |
 |---|---|---|---|---|
-| 1,000 files of 1 KB, 50 connections | 452k/s, 183 µs, 2.2 MB | 637k/s, 196 µs, 1.8 MB | 0.71 (was 0.66) | 6.6 ms, 4.5 ms |
-| 1,000 files of 1 KB, 1,000 connections | 409k/s, 3.04 ms, 11.7 MB | 649k/s, 2.10 ms, 7.5 MB | 0.63 (was 0.52) | 7.3 ms, 4.7 ms |
-| 304 Not Modified, 50 connections | 514k/s, 169 µs, 2.1 MB | 713k/s, 160 µs, 1.6 MB | 0.72 (was 0.70) | 5.9 ms, 4.0 ms |
-| 404 Not Found, 50 connections | 885k/s, 112 µs, 2.1 MB | 1,259k/s, 89 µs, 1.6 MB | 0.70 (was 0.69) | 3.1 ms, 2.1 ms |
+| 1,000 files of 1 KB, 50 connections | 452k/s, 183 µs, 2.2 MB | 637k/s, 196 µs, 1.8 MB | 0.71<!-- site: leave out --> (was 0.66)<!-- site: end --> | 6.6 ms, 4.5 ms |
+| 1,000 files of 1 KB, 1,000 connections | 409k/s, 3.04 ms, 11.7 MB | 649k/s, 2.10 ms, 7.5 MB | 0.63<!-- site: leave out --> (was 0.52)<!-- site: end --> | 7.3 ms, 4.7 ms |
+| 304 Not Modified, 50 connections | 514k/s, 169 µs, 2.1 MB | 713k/s, 160 µs, 1.6 MB | 0.72<!-- site: leave out --> (was 0.70)<!-- site: end --> | 5.9 ms, 4.0 ms |
+| 404 Not Found, 50 connections | 885k/s, 112 µs, 2.1 MB | 1,259k/s, 89 µs, 1.6 MB | 0.70<!-- site: leave out --> (was 0.69)<!-- site: end --> | 3.1 ms, 2.1 ms |
 
 The machine gave more today (C's 404 is 30% above the table's), so the ratio is what compares. Every version now
 opens the file before it looks at `If-Modified-Since`, so that a file that cannot be read is 403 whatever is
@@ -293,8 +300,8 @@ the long runs, `--runs 3` takes the median of three, and `--table` prints these 
   version does the same way at the top of [`files/c/files.c`](../trials/server/files/c/files.c). Rust and SG hash the keys with SipHash-1-3 and a key drawn at the start, as C does; Zig's map uses
   Wyhash, with no key. Rust, Zig and C set `TCP_NODELAY` on each connection, as servers do; SG has no way to ask
   for it yet. hyper adds a `date` to every answer. SG's keys must be UTF-8, the others take any bytes.
-- **Waiting to the nanosecond.** Since the 160th slice the load waits with `epoll_pwait2` on Linux (to the
-  nanosecond; `epoll_wait`, to the millisecond, where the kernel lacks it) and `kevent` on macOS, so an open
+- **Waiting to the nanosecond.** The load waits with `epoll_pwait2` on Linux (to the
+  nanosecond; `epoll_wait`, to the millisecond, where the kernel lacks it) and `kevent` on macOS<!-- site: leave out --> (since the 160th slice)<!-- site: end -->, so an open
   loop sends on time at rates where a wait rounded up to a millisecond would bunch the requests; it changes every
   measurement of an open loop, of every server alike.
 - **The load.** [`load/load.c`](../trials/server/load/load.c), four threads. In a closed loop each connection
@@ -305,7 +312,7 @@ the long runs, `--runs 3` takes the median of three, and `--table` prints these 
   2 seconds go by before 10 are measured. The rates of the open loop are shares of the slowest server's
   answers a second with 50 connections. Idle connections come from four addresses of the loopback, and each is
   answered once before the memory is taken.
-- **The load held against `redis-benchmark` and `wrk`**, once, on 22 November 2026, before the 157th slice, with 50 connections and a
+- **The load held against `redis-benchmark` and `wrk`**, once, on 22 November 2026<!-- site: leave out -->, before the 157th slice<!-- site: end -->, with 50 connections and a
   request in flight on each (`redis-benchmark -t get -c 50 --threads 4`, `wrk -t4 -c50`), the clients on the
   same cores as the load. Where the server is the limit the three agree within 3%: the store in SG 557,000 a
   second by the load and 545,000 by `redis-benchmark`, in Rust 594,000 and 571,000; HTTP in SG 580,000 and
