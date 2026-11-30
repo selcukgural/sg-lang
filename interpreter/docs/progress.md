@@ -755,8 +755,10 @@ A check tells the first mistake of every function, method and test at once, in t
 where it stopped at the first of the program (2477, 2478): the first step of the language server of 2433.
 A tree-sitter grammar of SG stands in `editors/tree-sitter-sg`, for the editors that colour by one, held to the compiler by every `.sg` file it parses and by every word that is also a name (2498-2500), and the extension for Zed in `editors/zed` loads it and starts `sg lsp` (proposed 2503-2510); it is installed from its folder, and what it shows in a window is still to be looked at.
 The second is what its requests stand on: places as an editor counts them, a picture of each check, a worker that
-checks before it answers, and every module of a program's folder read (2481, 2486).
-The mended documents and the type under the cursor in the editor follow; `embed`, `Memory.offsetOf` and `(a..b).reversed()` stay (2436 withdrawn).
+checks before it answers, and every module of a program's folder read (2481, 2486). The third is the type
+under the cursor, going to where a name is declared and to where the type of a value is, from an index of what
+the checker notes as it reads (2484).
+The mended documents follow; `embed`, `Memory.offsetOf` and `(a..b).reversed()` stay (2436 withdrawn).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night, and the time clang
 takes over a function with many formatted values, which Lox's trial found. XML is not in `std` (1551, in place of 1413)

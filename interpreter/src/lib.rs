@@ -11,6 +11,7 @@ pub mod emit_c;
 pub mod exhaust;
 pub mod header;
 pub mod help;
+pub mod index;
 pub mod ffi;
 pub mod freestanding;
 pub mod interp;
@@ -407,7 +408,7 @@ pub fn examine<T: Send>(sources: &Sources, then: impl FnOnce(&ast::Program, &che
             Ok(prog) => prog,
             Err(wrong) => return Examined { wrong: vec![wrong], unused_uses: Vec::new(), seen: None },
         };
-        let (found, seen) = check::check_then(&mut prog, &sources.text, true, then);
+        let (found, seen) = check::check_then(&mut prog, &sources.text, true, true, then);
         match found {
             Ok(()) => Examined { wrong: Vec::new(), unused_uses: check::unused_uses(&prog).into_iter().filter(|span| sources.file_at(span.start).tested).collect(), seen },
             Err(found) => Examined { wrong: told(found, sources, true).0, unused_uses: Vec::new(), seen },

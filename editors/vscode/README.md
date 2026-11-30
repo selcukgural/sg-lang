@@ -33,6 +33,16 @@ quick fix (the light bulb, or Ctrl+. / Cmd+.): a conversion `(int)x`, `.clone()`
 only borrowed, `_ = ` before a value dropped on purpose, and a missing `use` line. When the program
 has no error, a `use` line that brings no name the file uses is shown dimmed.
 
+## What a name is
+
+With the pointer over a name, VS Code shows what it is, as the line of SG that declares it: `int
+half(int value)`, `read string name`, `Shape.Circle(int radius)`. Go to Definition (F12, or
+Ctrl/Cmd and a click) opens where the name is declared, in the file, in a module of the program
+or in a package; Go to Type Definition opens the struct or the enum of a value. They work while
+a function has a mistake, up to the mistake, and while a declaration is being written, for the
+names that are as they were. A name the language itself declares has no place to go to yet. The
+extension has no code for these: the server says it serves them, and VS Code asks.
+
 ## Laying out a file
 
 The extension is the formatter of `.sg` files: Format Document (Shift+Alt+F, Shift+Option+F on a

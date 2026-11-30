@@ -143,6 +143,58 @@ struct Names {
     static_types: HashMap<String, Ty>,
     /// The statics written `static locked`.
     locked_statics: HashSet<String>,
+    /// What each name was found to mean, kept for the language server; `None` for a command,
+    /// which keeps nothing and pays nothing.
+    record: Option<std::cell::RefCell<Recorder>>,
+}
+
+/// What the checker found as it read a program, noted where it found it: the language server
+/// answers from it (the type under the cursor, where a name is defined). The checker changes
+/// the tree as it goes (`stock.count` becomes one name, a const its value), so what a name
+/// meant is kept here, at the place it was written, and not read from the tree afterwards.
+/// A place noted twice (an expression read again) keeps what was noted last.
+#[derive(Default)]
+pub struct Recorder {
+    /// Each name where it is used, with what it means.
+    pub refs: Vec<(Span, Meant)>,
+    /// Each parameter, variable and name of a pattern where it is declared, with its type.
+    pub locals: Vec<(Span, String, Ty)>,
+    /// The type of each expression.
+    pub types: Vec<(Span, Ty)>,
+}
+
+/// What a name written in a program means.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Meant {
+    /// A type, a function, a const, a static, an alias or a variable of C, by its full name.
+    Global(String),
+    /// A field, a method or a variant of a type.
+    Member { owner: String, name: String },
+    /// A variable or a parameter, by where its name is declared.
+    Local(usize),
+    /// A module, by its full name.
+    Module(String),
+}
+
+impl Names {
+    /// Notes what the name at `span` means, when the language server asked for it.
+    fn note(&self, span: Span, found: impl FnOnce() -> Meant) {
+        if let Some(record) = &self.record {
+            record.borrow_mut().refs.push((span, found()));
+        }
+    }
+
+    fn note_local(&self, span: Span, name: &str, ty: &Ty) {
+        if let Some(record) = &self.record {
+            record.borrow_mut().locals.push((span, name.to_string(), ty.clone()));
+        }
+    }
+
+    fn note_type(&self, span: Span, ty: &Ty) {
+        if let Some(record) = &self.record {
+            record.borrow_mut().types.push((span, ty.clone()));
+        }
+    }
 }
 
 thread_local! {
@@ -1019,6 +1071,60 @@ pub struct Decls {
     consts: ConstTable,
 }
 
+impl Decls {
+    /// What was noted while the program was checked, taken once: empty when nothing was asked
+    /// to be noted.
+    pub fn recorded(&self) -> Recorder {
+        self.names.record.as_ref().map(|record| record.take()).unwrap_or_default()
+    }
+
+    /// The fields of a struct, each with its type.
+    pub fn fields(&self, owner: &str) -> Option<&[(String, Ty)]> {
+        self.structs.get(owner).map(|info| info.fields.as_slice())
+    }
+
+    /// The variants of an enum, each with what it carries.
+    pub fn variants(&self, owner: &str) -> Option<&[Variant]> {
+        self.enums.get(owner).map(|info| info.variants.as_slice())
+    }
+
+    /// A function, or a method of `owner`, as a call sees it: whether it is `async`, how it
+    /// takes `this`, its parameters by name and type, and what it returns.
+    pub fn signature(&self, owner: Option<&str>, name: &str) -> Option<Signature<'_>> {
+        let sig = match owner {
+            Some(owner) => self.structs.get(owner).map(|info| &info.methods).or_else(|| self.enums.get(owner).map(|info| &info.methods))?.get(name)?,
+            None => self.sigs.get(name)?,
+        };
+        Some(Signature { is_async: sig.is_async, this: sig.this, params: sig.param_names.iter().map(String::as_str).zip(&sig.params).collect(), ret: &sig.ret })
+    }
+
+    /// What a const or a static holds.
+    pub fn value_type(&self, full: &str) -> Option<&Ty> {
+        self.consts.types.get(full).or_else(|| self.names.static_types.get(full))
+    }
+
+    /// The type an alias names in the end.
+    pub fn alias_type(&self, full: &str) -> Option<Ty> {
+        self.names.resolved_aliases.borrow().get(full).cloned()
+    }
+
+    /// The module of the file a place is in; empty for the root.
+    pub fn module_at(&self, at: Span) -> &str {
+        self.names.module(at)
+    }
+}
+
+/// A variant of an enum: its name, and what it carries, each under its name.
+pub type Variant = (String, Vec<(String, Ty)>);
+
+/// A function as a call sees it.
+pub struct Signature<'a> {
+    pub is_async: bool,
+    pub this: Option<This>,
+    pub params: Vec<(&'a str, &'a Ty)>,
+    pub ret: &'a Ty,
+}
+
 /// With `tests` the `test` blocks are checked too and `main` may be missing: that is what the
 /// test command compiles. A normal run leaves the tests out.
 ///
@@ -1026,15 +1132,18 @@ pub struct Decls {
 /// file: a mistake in what is declared alone, as it stops the reading there, or else every
 /// mistake that stands by itself, at most one of each body (choice 2477).
 pub fn check(prog: &mut Program, src: &str, tests: bool) -> Result<(), Diags> {
-    check_then(prog, src, tests, |_, _| ()).0
+    check_then(prog, src, tests, false, |_, _| ()).0
 }
 
 /// The same check, with what it knows shown to `then` before it is let go: the tree as the
 /// bodies left it, each read as far as its first mistake, and what the declarations say. The
 /// language server builds what it answers from there. `then` is not called when a declaration
 /// is wrong: the reading stopped before anything was known.
-pub fn check_then<T>(prog: &mut Program, src: &str, tests: bool, then: impl FnOnce(&Program, &Decls) -> T) -> (Result<(), Diags>, Option<T>) {
-    let decls = match declare(prog, src, tests) {
+///
+/// With `record`, what each name means and the type of each expression are noted as they are
+/// found, for `then` to take with `Decls::recorded`.
+pub fn check_then<T>(prog: &mut Program, src: &str, tests: bool, record: bool, then: impl FnOnce(&Program, &Decls) -> T) -> (Result<(), Diags>, Option<T>) {
+    let decls = match declare(prog, src, tests, record) {
         Ok(decls) => decls,
         Err(wrong) => return (Err(wrong.into()), None),
     };
@@ -1050,14 +1159,14 @@ pub fn check_then<T>(prog: &mut Program, src: &str, tests: bool, then: impl FnOn
 /// consts, statics and types, what the types hold, the signatures, and the consts, whose values
 /// are found here. No body is read but what a const is given. What is found on the way and kept
 /// beside the tables (the counts of arrays, the names used) starts empty here.
-fn declare(prog: &mut Program, src: &str, tests: bool) -> Res<Decls> {
+fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decls> {
     SIZES.with(|found| found.borrow_mut().clear());
     USED.with(|found| found.borrow_mut().clear());
     LOCKED.with(|found| found.borrow_mut().clear());
     RAW.with(|found| found.borrow_mut().clear());
     CFUNCS.with(|found| found.borrow_mut().clear());
     WINDOWS.with(|found| found.borrow_mut().clear());
-    let mut names = Names { files: prog.files.clone(), ..Names::default() };
+    let mut names = Names { files: prog.files.clone(), record: record.then(Default::default), ..Names::default() };
     names.modules = prog.files.iter().filter(|file| !file.module.is_empty()).map(|file| file.module.clone()).collect();
     for file in &prog.files {
         for (module, span) in &file.uses {
@@ -3160,7 +3269,12 @@ fn resolve_type(ty: &TypeExpr, names: &Names, allow_void: bool) -> Res<Ty> {
                 .note("it is written as the return type of a function that gives nothing, in `Result<void, E>` and `Task<void>`, and as `raw void`, an address of memory of no known type"));
         }
         Some(base) => base,
-        None => match names.full(&ty.name, ty.span)?.and_then(|full| names.kinds.get(&full).map(|kind| (full, *kind))) {
+        None => match names.full(&ty.name, ty.span)?.and_then(|full| names.kinds.get(&full).map(|kind| (full, *kind))).inspect(|(full, _)| {
+            // Noted at the whole type (`read Line?`): the name is the one word of it that is the
+            // name, which the index finds there. The tree keeps no span for it, which every
+            // expression would carry.
+            names.note(ty.span, || Meant::Global(full.clone()));
+        }) {
             Some((full, TypeKind::Struct)) if names.opaque.contains(&full) && (ty.raw == 0 || !ty.suffixes.is_empty() || ty.holder.is_some()) => {
                 let short = short_name(&full);
                 return Err(Diag::error(ty.span, format!("`{short}` is a type of C whose insides SG does not see, so it is only pointed at"))
@@ -3403,6 +3517,9 @@ fn named_size(written: &str, at: Span, names: &Names) -> Res<usize> {
         false => names.full(written, at)?.filter(|full| names.consts.contains(full)),
     };
     let shown = written.split('#').next().unwrap_or(written);
+    if let Some(full) = &full {
+        names.note(Span::new(at.end.saturating_sub(short_name(shown).len()).max(at.start), at.end), || Meant::Global(full.clone()));
+    }
     let Some(full) = full else {
         let diag = Diag::error(at, format!("there is no const named `{shown}`"));
         return Err(match names.full(written, at)? {
@@ -5471,6 +5588,7 @@ impl<'a> Checker<'a> {
         if scope.vars.iter().any(|var| var.name == name) {
             return Err(Diag::error(span, format!("`{name}` is already declared in this scope")));
         }
+        self.names.note_local(span, name, &ty);
         let moved = Moved::default();
         let id = self.borrows.next_id;
         self.borrows.next_id += 1;
@@ -5801,6 +5919,7 @@ impl<'a> Checker<'a> {
         };
         let at = var.at.start;
         self.seen.uses.insert((span.start, name.to_string()), at);
+        self.names.note(span, || Meant::Local(at));
         Ok(self.find(name).expect("just found"))
     }
 
@@ -5865,6 +5984,7 @@ impl<'a> Checker<'a> {
             };
             let info = &self.structs[owner];
             let name = path[step].name.clone();
+            self.names.note(path[step].span, || Meant::Member { owner: owner.clone(), name: name.clone() });
             let Some(index) = info.fields.iter().position(|(field, _)| *field == name) else {
                 let diag = Diag::error(path[step].span, format!("`{owner}` has no field `{name}`"));
                 return Err(match nearest(&name, info.fields.iter().map(|(field, _)| field.as_str())) {
@@ -5933,6 +6053,7 @@ impl<'a> Checker<'a> {
             false => self.module_named(recv),
         };
         let Some(module) = module else { return false };
+        self.names.note(recv.span, || Meant::Module(module.clone()));
         expr.kind = match std::mem::replace(&mut expr.kind, ExprKind::Null) {
             ExprKind::Field { name, .. } => ExprKind::Var(format!("{module}.{name}")),
             ExprKind::Method { name, name_span, args, .. } => ExprKind::Call { name: format!("{module}.{name}"), name_span, args, callee: Callee::Plain },
@@ -5953,6 +6074,12 @@ impl<'a> Checker<'a> {
             }
         }
         let span = expr.span;
+        // Where the name itself is written: after its module, when one is written in front.
+        let name_at = match &expr.kind {
+            ExprKind::Call { name_span, .. } | ExprKind::StructLit { name_span, .. } => *name_span,
+            ExprKind::Var(written) => Span::new(span.end.saturating_sub(short_name(written).len()).max(span.start), span.end),
+            _ => span,
+        };
         let (ExprKind::Var(written) | ExprKind::Call { name: written, .. } | ExprKind::StructLit { name: written, .. }) = &expr.kind else {
             return Ok(());
         };
@@ -5964,6 +6091,7 @@ impl<'a> Checker<'a> {
         // A const: a text is the text itself, as if it were written here; anything else names it.
         if is_var {
             if let Some(full) = self.const_named(&written.clone(), span)? {
+                self.names.note(name_at, || Meant::Global(full.clone()));
                 expr.kind = match (&self.consts.types.get(&full), self.consts.values.get(&full)) {
                     (_, Some((_, ConstVal::Str(text)))) => {
                         self.const_texts.insert((span.start, span.end), written.clone());
@@ -5974,6 +6102,7 @@ impl<'a> Checker<'a> {
                 return Ok(());
             }
             if let Some(full) = self.static_named(&written.clone(), span)? {
+                self.names.note(name_at, || Meant::Global(full.clone()));
                 if self.in_const {
                     return Err(Diag::error(span, format!("`{written}` is a static, and a const cannot read it: what a static holds is found when the program runs"))
                         .hint(format!("a `static` can be given the value: `static ... = {written}`")));
@@ -5986,6 +6115,7 @@ impl<'a> Checker<'a> {
             unreachable!("matched above")
         };
         if let Some(full) = self.names.full(name, span)? {
+            self.names.note(name_at, || Meant::Global(full.clone()));
             *name = full;
         }
         // `opterr`, a variable of C: the item at its address, in raw memory.
@@ -6210,6 +6340,7 @@ impl<'a> Checker<'a> {
                 return Err(Diag::error(init.span, format!("field `{}` is given twice", init.name)));
             }
             init.index = position;
+            self.names.note(init.span, || Meant::Member { owner: name.to_string(), name: init.name.clone() });
             self.typed(&mut init.value, &info.fields[position].1)?;
             if let Some(width) = info.shape.bits[position] {
                 fits_bits(&init.value, &info.fields[position].1, width)?;
@@ -6233,11 +6364,12 @@ impl<'a> Checker<'a> {
     fn shared_alias(&mut self, inner: &mut Expr) -> Res<Option<(bool, bool)>> {
         let span = inner.span;
         self.unqualify(inner);
-        let (ExprKind::Call { name, .. } | ExprKind::StructLit { name, .. }) = &mut inner.kind else { return Ok(None) };
+        let (ExprKind::Call { name, name_span, .. } | ExprKind::StructLit { name, name_span, .. }) = &mut inner.kind else { return Ok(None) };
         if self.find(name).is_some() {
             return Ok(None);
         }
         let Some(full) = self.names.full(name, span)? else { return Ok(None) };
+        self.names.note(*name_span, || Meant::Global(full.clone()));
         match self.alias_target(&full, span)? {
             Some(Ty::Shared(behind, checked)) => match *behind {
                 Ty::Struct(target) | Ty::Enum(target) => {
@@ -8461,6 +8593,7 @@ impl<'a> Checker<'a> {
                     if let ExprKind::Var(written) = &item.value.kind {
                         if self.find(written).is_none() {
                             if let Some(full) = self.static_named(&written.clone(), item.value.span)?.filter(|full| self.names.locked_statics.contains(full)) {
+                                self.names.note(item.value.span, || Meant::Global(full.clone()));
                                 let held = self.names.static_types[&full].clone();
                                 item.value.kind = ExprKind::Static(full);
                                 item.value.ty = Ty::Read(Box::new(Ty::Shared(Box::new(Ty::Locked(Box::new(held))), false)));
@@ -9616,6 +9749,7 @@ impl<'a> Checker<'a> {
                 if let ExprKind::Var(count) = &index.kind {
                     if self.var_named(count).is_none() {
                         if let Some(full) = self.const_named(count, index.span)? {
+                            self.names.note(index.span, || Meant::Global(full.clone()));
                             match self.consts.values.get(&full) {
                                 Some((_, ConstVal::Int(_, value))) => index.kind = ExprKind::Int(*value, IntTy::Nint),
                                 _ => {
@@ -9738,6 +9872,7 @@ impl<'a> Checker<'a> {
                         }
                     };
                 };
+                self.names.note(*name_span, || Meant::Member { owner: struct_name.clone(), name: name.clone() });
                 let fields = &self.structs[&struct_name].fields;
                 let Some(position) = fields.iter().position(|(field, _)| field == name) else {
                     let diag = Diag::error(*name_span, format!("`{struct_name}` has no field `{name}`"));
@@ -10312,6 +10447,7 @@ impl<'a> Checker<'a> {
         let mark = self.borrows.touched.len();
         let ty = self.expr_untyped(expr, expected)?;
         expr.ty = ty.clone();
+        self.names.note_type(expr.span, &ty);
         if let Some(mut window) = self.taken(expr) {
             // The touches of the place itself, not of what the index or the ends read.
             let at = window.at;
@@ -10506,6 +10642,11 @@ impl<'a> Checker<'a> {
         // `(Block)items` with `alias Block = vector byte[16]`: the cast of a vector below.
         if let ExprKind::Cast { ty: ty @ Ty::Struct(_), .. } = &mut expr.kind {
             let Ty::Struct(written) = &*ty else { unreachable!("matched") };
+            // The name is the first word after the `(` the cast starts with.
+            if let Ok(Some(full)) = self.names.full(written, span) {
+                let from = span.start + self.src[span.start..].find(|c: char| c != '(' && !c.is_whitespace()).unwrap_or(0);
+                self.names.note(Span::new(from + written.len() - short_name(written).len(), from + written.len()), || Meant::Global(full.clone()));
+            }
             let target = match self.names.full(written, span) {
                 Ok(Some(full)) => self.alias_target(&full, span).ok().flatten(),
                 _ => None,
@@ -11164,9 +11305,19 @@ impl<'a> Checker<'a> {
                 }
                 Ok(ty.clone())
             }
-            ExprKind::Call { name, name_span, args, callee } => self.call(name, *name_span, args, callee, span),
+            ExprKind::Call { name, name_span, args, callee } => {
+                let ty = self.call(name, *name_span, args, callee, span)?;
+                // A function of the type the code is in, called by its name alone.
+                if let Callee::Static { owner, name } = &*callee {
+                    self.names.note(*name_span, || Meant::Member { owner: owner.clone(), name: name.clone() });
+                }
+                Ok(ty)
+            }
             ExprKind::Method { recv, name, name_span, args, callee } => {
                 let ty = self.method(recv, name, *name_span, args, callee, span)?;
+                if let Callee::Method { owner, .. } | Callee::Static { owner, .. } = &*callee {
+                    self.names.note(*name_span, || Meant::Member { owner: owner.clone(), name: name.clone() });
+                }
                 // `a.equals(read b)` made by the language is `a == b` (choice 2213).
                 if std::mem::take(&mut self.equals_made) {
                     let ExprKind::Method { recv, mut args, .. } = std::mem::replace(&mut expr.kind, ExprKind::Null) else { unreachable!("a method call") };
@@ -11749,6 +11900,7 @@ impl<'a> Checker<'a> {
 
     /// `Shape.Circle(2)` or `Shape.Empty`. `args` is `None` when no parentheses were written.
     fn variant(&mut self, owner: &str, name: &str, name_span: Span, args: Option<&mut Vec<Expr>>, span: Span) -> Res<(usize, Ty)> {
+        self.names.note(name_span, || Meant::Member { owner: owner.to_string(), name: name.to_string() });
         let enums = self.enums;
         let variants = &enums[owner].variants;
         let Some(position) = variants.iter().position(|(variant, _)| variant == name) else {
@@ -11989,7 +12141,19 @@ impl<'a> Checker<'a> {
                 for alternative in alternatives.iter_mut() {
                     all.push(self.pattern_binds(alternative, of, mode, subject)?);
                 }
+                self.note_alternatives(&all);
                 same_names(alternatives, all)
+            }
+        }
+    }
+
+    /// A name of a later pattern of an `or` is the variable the first pattern declares.
+    fn note_alternatives(&self, all: &[Binds]) {
+        for later in all.iter().skip(1) {
+            for (name, _, span) in later {
+                if let Some((_, _, first)) = all[0].iter().find(|(declared, _, _)| declared == name) {
+                    self.names.note(*span, || Meant::Local(first.start));
+                }
             }
         }
     }
@@ -12002,6 +12166,8 @@ impl<'a> Checker<'a> {
             unreachable!("only called for a variant");
         };
         let (owner, variants) = (&of.owner, &of.list);
+        // The name is the first word of the pattern, after the enum when that is written.
+        self.names.note(Span::new(span.start, span.start + name.len()), || Meant::Member { owner: owner.to_string(), name: name.clone() });
         let Some(position) = variants.iter().position(|(variant, _)| variant == name) else {
             let diag = Diag::error(span, format!("`{owner}` has no variant `{name}`"));
             return Err(match nearest(name, variants.iter().map(|(variant, _)| variant.as_str())) {
@@ -12053,6 +12219,7 @@ impl<'a> Checker<'a> {
                     self.inner_pattern(alternative, ty, mode, &mut found)?;
                     all.push(found);
                 }
+                self.note_alternatives(&all);
                 binds.extend(same_names(alternatives, all)?);
                 return Ok(());
             }
@@ -12289,6 +12456,7 @@ impl<'a> Checker<'a> {
                     return Ok(());
                 }
                 let Some(full) = self.const_named(name, span)? else { return Ok(()) };
+                self.names.note(Span::new(span.end.saturating_sub(short_name(name).len()).max(span.start), span.end), || Meant::Global(full.clone()));
                 let (_, value) = self.consts.values.get(&full).expect("every const is found before the bodies");
                 pattern.kind = match value {
                     ConstVal::Int(_, value) => PatternKind::Int(*value),
@@ -18513,6 +18681,13 @@ pub fn is_language_type(name: &str) -> bool {
     Ty::from_name(name).is_some() || BUILTIN_TYPES.contains(&name) || INTERFACES.contains(&name) || crate::source::std_types().any(|ty| ty == name)
 }
 
+/// Whether `name` is the language's own and not a name a program gives: a type or an interface
+/// of the language, a function of it (`print`), or a word that is one only where it stands
+/// (`shared`, `const`).
+pub fn is_language_name(name: &str) -> bool {
+    is_language_type(name) || BUILTINS.contains(&name) || crate::parser::WORDS.contains(&name)
+}
+
 /// Whether `name` can name a library of C: as the C compiler links it, `-lz`, and nothing else.
 pub fn is_library_name(name: &str) -> bool {
     !name.is_empty() && !name.starts_with('-') && name.chars().all(|c| c.is_ascii_alphanumeric() || "_-.+".contains(c))
@@ -19225,7 +19400,7 @@ mod tests {
         let sources = crate::Sources::single(text, "broken.sg");
         crate::on_large_stack(|| {
             let mut prog = crate::parse(&sources, false).ok()?;
-            let decls = super::declare(&mut prog, &sources.text, false).ok()?;
+            let decls = super::declare(&mut prog, &sources.text, false, false).ok()?;
             Some(super::bodies(&mut prog, &decls, &sources.text, false).iter().map(|diag| diag.render_in(&sources)).collect())
         })
     }

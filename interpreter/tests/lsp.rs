@@ -299,8 +299,13 @@ fn fixes_give_code_that_compiles() {
 #[test]
 fn answers_what_it_does_not_serve_and_ends_as_told() {
     let mut client = Client::start();
-    let reply = client.request("textDocument/hover", Json::obj(vec![]));
+    let reply = client.request("textDocument/completion", Json::obj(vec![]));
     assert_eq!(reply.get("error").get("code"), &Json::num(-32601));
+    // A request it serves, asked about no file or no place: no answer, and no error.
+    for method in ["textDocument/hover", "textDocument/definition", "textDocument/typeDefinition"] {
+        let reply = client.request(method, Json::obj(vec![]));
+        assert!(reply.get("error").is_null() && reply.get("result").is_null(), "{method}: {reply:?}");
+    }
     assert_eq!(client.finish(), 0);
     // `exit` without `shutdown` before it is an exit with code 1, as the protocol has it.
     let mut client = Client::start();
@@ -800,6 +805,214 @@ fn a_module_of_an_open_program_is_not_checked_alone() {
     // A mistake in it is shown once, by the program.
     let found = client.diagnostics_after(&items_uri, "public int count() {\n    return base() + one\n}\n");
     assert!(found.len() == 1 && found[0].get("message").as_str().unwrap().contains("`one`"), "{found:?}");
+    assert_eq!(client.finish(), 0);
+}
+
+/// The place of the `nth` time `word` is written in `text` (counted from 0), `inside` bytes
+/// into the word, as the protocol tells a place.
+fn place(text: &str, word: &str, nth: usize, inside: usize) -> Json {
+    let at = text.match_indices(word).nth(nth).unwrap_or_else(|| panic!("`{word}` is not written {} times", nth + 1)).0 + inside;
+    let line = text[..at].matches('\n').count();
+    let start = text[..at].rfind('\n').map_or(0, |end| end + 1);
+    Json::obj(vec![("line", Json::num(line as u32)), ("character", Json::num(text[start..at].encode_utf16().count() as u32))])
+}
+
+impl Client {
+    /// What the server answers about a place of a file.
+    fn asked_at(&mut self, method: &str, uri: &str, place: Json) -> Json {
+        let params = Json::obj(vec![("textDocument", Json::obj(vec![("uri", Json::str(uri))])), ("position", place)]);
+        let reply = self.request(method, params);
+        assert!(reply.get("error").is_null(), "{method}: {reply:?}");
+        reply.get("result").clone()
+    }
+
+    /// What is shown for the `nth` time `word` is written: the line of SG, and the text of the
+    /// range it is shown for.
+    fn shown(&mut self, uri: &str, text: &str, word: &str, nth: usize) -> Option<(String, String)> {
+        let found = self.asked_at("textDocument/hover", uri, place(text, word, nth, 0));
+        let value = found.get("contents").get("value").as_str()?;
+        let line = value.strip_prefix("```sg\n")?.strip_suffix("\n```")?.to_string();
+        let range = found.get("range");
+        Some((line, text[offset(text, range.get("start"))..offset(text, range.get("end"))].to_string()))
+    }
+
+    /// Where the server goes from the `nth` time `word` is written: the file, and the line and
+    /// the columns of the name there.
+    fn goes(&mut self, method: &str, uri: &str, text: &str, word: &str, nth: usize) -> Option<(String, u64, u64, u64)> {
+        let found = self.asked_at(method, uri, place(text, word, nth, 0));
+        let (start, end) = (found.get("range").get("start"), found.get("range").get("end"));
+        Some((found.get("uri").as_str()?.to_string(), start.get("line").as_u64()?, start.get("character").as_u64()?, end.get("character").as_u64()?))
+    }
+}
+
+/// A program with one of each kind of name.
+const KINDS: &str = "use tools\n\nalias Count = int\n\nconst int Limit = 3\n\nstatic int Base = Limit + 1\n\nstruct Point {\n    int x\n    int y\n\n    int sum(read this) {\n        return this.x + this.y\n    }\n}\n\nenum Shape {\n    Circle(int radius)\n    Empty\n}\n\nint area(read Shape shape) {\n    match shape {\n        Circle(r) => return r * r * Limit\n        Empty => return Base\n    }\n}\n\nvoid main() {\n    var point = Point { x = 1, y = 2 }\n    Count total = point.sum() + twice(2)\n    var shape = Shape.Circle(2)\n    print($\"çö😀 {total} {area(read shape)}\")\n}\n";
+
+/// The folder of `KINDS`, with the module it uses.
+fn kinds(name: &str) -> (PathBuf, String, String) {
+    let dir = folder(name);
+    std::fs::create_dir_all(dir.join("tools")).unwrap();
+    std::fs::write(dir.join("tools").join("math.sg"), "public int twice(int x) {\n    return x * 2\n}\n").unwrap();
+    std::fs::write(dir.join("main.sg"), KINDS).unwrap();
+    (dir.clone(), sg::lsp::path_to_uri(&dir.join("main.sg")), sg::lsp::path_to_uri(&dir.join("tools").join("math.sg")))
+}
+
+/// The type under the cursor: of each kind of name, as SG writes the line that declares it.
+#[test]
+fn shows_what_a_name_is() {
+    let (_, uri, _) = kinds("shows_what_a_name_is");
+    let mut client = Client::start();
+    client.open(&uri, KINDS);
+    assert!(client.diagnostics(&uri).is_empty());
+    let mut shown = |word: &str, nth: usize| client.shown(&uri, KINDS, word, nth).unwrap_or_else(|| panic!("nothing is shown for `{word}` ({nth})")).0;
+    // A variable, where it is declared and where it is used; a parameter; `this`.
+    assert_eq!(shown("point", 0), "Point point");
+    assert_eq!(shown("point", 1), "Point point");
+    assert_eq!(shown("shape", 1), "read Shape shape");
+    assert_eq!(shown("this", 1), "read Point this");
+    // A field after a value and in a value that is built; a method; a function.
+    assert_eq!(shown("x +", 0), "int x");
+    assert_eq!(shown("x = 1", 0), "int x");
+    assert_eq!(shown("sum", 1), "int sum(read this)");
+    assert_eq!(shown("area", 0), "int area(read Shape shape)");
+    // A struct, an enum, a variant where a value is built and in a pattern, what it carries.
+    assert_eq!(shown("Point", 1), "struct Point");
+    assert_eq!(shown("Shape", 2), "enum Shape");
+    assert_eq!(shown("Circle", 2), "Shape.Circle(int radius)");
+    assert_eq!(shown("Circle", 1), "Shape.Circle(int radius)");
+    assert_eq!(shown("radius", 0), "int radius");
+    // An alias, a const, a static, a module, and a function of the module.
+    assert_eq!(shown("Count", 1), "alias Count = int");
+    assert_eq!(shown("Limit", 2), "const int Limit");
+    assert_eq!(shown("Base", 1), "static int Base");
+    assert_eq!(shown("tools", 0), "module tools");
+    assert_eq!(shown("twice", 0), "public int twice(int x)");
+    // Inside the braces of a text, after letters of more than one byte and of two units.
+    assert_eq!(shown("total}", 0), "int total");
+    assert_eq!(shown("area(read", 0), "int area(read Shape shape)");
+    assert_eq!(shown("shape)}", 0), "Shape shape");
+    // What is not a name: the type of the smallest expression there.
+    assert_eq!(shown("+ twice", 0), "int");
+    assert_eq!(shown("2 }", 0), "int");
+    // The range shown is the name, and a cursor at either end of a name is on it.
+    assert_eq!(client.shown(&uri, KINDS, "sum", 1), Some(("int sum(read this)".to_string(), "sum".to_string())));
+    let at_end = client.asked_at("textDocument/hover", &uri, place(KINDS, "sum", 1, 3));
+    assert_eq!(at_end.get("contents").get("value").as_str(), Some("```sg\nint sum(read this)\n```"));
+    // A word of the language, a place between two lines, a place past the end: nothing.
+    assert!(client.asked_at("textDocument/hover", &uri, place(KINDS, "void", 0, 1)).is_null());
+    assert!(client.asked_at("textDocument/hover", &uri, place(KINDS, "\n\nalias", 0, 1)).is_null());
+    assert!(client.asked_at("textDocument/hover", &uri, Json::obj(vec![("line", Json::num(999)), ("character", Json::num(0))])).is_null());
+    assert_eq!(client.finish(), 0);
+}
+
+/// Going to where a name is declared, and to where the type of a value is.
+#[test]
+fn goes_to_where_a_name_is_declared() {
+    let (_, uri, module_uri) = kinds("goes_to_a_declaration");
+    let mut client = Client::start();
+    client.open(&uri, KINDS);
+    assert!(client.diagnostics(&uri).is_empty());
+    // Where each name of the program is declared: the line and the columns of the name there.
+    let line_of = |word: &str| (KINDS[..KINDS.find(word).unwrap()].matches('\n').count() as u64, (KINDS.find(word).unwrap() - KINDS[..KINDS.find(word).unwrap()].rfind('\n').map_or(0, |end| end + 1)) as u64);
+    let here = |word: &str, name: &str| {
+        let (line, column) = line_of(word);
+        let column = column + word.find(name).unwrap() as u64;
+        Some((uri.clone(), line, column, column + name.len() as u64))
+    };
+    let mut goes = |word: &str, nth: usize| client.goes("textDocument/definition", &uri, KINDS, word, nth);
+    assert_eq!(goes("point", 1), here("var point", "point"));
+    assert_eq!(goes("shape", 1), here("Shape shape", "shape"));
+    assert_eq!(goes("x +", 0), here("int x", "x"));
+    assert_eq!(goes("x = 1", 0), here("int x", "x"));
+    assert_eq!(goes("sum", 1), here("int sum", "sum"));
+    assert_eq!(goes("area", 1), here("int area", "area"));
+    assert_eq!(goes("Point", 1), here("struct Point", "Point"));
+    assert_eq!(goes("Shape", 2), here("enum Shape", "Shape"));
+    assert_eq!(goes("Circle", 2), here("Circle(int radius)", "Circle"));
+    assert_eq!(goes("Circle", 1), here("Circle(int radius)", "Circle"));
+    assert_eq!(goes("Count", 1), here("alias Count", "Count"));
+    assert_eq!(goes("Limit", 2), here("const int Limit", "Limit"));
+    assert_eq!(goes("Base", 1), here("static int Base", "Base"));
+    assert_eq!(goes("total}", 0), here("Count total", "total"));
+    // Into the file of a module, which is not open.
+    assert_eq!(goes("twice", 0), Some((module_uri.clone(), 0, 11, 16)));
+    // From where a name is declared: to itself. A module, a word of the language: nowhere.
+    assert_eq!(goes("point", 0), here("var point", "point"));
+    assert_eq!(goes("tools", 0), None);
+    assert_eq!(goes("print", 0), None);
+    // The type of a value: of a variable, of `this`, of an expression; by its alias when it
+    // was written by one; a number has none to go to.
+    let mut type_of = |word: &str, nth: usize| client.goes("textDocument/typeDefinition", &uri, KINDS, word, nth);
+    assert_eq!(type_of("point", 1), here("struct Point", "Point"));
+    assert_eq!(type_of("this", 1), here("struct Point", "Point"));
+    assert_eq!(type_of("shape)}", 0), here("enum Shape", "Shape"));
+    assert_eq!(type_of("Shape.Circle(2)", 0), here("enum Shape", "Shape"));
+    assert_eq!(type_of("total}", 0), here("alias Count", "Count"));
+    assert_eq!(type_of("x +", 0), None);
+    assert_eq!(client.finish(), 0);
+}
+
+/// The index outlives a mistake in a body, and a text that has changed since it was made: a
+/// name is answered where its text and the text beside it are as they were, at the place it
+/// has now (choice 2484).
+#[test]
+fn answers_beside_a_mistake_and_after_a_change() {
+    let (_, uri, _) = kinds("answers_after_a_change");
+    let mut client = Client::start();
+    // A mistake in the last body: what comes before it in that body, and every other body, is known.
+    let wrong = KINDS.replace("    print($", "    print(missing)\n    print($");
+    client.open(&uri, &wrong);
+    assert_eq!(client.diagnostics(&uri).len(), 1);
+    assert_eq!(client.shown(&uri, &wrong, "point", 1).map(|shown| shown.0).as_deref(), Some("Point point"));
+    assert_eq!(client.shown(&uri, &wrong, "sum", 0).map(|shown| shown.0).as_deref(), Some("int sum(read this)"));
+    // What follows the mistake in its body was not read.
+    assert_eq!(client.shown(&uri, &wrong, "total}", 0), None);
+    // The text is right again, and then a declaration is broken at the top: the check of that
+    // text has no index. The names below it are answered from the last one, where they are now.
+    assert!(client.diagnostics_after(&uri, KINDS).is_empty());
+    let broken = format!("int broken( {{\n\n{KINDS}");
+    assert_eq!(client.diagnostics_after(&uri, &broken).len(), 1);
+    assert_eq!(client.shown(&uri, &broken, "point", 1), Some(("Point point".to_string(), "point".to_string())));
+    let found = client.goes("textDocument/definition", &uri, &broken, "sum", 1);
+    assert_eq!(found.map(|(_, line, column, _)| (line, column)), Some((14, 8)));
+    // In what changed, and at a name that touches it, nothing is answered.
+    assert_eq!(client.shown(&uri, &broken, "broken", 0), None);
+    let touched = KINDS.replace("point.sum()", "points.sum()").replace("var point", "var points").replace("int broken( {", "");
+    let touched = format!("int broken( {{\n{touched}");
+    assert_eq!(client.diagnostics_after(&uri, &touched).len(), 1);
+    assert_eq!(client.shown(&uri, &touched, "points", 1), None);
+    assert_eq!(client.finish(), 0);
+}
+
+/// A name of a package goes to the file of the package: one of a folder beside the program
+/// (`local`), and one of the cache.
+#[test]
+fn goes_into_the_file_of_a_package() {
+    let dir = folder("goes_into_a_package");
+    let (cache, program, beside) = (dir.join("cache"), dir.join("program"), dir.join("utf"));
+    std::fs::create_dir_all(&program).unwrap();
+    std::fs::create_dir_all(&beside).unwrap();
+    std::fs::write(beside.join("sg.project"), "package example.com/bob/utf\n").unwrap();
+    std::fs::write(beside.join("utf.sg"), "public int one() {\n    return 1\n}\n").unwrap();
+    let (library, line) = cached(&cache, "example.com/bo/zlib", "zlib", "public struct Level {\n    public int value\n}\n\npublic Level seven() {\n    return Level { value = 7 }\n}\n");
+    std::fs::write(program.join("sg.lock"), &line).unwrap();
+    std::fs::write(program.join("sg.project"), "require utf example.com/bob/utf 1.0.0\nlocal utf ../utf\nrequire zlib example.com/bo/zlib 1.0.0\n").unwrap();
+    let main = program.join("main.sg");
+    let text = "use utf\nuse zlib\n\nvoid main() {\n    var level = seven()\n    print(one() + level.value)\n}\n";
+    std::fs::write(&main, text).unwrap();
+    let uri = sg::lsp::path_to_uri(&main);
+    let mut client = Client::start_with(&[("SG_CACHE", &cache)]);
+    client.open(&uri, text);
+    let found = client.diagnostics(&uri);
+    assert!(found.is_empty(), "{found:?}");
+    assert_eq!(client.shown(&uri, text, "one", 0).map(|shown| shown.0).as_deref(), Some("public int one()"));
+    assert_eq!(client.shown(&uri, text, "seven", 0).map(|shown| shown.0).as_deref(), Some("public zlib.Level seven()"));
+    let local = std::fs::canonicalize(beside.join("utf.sg")).unwrap();
+    let found = client.goes("textDocument/definition", &uri, text, "one", 0).expect("the function of the package beside");
+    assert_eq!((sg::lsp::uri_to_path(&found.0).map(|path| std::fs::canonicalize(path).unwrap()), found.1, found.2), (Some(local), 0, 11));
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "seven", 0), Some((sg::lsp::path_to_uri(&library), 4, 13, 18)));
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "value", 0), Some((sg::lsp::path_to_uri(&library), 1, 15, 20)));
+    assert_eq!(client.goes("textDocument/typeDefinition", &uri, text, "level", 1), Some((sg::lsp::path_to_uri(&library), 0, 14, 19)));
     assert_eq!(client.finish(), 0);
 }
 
