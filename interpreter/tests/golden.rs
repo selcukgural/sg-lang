@@ -202,7 +202,9 @@ fn default_signals(command: &mut std::process::Command) -> &mut std::process::Co
 /// Each one found is listed in `GCC_SEES_WHAT_IS_NOT_THERE` with the program it is in, and is a
 /// warning only there: anywhere else it fails the test, as does any other warning there.
 fn warnings(stem: &str) -> Vec<String> {
-    let mut flags: Vec<String> = ["-Wall", "-Wextra", "-Werror", "-Wno-unused-function"].iter().map(|flag| flag.to_string()).collect();
+    // `sg build` gives `-Wno-psabi` (choice 2420): GCC's note on x86 that a vector of 32 or 64 bytes
+    // goes by value through memory without AVX is not a fault of the C written.
+    let mut flags: Vec<String> = ["-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-Wno-psabi"].iter().map(|flag| flag.to_string()).collect();
     if c_compiler_is_gcc() {
         for (program, warning) in GCC_SEES_WHAT_IS_NOT_THERE {
             if stem == program {
