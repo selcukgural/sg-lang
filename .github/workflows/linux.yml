@@ -76,6 +76,23 @@ jobs:
       # held to the naming rule (2475). Only here: on Windows a checkout may end lines with CRLF.
       - name: Layout and names
         run: ./target/release/sg fmt --check src/std ../packages ../trials examples bench
+      # The extension for VS Code (`editors/vscode`), with the `sg` built above: its packages as
+      # the lockfile pins them, no script of theirs run; every snippet written out and given to
+      # `sg fmt --check` and `sg test`; the colours of the grammars against the files that record
+      # them; the package made, and its files checked against what `extension.js` loads. Node is
+      # the one of the machine (vsce asks for 22 or later). Before the ports are narrowed, since
+      # npm fetches; five minutes, where all of it takes under one.
+      - name: Editor extension
+        working-directory: editors/vscode
+        timeout-minutes: 5
+        env:
+          SG: ${{ github.workspace }}/interpreter/target/release/sg
+        run: |
+          node --version
+          npm ci --ignore-scripts
+          npm test
+          npm run package
+          npm run test:package
       # A client whose local ports run out (choice 1751 i): the range narrowed to 100 ports after
       # the other tests, which it would starve, and the one test alone.
       - name: Out of local ports

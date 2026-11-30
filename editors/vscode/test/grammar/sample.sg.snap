@@ -1,0 +1,476 @@
+>// A program that writes each thing the grammar colours at least once. `node test/grammar.mjs`
+#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ comment.line.double-slash.sg
+>// compares its colours with `sample.sg.snap`, and `sg` must take it and lay it out the same.
+#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ comment.line.double-slash.sg
+>alias Scores = HashMap<string, int>
+#^^^^^ storage.type.sg
+#      ^^^^^^ entity.name.type.sg
+#             ^ keyword.operator.assignment.sg
+#               ^^^^^^^ entity.name.type.sg
+#                      ^ keyword.operator.comparison.sg
+#                       ^^^^^^ storage.type.primitive.sg
+#                               ^^^ storage.type.primitive.sg
+#                                  ^ keyword.operator.comparison.sg
+>
+>const int Limit = 1_000
+#^^^^^ storage.type.sg
+#      ^^^ storage.type.primitive.sg
+#          ^^^^^ entity.name.type.sg
+#                ^ keyword.operator.assignment.sg
+#                  ^^^^^ constant.numeric.integer.sg
+>const uint Mask = 0xFF_00
+#^^^^^ storage.type.sg
+#      ^^^^ storage.type.primitive.sg
+#           ^^^^ entity.name.type.sg
+#                ^ keyword.operator.assignment.sg
+#                  ^^^^^^^ constant.numeric.hex.sg
+>const byte Flags = 0b0000_0101
+#^^^^^ storage.type.sg
+#      ^^^^ storage.type.primitive.sg
+#           ^^^^^ entity.name.type.sg
+#                 ^ keyword.operator.assignment.sg
+#                   ^^^^^^^^^^^ constant.numeric.binary.sg
+>const double Half = 0.5
+#^^^^^ storage.type.sg
+#      ^^^^^^ storage.type.primitive.sg
+#             ^^^^ entity.name.type.sg
+#                  ^ keyword.operator.assignment.sg
+#                    ^^^ constant.numeric.float.sg
+>const double Large = 1e9
+#^^^^^ storage.type.sg
+#      ^^^^^^ storage.type.primitive.sg
+#             ^^^^^ entity.name.type.sg
+#                   ^ keyword.operator.assignment.sg
+#                     ^^^ constant.numeric.float.sg
+>
+>enum Shape : Formattable {
+#^^^^ storage.type.sg
+#     ^^^^^ entity.name.type.sg
+#           ^ keyword.operator.ternary.sg
+#             ^^^^^^^^^^^ entity.name.type.sg
+>    Circle(int radius)
+#    ^^^^^^ entity.name.type.sg
+#           ^^^ storage.type.primitive.sg
+>    Rect(int width, int height)
+#    ^^^^ entity.name.type.sg
+#         ^^^ storage.type.primitive.sg
+#                    ^^^ storage.type.primitive.sg
+>    Empty
+#    ^^^^^ entity.name.type.sg
+>
+>    int area(read this) {
+#    ^^^ storage.type.primitive.sg
+#        ^^^^ entity.name.function.sg
+#             ^^^^ storage.modifier.sg
+#                  ^^^^ variable.language.this.sg
+>        return match this {
+#        ^^^^^^ keyword.control.sg
+#               ^^^^^ keyword.control.sg
+#                     ^^^^ variable.language.this.sg
+>            Circle(r) when r > Limit => 0
+#            ^^^^^^ entity.name.type.sg
+#                      ^^^^ keyword.control.sg
+#                             ^ keyword.operator.comparison.sg
+#                               ^^^^^ entity.name.type.sg
+#                                     ^^ keyword.operator.arrow.sg
+#                                        ^ constant.numeric.integer.sg
+>            Circle(r) => 3 * r * r
+#            ^^^^^^ entity.name.type.sg
+#                      ^^ keyword.operator.arrow.sg
+#                         ^ constant.numeric.integer.sg
+#                           ^ keyword.operator.sg
+#                               ^ keyword.operator.sg
+>            Rect(w, h) => w * h
+#            ^^^^ entity.name.type.sg
+#                       ^^ keyword.operator.arrow.sg
+#                            ^ keyword.operator.sg
+>            Empty => 0
+#            ^^^^^ entity.name.type.sg
+#                  ^^ keyword.operator.arrow.sg
+#                     ^ constant.numeric.integer.sg
+>        }
+>    }
+>}
+>
+>struct Counter : Formattable {
+#^^^^^^ storage.type.sg
+#       ^^^^^^^ entity.name.type.sg
+#               ^ keyword.operator.ternary.sg
+#                 ^^^^^^^^^^^ entity.name.type.sg
+>    public readonly string name
+#    ^^^^^^ storage.modifier.sg
+#           ^^^^^^^^ storage.modifier.sg
+#                    ^^^^^^ storage.type.primitive.sg
+>    int count = 0
+#    ^^^ storage.type.primitive.sg
+#              ^ keyword.operator.assignment.sg
+#                ^ constant.numeric.integer.sg
+>
+>    Counter create(string name) {
+#    ^^^^^^^ entity.name.type.sg
+#            ^^^^^^ entity.name.function.sg
+#                   ^^^^^^ storage.type.primitive.sg
+>        return Counter { name = name }
+#        ^^^^^^ keyword.control.sg
+#               ^^^^^^^ entity.name.type.sg
+#                              ^ keyword.operator.assignment.sg
+>    }
+>
+>    void add(ref this, int by) {
+#    ^^^^ storage.type.primitive.sg
+#         ^^^ entity.name.function.sg
+#             ^^^ storage.modifier.sg
+#                 ^^^^ variable.language.this.sg
+#                       ^^^ storage.type.primitive.sg
+>        this.count += by
+#        ^^^^ variable.language.this.sg
+#                   ^^ keyword.operator.assignment.sg
+>    }
+>
+>    void format(read this, ref Formatter f) {
+#    ^^^^ storage.type.primitive.sg
+#         ^^^^^^ entity.name.function.sg
+#                ^^^^ storage.modifier.sg
+#                     ^^^^ variable.language.this.sg
+#                           ^^^ storage.modifier.sg
+#                               ^^^^^^^^^ entity.name.type.sg
+>        f.write($"{this.name}: {this.count:D3}")
+#          ^^^^^ entity.name.function.sg
+#                ^^ string.interpolated.sg
+#                  ^ string.interpolated.sg punctuation.section.interpolation.begin.sg
+#                   ^^^^ string.interpolated.sg meta.embedded.expression.sg variable.language.this.sg
+#                       ^^^^^ string.interpolated.sg meta.embedded.expression.sg
+#                            ^ string.interpolated.sg punctuation.section.interpolation.end.sg
+#                             ^^ string.interpolated.sg
+#                               ^ string.interpolated.sg punctuation.section.interpolation.begin.sg
+#                                ^^^^ string.interpolated.sg meta.embedded.expression.sg variable.language.this.sg
+#                                    ^^^^^^ string.interpolated.sg meta.embedded.expression.sg
+#                                          ^^^ string.interpolated.sg meta.embedded.expression.sg constant.other.format-spec.sg
+#                                             ^ string.interpolated.sg punctuation.section.interpolation.end.sg
+#                                              ^ string.interpolated.sg
+>    }
+>}
+>
+>Result<int, NumberError> twice(read string text) {
+#^^^^^^ entity.name.type.sg
+#      ^ keyword.operator.comparison.sg
+#       ^^^ storage.type.primitive.sg
+#            ^^^^^^^^^^^ entity.name.type.sg
+#                       ^ keyword.operator.comparison.sg
+#                         ^^^^^ entity.name.function.sg
+#                               ^^^^ storage.modifier.sg
+#                                    ^^^^^^ storage.type.primitive.sg
+>    var value = try int.parse(text)
+#    ^^^ storage.type.sg
+#              ^ keyword.operator.assignment.sg
+#                ^^^ keyword.control.sg
+#                    ^^^ storage.type.primitive.sg
+#                        ^^^^^ entity.name.function.sg
+>    return Ok(value * 2)
+#    ^^^^^^ keyword.control.sg
+#           ^^ entity.name.type.sg
+#                    ^ keyword.operator.sg
+#                      ^ constant.numeric.integer.sg
+>}
+>
+>int? first(read List<int> items) {
+#^^^ storage.type.primitive.sg
+#     ^^^^^ entity.name.function.sg
+#           ^^^^ storage.modifier.sg
+#                ^^^^ entity.name.type.sg
+#                    ^ keyword.operator.comparison.sg
+#                     ^^^ storage.type.primitive.sg
+#                        ^ keyword.operator.comparison.sg
+>    return items.length() > 0 ? items[0] : null
+#    ^^^^^^ keyword.control.sg
+#                 ^^^^^^ entity.name.function.sg
+#                          ^ keyword.operator.comparison.sg
+#                            ^ constant.numeric.integer.sg
+#                              ^ keyword.operator.ternary.sg
+#                                      ^ constant.numeric.integer.sg
+#                                         ^ keyword.operator.ternary.sg
+#                                           ^^^^ constant.language.sg
+>}
+>
+>string describe(int n) {
+#^^^^^^ storage.type.primitive.sg
+#       ^^^^^^^^ entity.name.function.sg
+#                ^^^ storage.type.primitive.sg
+>    return match n {
+#    ^^^^^^ keyword.control.sg
+#           ^^^^^ keyword.control.sg
+>        0 => "none"
+#        ^ constant.numeric.integer.sg
+#          ^^ keyword.operator.arrow.sg
+#             ^ string.quoted.double.sg
+#              ^^^^ string.quoted.double.sg
+#                  ^ string.quoted.double.sg
+>        1..=9 => "a few"
+#        ^ constant.numeric.integer.sg
+#         ^^^ keyword.operator.range.sg
+#            ^ constant.numeric.integer.sg
+#              ^^ keyword.operator.arrow.sg
+#                 ^ string.quoted.double.sg
+#                  ^^^^^ string.quoted.double.sg
+#                       ^ string.quoted.double.sg
+>        10 or 12 => "ten or a dozen"
+#        ^^ constant.numeric.integer.sg
+#           ^^ keyword.control.sg
+#              ^^ constant.numeric.integer.sg
+#                 ^^ keyword.operator.arrow.sg
+#                    ^ string.quoted.double.sg
+#                     ^^^^^^^^^^^^^^ string.quoted.double.sg
+#                                   ^ string.quoted.double.sg
+>        _ => "many"
+#          ^^ keyword.operator.arrow.sg
+#             ^ string.quoted.double.sg
+#              ^^^^ string.quoted.double.sg
+#                  ^ string.quoted.double.sg
+>    }
+>}
+>
+>test "twice doubles a number" {
+#^^^^ storage.type.sg
+#     ^ string.quoted.double.sg
+#      ^^^^^^^^^^^^^^^^^^^^^^ string.quoted.double.sg
+#                            ^ string.quoted.double.sg
+>    assert((twice("21") ?? 0) == 42)
+#    ^^^^^^ storage.type.sg
+#            ^^^^^ entity.name.function.sg
+#                  ^ string.quoted.double.sg
+#                   ^^ string.quoted.double.sg
+#                     ^ string.quoted.double.sg
+#                        ^^ keyword.operator.null.sg
+#                           ^ constant.numeric.integer.sg
+#                              ^^ keyword.operator.comparison.sg
+#                                 ^^ constant.numeric.integer.sg
+>}
+>
+>void main() {
+#^^^^ storage.type.primitive.sg
+#     ^^^^ entity.name.function.sg
+>    var hits = Counter("hits")
+#    ^^^ storage.type.sg
+#             ^ keyword.operator.assignment.sg
+#               ^^^^^^^ entity.name.type.sg
+#                       ^ string.quoted.double.sg
+#                        ^^^^ string.quoted.double.sg
+#                            ^ string.quoted.double.sg
+>    hits.add(2)
+#         ^^^ entity.name.function.sg
+#             ^ constant.numeric.integer.sg
+>    print(hits)
+#    ^^^^^ entity.name.function.sg
+>
+>    var shapes = List<Shape> { Shape.Circle(2), Shape.Rect(3, 4), Shape.Empty }
+#    ^^^ storage.type.sg
+#               ^ keyword.operator.assignment.sg
+#                 ^^^^ entity.name.type.sg
+#                     ^ keyword.operator.comparison.sg
+#                      ^^^^^ entity.name.type.sg
+#                           ^ keyword.operator.comparison.sg
+#                               ^^^^^ entity.name.type.sg
+#                                     ^^^^^^ entity.name.type.sg
+#                                            ^ constant.numeric.integer.sg
+#                                                ^^^^^ entity.name.type.sg
+#                                                      ^^^^ entity.name.type.sg
+#                                                           ^ constant.numeric.integer.sg
+#                                                              ^ constant.numeric.integer.sg
+#                                                                  ^^^^^ entity.name.type.sg
+#                                                                        ^^^^^ entity.name.type.sg
+>    for shape in read shapes {
+#    ^^^ keyword.control.sg
+#              ^^ keyword.control.sg
+#                 ^^^^ storage.modifier.sg
+>        print($"{shape}: {shape.area()}")
+#        ^^^^^ entity.name.function.sg
+#              ^^ string.interpolated.sg
+#                ^ string.interpolated.sg punctuation.section.interpolation.begin.sg
+#                 ^^^^^ string.interpolated.sg meta.embedded.expression.sg
+#                      ^ string.interpolated.sg punctuation.section.interpolation.end.sg
+#                       ^^ string.interpolated.sg
+#                         ^ string.interpolated.sg punctuation.section.interpolation.begin.sg
+#                          ^^^^^^ string.interpolated.sg meta.embedded.expression.sg
+#                                ^^^^ string.interpolated.sg meta.embedded.expression.sg entity.name.function.sg
+#                                    ^^ string.interpolated.sg meta.embedded.expression.sg
+#                                      ^ string.interpolated.sg punctuation.section.interpolation.end.sg
+#                                       ^ string.interpolated.sg
+>    }
+>    for i in (0..3).reversed() {
+#    ^^^ keyword.control.sg
+#          ^^ keyword.control.sg
+#              ^ constant.numeric.integer.sg
+#               ^^ keyword.operator.range.sg
+#                 ^ constant.numeric.integer.sg
+#                    ^^^^^^^^ entity.name.function.sg
+>        if i % 2 == 0 && i != 0 || !(i < 1) {
+#        ^^ keyword.control.sg
+#             ^ keyword.operator.sg
+#               ^ constant.numeric.integer.sg
+#                 ^^ keyword.operator.comparison.sg
+#                    ^ constant.numeric.integer.sg
+#                      ^^ keyword.operator.logical.sg
+#                           ^^ keyword.operator.comparison.sg
+#                              ^ constant.numeric.integer.sg
+#                                ^^ keyword.operator.logical.sg
+#                                   ^ keyword.operator.logical.sg
+#                                       ^ keyword.operator.comparison.sg
+#                                         ^ constant.numeric.integer.sg
+>            continue
+#            ^^^^^^^^ keyword.control.sg
+>        }
+>        print(describe(i * 4))
+#        ^^^^^ entity.name.function.sg
+#              ^^^^^^^^ entity.name.function.sg
+#                         ^ keyword.operator.sg
+#                           ^ constant.numeric.integer.sg
+>    }
+>
+>    Scores scores = HashMap<string, int> { {"ada", 36} }
+#    ^^^^^^ entity.name.type.sg
+#                  ^ keyword.operator.assignment.sg
+#                    ^^^^^^^ entity.name.type.sg
+#                           ^ keyword.operator.comparison.sg
+#                            ^^^^^^ storage.type.primitive.sg
+#                                    ^^^ storage.type.primitive.sg
+#                                       ^ keyword.operator.comparison.sg
+#                                            ^ string.quoted.double.sg
+#                                             ^^^ string.quoted.double.sg
+#                                                ^ string.quoted.double.sg
+#                                                   ^^ constant.numeric.integer.sg
+>    scores["ada"] <<= 1
+#           ^ string.quoted.double.sg
+#            ^^^ string.quoted.double.sg
+#               ^ string.quoted.double.sg
+#                  ^^^ keyword.operator.assignment.sg
+#                      ^ constant.numeric.integer.sg
+>    var total = (scores["ada"] >> 2) ^ (int)Flags | 1 & ~0
+#    ^^^ storage.type.sg
+#              ^ keyword.operator.assignment.sg
+#                        ^ string.quoted.double.sg
+#                         ^^^ string.quoted.double.sg
+#                            ^ string.quoted.double.sg
+#                               ^^ keyword.operator.sg
+#                                  ^ constant.numeric.integer.sg
+#                                     ^ keyword.operator.sg
+#                                        ^^^ storage.type.primitive.sg
+#                                            ^^^^^ entity.name.type.sg
+#                                                  ^ keyword.operator.sg
+#                                                    ^ constant.numeric.integer.sg
+#                                                      ^ keyword.operator.sg
+#                                                        ^ keyword.operator.sg
+#                                                         ^ constant.numeric.integer.sg
+>    while total >= 0 {
+#    ^^^^^ keyword.control.sg
+#                ^^ keyword.operator.comparison.sg
+#                   ^ constant.numeric.integer.sg
+>        total -= 7
+#              ^^ keyword.operator.assignment.sg
+#                 ^ constant.numeric.integer.sg
+>    }
+>    print($"{total} {Mask:x8} {Half * Large} {{braces}}")
+#    ^^^^^ entity.name.function.sg
+#          ^^ string.interpolated.sg
+#            ^ string.interpolated.sg punctuation.section.interpolation.begin.sg
+#             ^^^^^ string.interpolated.sg meta.embedded.expression.sg
+#                  ^ string.interpolated.sg punctuation.section.interpolation.end.sg
+#                   ^ string.interpolated.sg
+#                    ^ string.interpolated.sg punctuation.section.interpolation.begin.sg
+#                     ^^^^ string.interpolated.sg meta.embedded.expression.sg entity.name.type.sg
+#                         ^^^ string.interpolated.sg meta.embedded.expression.sg constant.other.format-spec.sg
+#                            ^ string.interpolated.sg punctuation.section.interpolation.end.sg
+#                             ^ string.interpolated.sg
+#                              ^ string.interpolated.sg punctuation.section.interpolation.begin.sg
+#                               ^^^^ string.interpolated.sg meta.embedded.expression.sg entity.name.type.sg
+#                                   ^ string.interpolated.sg meta.embedded.expression.sg
+#                                    ^ string.interpolated.sg meta.embedded.expression.sg keyword.operator.sg
+#                                     ^ string.interpolated.sg meta.embedded.expression.sg
+#                                      ^^^^^ string.interpolated.sg meta.embedded.expression.sg entity.name.type.sg
+#                                           ^ string.interpolated.sg punctuation.section.interpolation.end.sg
+#                                            ^ string.interpolated.sg
+#                                             ^^ string.interpolated.sg constant.character.escape.sg
+#                                               ^^^^^^ string.interpolated.sg
+#                                                     ^^ string.interpolated.sg constant.character.escape.sg
+#                                                       ^ string.interpolated.sg
+>
+>    string? nickname = null
+#    ^^^^^^ storage.type.primitive.sg
+#                     ^ keyword.operator.assignment.sg
+#                       ^^^^ constant.language.sg
+>    print(nickname?.length() ?? 0)
+#    ^^^^^ entity.name.function.sg
+#                  ^^ keyword.operator.null.sg
+#                    ^^^^^^ entity.name.function.sg
+#                             ^^ keyword.operator.null.sg
+#                                ^ constant.numeric.integer.sg
+>    print(first(read List<int> { 5 }) is not null)
+#    ^^^^^ entity.name.function.sg
+#          ^^^^^ entity.name.function.sg
+#                ^^^^ storage.modifier.sg
+#                     ^^^^ entity.name.type.sg
+#                         ^ keyword.operator.comparison.sg
+#                          ^^^ storage.type.primitive.sg
+#                             ^ keyword.operator.comparison.sg
+#                                 ^ constant.numeric.integer.sg
+#                                      ^^ keyword.control.sg
+#                                         ^^^ keyword.control.sg
+#                                             ^^^^ constant.language.sg
+>    var tab = '\t'
+#    ^^^ storage.type.sg
+#            ^ keyword.operator.assignment.sg
+#              ^ string.quoted.single.sg
+#               ^^ string.quoted.single.sg constant.character.escape.sg
+#                 ^ string.quoted.single.sg
+>    var smile = '\u{1F600}'
+#    ^^^ storage.type.sg
+#              ^ keyword.operator.assignment.sg
+#                ^ string.quoted.single.sg
+#                 ^^^^^^^^^ string.quoted.single.sg constant.character.escape.sg
+#                          ^ string.quoted.single.sg
+>    print($"a\tb \"quoted\" \\ {tab == smile}")
+#    ^^^^^ entity.name.function.sg
+#          ^^ string.interpolated.sg
+#            ^ string.interpolated.sg
+#             ^^ string.interpolated.sg constant.character.escape.sg
+#               ^^ string.interpolated.sg
+#                 ^^ string.interpolated.sg constant.character.escape.sg
+#                   ^^^^^^ string.interpolated.sg
+#                         ^^ string.interpolated.sg constant.character.escape.sg
+#                           ^ string.interpolated.sg
+#                            ^^ string.interpolated.sg constant.character.escape.sg
+#                              ^ string.interpolated.sg
+#                               ^ string.interpolated.sg punctuation.section.interpolation.begin.sg
+#                                ^^^^ string.interpolated.sg meta.embedded.expression.sg
+#                                    ^^ string.interpolated.sg meta.embedded.expression.sg keyword.operator.comparison.sg
+#                                      ^^^^^^ string.interpolated.sg meta.embedded.expression.sg
+#                                            ^ string.interpolated.sg punctuation.section.interpolation.end.sg
+#                                             ^ string.interpolated.sg
+>    print("""C:\Users\pasha\"notes".txt""")
+#    ^^^^^ entity.name.function.sg
+#          ^^^ string.quoted.triple.sg
+#             ^^^^^^^^^^^^^^^^^^^^^^^^^^ string.quoted.triple.sg
+#                                       ^^^ string.quoted.triple.sg
+>    print($"""a "quoted" {hits.name}""")
+#    ^^^^^ entity.name.function.sg
+#          ^^^^ string.quoted.triple.interpolated.sg
+#              ^^^^^^^^^^^ string.quoted.triple.interpolated.sg
+#                         ^ string.quoted.triple.interpolated.sg punctuation.section.interpolation.begin.sg
+#                          ^^^^^^^^^ string.quoted.triple.interpolated.sg meta.embedded.expression.sg
+#                                   ^ string.quoted.triple.interpolated.sg punctuation.section.interpolation.end.sg
+#                                    ^^^ string.quoted.triple.interpolated.sg
+>    match twice("x") {
+#    ^^^^^ keyword.control.sg
+#          ^^^^^ entity.name.function.sg
+#                ^ string.quoted.double.sg
+#                 ^ string.quoted.double.sg
+#                  ^ string.quoted.double.sg
+>        Ok(value) => print(value)
+#        ^^ entity.name.type.sg
+#                  ^^ keyword.operator.arrow.sg
+#                     ^^^^^ entity.name.function.sg
+>        Error(error) => printError(error)
+#        ^^^^^ entity.name.type.sg
+#                     ^^ keyword.operator.arrow.sg
+#                        ^^^^^^^^^^ entity.name.function.sg
+>    }
+>}

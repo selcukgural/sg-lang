@@ -1,0 +1,316 @@
+{
+    "Main program": {
+        "prefix": "main",
+        "description": "Where a program starts",
+        "body": [
+            "void main() {",
+            "\t$0",
+            "}"
+        ]
+    },
+    "Main program with its words": {
+        "prefix": ["main", "mainargs"],
+        "description": "A program that takes the words after its name",
+        "body": [
+            "void main(List<string> args) {",
+            "\t$0",
+            "}"
+        ]
+    },
+    "Main program that can fail": {
+        "prefix": ["main", "mainresult"],
+        "description": "A program that may end with an error: `try` can be used in it",
+        "body": [
+            "Result<void, ${1:string}> main() {",
+            "\t$0",
+            "\treturn Ok()",
+            "}"
+        ]
+    },
+    "Function": {
+        "prefix": ["fn", "function"],
+        "description": "A function: the type it returns, its name, its parameters",
+        "body": [
+            "${1:int} ${2:name}(${3:int value}) {",
+            "\treturn $0",
+            "}"
+        ]
+    },
+    "Function that can fail": {
+        "prefix": ["fn", "result"],
+        "description": "A function that returns a value or an error",
+        "body": [
+            "Result<${1:int}, ${2:string}> ${3:name}(${4:int value}) {",
+            "\treturn Ok($0)",
+            "}"
+        ]
+    },
+    "Method": {
+        "prefix": "method",
+        "description": "A method, inside a struct or an enum: `read this` looks, `ref this` changes, `this` takes the value",
+        "body": [
+            "${1:int} ${2:name}(${3|read this,ref this,this|}) {",
+            "\treturn $0",
+            "}"
+        ]
+    },
+    "Constructor": {
+        "prefix": "create",
+        "description": "The constructor of a struct: `Name(...)` calls it",
+        "body": [
+            "${1:Name} create(${2:int value}) {",
+            "\treturn $1 { ${3:value} = ${4:value} }",
+            "}"
+        ]
+    },
+    "format method": {
+        "prefix": "format",
+        "description": "How a `Formattable` type writes itself, for `print` and `$\"{value}\"`",
+        "body": [
+            "void format(read this, ref Formatter f) {",
+            "\tf.write(\\$\"$0\")",
+            "}"
+        ]
+    },
+    "compare method": {
+        "prefix": "compare",
+        "description": "The order of a `Comparable` type: negative when this comes first, 0 when equal",
+        "body": [
+            "int compare(read this, read ${1:Name} other) {",
+            "\treturn this.${2:value}.compare(other.$2)",
+            "}"
+        ]
+    },
+    "Struct": {
+        "prefix": "struct",
+        "description": "A type with one field on each line",
+        "body": [
+            "struct ${1:Name} {",
+            "\t${2:int} ${3:value}",
+            "}"
+        ]
+    },
+    "Enum": {
+        "prefix": "enum",
+        "description": "A type that is one of several variants",
+        "body": [
+            "enum ${1:Name} {",
+            "\t${2:First}",
+            "\t${3:Second}",
+            "}"
+        ]
+    },
+    "Enum with values": {
+        "prefix": ["enum", "enumvalues"],
+        "description": "An enum whose variants carry values, as the errors of a program do",
+        "body": [
+            "enum ${1:Name} : Formattable {",
+            "\t${2:NotFound}(${3:string name})",
+            "\t${4:Empty}",
+            "}"
+        ]
+    },
+    "Enum with numbers": {
+        "prefix": ["enum", "enumnumbers"],
+        "description": "An enum that stands for numbers: the integer type first, a number for each variant",
+        "body": [
+            "enum ${1:Name} : ${2|byte,int,ushort,uint,long|}, Copyable {",
+            "\t${3:First} = ${4:1}",
+            "\t${5:Second} = ${6:2}",
+            "}"
+        ]
+    },
+    "match": {
+        "prefix": "match",
+        "description": "Runs the first arm whose pattern fits; `_` takes every value left",
+        "body": [
+            "match ${1:value} {",
+            "\t${2:0} => $3",
+            "\t_ => $0",
+            "}"
+        ]
+    },
+    "match on a Result": {
+        "prefix": ["match", "matchresult"],
+        "description": "The value of a `Result`, or its error",
+        "body": [
+            "match ${1:result} {",
+            "\tOk(${2:value}) => $3",
+            "\tError(${4:error}) => $0",
+            "}"
+        ]
+    },
+    "if": {
+        "prefix": "if",
+        "description": "Runs the block when the condition holds",
+        "body": [
+            "if ${1:condition} {",
+            "\t$0",
+            "}"
+        ]
+    },
+    "if else": {
+        "prefix": ["if", "ifelse"],
+        "description": "One block or the other",
+        "body": [
+            "if ${1:condition} {",
+            "\t$2",
+            "} else {",
+            "\t$0",
+            "}"
+        ]
+    },
+    "if is not null": {
+        "prefix": ["if", "ifnotnull"],
+        "description": "A test of a `T?`: inside the block the name holds a value",
+        "body": [
+            "if ${1:value} is not null {",
+            "\t$0",
+            "}"
+        ]
+    },
+    "if is": {
+        "prefix": ["if", "ifis"],
+        "description": "A test of one variant, with names for what it carries",
+        "body": [
+            "if ${1:result} is ${2:Ok(value)} {",
+            "\t$0",
+            "}"
+        ]
+    },
+    "for over a range": {
+        "prefix": "for",
+        "description": "The numbers from the first up to the second, without the second",
+        "body": [
+            "for ${1:i} in ${2:0}..${3:count} {",
+            "\t$0",
+            "}"
+        ]
+    },
+    "for over a range, the last first": {
+        "prefix": ["for", "forreversed"],
+        "description": "The numbers of a range, the last first",
+        "body": [
+            "for ${1:i} in (${2:0}..${3:count}).reversed() {",
+            "\t$0",
+            "}"
+        ]
+    },
+    "for read": {
+        "prefix": ["for", "forread"],
+        "description": "Each item of a collection, lent to look at",
+        "body": [
+            "for ${1:item} in read ${2:items} {",
+            "\t$0",
+            "}"
+        ]
+    },
+    "for ref": {
+        "prefix": ["for", "forref"],
+        "description": "Each item of a collection, lent to change",
+        "body": [
+            "for ${1:item} in ref ${2:items} {",
+            "\t$0",
+            "}"
+        ]
+    },
+    "for over a HashMap": {
+        "prefix": ["for", "formap"],
+        "description": "Each entry of a `HashMap`, with its `key` and its `value`",
+        "body": [
+            "for ${1:entry} in read ${2:map} {",
+            "\tprint(\\$\"{$1.key}: {$1.value}\")$0",
+            "}"
+        ]
+    },
+    "while": {
+        "prefix": "while",
+        "description": "Runs the block again and again while the condition holds",
+        "body": [
+            "while ${1:condition} {",
+            "\t$0",
+            "}"
+        ]
+    },
+    "while true": {
+        "prefix": ["while", "loop"],
+        "description": "A loop with no end of its own: `break` or `return` leaves it",
+        "body": [
+            "while true {",
+            "\t$0",
+            "}"
+        ]
+    },
+    "test": {
+        "prefix": "test",
+        "description": "A test, at the top level of a file: `sg test` runs it",
+        "body": [
+            "test \"${1:what it checks}\" {",
+            "\tassert($0)",
+            "}"
+        ]
+    },
+    "use": {
+        "prefix": "use",
+        "description": "Brings in the public names of a module, the folder of that name beside the program",
+        "body": [
+            "use ${1:module}"
+        ]
+    },
+    "try": {
+        "prefix": "try",
+        "description": "The value of a `Result`, or a `return` of its error to the caller",
+        "body": [
+            "var ${1:value} = try $0"
+        ]
+    },
+    "or return": {
+        "prefix": "orreturn",
+        "description": "The value of a `T?` or a `Result`, or a `return` when there is none",
+        "body": [
+            "var ${1:value} = ${2:found} ?? return $0"
+        ]
+    },
+    "print": {
+        "prefix": "print",
+        "description": "Writes a line to the standard output",
+        "body": [
+            "print(\"$1\")$0"
+        ]
+    },
+    "print with values": {
+        "prefix": ["print", "printvalues"],
+        "description": "Writes a line with values in it: `$\"...\"` takes them in braces",
+        "body": [
+            "print(\\$\"${1:value}: {${2:value}}\")$0"
+        ]
+    },
+    "printError": {
+        "prefix": "printerror",
+        "description": "Writes a line to the standard error, where messages for a person belong",
+        "body": [
+            "printError(\"$1\")$0"
+        ]
+    },
+    "const": {
+        "prefix": "const",
+        "description": "A value known when the program is compiled; its name is written in PascalCase",
+        "body": [
+            "const ${1:int} ${2:Name} = ${3:0}"
+        ]
+    },
+    "List": {
+        "prefix": "list",
+        "description": "A list with its first items",
+        "body": [
+            "var ${1:items} = List<${2:int}> { ${3:1, 2, 3} }"
+        ]
+    },
+    "HashMap": {
+        "prefix": "map",
+        "description": "A `HashMap` with its first entries",
+        "body": [
+            "var ${1:map} = HashMap<${2:string}, ${3:int}> { {${4:\"one\"}, ${5:1}} }"
+        ]
+    }
+}

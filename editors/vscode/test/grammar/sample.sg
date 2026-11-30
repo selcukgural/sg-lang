@@ -1,0 +1,101 @@
+// A program that writes each thing the grammar colours at least once. `node test/grammar.mjs`
+// compares its colours with `sample.sg.snap`, and `sg` must take it and lay it out the same.
+alias Scores = HashMap<string, int>
+
+const int Limit = 1_000
+const uint Mask = 0xFF_00
+const byte Flags = 0b0000_0101
+const double Half = 0.5
+const double Large = 1e9
+
+enum Shape : Formattable {
+    Circle(int radius)
+    Rect(int width, int height)
+    Empty
+
+    int area(read this) {
+        return match this {
+            Circle(r) when r > Limit => 0
+            Circle(r) => 3 * r * r
+            Rect(w, h) => w * h
+            Empty => 0
+        }
+    }
+}
+
+struct Counter : Formattable {
+    public readonly string name
+    int count = 0
+
+    Counter create(string name) {
+        return Counter { name = name }
+    }
+
+    void add(ref this, int by) {
+        this.count += by
+    }
+
+    void format(read this, ref Formatter f) {
+        f.write($"{this.name}: {this.count:D3}")
+    }
+}
+
+Result<int, NumberError> twice(read string text) {
+    var value = try int.parse(text)
+    return Ok(value * 2)
+}
+
+int? first(read List<int> items) {
+    return items.length() > 0 ? items[0] : null
+}
+
+string describe(int n) {
+    return match n {
+        0 => "none"
+        1..=9 => "a few"
+        10 or 12 => "ten or a dozen"
+        _ => "many"
+    }
+}
+
+test "twice doubles a number" {
+    assert((twice("21") ?? 0) == 42)
+}
+
+void main() {
+    var hits = Counter("hits")
+    hits.add(2)
+    print(hits)
+
+    var shapes = List<Shape> { Shape.Circle(2), Shape.Rect(3, 4), Shape.Empty }
+    for shape in read shapes {
+        print($"{shape}: {shape.area()}")
+    }
+    for i in (0..3).reversed() {
+        if i % 2 == 0 && i != 0 || !(i < 1) {
+            continue
+        }
+        print(describe(i * 4))
+    }
+
+    Scores scores = HashMap<string, int> { {"ada", 36} }
+    scores["ada"] <<= 1
+    var total = (scores["ada"] >> 2) ^ (int)Flags | 1 & ~0
+    while total >= 0 {
+        total -= 7
+    }
+    print($"{total} {Mask:x8} {Half * Large} {{braces}}")
+
+    string? nickname = null
+    print(nickname?.length() ?? 0)
+    print(first(read List<int> { 5 }) is not null)
+    var tab = '\t'
+    var smile = '\u{1F600}'
+    print($"a\tb \"quoted\" \\ {tab == smile}")
+    print("""C:\Users\pasha\"notes".txt""")
+    print($"""a "quoted" {hits.name}""")
+    match twice("x") {
+        Ok(value) => print(value)
+        Error(error) => printError(error)
+    }
+}

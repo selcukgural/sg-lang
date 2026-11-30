@@ -248,7 +248,8 @@ saved. Some hints are fixes applied with one click: a conversion `(int)x`, `.clo
 borrowed, `_ = ` before a value dropped on purpose, and a missing `use`. Asked to format a file, or the lines
 picked, it lays them out as `sg fmt` does, with the same `sg.format`, and a name against the naming rule is a
 warning on it. The extension for VS Code
-(`editors/vscode`) brings colours, brackets, comments and indentation, starts `sg lsp`, and is the formatter of
+(`editors/vscode`) brings colours, brackets, comments and indentation, snippets for the forms written most,
+starts `sg lsp`, and is the formatter of
 `.sg` files, so formatting on save works once `editor.formatOnSave` is on; how to install it is in
 [Install](../install.md). Another editor starts `sg lsp` the same way, with `--stdio` if its client adds it, or
 runs `sg fmt --stdin-path file.sg -` to lay out what it holds.

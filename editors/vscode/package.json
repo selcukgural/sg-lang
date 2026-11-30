@@ -7,15 +7,35 @@
   "license": "(MIT OR Apache-2.0)",
   "repository": {
     "type": "git",
-    "url": "https://github.com/sg-language/sg-lang"
+    "url": "https://github.com/sg-language/sg-lang",
+    "directory": "editors/vscode"
+  },
+  "homepage": "https://sg-lang.org",
+  "bugs": {
+    "url": "https://github.com/sg-language/sg-lang/issues"
   },
   "engines": {
     "vscode": "^1.91.0"
   },
   "categories": [
-    "Programming Languages"
+    "Programming Languages",
+    "Snippets",
+    "Formatters"
+  ],
+  "keywords": [
+    "sg",
+    "sg-lang",
+    "language server",
+    "formatter",
+    "snippets"
   ],
   "main": "./extension.js",
+  "scripts": {
+    "vscode:prepublish": "node scripts/license.mjs",
+    "package": "node -e \"fs.mkdirSync('dist', { recursive: true })\" && vsce package --out dist/",
+    "test": "node test/snippets.mjs && node test/grammar.mjs",
+    "test:package": "node test/package.mjs"
+  },
   "activationEvents": [
     "onLanguage:sg",
     "onLanguage:sg-format"
@@ -65,9 +85,17 @@
         "path": "./syntaxes/sg-format.tmLanguage.json"
       }
     ],
+    "snippets": [
+      {
+        "language": "sg",
+        "path": "./snippets/sg.json"
+      }
+    ],
     "configurationDefaults": {
       "[sg]": {
-        "editor.defaultFormatter": "sg-lang.sg-lang"
+        "editor.defaultFormatter": "sg-lang.sg-lang",
+        "editor.insertSpaces": true,
+        "editor.tabSize": 4
       }
     },
     "configuration": {
@@ -87,5 +115,10 @@
   },
   "overrides": {
     "minimatch": "11.0.9"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "4.1.1",
+    "vscode-oniguruma": "2.0.1",
+    "vscode-textmate": "9.3.2"
   }
 }
