@@ -761,7 +761,10 @@ the checker notes as it reads (2484). The fourth is the outline of a file, the `
 shown over it (2476), the files of the language's own module written read only into the cache to go into (2479),
 the row of the library shown over a member of a type of the language (2480), and a file of a package opened alone
 checked with its package (2511). A file of the sources of the language's own module opened in the editor is
-checked with the whole module (2512).
+checked with the whole module (2512). The fifth is every place a name is used, and renaming a name everywhere the
+program writes it, given only when the program checked again with the edits finds nothing wrong and every name
+means what it meant (2482); a name against the naming rule is renamed by a quick fix, alone or with every such
+name of the file or the program (2485).
 The mended documents follow; `embed`, `Memory.offsetOf` and `(a..b).reversed()` stay (2436 withdrawn).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night, and the time clang

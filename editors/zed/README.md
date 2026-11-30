@@ -17,7 +17,8 @@ It is not in Zed's registry yet. It is installed from this folder, as a dev exte
   hint, a hint whose code is certain as a fix (`(int)x`, `.clone()`, `_ = `, a missing `use`), a
   `use` that brings no name shown as not needed, and a name written against the naming rule as a
   warning. What else the server answers (the type under the cursor with the comment above its
-  declaration, going to a definition, the symbols of a file) reaches Zed as it is built into
+  declaration, going to a definition, the symbols of a file, the places a name is used, renaming
+  a name and the quick fixes that rename a name against the naming rule) reaches Zed as it is built into
   `sg lsp`, with nothing to change here.
 - **Laying out**: Zed formats with the language server where it has no formatter of its own for a
   language (`"formatter": "auto"`), so `editor: format` and `editor: format selections` lay the file

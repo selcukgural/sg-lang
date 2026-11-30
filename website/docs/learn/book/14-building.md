@@ -236,7 +236,7 @@ and, when `removeUnusedUses yes` asks, a `use` that brings no name, which goes. 
 The layout is the one of the language's own files unless an `sg.format` above the files says otherwise, with
 lines such as `indent 2` or `spaceAroundOperators no`; `sg fmt --init` writes one with every setting and what it
 does. It also tells of each name written against the naming rule, `read_line` where SG writes `readLine`, and never
-renames it. `sg fmt --check` changes nothing and fails when a file would change or a name is against the rule, for a
+renames it: the editor does that, as below. `sg fmt --check` changes nothing and fails when a file would change or a name is against the rule, for a
 check before a commit or in CI.
 The settings, and what each does, are on its page: `sg help sg-fmt`, or `sg fmt --help`.
 
@@ -250,7 +250,12 @@ the line that declares it (`int half(int value)`) with the `//` lines written ri
 it is declared, in the file, in a module or in a package, or to where the type of a value is. A name of the
 language's own module opens a copy of its file that cannot be edited; over a method of a type of the language
 (`text.length()`) it shows the line of the library that tells of it. The outline of a file lists what it
-declares. Some hints are fixes applied with one click: a conversion `(int)x`, `.clone()` of a text that is only
+declares. The editor can list every place a name is used, and rename it everywhere the program writes it, in
+the program and its `local` packages: the server checks the program again with the new name and gives the edits
+only when nothing is wrong and every name means what it meant, so a new name that another already has where it
+is used is refused, with why. A name of the language, of a package of the cache, or one C knows is not renamed.
+A name against the naming rule has a quick fix that renames it as the rule writes it, and one that renames
+every such name of the file or of the program. Some hints are fixes applied with one click: a conversion `(int)x`, `.clone()` of a text that is only
 borrowed, `_ = ` before a value dropped on purpose, and a missing `use`. Asked to format a file, or the lines
 picked, it lays them out as `sg fmt` does, with the same `sg.format`, and a name against the naming rule is a
 warning on it. The extension for VS Code
