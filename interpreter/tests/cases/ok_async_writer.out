@@ -10,8 +10,8 @@ cancelled
 cancelled
 kept
 
-not found
-not found
+{dir}/no/such.txt: not found
+{dir}/no/such.txt: not found
 to the output
 printed
 no line, then a line

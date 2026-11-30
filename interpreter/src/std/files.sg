@@ -305,7 +305,7 @@ public struct Directory {
         }
         var parent = Path.parent(path)
         if parent.length() == 0 || parent == path {
-            return Error(IoError.NotFound)
+            return Error(System.errorAt(IoError.NotFound, path))
         }
         try Directory.createAll(parent)
         match System.createDirectory(path) {
@@ -535,7 +535,7 @@ public struct DirectoryRoot : Disposable {
         var bytes = path.asBytes()
         var count = bytes.length()
         if count == 0 {
-            return Error(IoError.InvalidInput)
+            return Error(System.errorAt(IoError.InvalidInput, path))
         }
         var outside = (int)bytes[0] == (int)'/'
         var bad = false
@@ -543,7 +543,7 @@ public struct DirectoryRoot : Disposable {
         for at in 0..count {
             var b = (int)bytes[at]
             if b == (int)'\\' || b == (int)':' {
-                return Error(IoError.InvalidInput)
+                return Error(System.errorAt(IoError.InvalidInput, path))
             }
             if b == (int)'/' {
                 if !DirectoryRoot.isPart(path, start, at) {
@@ -556,10 +556,10 @@ public struct DirectoryRoot : Disposable {
             }
         }
         if outside {
-            return Error(IoError.OutsideRoot)
+            return Error(System.errorAt(IoError.OutsideRoot, path))
         }
         if bad || !DirectoryRoot.isPart(path, start, count) {
-            return Error(IoError.InvalidInput)
+            return Error(System.errorAt(IoError.InvalidInput, path))
         }
         return Ok()
     }

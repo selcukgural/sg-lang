@@ -14,7 +14,7 @@ exit 0: exited with code 0, success true
 kill -9: was stopped by signal 9, success false
 kill: was stopped by signal 15, success false
 code 7
-missing: not found
+missing: no-such-program-anywhere: not found
 missing path: not found
 empty: not found
 not runnable: permission denied

@@ -6,4 +6,4 @@ output: the program exited with code 2
 output: invalid text at byte 2
 a b c 
 exited with code 6
-missing: not found
+missing: no-such-program-anywhere: not found

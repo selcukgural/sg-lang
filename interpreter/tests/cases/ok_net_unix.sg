@@ -18,7 +18,8 @@ Result<void, IoError> serve(UnixListener listener) {
 string at(read string path) {
     match File.info(path) {
         Ok(info) => return $"a file of kind {info.kind}".toString()
-        Error(error) => return $"{error}".toString()
+        // The error names the path (2443), which lies in a folder of its own.
+        Error(error) => return $"{error}".toString().replaceAll(path, "{path}")
     }
 }
 

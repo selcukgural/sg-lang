@@ -54,7 +54,7 @@ public enum ProcessChange : Copyable, Equatable, Formattable {
 }
 
 // Why `run` or `output` did not give what the program did.
-public enum ProcessError : Copyable, Equatable, Formattable {
+public enum ProcessError : Equatable, Formattable {
     // The program could not be started (`NotFound`, `PermissionDenied`, `InvalidInput` for a word
     // with a zero byte in it), or what it wrote was not UTF-8 (`InvalidText`).
     Io(IoError cause)
@@ -575,12 +575,11 @@ public struct Command {
     // `=` in it, or an empty one, would be read as another name. A file with a zero byte in its
     // name is not there.
     Result<void, IoError> valid(read this) {
-        if this.program.contains('\0') || this.folder.contains('\0') {
-            return Error(IoError.NotFound)
-        }
-        if this.inPath.contains('\0') || this.outPath.contains('\0') || this.errPath.contains('\0') {
-            return Error(IoError.NotFound)
-        }
+        try Command.noZero(read this.program)
+        try Command.noZero(read this.folder)
+        try Command.noZero(read this.inPath)
+        try Command.noZero(read this.outPath)
+        try Command.noZero(read this.errPath)
         for word in read this.words {
             if word.contains('\0') {
                 return Error(IoError.InvalidInput)
@@ -608,6 +607,14 @@ public struct Command {
         return Ok()
     }
 
+    // A path with a zero byte in it names no file, and the error names the path.
+    Result<void, IoError> noZero(read string path) {
+        if path.contains('\0') {
+            return Error(System.errorAt(IoError.NotFound, path))
+        }
+        return Ok()
+    }
+
     // The path of the program: a name looked for in `PATH`, or a path made to start from the folder
     // this program works in when the program works in another one. On Windows `\` and a drive
     // (`C:`) make a path too, and a name without an extension is looked for as `name.exe`. Only
@@ -627,12 +634,12 @@ public struct Command {
             return Ok(Path.join(read here, read name))
         }
         if this.program.length() == 0 {
-            return Error(IoError.NotFound)
+            return Error(System.errorAt(IoError.NotFound, read this.program))
         }
         var folders = ""
         match Environment.get("PATH") {
             Ok(text) => folders = text
-            Error(_) => return Error(IoError.NotFound)
+            Error(_) => return Error(System.errorAt(IoError.NotFound, read this.program))
         }
         // A file that is there and cannot be run is told only when no folder has one that can.
         var denied = false
@@ -648,9 +655,9 @@ public struct Command {
             }
         }
         if denied {
-            return Error(IoError.PermissionDenied)
+            return Error(System.errorAt(IoError.PermissionDenied, read this.program))
         }
-        return Error(IoError.NotFound)
+        return Error(System.errorAt(IoError.NotFound, read this.program))
     }
 
     // Whether the program is named by a path, not looked for: it holds a separator, or on
@@ -1218,9 +1225,9 @@ public struct Pipeline {
             }
         }
         var statuses = List<ExitStatus>()
-        var waited = await Pipeline.waitAll(ref processes, ref statuses, read token)
-        if waited is Error(cause) {
-            return Error(ProcessError.Io(cause))
+        match await Pipeline.waitAll(ref processes, ref statuses, read token) {
+            Ok => {}
+            Error(cause) => return Error(ProcessError.Io(cause))
         }
         try Pipeline.verdict(read statuses)
         if unread is not null {

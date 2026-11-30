@@ -2051,6 +2051,45 @@ fn failed(cause: Value) -> Value {
     Value::Enum("Result".into(), 1, Rc::new(vec![cell(cause)]))
 }
 
+/// How many values a variant of `IoError` carries as it is written: what lies after them is the
+/// path the call that failed was given, or its two paths (choices 2443 to 2446).
+pub(crate) fn io_written(variant: usize) -> usize {
+    usize::from(matches!(variant, 4..=6))
+}
+
+/// The `IoError` `cause` with `paths` named in it, unless it names a path already. An empty path
+/// is not named: `not found`, not `: not found`.
+fn io_named(cause: Value, paths: &[Rc<String>]) -> Value {
+    let unnamed = paths.is_empty() || (paths.len() == 1 && paths[0].is_empty());
+    match cause {
+        Value::Enum(name, variant, fields) if &*name == "std.IoError" && fields.len() == io_written(variant) && !unnamed => {
+            let mut fields: Vec<Cell> = fields.iter().map(|field| cell(field.borrow().clone())).collect();
+            fields.extend(paths.iter().map(|path| cell(Value::Str(path.clone()))));
+            Value::Enum(name, variant, Rc::new(fields))
+        }
+        other => other,
+    }
+}
+
+/// A `Result` that failed with an `IoError`, with `paths` named in the error.
+fn failed_at(result: Value, paths: &[Rc<String>]) -> Value {
+    match result {
+        Value::Enum(name, 1, fields) if &*name == "Result" && !paths.is_empty() => {
+            let cause = fields[0].borrow().clone();
+            failed(io_named(cause, paths))
+        }
+        other => other,
+    }
+}
+
+/// The paths an `IoError` names, after the values its variant carries.
+fn io_paths(fields: &[Cell], variant: usize) -> Vec<String> {
+    fields.iter().skip(io_written(variant)).filter_map(|field| match &*field.borrow() {
+        Value::Str(path) => Some(path.to_string()),
+        _ => None,
+    }).collect()
+}
+
 /// The `IoError` for what the system said, its variant told by the code (`sys::io_kind`).
 fn io_cause(error: Option<&std::io::Error>, code: Option<i32>) -> Value {
     let variant = |at: usize, fields: Vec<Value>| Value::Enum("std.IoError".into(), at, Rc::new(fields.into_iter().map(cell).collect()));
@@ -7222,6 +7261,10 @@ impl<'a, 'e> Interp<'a, 'e> {
                     }
                     // `(byte)block`: the number of the variant.
                     (Value::Enum(owner, index, _), crate::check::NUMBER_OF, []) => return self.variant_number(owner, *index, expr.span),
+                    // `e.path()`: the first path the error names, or `null` (choice 2444).
+                    (Value::Enum(owner, index, fields), "path", []) if &**owner == "std.IoError" => {
+                        return Ok(io_paths(fields, *index).into_iter().next().map_or(Value::Null, |path| Value::Str(Rc::new(path))));
+                    }
                     // `int.MinValue.abs()` overflows, as `-x` does.
                     (Value::Int(ty, value), "abs", []) => {
                         if !ty.fits(value.abs()) {
@@ -8002,9 +8045,15 @@ impl<'a, 'e> Interp<'a, 'e> {
                     }
                     // An `IoError` is a sentence (1537): `not found`, `invalid text at byte 812`.
                     if &**name == "std.IoError" {
+                        // `nope.txt: not found`, `a.txt -> b.txt: already exists` (2443, 2446).
+                        let paths = io_paths(fields, index);
+                        if !paths.is_empty() {
+                            out.push_str(&paths.join(" -> "));
+                            out.push_str(": ");
+                        }
                         out.push_str(crate::check::IO_ERROR_TEXTS[index]);
                         if let 4 | 5 = index {
-                            left.extend(fields.iter().rev().cloned().map(Writing::Part));
+                            left.extend(fields.iter().take(1).rev().cloned().map(Writing::Part));
                         }
                         continue;
                     }
@@ -8222,6 +8271,11 @@ impl<'a, 'e> Interp<'a, 'e> {
             }
             (Value::List(_) | Value::Map(_), _) => {}
             (Value::Struct(_, a), Value::Struct(_, b)) => pairs(&a.cells, &b.cells),
+            // The paths an `IoError` names are not compared (choice 2444).
+            (Value::Enum(name, a_index, a), Value::Enum(_, b_index, b)) if a_index == b_index && &**name == "std.IoError" => {
+                let written = io_written(*a_index);
+                pairs(&a[..written], &b[..written])
+            }
             (Value::Enum(_, a_index, a), Value::Enum(_, b_index, b)) if a_index == b_index => pairs(a, b),
             (Value::Enum(..), Value::Enum(..)) => return Ok(false),
             // A `T?` that holds a value on one side only: the value may be one that is no key.
@@ -8492,6 +8546,15 @@ impl<'a, 'e> Interp<'a, 'e> {
     }
 
     fn io_values(&mut self, call: IoCall, values: Vec<Value>) -> Res<Value> {
+        let path = match values.first().map(|value| strip(value.clone())) {
+            Some(Value::Str(path)) => path,
+            _ => unreachable!("the checker makes a path text"),
+        };
+        Ok(failed_at(self.io_values_bare(call, values)?, &[path]))
+    }
+
+    /// `io_values` before the path is named in its error.
+    fn io_values_bare(&mut self, call: IoCall, values: Vec<Value>) -> Res<Value> {
         let mut values = values.into_iter().map(strip);
         let Some(Value::Str(path)) = values.next() else { unreachable!("the checker makes a path text") };
         let path = path.to_string();
@@ -8594,6 +8657,20 @@ impl<'a, 'e> Interp<'a, 'e> {
             // The text `System.run` keeps the output in is written where it is.
             values.push(if call == SystemCall::Run && at == 11 { value } else { owned(value) });
         }
+        let named = |at: usize| match &values[at] {
+            Value::Str(text) => text.clone(),
+            _ => unreachable!("the checker makes a path text"),
+        };
+        if call == SystemCall::ErrorAt {
+            return Ok(io_named(values[0].clone(), &[named(1)]));
+        }
+        let paths: Vec<Rc<String>> = call.error_paths().iter().map(|&at| named(at)).collect();
+        let result = self.system_values(call, values, args)?;
+        Ok(failed_at(result, &paths))
+    }
+
+    /// `system` with the arguments worked out, before the paths are named in its error.
+    fn system_values(&mut self, call: SystemCall, values: Vec<Value>, args: &'a [Expr]) -> Res<Value> {
         let text = |at: usize| match &values[at] {
             Value::Str(text) => text.to_string(),
             _ => unreachable!("the checker makes it text"),
@@ -8962,7 +9039,8 @@ impl<'a, 'e> Interp<'a, 'e> {
             | SystemCall::NameBytes
             | SystemCall::NameText
             | SystemCall::Crc32Hardware
-            | SystemCall::Sha256Hardware => unreachable!("done above"),
+            | SystemCall::Sha256Hardware
+            | SystemCall::ErrorAt => unreachable!("done above"),
             SystemCall::Variable => {
                 let name = text(0);
                 // A name with `=` or a zero byte in it is no variable's name.
@@ -9359,7 +9437,11 @@ impl<'a, 'e> Interp<'a, 'e> {
         };
         let reader = |file: std::fs::File| Value::Reader(Rc::new(RefCell::new(Reader { file: Some(FileBlock::new(file)), net: None, pipe: None, done: 0, seekable: true })));
         let writer = |file: std::fs::File, seekable: bool, both: bool| Value::Writer(Rc::new(RefCell::new(Writer { sink: Sink::File(Some(file)), buffer: Vec::new(), failed: None, seekable, pipe: false, both })));
-        Ok(match call {
+        let paths: Vec<Rc<String>> = call.error_paths().iter().map(|&at| match &values[at] {
+            Value::Str(path) => path.clone(),
+            _ => unreachable!("the checker makes a path text"),
+        }).collect();
+        Ok(failed_at(match call {
             SystemCall::RootClose => {
                 crate::root::close(number(0));
                 Value::Void
@@ -9386,7 +9468,7 @@ impl<'a, 'e> Interp<'a, 'e> {
             })),
             SystemCall::RootMake => done(crate::root::make(number(0), &text(1)).map(|()| Value::Void)),
             _ => done(crate::root::remove(number(0), &text(1), flag(2)).map(|()| Value::Void)),
-        })
+        }, &paths))
     }
 
     /// The calls of the system under `DirectoryWatcher` (see `watch.rs`). A wait for a change is a

@@ -90,7 +90,13 @@ Result<byte[32], IoError> hashInput(ref List<byte> block) {
 Done doneOf(nint index, read string path, Result<byte[32], IoError> hashed) {
     match hashed {
         Ok(digest) => return Done { index = index, failed = false, text = lineOf(read digest, path) }
-        Error(cause) => return Done { index = index, failed = true, text = $"hashsum: {path}: {cause}".toString() }
+        // An error of opening names the path (2443); one of reading does not.
+        Error(cause) => {
+            if cause.path() is null {
+                return Done { index = index, failed = true, text = $"hashsum: {path}: {cause}".toString() }
+            }
+            return Done { index = index, failed = true, text = $"hashsum: {cause}".toString() }
+        }
     }
 }
 

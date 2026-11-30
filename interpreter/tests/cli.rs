@@ -3605,11 +3605,26 @@ Result<void, IoError> main(List<string> args) {{
     let interpreted = ran(&sg(&dir, &[&[source.as_str()][..], &words].concat()));
     let compiled = ran(&Command::new(&built).args(&words).current_dir(&dir).stdin(Stdio::null()).finished());
     assert_eq!(interpreted, compiled);
-    let mut want = vec!["a.txt: File 5", "folder: is a folder", "missing: not found", "device: not a file"];
+    // Each error names the path it was given (2443), the folder of the test written `{dir}`.
+    let sep = if cfg!(windows) { "\\" } else { "/" };
+    let at = |name: &str| format!("{{dir}}{sep}{name}");
+    let mut want = vec![
+        "a.txt: File 5".to_string(),
+        format!("folder: {}: is a folder", at("folder")),
+        format!("missing: {}: not found", at("missing")),
+        format!("device: {device}: not a file"),
+    ];
     if cfg!(unix) {
-        want.extend(["fifo: not a file", "async fifo: not a file"]);
+        want.extend([format!("fifo: {}: not a file", at("fifo")), format!("async fifo: {}: not a file", at("fifo"))]);
     }
-    want.extend(["async a.txt: File 5", "async folder: is a folder", "async device: not a file", "5 -> 11", "not a file"]);
+    want.extend([
+        "async a.txt: File 5".to_string(),
+        format!("async folder: {}: is a folder", at("folder")),
+        format!("async device: {device}: not a file"),
+        "5 -> 11".to_string(),
+        "not a file".to_string(),
+    ]);
+    let compiled = (compiled.0, compiled.1.replace(&folder, "{dir}"), compiled.2);
     assert_eq!(compiled, (0, want.join("\n") + "\n", String::new()));
     if let Some(mut writer) = writer {
         std::thread::sleep(std::time::Duration::from_millis(300));

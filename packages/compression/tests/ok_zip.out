@@ -28,5 +28,5 @@ true
 0
 6
 not a zip archive
-not found, true
+{dir}/missing.zip: not found, true
 Stored Deflated

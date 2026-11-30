@@ -700,7 +700,7 @@ fn cancelled() -> StructDecl {
 /// What reading or writing a file, or the input of the program, gives when it fails.
 pub const IO_ERROR: &str = "std.IoError";
 
-/// The built-in `enum IoError : Copyable, Formattable, Equatable { NotFound, PermissionDenied,
+/// The built-in `enum IoError : Formattable, Equatable { NotFound, PermissionDenied,
 /// IsDirectory, NoSpace, InvalidText(long position), Other(int code), Cancelled(Cancelled
 /// cancelled), ConnectionRefused, ConnectionReset, AddressInUse, HostNotFound, LineTooLong,
 /// AlreadyExists, NotDirectory, DirectoryNotEmpty, InvalidInput, MessageTooLong, NotSeekable,
@@ -725,6 +725,9 @@ pub const IO_ERROR: &str = "std.IoError";
 /// `NotATerminal`: the program has no terminal where one was asked for (`Terminal.giveTo`,
 /// `Command.foreground`), 2033. `OutsideRoot`: a path given to a `DirectoryRoot` leads out of its
 /// folder, by `..`, by starting at the root of the system, or through a link (2068).
+/// It owns the path of the call that failed, which is not one of its variants' values: so it is
+/// not `Copyable`, `==` and `match` do not see it, `e.path()` gives it, and it is written in front
+/// (`nope.txt: not found`, choices 2443 to 2451).
 /// What an `IoError` is written as (1537), by variant: a short sentence in lower case, as Go's
 /// errors are, followed by the number a variant carries (`invalid text at byte 812`,
 /// `system error 5`); `Cancelled` writes no field. The interpreter and compiled code write it
@@ -757,7 +760,7 @@ pub const IO_ERROR_TEXTS: [&str; 23] = [
 
 fn io_error() -> EnumDecl {
     let nowhere = Span::new(0, 0);
-    let interfaces = ["Copyable", "Formattable", "Equatable"].iter().map(|name| (name.to_string(), nowhere)).collect();
+    let interfaces = ["Formattable", "Equatable"].iter().map(|name| (name.to_string(), nowhere)).collect();
     let field = |ty: &str, name: &str| {
         let ty = TypeExpr { mode: None, holder: None, checked: false, locked: false, atomic: None, raw: 0, vector: false, name: ty.to_string(), args: Vec::new(), suffixes: Vec::new(), span: nowhere };
         FieldDecl { public: true, readonly: true, ty, name: name.to_string(), span: nowhere, bits: None, align: None, default: None }
@@ -15355,6 +15358,7 @@ impl<'a> Checker<'a> {
                 Ty::Bool,
             ),
             "executable" => (SystemCall::Executable, vec![text()], Ty::Int(IntTy::Long)),
+            "errorAt" => (SystemCall::ErrorAt, vec![Ty::Enum(IO_ERROR.to_string()), text()], Ty::Enum(IO_ERROR.to_string())),
             "run" => {
                 let texts = || Ty::Read(Box::new(Ty::List(Box::new(Ty::Str))));
                 (
@@ -16409,6 +16413,15 @@ impl<'a> Checker<'a> {
             return self.atomic_method(&item, name, name_span, args, callee, span);
         }
 
+        // `e.path()`: the path the call that failed was given, lent from the error; `null` for
+        // an error of a stream, of the network or of `IoError.fromCode` (choices 2443 to 2445).
+        if matches!(target, Ty::Enum(owner) if owner == IO_ERROR) && name == "path" {
+            if !args.is_empty() {
+                return Err(Diag::error(span, format!("`path` takes 0 arguments, {} given", args.len())));
+            }
+            *callee = Callee::Plain;
+            return Ok(Ty::Read(Box::new(Ty::Nullable(Box::new(Ty::Str)))));
+        }
         let structs = self.structs;
         if let Ty::Struct(owner) | Ty::Enum(owner) = target {
             // A datagram socket sends each message as it is given, as a `TcpStream` does.

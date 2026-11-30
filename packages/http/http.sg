@@ -1133,11 +1133,14 @@ public struct HttpConnection {
     // does not take the answer in is let go of.
     async Result<void, IoError> refuseAsync(ref this, int status, read CancellationToken token) {
         this.writeRefusal(status)
-        if await this.flushAsync(read token) is Error(e) {
-            if e is Cancelled(_) && token.isCancelled() {
-                return Error(e)
+        match await this.flushAsync(read token) {
+            Ok => {}
+            Error(e) => {
+                if e is Cancelled(_) && token.isCancelled() {
+                    return Error(e)
+                }
+                return Ok()
             }
-            return Ok()
         }
         if status == 413 || status == 414 || status == 431 {
             await this.lingerAsync(read token)

@@ -90,7 +90,7 @@ It prints:
 [hello]
 exited with code 3 false true
 the program exited with code 4
-could not start: not found
+could not start: no-such-program-here: not found
 ```
 
 Where the streams go, as a shell sends them with `>`, `>>`, `<` and `2>&1`:

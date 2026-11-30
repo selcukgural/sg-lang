@@ -1,24 +1,31 @@
 // Links (choices 1973 to 1976): a symbolic link holds its target as it was given and is followed by
 // the calls that open a file; `File.linkInfo` and `Directory.list` see the link itself. A hard link
 // is one more name of the same file.
-void said(Result<void, IoError> result) {
+
+// What went wrong, the folder made for the test written `{root}` (its name is new each run) and the
+// `\` of Windows written `/`: the error names the path it was given (2443).
+void told(read string root, read IoError cause) {
+    print($"{cause}".toString().replaceAll(root, "{root}").replaceAll("\\", "/"))
+}
+
+void said(read string root, Result<void, IoError> result) {
     match result {
         Ok => print("ok")
-        Error(cause) => print(cause)
+        Error(cause) => told(root, read cause)
     }
 }
 
-void target(Result<string, IoError> result) {
+void target(read string root, Result<string, IoError> result) {
     match result {
         Ok(text) => print(text)
-        Error(cause) => print(cause)
+        Error(cause) => told(root, read cause)
     }
 }
 
-void kind(Result<FileInfo, IoError> result) {
+void kind(read string root, Result<FileInfo, IoError> result) {
     match result {
         Ok(info) => print(info.kind)
-        Error(cause) => print(cause)
+        Error(cause) => told(root, read cause)
     }
 }
 
@@ -53,9 +60,9 @@ Result<void, IoError> main() {
     try File.createLink("a.txt", read link)
     print(try File.readLink(read link))
     print(try File.readText(read link))
-    kind(File.linkInfo(read link))
-    kind(File.info(read link))
-    kind(File.linkInfo(read file))
+    kind(read root, File.linkInfo(read link))
+    kind(read root, File.info(read link))
+    kind(read root, File.linkInfo(read file))
     print(File.exists(read link))
 
     // A link to a folder, followed by the calls of folders.
@@ -64,7 +71,7 @@ Result<void, IoError> main() {
     try File.writeText(read Path.join(read folder, "b.txt"), "inside")
     var to_folder = Path.join(read root, "inner.link")
     try File.createLink("inner", read to_folder)
-    kind(File.linkInfo(read to_folder))
+    kind(read root, File.linkInfo(read to_folder))
     print(Directory.exists(read to_folder))
     print(try File.readText(read Path.join(read to_folder, "b.txt")))
     for entry in try Directory.list(read root) {
@@ -74,20 +81,20 @@ Result<void, IoError> main() {
     // A link to nothing is there, and leads nowhere.
     var dangling = Path.join(read root, "none.link")
     try File.createLink("none.txt", read dangling)
-    kind(File.linkInfo(read dangling))
-    kind(File.info(read dangling))
+    kind(read root, File.linkInfo(read dangling))
+    kind(read root, File.info(read dangling))
     print(File.exists(read dangling))
-    target(File.readLink(read dangling))
+    target(read root, File.readLink(read dangling))
 
     // What is not a link, and what is not there.
-    target(File.readLink(read file))
-    target(File.readLink(read folder))
-    target(File.readLink(read Path.join(read root, "missing")))
-    kind(File.linkInfo(read Path.join(read root, "missing")))
-    said(File.createLink("a.txt", read link))
-    said(File.createLink("a.txt", read Path.join(read root, "no/such/folder/x")))
-    said(File.createLink("a.txt", "zero\0byte"))
-    target(File.readLink("zero\0byte"))
+    target(read root, File.readLink(read file))
+    target(read root, File.readLink(read folder))
+    target(read root, File.readLink(read Path.join(read root, "missing")))
+    kind(read root, File.linkInfo(read Path.join(read root, "missing")))
+    said(read root, File.createLink("a.txt", read link))
+    said(read root, File.createLink("a.txt", read Path.join(read root, "no/such/folder/x")))
+    said(read root, File.createLink("a.txt", "zero\0byte"))
+    target(read root, File.readLink("zero\0byte"))
 
     // Removing a link leaves what it points at, and removing a folder does not follow one.
     try File.delete(read link)
@@ -107,12 +114,12 @@ Result<void, IoError> main() {
     try File.createHardLink(read file, read hard)
     try File.writeText(read hard, "changed")
     print(try File.readText(read file))
-    kind(File.linkInfo(read hard))
+    kind(read root, File.linkInfo(read hard))
     try File.delete(read file)
     print(try File.readText(read hard))
-    said(File.createHardLink(read Path.join(read root, "missing"), read Path.join(read root, "h2")))
-    said(File.createHardLink(read hard, read hard))
-    said(File.createHardLink(read folder, read Path.join(read root, "folder.hard")))
+    said(read root, File.createHardLink(read Path.join(read root, "missing"), read Path.join(read root, "h2")))
+    said(read root, File.createHardLink(read hard, read hard))
+    said(read root, File.createHardLink(read folder, read Path.join(read root, "folder.hard")))
 
     try asynchronous(root.clone()).wait()
     try Directory.deleteAll(read root)

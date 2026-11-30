@@ -20783,6 +20783,8 @@ impl<'a> Emitter<'a> {
                 let decl = self.structs[name.as_str()];
                 decl.disposable() || decl.fields.iter().any(|field| self.written(&field.ty).is_ok_and(|ty| self.droppable(&ty)))
             }
+            // An `IoError` owns the paths it names (2443).
+            Ty::Enum(name) if name == crate::check::IO_ERROR => true,
             Ty::Enum(name) => {
                 let mut fields = self.enums[name.as_str()].variants.iter().flat_map(|variant| &variant.fields);
                 fields.any(|field| self.written(&field.ty).is_ok_and(|ty| self.droppable(&ty)))
@@ -21151,8 +21153,9 @@ impl<'a> Emitter<'a> {
                 }
             }
             // An `IoError` is a sentence (1537): `not found`, `invalid text at byte 812`.
+            // The paths it names go first: `nope.txt: not found` (2443).
             Ty::Enum(owner) if owner == "std.IoError" => {
-                body.push_str("switch (v->tag) {");
+                body.push_str("if (v->path) { sg_put(out, (const char*)v->path->bytes, v->path->len); sg_put(out, \": \", 2); } switch (v->tag) {");
                 for (index, text) in crate::check::IO_ERROR_TEXTS.iter().enumerate() {
                     let _ = write!(body, " case {index}: {}", put_text(text));
                     match index {
@@ -22381,13 +22384,27 @@ impl<'a> Emitter<'a> {
         let union = if members.is_empty() { String::new() } else { format!("    union {{\n{members}    }} u;\n") };
         // An enum with numbers is the number of its variant, in its integer type.
         let tag = decl.numbers.map_or("uint8_t", |(numbers, _)| int_ctype(numbers));
-        let _ = writeln!(self.types, "struct E_{name} {{\n    {tag} tag;\n{union}}};");
+        // An `IoError` owns the paths it names, one block after its variant, `NULL` when it names
+        // none (choices 2443 to 2447); `==` and `match` do not look at it.
+        let io = decl.name == crate::check::IO_ERROR;
+        let path = if io { "    struct sg_io_path* path;\n" } else { "" };
+        let _ = writeln!(self.types, "struct E_{name} {{\n    {tag} tag;\n{union}{path}}};");
+        if io {
+            // The paths an error names are one block: the text written in front of what went
+            // wrong (`a.txt -> b.txt`), and the length of the first, which `path()` gives (2446).
+            let _ = writeln!(
+                self.types,
+                "struct sg_io_path {{ int64_t len; int64_t first; uint8_t bytes[]; }};\n\
+                 static inline sg_str sg_io_path_of(const struct sg_io_path* p) {{ return p ? (sg_str){{ p->bytes, p->first }} : SG_NO_STR; }}"
+            );
+        }
         // What frees the values of the variant it is, and what takes the enum out of a place:
         // the place is left with a tag that is no variant.
-        if !cases.is_empty() {
+        if !cases.is_empty() || io {
+            let (freed, emptied) = if io { ("free(v->path); v->path = NULL;\n    ", " v->path = NULL;") } else { ("", "") };
             let _ = writeln!(self.glue_protos, "static void sg_drop_E_{name}(E_{name}* v);\nstatic inline E_{name} sg_move_E_{name}(E_{name}* v);");
-            let _ = writeln!(self.glue, "static void sg_drop_E_{name}(E_{name}* v) {{\n    switch (v->tag) {{\n{cases}    default: break;\n    }}\n}}");
-            let _ = writeln!(self.glue, "static inline E_{name} sg_move_E_{name}(E_{name}* v) {{ E_{name} out = *v; v->tag = {MOVED_TAG}; return out; }}");
+            let _ = writeln!(self.glue, "static void sg_drop_E_{name}(E_{name}* v) {{\n    {freed}switch (v->tag) {{\n{cases}    default: break;\n    }}\n}}");
+            let _ = writeln!(self.glue, "static inline E_{name} sg_move_E_{name}(E_{name}* v) {{ E_{name} out = *v; v->tag = {MOVED_TAG};{emptied} return out; }}");
         }
         Ok(())
     }
@@ -24378,6 +24395,10 @@ impl<'a> Emitter<'a> {
                         None => {}
                     }
                 }
+                // The paths an `IoError` taken apart names are its own, past its variant (2443).
+                if inner_mode.is_none() && matches!(layer, Ty::Enum(owner) if owner == crate::check::IO_ERROR) {
+                    chosen.push(format!("free({at}.path); {at}.path = NULL;"));
+                }
                 // An owned box that was looked into is given back, after what it held.
                 if inner_mode.is_none() {
                     for held in boxes.iter().rev() {
@@ -26029,7 +26050,13 @@ impl<'a> Emitter<'a> {
         self.made.insert("files".to_string());
         self.io_error(span)?;
         let gives = self.ctype(result, span)?;
-        let failed = |cause: &str| format!("return ({gives}){{ .tag = 1, .u.v1 = {{ {cause} }} }};");
+        // The error names the paths the call was given (choices 2443 to 2446).
+        let named = |cause: &str| match call.error_paths() {
+            [a] => format!("sg_io_at({cause}, a{a})"),
+            [a, b] => format!("sg_io_at2({cause}, a{a}, a{b}, true)"),
+            _ => cause.to_string(),
+        };
+        let failed = |cause: &str| format!("return ({gives}){{ .tag = 1, .u.v1 = {{ {} }} }};", named(cause));
         let text = || Ty::Read(Box::new(Ty::Str));
         let bytes = || Ty::Ref(Box::new(Ty::List(Box::new(Ty::Int(IntTy::Byte)))));
         let read_bytes = || Ty::Read(Box::new(Ty::Slice(Box::new(Ty::Int(IntTy::Byte)))));
@@ -26171,6 +26198,7 @@ impl<'a> Emitter<'a> {
                 format!("sg_writer s; int code = sg_open_temp(a0, &s); if (code) {} return ({gives}){{ .tag = 0, .u.v0 = {{ s }} }};", failed("sg_io_error(code)")),
             ),
             SystemCall::Executable => ("sg_system_executable", vec![text()], "return sg_proc_executable(a0);".to_string()),
+            SystemCall::ErrorAt => ("sg_system_error_at", vec![Ty::Enum(crate::check::IO_ERROR.to_string()), text()], "return sg_io_at(a0, a1);".to_string()),
             SystemCall::Run => {
                 self.made.extend(["process".to_string(), "io".to_string()]);
                 let texts = || Ty::Read(Box::new(Ty::List(Box::new(Ty::Str))));
@@ -26517,7 +26545,14 @@ impl<'a> Emitter<'a> {
                 "static {error_c} sg_io_error(int code) {{ int kind = sg_io_kind(code); \
                  if (kind == 5) return ({error_c}){{ .tag = 5, .u.v5 = {{ code }} }}; return ({error_c}){{ .tag = (uint8_t)kind }}; }}\n\
                  static {error_c} sg_io_bad_text(int64_t at) {{ return ({error_c}){{ .tag = 4, .u.v4 = {{ at }} }}; }}\n\
-                 static inline {error_c} sg_io_cancelled(void) {{ return ({error_c}){{ .tag = 6 }}; }}"
+                 static inline {error_c} sg_io_cancelled(void) {{ return ({error_c}){{ .tag = 6 }}; }}\n\
+                 static {error_c} sg_io_at2({error_c} e, sg_str a, sg_str b, bool two) {{ \
+                 if (e.path || (!two && a.len == 0)) return e; int64_t n = a.len + (two ? 4 + b.len : 0); \
+                 struct sg_io_path* p = malloc(sizeof *p + (size_t)n); if (!p) abort(); \
+                 p->len = n; p->first = a.len; if (a.len) memcpy(p->bytes, a.ptr, (size_t)a.len); \
+                 if (two) {{ memcpy(p->bytes + a.len, \" -> \", 4); if (b.len) memcpy(p->bytes + a.len + 4, b.ptr, (size_t)b.len); }} \
+                 e.path = p; return e; }}\n\
+                 static inline {error_c} sg_io_at({error_c} e, sg_str a) {{ return sg_io_at2(e, a, a, false); }}"
             );
         }
         Ok(())
@@ -26543,7 +26578,8 @@ impl<'a> Emitter<'a> {
     fn io_whole(&mut self, call: IoCall, result: &Ty, span: Span) -> Res<&'static str> {
         self.io_error(span)?;
         let gives = self.ctype(result, span)?;
-        let failed = |cause: &str| format!("return ({gives}){{ .tag = 1, .u.v1 = {{ {cause} }} }};");
+        // Each names the path it was given (2443).
+        let failed = |cause: &str| format!("return ({gives}){{ .tag = 1, .u.v1 = {{ sg_io_at({cause}, a0) }} }};");
         let text = Ty::Read(Box::new(Ty::Str));
         let (fname, params, body) = match call {
             IoCall::ReadText => (
@@ -27659,15 +27695,18 @@ impl<'a> Emitter<'a> {
             // thread in the forms the kernel keeps from waiting, and go to a thread of input and
             // output only when it would wait (1872; `sg_nowait` in `IO_RUNTIME`). Not the input,
             // which a thread of its own may be filling, nor a connection, read on the loop.
+            // What the try gave is let go of before the thread gives its own: an error that would
+            // have waited names the path it was given (2443).
+            let dropped = if self.droppable(&expr.ty) { self.drop_of(&expr.ty, "x->r") } else { String::new() };
             let tried = match (fname, &reader) {
                 ("sg_system_status" | "sg_file_open" | "sg_file_open_regular" | "sg_system_root_status" | "sg_system_root_reader", _) => format!(
                     "\n#if defined(__linux__)\n {{ sg_nowait = true; sg_would_wait = false; x->r = {fname}({gets}); sg_nowait = false; \
-                     if (!sg_would_wait) {{ x->io.done = 1; return; }} }}\n#endif\n"
+                     if (!sg_would_wait) {{ x->io.done = 1; return; }} {dropped} }}\n#endif\n"
                 ),
                 ("sg_reader_some_r", Some(_)) => format!(
                     "\n#if defined(__linux__)\n if (x->a0 != &sg_stdin\n#if SG_NET\n && !x->a0->sock\n#endif\n) \
                      {{ sg_nowait = true; sg_would_wait = false; x->r = {fname}({gets}); sg_nowait = false; \
-                     if (!sg_would_wait) {{ x->io.done = 1; return; }} }}\n#endif\n"
+                     if (!sg_would_wait) {{ x->io.done = 1; return; }} {dropped} }}\n#endif\n"
                 ),
                 _ => String::new(),
             };
@@ -30858,6 +30897,12 @@ impl<'a> Emitter<'a> {
                     }
                     let (values, names) = self.in_order(parts)?;
                     Ok(sequence(&names, format!("{}({}, {}, {})", float_fn(name, ty), values[0], values[1], values[2])))
+                }
+                // `e.path()`: the first path the error names, or none (2444).
+                Callee::Plain if name == "path" && matches!(recv.ty.strip_borrow(), Ty::Enum(owner) if owner == crate::check::IO_ERROR) => {
+                    let value = self.first(recv, head)?;
+                    let (at, _) = behind(&value, &recv.ty);
+                    Ok(format!("sg_io_path_of(({at}).path)"))
                 }
                 // `(byte)block`: the number of the variant is its tag.
                 Callee::Plain if name == crate::check::NUMBER_OF => {
