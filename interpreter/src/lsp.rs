@@ -903,9 +903,13 @@ fn at_cursor(state: &Arc<Mutex<State>>, method: &str, params: &Json) -> Option<J
     let named = index.ref_at(file, at).filter(|named| seen.shift.span_to_new(named.span).is_some());
     match method {
         "textDocument/hover" => {
+            let mut doc = "";
             let (span, shown) = match named {
                 Some(named) => match &named.target {
-                    Target::Symbol(id) => (named.span, index.symbols[*id].shown.clone()),
+                    Target::Symbol(id) => {
+                        doc = &index.symbols[*id].doc;
+                        (named.span, index.symbols[*id].shown.clone())
+                    }
                     Target::Module(module) => (named.span, format!("module {module}")),
                     Target::Language(full) => (named.span, full.replace("std.", "")),
                 },
@@ -916,7 +920,12 @@ fn at_cursor(state: &Arc<Mutex<State>>, method: &str, params: &Json) -> Option<J
                 }
             };
             let span = seen.shift.span_to_new(span)?;
-            let contents = Json::obj(vec![("kind", Json::str("markdown")), ("value", Json::str(format!("```sg\n{shown}\n```")))]);
+            let mut value = format!("```sg\n{shown}\n```");
+            if !doc.is_empty() {
+                value.push_str("\n\n");
+                value.push_str(&markdown_text(doc));
+            }
+            let contents = Json::obj(vec![("kind", Json::str("markdown")), ("value", Json::str(value))]);
             Some(Json::obj(vec![("contents", contents), ("range", range_json(lines.range(now, span)))]))
         }
         "textDocument/definition" => {
@@ -935,6 +944,32 @@ fn at_cursor(state: &Arc<Mutex<State>>, method: &str, params: &Json) -> Option<J
         }
         _ => None,
     }
+}
+
+/// The text of a comment as markdown that shows it as written: what is between backticks stays
+/// code, and outside it every sign markdown reads is escaped, so that a comment of a package
+/// shows no image and no link of its own, nor HTML.
+fn markdown_text(text: &str) -> String {
+    let parts: Vec<&str> = text.split('`').collect();
+    // A backtick with no other to close it is a sign like the others.
+    let closed = if parts.len() % 2 == 1 { parts.len() } else { parts.len() - 1 };
+    let mut out = String::with_capacity(text.len() + 16);
+    for (at, part) in parts.iter().enumerate() {
+        if at > 0 {
+            out.push_str(if at < closed { "`" } else { "\\`" });
+        }
+        if at % 2 == 1 && at < closed {
+            out.push_str(part);
+            continue;
+        }
+        for c in part.chars() {
+            if c.is_ascii_punctuation() {
+                out.push('\\');
+            }
+            out.push(c);
+        }
+    }
+    out
 }
 
 /// The newest check that has an index and read the file, and the file's number in it: the file
