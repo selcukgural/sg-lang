@@ -1,0 +1,143 @@
+# SG for Zed
+
+The extension that teaches [Zed](https://zed.dev) the SG language: the colours, the outline, the
+brackets and the indentation of `.sg` files, from the tree-sitter grammar of this repository
+(`editors/tree-sitter-sg`), and what `sg lsp` gives as a file is written, the mistakes of the
+program with their fixes, and the file laid out as `sg fmt` lays it out.
+
+It is not in Zed's registry yet. It is installed from this folder, as a dev extension.
+
+## What it gives
+
+- **Colours, the outline, brackets, indentation** for `.sg` files, and the text objects of Zed's Vim
+  mode (`af`, `if`, `ac`, `ic`, `gc`, `]m`). `//` comments are toggled with the editor's own key, a
+  comment goes on on the next line, quotes and brackets close themselves outside a text and a
+  comment, and a step in is four spaces, which `sg fmt` starts from.
+- **The mistakes of the program as you type**, from `sg lsp`: each error with its notes and its
+  hint, a hint whose code is certain as a fix (`(int)x`, `.clone()`, `_ = `, a missing `use`), a
+  `use` that brings no name shown as not needed, and a name written against the naming rule as a
+  warning. What else the server answers (the type under the cursor, going to a definition) reaches
+  Zed as it is built into `sg lsp`, with nothing to change here.
+- **Laying out**: Zed formats with the language server where it has no formatter of its own for a
+  language (`"formatter": "auto"`), so `editor: format` and `editor: format selections` lay the file
+  or the lines picked out as `sg fmt` does, with the `sg.format` above the file. Formatting on
+  every save is a setting of Zed:
+
+  ```json
+  "languages": { "SG": { "format_on_save": "on" } }
+  ```
+
+- **`sg.format`**, the file of layout settings: its `//` comments, and each line of it that `sg`
+  cannot take shown as a warning. It has no colours: Zed colours by a tree-sitter grammar, and
+  this small file has none.
+
+What it does not give: an icon for `.sg` files (see below), snippets, a run button beside a
+`test`, and debugging set up for you (see below).
+
+## Installing it
+
+1. Install SG, so that `sg` is on the `PATH` (`sg --version` answers in a terminal).
+2. Rust is needed, installed with [rustup](https://rustup.rs): Zed compiles the small crate of this
+   folder to WebAssembly, and fetches the target for it by itself.
+3. In Zed: the command palette, `zed: install dev extension`, and pick this folder,
+   `editors/zed`. Zed fetches the grammar from GitHub at the commit `extension.toml` names and
+   compiles it, which takes a minute the first time.
+4. Open a folder with `.sg` files. The language of the file reads `SG` at the bottom right.
+
+Another `sg` than the one on the `PATH` is named in Zed's `settings.json`. With a `path` there
+Zed starts that program with the arguments written beside it and none of its own, so `lsp` is
+written too:
+
+```json
+"lsp": {
+    "sg": {
+        "binary": {
+            "path": "/home/ada/sg-lang/interpreter/target/release/sg",
+            "arguments": ["lsp"]
+        }
+    }
+}
+```
+
+When `sg` is found nowhere, the extension answers Zed with a message that names this setting, which
+Zed shows where it tells of a language server that did not start (and in `zed: open log`); the
+colours and the outline work without `sg`.
+
+One setting of Zed can change what a program means: by default Zed takes the spaces off the ends
+of lines when a file is saved, also inside a raw text (`"""..."""`) that goes over lines, where they
+are part of the text. A program that keeps such spaces turns it off:
+`"languages": { "SG": { "remove_trailing_whitespace_on_save": false } }`.
+
+## The icon of `.sg` files
+
+Zed takes the icon of a file from the icon theme that is chosen, and an extension cannot give one
+language an icon inside a theme: it can only bring a whole icon theme of its own, which then has
+to draw every other kind of file too. So the extension brings none. The icon is prepared for the
+themes instead, `brand/icon/sg-file-zed.svg`, in the form of Zed's own file icons (16 by 16, no
+fill on the root and a black one on the path, which the theme tints, inside the inner 12 by 12):
+
+- Zed's built-in theme: a pull request to `zed-industries/zed` that adds the file as
+  `assets/icons/file_icons/sg.svg`, the line `("sg", &["sg"])` to `FILE_SUFFIXES_BY_ICON_KEY` and
+  `("sg", "icons/file_icons/sg.svg")` to `FILE_ICONS` in `crates/theme/src/icon_theme.rs`.
+- An icon theme that is an extension (Material Icon Theme, Catppuccin Icons, ...): a pull request
+  to that theme, in the form it asks for; the coloured `brand/icon/sg-file.svg` is for those.
+
+None is opened yet.
+
+## Debugging
+
+`sg build` makes a debug build by default, whose lines are those of the `.sg` files, and Zed
+carries CodeLLDB. Nothing is set up by the extension yet; a project says it itself, in
+`.zed/debug.json`:
+
+```json
+[
+    {
+        "label": "main.sg",
+        "adapter": "CodeLLDB",
+        "request": "launch",
+        "program": "$ZED_WORKTREE_ROOT/main",
+        "cwd": "$ZED_WORKTREE_ROOT",
+        "build": { "command": "sg", "args": ["build", "main.sg", "-o", "main"] },
+        "initCommands": ["command script import /path/to/sg-lang/interpreter/src/debug/sg_lldb.py"]
+    }
+]
+```
+
+The last line loads the formatters that show a text, a list or an enum as SG writes them
+(`interpreter/src/debug/sg_lldb.py`). This has not been tried in Zed.
+
+## Working on it
+
+| File | What it is |
+|---|---|
+| `extension.toml` | The manifest: the grammar (this repository, `editors/tree-sitter-sg`, at a commit), the language server, the two languages |
+| `languages/sg/config.toml` | The language: its files, comments, brackets, the size of a step |
+| `languages/sg/*.scm` | The queries Zed reads. Copies of `editors/tree-sitter-sg/queries/`, where they are changed |
+| `languages/sg-format/config.toml` | `sg.format`, a language without a grammar |
+| `src/lib.rs`, `Cargo.toml`, `Cargo.lock` | The crate that tells Zed how to start `sg lsp`, with the versions it is built from |
+| `LICENSE-APACHE`, `LICENSE-MIT` | Copies of the licences at the root: Zed's registry reads the licence of an extension from its own folder |
+| `check.js` | Holds all of this in step, without Zed |
+
+```sh
+cd editors/zed
+node check.js            # the copies, the manifest, the queries, the grammar at `rev`
+node check.js --write    # after a query or a licence changed where it is kept
+rustup target add wasm32-wasip2
+cargo build --locked --release --target wasm32-wasip2
+```
+
+`node check.js` needs the tree-sitter CLI of `editors/tree-sitter-sg` (`npm ci --ignore-scripts
+&& node verify-cli.js --install` there) and `python3` 3.11 or later, whose TOML reader it uses.
+
+**The grammar and `rev`.** Zed does not build the grammar from the tree. It fetches this
+repository at the commit `[grammars.sg]` names (`rev`) and compiles `src/parser.c` and
+`src/scanner.c` of `editors/tree-sitter-sg` there, while the queries are those of this folder.
+So `rev` must be a commit of `main` whose grammar is the grammar of the tree, and `check.js`
+compares the two. A change that moves the grammar cannot name its own commit, since the commit
+does not exist until the change is merged: that one change passes with a note, and the change
+after it sets `rev` to the commit the first became on `main`, and fails the check until it does.
+`node check.js --release` makes no allowance: the commit that is published has `rev` right.
+
+The version is written twice, in `extension.toml` and in `Cargo.toml`, and the check holds them
+equal.

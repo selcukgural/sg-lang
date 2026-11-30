@@ -13,6 +13,8 @@ It writes, beside this file,
 
 - `sg-file.svg`, `sg-file-bold.svg`: in the teal of the brand, one colour for light and for dark grounds;
 - `sg-file-mono.svg`, `sg-file-bold-mono.svg`: in `currentColor`, for an editor that tints its icons itself;
+- `sg-file-zed.svg`: the small cut written as Zed writes the file icons of its own icon theme
+  (`assets/icons/file_icons` there): no fill on the root, a black fill on the path, which the theme tints;
 
 and `editors/vscode/icons/sg-file.svg`, the copy of the first that the VS Code extension carries. Run from the
 repository root:
@@ -137,6 +139,11 @@ def svg(data, fill):
             f'<path fill="{fill}" d="{data}"/></svg>\n')
 
 
+def zed_svg(data):
+    return ('<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">\n'
+            f'<path d="{data}" fill="black"/>\n</svg>\n')
+
+
 if __name__ == "__main__":
     os.makedirs(EXTENSION, exist_ok=True)
     for name, text in (
@@ -144,6 +151,7 @@ if __name__ == "__main__":
         (os.path.join(HERE, "sg-file-mono.svg"), svg(SMALL, "currentColor")),
         (os.path.join(HERE, "sg-file-bold.svg"), svg(BOLD, TEAL)),
         (os.path.join(HERE, "sg-file-bold-mono.svg"), svg(BOLD, "currentColor")),
+        (os.path.join(HERE, "sg-file-zed.svg"), zed_svg(SMALL)),
         (os.path.join(EXTENSION, "sg-file.svg"), svg(SMALL, TEAL)),
     ):
         with open(name, "w") as out:
