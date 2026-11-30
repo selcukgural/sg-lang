@@ -88,7 +88,8 @@ parsed or written, or with `--check` when a file would change or a name is again
 
 The editor lays a file out through `sg lsp`, with the same settings: the whole file, or the lines picked. The
 extension for VS Code makes `sg` the formatter of `.sg` files, so formatting on save works once the editor's
-`editor.formatOnSave` is on.
+`editor.formatOnSave` is on. The extension for Zed lays out through `sg lsp` too, on each save once Zed's
+`format_on_save` is on for the language `SG`.
 
 `sg fmt` also tells of each name written against the naming rule of SG, on the standard error, with its file,
 line and column and the name the rule writes:
@@ -222,8 +223,8 @@ void main() {
 
 The text comes on the standard input and the laid-out text goes to the standard output; nothing is written to a
 file. Without `--stdin-path`, the text takes the `sg.format` of the current folder or above it, the defaults in
-a folder with none, and no `use` goes. An editor that formats by running a program, as Zed and JetBrains' file
-watchers can, runs `sg fmt --stdin-path {file} -`, so that the `sg.format` above the file is taken, and with
+a folder with none, and no `use` goes. An editor that formats by running a program, as JetBrains' file
+watchers do, runs `sg fmt --stdin-path {file} -`, so that the `sg.format` above the file is taken, and with
 `removeUnusedUses yes` its `use` lines that bring nothing go.
 
 ## Mistakes it tells

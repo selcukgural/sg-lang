@@ -253,7 +253,9 @@ warning on it. The extension for VS Code
 forms written most,
 starts `sg lsp`, and is the formatter of
 `.sg` files, so formatting on save works once `editor.formatOnSave` is on; how to install it is in
-[Install](../install.md). Another editor starts `sg lsp` the same way, with `--stdio` if its client adds it, or
+[Install](../install.md). The extension for Zed (`editors/zed`) brings colours, the outline, brackets and
+indentation from a tree-sitter grammar of SG, and starts `sg lsp` too, through which Zed lays a file out.
+Another editor starts `sg lsp` the same way, with `--stdio` if its client adds it, or
 runs `sg fmt --stdin-path file.sg -` to lay out what it holds.
 
 ## Help
