@@ -1,7 +1,7 @@
 // What `npm run package` made holds what the extension needs and nothing else. The newest
 // `dist/*.vsix` is opened (with `unzip`, which Linux and macOS have) and then:
 //   every file `package.json` names is there (the program, the grammars, the snippets, the
-//   icon of the files, ...);
+//   icon of the files, the icon of the extension, ...);
 //   every `require("...")` reached from the program finds its file inside the package, the
 //   packages of `node_modules` among them (`vscode` and Node's own modules are the editor's);
 //   a JavaScript file nothing loads lies beside one that is loaded (a package's other functions

@@ -1,4 +1,5 @@
-"""Makes the images the web site uses from the wildcat logo (`source.png`, 1536 x 1024, drawn on #00040c).
+"""Makes the images the web site and the editor extension use from the wildcat logo (`source.png`, 1536 x 1024,
+drawn on #00040c).
 
 The picture is light drawn on a dark ground: its glow is light added to the ground. So the ground is taken out
 by undoing that addition, which leaves each pixel's colour and how much of it there is (its alpha):
@@ -10,7 +11,12 @@ by undoing that addition, which leaves each pixel's colour and how much of it th
   top of every page.
 - `favicon.png` (64) and `apple-touch-icon.png` (180): a square around the letters, on the ground as drawn.
 
-They are written to `website/plain/assets/`. Run from the repository root:
+They are written to `website/plain/assets/`. One more is written to `editors/vscode/`:
+
+- `icon.png` (256): the icon the VS Code extension and its publisher have in a store. The whole logo with its
+  glow, nothing of it cut, on a tile of the ground made flat, with round corners and nothing outside them.
+
+Run from the repository root:
 
     uv venv /tmp/sg-wildcat && uv pip install --python /tmp/sg-wildcat/bin/python pillow==13.0.0 numpy==2.5.5
     /tmp/sg-wildcat/bin/python brand/wildcat/make.py
@@ -22,6 +28,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "..", "website", "plain", "assets")
+EXTENSION = os.path.join(HERE, "..", "..", "editors", "vscode")
 
 source = Image.open(os.path.join(HERE, "source.png")).convert("RGB")
 GROUND = np.array([0, 4, 12], dtype=float)
@@ -119,3 +126,26 @@ def social_card():
 
 
 social_card()
+
+
+def store_icon():
+    """The icon of the extension and of its publisher in a store, where one picture stands on light and on dark
+    pages alike: the logo brings its own ground. The mark with its glow is 468 of the 512 pixels wide, so the
+    ring, the ear and the nose of the cat are whole, with air round them; it is put 4 pixels lower than the
+    middle, since its box holds more glow under the mark than over it and the mark would look high. The ground
+    is flat, as on the card: pasted as it is, the ground of the source shows as a box. The corners are a quarter circle of 112 pixels, and outside
+    them the picture is transparent. It is made at 512 and halved, which smooths the corners."""
+    tile = Image.new("RGBA", (512, 512), tuple(int(c) for c in GROUND) + (255,))
+    logo = source.crop(WITH_GLOW).resize(width(WITH_GLOW, 468), Image.LANCZOS)
+    colour, alpha = for_dark(np.asarray(logo).astype(float))
+    logo = Image.fromarray(np.dstack([colour, alpha * 255]).round().astype(np.uint8), "RGBA")
+    tile.paste(logo, ((512 - logo.width) // 2, (512 - logo.height) // 2 + 4), logo)
+    corners = Image.new("L", tile.size, 0)
+    ImageDraw.Draw(corners).rounded_rectangle((0, 0, 511, 511), radius=112, fill=255)
+    tile.putalpha(corners)
+    icon = tile.resize((256, 256), Image.LANCZOS)
+    icon.save(os.path.join(EXTENSION, "icon.png"), optimize=True)
+    print("icon.png", icon.size)
+
+
+store_icon()

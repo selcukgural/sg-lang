@@ -96,8 +96,9 @@ Marketplace yet.
 
 The first line writes `editors/vscode/dist/sg-lang-0.0.1.vsix`, the file VS Code installs an
 extension from; the second installs it, as Extensions: Install from VSIX... does in the editor,
-and every window has the extension from then on. The package (about 326 KB) holds the program,
-the grammars, the snippets, the icon of `.sg` files (`icons/sg-file.svg`), the licence, and
+and every window has the extension from then on. The package (about 366 KB) holds the program,
+the grammars, the snippets, the icon of `.sg` files (`icons/sg-file.svg`), the extension's own
+icon (`icon.png`, the logo, which a store and the list of extensions show; 40 KB), the licence, and
 `vscode-languageclient` with the packages it loads;
 `.vscodeignore` leaves out what only describes or tests them. `LICENSE.txt` in it is written from
 the two licences at the root of the repository (`scripts/license.mjs`). `vsce`, which makes the
@@ -123,8 +124,8 @@ they are, so that the extension stays plain JavaScript with nothing to build.
   the commit. The sample of SG must itself pass `sg fmt --check` and `sg test`.
 - `test/package.mjs` opens the package and follows every `require` from `extension.js`: each file
   it reaches must be in the package, and beside those the package may hold only the files its
-  `package.json` names (the icon among them), the licences, and the `package.json` of each
+  `package.json` names (the two icons among them), the licences, and the `package.json` of each
   package; a folder of JavaScript that nothing loads fails it.
 
-The icon is not drawn here: `brand/icon/make.py` writes `icons/sg-file.svg` (see
-`brand/README.md`). The extension has no icon of its own for a store yet.
+The icons are not drawn here: `brand/icon/make.py` writes `icons/sg-file.svg` and
+`brand/wildcat/make.py` writes `icon.png` (see `brand/README.md`).
