@@ -2,7 +2,7 @@
 struct Account {
     string owner
     long balance
-    int? limit                  // null: no limit
+    int? limit  // null: no limit
 }
 
 bool canWithdraw(read Account account, long amount) {
@@ -19,7 +19,7 @@ void addInterest(ref long balance, int percent) {
 }
 
 long close(Account account) {
-    return account.balance      // the account ends here
+    return account.balance  // the account ends here
 }
 
 void main() {

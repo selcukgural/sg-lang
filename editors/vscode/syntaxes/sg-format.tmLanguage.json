@@ -1,0 +1,14 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "SG layout settings",
+  "scopeName": "source.sg-format",
+  "patterns": [
+    { "name": "comment.line.double-slash.sg-format", "match": "//.*$" },
+    {
+      "match": "^\\s*(indent|continuationIndent|blankLines|blankAfterOpen|lineEnd|spaceAroundOperators|spaceInParens|spaceInBrackets|spaceInBraces|commentGap|alignComments|sortUses|removeUnusedUses)\\b",
+      "captures": { "1": { "name": "variable.other.property.sg-format" } }
+    },
+    { "name": "constant.numeric.sg-format", "match": "\\b[0-9]+\\b" },
+    { "name": "constant.language.sg-format", "match": "\\b(yes|no|tabs|lf|crlf)\\b" }
+  ]
+}

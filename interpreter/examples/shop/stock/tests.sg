@@ -15,9 +15,9 @@ test "indexOf returns null for an unknown code" {
 }
 
 test "received goods are added to stock" {
-    var warehouse = try penStock(100)                // if an error is returned the test fails, the error is printed
+    var warehouse = try penStock(100)  // if an error is returned the test fails, the error is printed
     try warehouse.receive("K-1", 20)
-    assert(warehouse.products[0].quantity == 120)    // same module: the non-public field is visible
+    assert(warehouse.products[0].quantity == 120)  // same module: the non-public field is visible
 }
 
 test "nothing ships when stock is short" {
@@ -27,5 +27,5 @@ test "nothing ships when stock is short" {
         Error(e) => assert(e == StockError.NotEnough("K-1", 30, 20))
         _ => panic("the shipment should have been rejected")
     }
-    assert(warehouse.products[0].quantity == 20)     // stock did not change
+    assert(warehouse.products[0].quantity == 20)  // stock did not change
 }

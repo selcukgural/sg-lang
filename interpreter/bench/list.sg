@@ -17,7 +17,7 @@ long round(int count) {
         cur = read cur.next
     }
     return total
-}                                       // the list is freed here, link by link
+}  // the list is freed here, link by link
 
 void main() {
     long sum = 0

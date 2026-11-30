@@ -4,7 +4,7 @@
 // (see `log_summary.args`).
 
 struct Entry<from line> {
-    read string level                    // part of the line, not a copy
+    read string level  // part of the line, not a copy
     int ms
 }
 
@@ -15,13 +15,13 @@ struct Stats {
 
 enum LogError : Formattable {
     BadLine(int number, string text)
-    Io(IoError cause)                    // what `try` turns an `IoError` into
+    Io(IoError cause)  // what `try` turns an `IoError` into
 }
 
 // A line is a level, one space, and the milliseconds: "info 120".
 Entry? parseLine(read string line) from line {
     var parts = line.split(' ')
-    var level = try parts.next()         // null if the line has ended
+    var level = try parts.next()  // null if the line has ended
     var text = try parts.next()
     int ms = int.parse(text) ?? return null
     return Entry { level = level, ms = ms }
@@ -30,7 +30,7 @@ Entry? parseLine(read string line) from line {
 Result<HashMap<string, Stats>, LogError> summarize(read string path) {
     var reader = try File.open(path)
     var stats = HashMap<string, Stats>()
-    string line = ""                     // capacity 0, grows on the first read
+    string line = ""  // capacity 0, grows on the first read
     int number = 0
     while try reader.readLine(ref line) {
         number += 1
@@ -40,14 +40,14 @@ Result<HashMap<string, Stats>, LogError> summarize(read string path) {
         item.totalMs += entry.ms
     }
     return Ok(stats)
-}                                        // reader is closed on every exit, including an exit through try
+}  // reader is closed on every exit, including an exit through try
 
 Result<void, IoError> writeReport(read HashMap<string, Stats> stats, read string path) {
     var writer = try File.create(path)
     for item in stats {
         try writer.writeLine($"{item.key}: {item.value.count} lines, {item.value.totalMs} ms")
     }
-    try writer.close()                   // the buffer is written to disk here, the error shows up here
+    try writer.close()  // the buffer is written to disk here, the error shows up here
     return Ok()
 }
 
@@ -55,7 +55,7 @@ Result<void, LogError> main(List<string> args) {
     var stats = try summarize(read args[0])
     try writeReport(read stats, read args[2])
     var report = try File.readText(read args[2])
-    try Stdout.write(report)              // the report ends with its own line end
+    try Stdout.write(report)  // the report ends with its own line end
 
     // The slowest level, found by going over the map once more.
     var slowest = ""

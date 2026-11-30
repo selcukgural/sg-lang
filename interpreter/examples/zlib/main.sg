@@ -28,7 +28,7 @@ Result<void, ZlibError> main() {
     var whole = try decompress(read stream, text.length() * 10)
     print((string.fromUtf8(read whole) ?? "not text") == text.repeat(10))
 
-    var broken = try decompress(packed[..10], text.length())    // BadData: the stream is cut short, exit code 1
+    var broken = try decompress(packed[..10], text.length())  // BadData: the stream is cut short, exit code 1
     print(broken.length())
     return Ok()
 }

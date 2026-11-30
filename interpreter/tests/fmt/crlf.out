@@ -1,0 +1,40 @@
+use alpha
+use alpha.inner  // comes second
+use zeta
+
+// A signature whose parameters go on is further in than its block.
+void record(ref string out, read List<string> words,
+        read List<string> cities) {
+    var first = words[0]
+}
+
+struct Box {
+    int width   // across
+    int height  // down
+
+    int depth  // in
+}
+
+int area(read Box box) {
+    var w = box.width
+    if w > 0 &&
+        box.height > 0 {
+        return w * box.height
+    }
+
+    return 0
+}
+void main() {
+    var grid = int[2][2] { {1, 2}, {3, 4} }
+    var table = List<string> { "a", "b" }
+    var empty = List<int> {}
+    var called = area(Box { width = 1, height = 2, depth = 3 })
+    var cast = (long)called * -1
+    var text = """
+        kept as it is
+        """
+    var chain = table
+        .length()
+    print(called)
+    print(grid[0][1])
+}

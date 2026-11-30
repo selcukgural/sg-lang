@@ -27,7 +27,7 @@ are built and tested on Linux, macOS and Windows; what is written here can still
 - **A machine without a system**: a program built for one (`--freestanding`), and a small kernel for RISC-V.
 - **Tools**: `sg test`, a debug build that counts every block of memory and reports leaks and that gdb, lldb
   and the debugger of Windows read on the lines of SG, `sg lsp` with an
-  extension for VS Code, and packages without a registry: `sg add` fetches them by `git`, pinned by the SHA-256
+  extension for VS Code, `sg fmt` with the settings of an `sg.format`, and packages without a registry: `sg add` fetches them by `git`, pinned by the SHA-256
   of their files in `sg.lock`.
 
 ## How it is tested

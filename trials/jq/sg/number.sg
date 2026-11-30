@@ -382,4 +382,3 @@ int compareMagnitudes(read Decimal x, read Decimal y) {
     }
     return 0
 }
-

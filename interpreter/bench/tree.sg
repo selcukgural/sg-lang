@@ -46,6 +46,6 @@ void main() {
         var root = new FolderRef { bytes = 0, parent = null, children = List<FolderRef>() }
         grow(read root, 5, ref made)
         total += root.bytes
-    }                                        // the tree is freed here, from the root down
+    }  // the tree is freed here, from the root down
     print(total)
 }

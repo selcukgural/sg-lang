@@ -15,7 +15,7 @@ const NOT_YET: &[&str] = &[
 /// `shared checked T`, `shared locked T`, `share x`, `weak x`,
 /// `lock x as c { }`, `async int f()`, `await t`, `raw byte p`, `unsafe { }`.
 /// `using` is kept: a type alias was written with it once, and the error that meets it names `alias`.
-const WORDS: &[&str] = &["shared", "weak", "share", "using", "checked", "locked", "lock", "async", "await", "raw", "unsafe", "extern", "export", "atomic", "const", "static"];
+pub(crate) const WORDS: &[&str] = &["shared", "weak", "share", "using", "checked", "locked", "lock", "async", "await", "raw", "unsafe", "extern", "export", "atomic", "const", "static"];
 
 type Res<T> = Result<T, Diag>;
 
@@ -34,7 +34,7 @@ pub fn parse_files(src: &str, files: &[FileIn]) -> Res<Program> {
     let mut program = Program { structs: Vec::new(), enums: Vec::new(), funcs: Vec::new(), tests: Vec::new(), aliases: Vec::new(), files: Vec::new(), plain: Default::default(), foreign: Default::default(), cvars: Vec::new(), cvar_types: Default::default(), blocks: Vec::new(), exported: Default::default(), variadic: Default::default(), library: false, freestanding: false, other_machine: false, left_out: Default::default(), lib_dirs: Vec::new(), home: None, consts: Vec::new(), const_values: Default::default(), embeds: Vec::new(), sizes: Default::default(), statics: Vec::new(), value_layouts: Default::default(), windows: Default::default() };
     for (start, end, module, map) in files {
         let toks = lex(src, Span::new(*start, *end), false)?;
-        let mut parser = Parser { src, map: map.clone(), toks, i: 0, struct_literals: true, condition: false, visible: Vec::new(), embed_base: program.embeds.len(), embeds: Vec::new(), in_text: false, consts_found: Vec::new(), in_const: false, visible_statics: Vec::new(), statics_found: Vec::new(), depth: 0, declaring: None };
+        let mut parser = Parser { src, map: map.clone(), toks, i: 0, struct_literals: true, condition: false, visible: Vec::new(), embed_base: program.embeds.len(), embeds: Vec::new(), in_text: false, consts_found: Vec::new(), in_const: false, visible_statics: Vec::new(), statics_found: Vec::new(), depth: 0, declaring: None, roles: Vec::new() };
         let (structs, enums, funcs, aliases) = (program.structs.len(), program.enums.len(), program.funcs.len(), program.aliases.len());
         let (cvars, blocks, consts, statics) = (program.cvars.len(), program.blocks.len(), program.consts.len(), program.statics.len());
         let uses = parser.file(&mut program)?;
@@ -101,6 +101,29 @@ struct Parser<'a> {
     depth: usize,
     /// The variable whose value is being read (`var n = ...`), for the hints that name it.
     declaring: Option<String>,
+    /// What each token is to `sg fmt`, kept only when it asks (`roles`): empty otherwise, and
+    /// then nothing is written to it.
+    roles: Vec<Role>,
+}
+
+/// What a token is, beside its kind, for `sg fmt`: the signs of a type (`List<int>`, `int?`,
+/// `byte*`), whose spacing is not that of an operator, and the `:` after the name of a loop.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Role {
+    #[default]
+    Plain,
+    Type,
+    Label,
+}
+
+/// The tokens of one file and the role of each, for `sg fmt`: the file must parse.
+pub fn roles(src: &str) -> Res<(Vec<Token>, Vec<Role>)> {
+    let toks = lex(src, Span::new(0, src.len()), false)?;
+    let roles = vec![Role::Plain; toks.len()];
+    let mut parser = Parser { src, map: Default::default(), toks, i: 0, struct_literals: true, condition: false, visible: Vec::new(), embed_base: 0, embeds: Vec::new(), in_text: false, consts_found: Vec::new(), in_const: false, visible_statics: Vec::new(), statics_found: Vec::new(), depth: 0, declaring: None, roles };
+    let mut program = Program { structs: Vec::new(), enums: Vec::new(), funcs: Vec::new(), tests: Vec::new(), aliases: Vec::new(), files: Vec::new(), plain: Default::default(), foreign: Default::default(), cvars: Vec::new(), cvar_types: Default::default(), blocks: Vec::new(), exported: Default::default(), variadic: Default::default(), library: false, freestanding: false, other_machine: false, left_out: Default::default(), lib_dirs: Vec::new(), home: None, consts: Vec::new(), const_values: Default::default(), embeds: Vec::new(), sizes: Default::default(), statics: Vec::new(), value_layouts: Default::default(), windows: Default::default() };
+    parser.file(&mut program)?;
+    Ok((parser.toks, parser.roles))
 }
 
 impl<'a> Parser<'a> {
@@ -165,6 +188,14 @@ impl<'a> Parser<'a> {
             true
         } else {
             false
+        }
+    }
+
+    /// The tokens from `from` to the one before the next are `role` to `sg fmt`.
+    fn mark(&mut self, from: usize, role: Role) {
+        let to = self.i.min(self.roles.len());
+        for at in from..to {
+            self.roles[at] = role;
         }
     }
 
@@ -375,6 +406,7 @@ impl<'a> Parser<'a> {
     }
 
     fn type_expr_in(&mut self) -> Res<TypeExpr> {
+        let first = self.i;
         let start = self.span();
         let mode = match self.peek() {
             Tok::Read => Some(Mode::Read),
@@ -520,6 +552,7 @@ impl<'a> Parser<'a> {
             suffixes[at..at + run].reverse();
             at += run.max(1);
         }
+        self.mark(first, Role::Type);
         Ok(TypeExpr { mode, holder, checked, locked, atomic, raw, vector, name, args, suffixes, span: Span::new(start.start, self.prev_end()) })
     }
 
@@ -1209,6 +1242,7 @@ impl<'a> Parser<'a> {
     /// `<from source>` after the name of a struct or an enum that carries a borrow.
     fn sources(&mut self) -> Res<Vec<(String, Span)>> {
         let mut list = Vec::new();
+        let first = self.i;
         if self.eat(&Tok::Lt) {
             loop {
                 if !matches!(self.peek(), Tok::Ident(word) if word == "from") {
@@ -1221,6 +1255,7 @@ impl<'a> Parser<'a> {
                 }
             }
             self.expect(Tok::Gt, "`>`")?;
+            self.mark(first, Role::Type);
         }
         Ok(list)
     }
@@ -1900,7 +1935,9 @@ impl<'a> Parser<'a> {
             // `continue outer` leave or go on with from a loop inside it.
             Tok::Ident(_) if *self.peek_at(1) == Tok::Colon => {
                 let (name, span) = self.ident("the name of a loop")?;
+                let colon = self.i;
                 self.bump();
+                self.mark(colon, Role::Label);
                 if !matches!(self.peek(), Tok::For | Tok::While) {
                     return Err(self.unexpected("`for` or `while`").note("a name followed by `:` names the loop after it: `outer: for i in 0..n { ... }`"));
                 }
@@ -3014,9 +3051,11 @@ impl<'a> Parser<'a> {
             // `Memory.sizeOf<int>()`, `Memory.alignOf<int>()`: what C has for the type.
             if (name == "sizeOf" || name == "alignOf") && *self.peek() == Tok::Lt && is_memory(&expr) {
                 let start = expr.span.start;
+                let first = self.i;
                 self.bump();
                 let item = self.type_expr()?;
                 self.expect(Tok::Gt, "`>`")?;
+                self.mark(first, Role::Type);
                 self.expect(Tok::LParen, "`(`")?;
                 self.expect(Tok::RParen, "`)`")?;
                 let kind = ExprKind::SizeOf { item, align: name == "alignOf", of: Ty::Void, path: Box::new([]) };
@@ -3027,9 +3066,11 @@ impl<'a> Parser<'a> {
             // field lies, a path of field names (choices 2363, 2364).
             if name == "offsetOf" && *self.peek() == Tok::Lt && is_memory(&expr) {
                 let start = expr.span.start;
+                let first = self.i;
                 self.bump();
                 let item = self.type_expr()?;
                 self.expect(Tok::Gt, "`>`")?;
+                self.mark(first, Role::Type);
                 self.expect(Tok::LParen, "`(`")?;
                 let mut path = Vec::new();
                 loop {
@@ -3056,9 +3097,11 @@ impl<'a> Parser<'a> {
             // `Memory.allocate<int>(n)`: the type of the items is written after the name.
             if name == "allocate" && *self.peek() == Tok::Lt && is_memory(&expr) {
                 let start = expr.span.start;
+                let first = self.i;
                 self.bump();
                 let item = self.type_expr()?;
                 self.expect(Tok::Gt, "`>`")?;
+                self.mark(first, Role::Type);
                 if *self.peek() != Tok::LParen {
                     return Err(self.unexpected("`(`").hint("`Memory.allocate<int>(count)`"));
                 }
@@ -3493,7 +3536,7 @@ impl<'a> Parser<'a> {
                 Part::Text(text) => result.push(InterpPart::Text(text)),
                 Part::Code(range, spec) => {
                     let toks = lex(self.src, range, true)?;
-                    let mut inner = Parser { src: self.src, map: self.map.clone(), toks, i: 0, struct_literals: true, condition: false, visible: Vec::new(), embeds: Vec::new(), embed_base: 0, in_text: true, consts_found: Vec::new(), in_const: false, visible_statics: Vec::new(), statics_found: Vec::new(), depth: self.depth, declaring: None };
+                    let mut inner = Parser { src: self.src, map: self.map.clone(), toks, i: 0, struct_literals: true, condition: false, visible: Vec::new(), embeds: Vec::new(), embed_base: 0, in_text: true, consts_found: Vec::new(), in_const: false, visible_statics: Vec::new(), statics_found: Vec::new(), depth: self.depth, declaring: None, roles: Vec::new() };
                     let expr = inner.expr()?;
                     if *inner.peek() != Tok::Eof {
                         let diag = inner.unexpected("`}`");

@@ -1,0 +1,44 @@
+// top comment
+struct Point : Formattable {
+    int x  // the x
+    int y  // the y
+}
+
+int shift(int a, int b) {
+    return a >> b + (a << 2)
+}
+void main() {
+    var xs = List<List<int>>()
+    var p = Point { x = 1, y = -2 }
+    int? maybe = null
+    var n = maybe ?? 3
+    var c = n > 2 ? n : -n
+    var last = xs.length() > 0 ? xs[^1].length() : 0
+    for i in 0..n {
+        if i % 2 == 0 &&
+            i > 0 {
+            print(i)
+        }
+    }
+    outer: for j in 0..3 {
+        break outer
+    }
+    var text = """
+        raw line one
+          raw line two
+        """
+    var total = xs
+        .length()
+    var r = match n {
+        -1 => "minus"
+        _ => "other"
+    }
+    print($"{p.x} { p.y }")
+    print((long)n * -1)
+    var name = maybe?.toString() ?? "none"
+    var arr = int[3] { 1, 2, 3 }
+    var bits = ~n & 0xff | (n ^ 3)
+    if !(n < 3) { print("x") }
+
+    print(r)
+}

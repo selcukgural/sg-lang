@@ -21,7 +21,7 @@ enum OrderRule {
 
 bool passes(read OrderRule rule, read Order order) {
     return match rule {
-        Check(test) => test(order)                   // a function value is called like a function
+        Check(test) => test(order)  // a function value is called like a function
         MinAmount(limit) => order.amount >= limit
         CustomerIs(name) => order.customer == name
     }
@@ -56,7 +56,7 @@ void main() {
     }
 
     var rules = Validator()
-    rules.add(OrderRule.Check(isPaid))               // the name of the function is the value
+    rules.add(OrderRule.Check(isPaid))  // the name of the function is the value
     rules.add(OrderRule.MinAmount(100))
     rules.add(OrderRule.CustomerIs("ada"))
 

@@ -1,19 +1,19 @@
 // The linked list from the syntax draft: struct, T*, T?, new, read, null narrowing.
 public struct Node {
     int value
-    Node*? next                 // Node* owns the next node
+    Node*? next  // Node* owns the next node
 }
 
 public Node* push(Node*? list, int v) {
-    return new Node { value = v, next = list }   // list moves in here
+    return new Node { value = v, next = list }  // list moves in here
 }
 
 public int sum(read Node*? list) {
     var total = 0
-    var cur = list              // cur borrows the list
+    var cur = list  // cur borrows the list
     while cur is not null {
         total += cur.value
-        cur = read cur.next     // ownership does not change
+        cur = read cur.next  // ownership does not change
     }
     return total
 }

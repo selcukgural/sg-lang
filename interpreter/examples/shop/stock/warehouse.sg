@@ -12,7 +12,7 @@ public struct Warehouse {
 
     public Result<void, StockError> receive(ref this, read string code, int count) {
         var i = indexOf(read this.products, code) ?? return Error(StockError.UnknownProduct(code.clone()))
-        this.products[i].quantity += count   // same module: quantity is visible
+        this.products[i].quantity += count  // same module: quantity is visible
         return Ok()
     }
 

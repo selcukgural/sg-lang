@@ -2,7 +2,7 @@
 // `try`, and `main` ends with the error it could not handle.
 enum Token<from source> {
     Number(int value)
-    Name(read string text)               // part of the input, not a copy
+    Name(read string text)  // part of the input, not a copy
     Plus
     Minus
     Star
@@ -34,7 +34,7 @@ struct Lexer<from source> {
         return Lexer { input = input, pos = 0 }
     }
 
-    Result<Token, SyntaxError> next(ref this) from source {   // the token comes from the input, not from the lexer
+    Result<Token, SyntaxError> next(ref this) from source {  // the token comes from the input, not from the lexer
         this.skipSpaces()
         if this.pos >= this.input.length() {
             return Ok(Token.End)
@@ -104,7 +104,7 @@ enum Expr {
 struct Parser<from source> {
     Lexer lexer
     Token current
-    int start                            // where the current token begins
+    int start  // where the current token begins
 
     Result<Parser, SyntaxError> create(read string input) from input {
         var lexer = Lexer(input)
@@ -151,7 +151,7 @@ struct Parser<from source> {
         int position = this.start
         return match try this.advance() {
             Number(v) => Ok(new Expr.Number(v))
-            Name(text) => Ok(new Expr.Variable(text.clone()))   // the tree owns its names
+            Name(text) => Ok(new Expr.Variable(text.clone()))  // the tree owns its names
             Minus => Ok(new Expr.Negate(try this.factor()))
             LeftParen => {
                 var inner = try this.expression()
@@ -176,7 +176,7 @@ Result<Expr*, SyntaxError> parse(read string input) {
 }
 
 enum EvalError : Formattable {
-    UnknownName(string name)             // owned: the error can outlive the tree
+    UnknownName(string name)  // owned: the error can outlive the tree
     DivideByZero
     Overflow
 }
@@ -192,7 +192,7 @@ Result<int, EvalError> apply(Operator op, int a, int b) {
 }
 
 Result<int, EvalError> eval(read Expr e, read HashMap<string, int> vars) {
-    return match e {                     // e is read, so the names in the arms are read too
+    return match e {  // e is read, so the names in the arms are read too
         Number(v) => Ok(v)
         Variable(name) => Ok(vars.get(name) ?? return Error(EvalError.UnknownName(name.clone())))
         Negate(operand) => Ok(0.trySubtract(try eval(operand, vars)) ?? return Error(EvalError.Overflow))
@@ -210,8 +210,8 @@ enum AppError : Formattable {
 }
 
 Result<int, AppError> run(read string source, read HashMap<string, int> vars) {
-    var tree = try parse(source)         // SyntaxError becomes AppError.Syntax
-    return Ok(try eval(read tree, vars)) // EvalError becomes AppError.Eval
+    var tree = try parse(source)          // SyntaxError becomes AppError.Syntax
+    return Ok(try eval(read tree, vars))  // EvalError becomes AppError.Eval
 }
 
 Result<void, AppError> main() {
@@ -232,4 +232,4 @@ Result<void, AppError> main() {
 
     print(try run("99999999999", read vars))
     return Ok()
-}                                        // on an error it is printed, exit code 1
+}  // on an error it is printed, exit code 1

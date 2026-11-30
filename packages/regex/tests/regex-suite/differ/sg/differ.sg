@@ -5,8 +5,8 @@
 // text is bytes that may not be UTF-8, searched with `isMatchBytes`, `findAllBytes` and
 // `capturesBytes` (choice 1840).
 
-use regex
 use encoding
+use regex
 
 List<byte> decoded(read string digits) {
     return Hex.decode(read digits) ?? panic("not hex")

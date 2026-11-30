@@ -598,7 +598,7 @@ fn help_asked(args: &[String]) -> Option<Option<&str>> {
         return Some(None);
     }
     let command = first.as_str();
-    if !matches!(command, "test" | "build" | "emit-c" | "lsp" | "help" | "add" | "update" | "remove" | "lock") {
+    if !matches!(command, "test" | "build" | "emit-c" | "lsp" | "fmt" | "help" | "add" | "update" | "remove" | "lock") {
         return None;
     }
     args[1..].iter().take_while(|word| *word != "--").any(asks).then_some(Some(command))
@@ -609,7 +609,7 @@ fn main() -> ExitCode {
     let words: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     // sg's own words as names of the system made text (choice 1956), and back to paths by `path`.
     let args: Vec<String> = words.iter().map(|word| sg::names::text_of_os(word)).collect();
-    const USAGE: &str = "usage: sg [-L folder]... <file.sg | folder> [args...]              runs the program; the words after it are its command line\n       sg test <file.sg | folder> [--compiled] [-L folder]...     runs its tests; with a folder, those of every module in it\n       sg build <file.sg | folder> [--release] [--test] [-o out]  compiles it through C; with --test, the program that runs its tests\n       sg build ... -L folder                                     looks for the libraries of `extern` blocks there too\n       sg build ... -- C flags...                                 gives the C compiler these flags too, after sg's own\n       sg build <file.sg | folder> --library|--shared [--release] [-o out]\n                                                                  a library C calls, static (.a, .lib) or shared (.so, .dylib, .dll), and its header\n       sg build <file.sg | folder> --freestanding [--target triple] [--release] [-o out.o] [-- C flags...]\n                                                                  an object for a machine without an operating system\n       sg emit-c <file.sg | folder> [--release] [--test | --library | --shared | --freestanding] [-L folder]...\n                                                                  prints the C (--shared: the same as --library)\n       sg lsp [--stdio]                                           the language server an editor starts\n       sg help [name | index]                                     the page of a word of SG, with no network\n       sg <command> --help                                        the page of the command (sg --help: of sg)\n       sg add <address>[@1.4] | sg update [name] | sg remove <name>\n                                                                  the packages of the `sg.project` here, and its `sg.lock`\n       sg lock                                                    writes `sg.lock` for what `sg.project` says, raising no version";
+    const USAGE: &str = "usage: sg [-L folder]... <file.sg | folder> [args...]              runs the program; the words after it are its command line\n       sg test <file.sg | folder> [--compiled] [-L folder]...     runs its tests; with a folder, those of every module in it\n       sg build <file.sg | folder> [--release] [--test] [-o out]  compiles it through C; with --test, the program that runs its tests\n       sg build ... -L folder                                     looks for the libraries of `extern` blocks there too\n       sg build ... -- C flags...                                 gives the C compiler these flags too, after sg's own\n       sg build <file.sg | folder> --library|--shared [--release] [-o out]\n                                                                  a library C calls, static (.a, .lib) or shared (.so, .dylib, .dll), and its header\n       sg build <file.sg | folder> --freestanding [--target triple] [--release] [-o out.o] [-- C flags...]\n                                                                  an object for a machine without an operating system\n       sg emit-c <file.sg | folder> [--release] [--test | --library | --shared | --freestanding] [-L folder]...\n                                                                  prints the C (--shared: the same as --library)\n       sg lsp [--stdio]                                           the language server an editor starts\n       sg fmt [--check] [file.sg | folder]...                     lays the files out as the `sg.format` above them says\n       sg help [name | index]                                     the page of a word of SG, with no network\n       sg <command> --help                                        the page of the command (sg --help: of sg)\n       sg add <address>[@1.4] | sg update [name] | sg remove <name>\n                                                                  the packages of the `sg.project` here, and its `sg.lock`\n       sg lock                                                    writes `sg.lock` for what `sg.project` says, raising no version";
     let usage = || {
         tell!("{USAGE}");
         ExitCode::from(2)
@@ -653,6 +653,10 @@ fn main() -> ExitCode {
                 ExitCode::from(2)
             }
         };
+    }
+    // The layout of the program's files (choices 2432, 2452-2467).
+    if args.first().is_some_and(|word| word == "fmt") {
+        return ExitCode::from(sg::fmt::command(&args[1..]));
     }
     // The language server an editor starts: it talks on the input and the output (choice 1370).
     // `--stdio`, which clients such as vscode-languageclient add, names the only way it talks

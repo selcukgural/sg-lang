@@ -1,7 +1,8 @@
 # SG for Visual Studio Code
 
 Colours for SG (`.sg` files), with the brackets, `//` comments and indentation of the language,
-and the errors of the checker as you type, from `sg lsp` (choices 1369-1376).
+the errors of the checker as you type, from `sg lsp` (choices 1369-1376), and files laid out
+as `sg fmt` lays them out (choices 2462, 2467).
 
 ## Colours
 
@@ -22,6 +23,16 @@ place the error names (where a value was moved) is a link. A hint whose code is 
 quick fix (the light bulb, or Ctrl+. / Cmd+.): a conversion `(int)x`, `.clone()` of a text that is
 only borrowed, `_ = ` before a value dropped on purpose, and a missing `use` line. When the program
 has no error, a `use` line that brings no name the file uses is shown dimmed.
+
+## Laying out a file
+
+The extension is the formatter of `.sg` files: Format Document (Shift+Alt+F, Shift+Option+F on a
+Mac) and Format Selection lay out the file or the lines picked as `sg fmt` does, with the
+`sg.format` above the file, and with `"editor.formatOnSave": true` each save does. Only the lines
+that change are touched. With `removeUnusedUses yes` in `sg.format`, a `use` that brings no name goes
+when the last check found it. An
+`sg.format` file is coloured, its `//` comments toggle with Ctrl+/ (Cmd+/), and a line of it that
+`sg` cannot take is shown as a warning.
 
 `sg.path` in the settings names the `sg` program; without it, `sg` is looked for on the `PATH`. A
 workspace that is not trusted cannot set it.

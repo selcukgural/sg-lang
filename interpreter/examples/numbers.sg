@@ -5,14 +5,14 @@ long square(long x) {
 
 void main() {
     int small = 46341
-    print(square(small))                 // int widens to long: no overflow
+    print(square(small))  // int widens to long: no overflow
 
     long big = 5000000000
-    var half = (int)(big / 4)            // fits, so the cast succeeds
+    var half = (int)(big / 4)  // fits, so the cast succeeds
     print(half)
 
     int max = 2147483647
-    print(max.wrappingAdd(1))            // wraps on purpose
+    print(max.wrappingAdd(1))  // wraps on purpose
     print(-2147483648)
 
     var name = "language"
