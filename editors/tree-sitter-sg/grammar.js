@@ -19,8 +19,14 @@
  *
  * 3. Many words of the language are words only where they stand (`from`, `with`, `select`,
  *    `vector`, the names of the number types ...) and names everywhere else. Tree-sitter
- *    reads such a word as the keyword only where the grammar asks for it; the few places
- *    where both a keyword and a name can stand are spelled out in `_identifier`.
+ *    reads such a word as the keyword only where the grammar asks for it; the places where
+ *    both a keyword and a name can stand are spelled out in `_identifier`, `_name`,
+ *    `_field_name` and `_label`.
+ *
+ * Where the grammar takes more than the compiler does, it does so on purpose: a file that the
+ * compiler refuses for its syntax may parse here (any expression is a statement, the words
+ * in front of a type come in any order, `{` may start a line), since what an editor needs is
+ * a tree for what is being typed, and the compiler tells what is wrong with it.
  *
  * @license MIT OR Apache-2.0
  */
@@ -98,19 +104,54 @@ module.exports = grammar({
 
   word: $ => $.identifier,
 
+  // Where the parser follows two readings side by side until one fails. Each stands for a
+  // place where the compiler itself reads ahead before it decides (`type_len`, `at_array`,
+  // `at_collection`, `at_select`, `struct_literals` in its parser).
   conflicts: $ => [
-    [$._plain_type, $._expression],
-    [$._identifier, $.select_expression],
-    [$.scoped_type_identifier, $._identifier],
+    // A name is a value or a type, and what follows it does not say which at once:
+    // `a < b` and `List<int>`, `xs[i]` and `Point[4] ps = ...`, `a * b` and `Node* p = ...`,
+    // `c ? a : b` and `Node? n = ...`, `(x) - y` and `(Block)code`. It is also where
+    // `if ready {` (a value, then the block) parts from `Point { x = 1 }` (a type, then its
+    // fields).
     [$._type_identifier, $._identifier],
-    [$._plain_type, $._standalone_array_type],
-    [$.collection_expression],
-    [$.array_expression],
-    [$.lock_statement, $.parenthesized_expression],
-    [$._expression, $.call_expression],
+
+    // The same for the name of a type of the language: `int? n = ...`, `int[3] xs = ...` and
+    // `(int)x` on one side, `int.MaxValue` and a variable named `long` on the other.
+    [$._plain_type, $._expression],
+
+    // `(string)` is a value in brackets (a variable may be named `string`) or the type of a
+    // cast, `(string)x`: what follows the `)` says.
+    [$._expression, $._cast_primitive_type],
+
+    // `a.b` is a field of a value, or a type with its module written in front:
+    // `billing.Line line = ...`, `billing.Line { total = 0 }`.
+    [$.scoped_type_identifier, $._identifier],
+
+    // `std.` starts all of those, and the language's own collection too: `std.List<int>()`.
+    // After the dot, `std.List<int>` is still either the type of a declaration or the type a
+    // collection is built by.
     [$.scoped_type_identifier, $._identifier, $._std_type_identifier],
     [$.scoped_type_identifier, $._std_type_identifier],
-    [$._expression, $._cast_primitive_type],
+
+    // `a.b < c` compares, and `Memory.sizeOf<int>()` calls a function with a type: both start
+    // with a field and `<`.
+    [$._expression, $.call_expression],
+
+    // `List<int>[4]` is an array standing alone, or the start of more: `List<int>[4] xs = ...`.
+    [$._plain_type, $._standalone_array_type],
+
+    // After `List<int>(8)` and `byte[16](0)`, a `{` gives the items, or starts the block of a
+    // `for`, a `while`, an `if` or a `match` whose head ends there.
+    [$.collection_expression],
+    [$.array_expression],
+
+    // `select (token) { ... }` and `select { ... }`, or a function and a value named `select`:
+    // `select(1)`, `if select {`.
+    [$._identifier, $.select_expression],
+
+    // `lock (queue) as q { }` locks a value in parentheses; `lock (token) -a as x { }` takes a
+    // token and then a value.
+    [$.lock_statement, $.parenthesized_expression],
   ],
 
   rules: {

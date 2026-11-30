@@ -6410,20 +6410,33 @@
   ],
   "conflicts": [
     [
+      "_type_identifier",
+      "_identifier"
+    ],
+    [
       "_plain_type",
       "_expression"
     ],
     [
-      "_identifier",
-      "select_expression"
+      "_expression",
+      "_cast_primitive_type"
     ],
     [
       "scoped_type_identifier",
       "_identifier"
     ],
     [
-      "_type_identifier",
-      "_identifier"
+      "scoped_type_identifier",
+      "_identifier",
+      "_std_type_identifier"
+    ],
+    [
+      "scoped_type_identifier",
+      "_std_type_identifier"
+    ],
+    [
+      "_expression",
+      "call_expression"
     ],
     [
       "_plain_type",
@@ -6436,25 +6449,12 @@
       "array_expression"
     ],
     [
+      "_identifier",
+      "select_expression"
+    ],
+    [
       "lock_statement",
       "parenthesized_expression"
-    ],
-    [
-      "_expression",
-      "call_expression"
-    ],
-    [
-      "scoped_type_identifier",
-      "_identifier",
-      "_std_type_identifier"
-    ],
-    [
-      "scoped_type_identifier",
-      "_std_type_identifier"
-    ],
-    [
-      "_expression",
-      "_cast_primitive_type"
     ]
   ],
   "precedences": [],

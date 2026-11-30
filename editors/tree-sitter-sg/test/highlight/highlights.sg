@@ -1,0 +1,169 @@
+// The captures each part of a line takes. A `^` points at the line above it. A parameter is
+// a parameter where it is used too, since `tree-sitter highlight` reads locals.scm.
+use shop.stock
+// <- keyword
+//  ^ variable
+
+public struct Point : Copyable {
+// <- keyword
+//     ^ keyword
+//            ^ type
+//                    ^ type
+//                             ^ punctuation.bracket
+    public readonly int x = 0
+    // <- keyword
+    //     ^ keyword
+    //              ^ type.builtin
+    //                  ^ property
+    //                    ^ operator
+    //                      ^ number
+    List<string?> names
+    // <- type
+    //  ^ punctuation.bracket
+    //   ^ type.builtin
+    //         ^ operator
+    //          ^ punctuation.bracket
+    //            ^ property
+
+    int sum(read this, int scale) {
+    // <- type.builtin
+    //  ^ function.definition
+    //      ^ keyword
+    //           ^ variable.special
+    //                     ^ variable.parameter
+        return this.x * scale
+        // <- keyword.control
+        //     ^ variable.special
+        //         ^ punctuation.delimiter
+        //          ^ property
+        //            ^ operator
+        //              ^ variable.parameter
+    }
+}
+
+enum Shape {
+// <- keyword
+//   ^ type
+    Empty
+    // <- type
+    Circle(int radius)
+    // <- type
+    //     ^ type.builtin
+    //         ^ property
+}
+
+const int BlockSize = 4096
+// <- keyword
+//        ^ type
+//                    ^ number
+alias Scores = List<int>
+// <- keyword
+//    ^ type
+//             ^ type
+
+extern "z" {
+// <- keyword
+//     ^ string
+    int compress(raw byte dest, ...)
+    //  ^ function.definition
+    //           ^ keyword
+    //               ^ type.builtin
+    //                    ^ variable.parameter
+    //                          ^ operator
+}
+
+async Result<int, IoError> load(read string path) {
+// <- keyword
+//    ^ type
+//                ^ type
+//                         ^ function.definition
+//                                   ^ type.builtin
+//                                          ^ variable.parameter
+    var text = try await File.readText(path)
+    // <- keyword
+    //  ^ variable
+    //         ^ keyword.control
+    //             ^ keyword.control
+    //                   ^ type
+    //                        ^ function.method
+    //                                 ^ variable.parameter
+    var count = text.length() ?? return Error(IoError.NotFound)
+    //               ^ function.method
+    //                        ^ operator
+    //                           ^ keyword.control
+    //                                  ^ type
+    //                                        ^ type
+    //                                                ^ type
+    var name = $"{count,8:X2} of {text}\n"
+    //         ^ string
+    //           ^ punctuation.special
+    //            ^ variable
+    //                  ^ number
+    //                    ^ string.special
+    //                      ^ punctuation.special
+    //                       ^ string
+    //                            ^ variable
+    //                                 ^ string.escape
+    var quoted = """a "raw" text"""
+    //           ^ string
+    var letter = 'a'
+    //           ^ string
+    var half = 0.5
+    //         ^ number
+    var none = null
+    //         ^ constant.builtin
+    var yes = true
+    //        ^ boolean
+    outer: for i in 0..count {
+    // <- label
+    //     ^ keyword.control
+    //         ^ variable
+    //           ^ keyword.control
+    //               ^ operator
+        if i < 3 && text is not null {
+        // <- keyword.control
+        //   ^ operator
+        //       ^ operator
+        //               ^ keyword.control
+        //                  ^ keyword.control
+        //                      ^ constant.builtin
+            continue outer
+            // <- keyword.control
+            //       ^ label
+        }
+    }
+    var area = match shape {
+    //         ^ keyword.control
+    //               ^ variable
+        Circle(r) when r > 0 => 3 * r * r
+        // <- type
+        //     ^ variable
+        //        ^ keyword.control
+        //                   ^ operator
+        _ => 0
+        // <- variable.special
+    }
+    lock total as c {
+    // <- keyword.control
+    //         ^ keyword.control
+    //            ^ variable
+        c += print(area)
+        //^ operator
+        //   ^ function
+    }
+    assert(count > 0) // a word of the language
+    // <- keyword
+    //           ^ operator
+    //                ^ comment
+    var copy = new shared Point { x = 1 }
+    //         ^ keyword
+    //             ^ keyword
+    //                    ^ type
+    //                            ^ property
+    var first = (long)xs[^1]
+    //           ^ type.builtin
+    //                ^ variable
+    //                   ^ operator
+    return Ok(count)
+    //     ^ type
+}

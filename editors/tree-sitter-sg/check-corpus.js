@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Holds the grammar to the compiler: every tracked `.sg` file of the repository that the
-// compiler's own parser accepts must parse here without an `ERROR` or a `MISSING` node.
+// compiler's own parser accepts must parse here without an `ERROR` or a `MISSING` node, and
+// every query of `queries/` must be one this grammar can run.
 //
-//   node check-corpus.js            the check; ends with 1 when a file fails
+//   node check-corpus.js            the check; ends with 1 when a file or a query fails
 //   node check-corpus.js --verbose  also names the files the compiler refuses, and why
 //
 // Which files must parse is asked of the compiler, not written in a list: `sg fmt -` lays out
@@ -25,10 +26,12 @@ const here = __dirname;
 const repo = path.resolve(here, '..', '..');
 const verbose = process.argv.includes('--verbose');
 
-// One file may take this long in the compiler, and the whole corpus this long in tree-sitter.
+// One file may take this long in the compiler, and the whole corpus this long in tree-sitter
+// (it takes a fraction of a second; the first run also builds the parser with the C compiler).
 const SG_TIMEOUT_MS = 20_000;
-const PARSE_TIMEOUT_MS = 300_000;
+const TREE_SITTER_TIMEOUT_MS = 300_000;
 
+// Something is wrong with the check itself, not with the grammar.
 function fail(message) {
   console.error(`check-corpus: ${message}`);
   process.exit(2);
@@ -56,6 +59,16 @@ function findTreeSitter() {
     fail('tree-sitter is not installed; run `npm ci` in editors/tree-sitter-sg.');
   }
   return found;
+}
+
+// Runs tree-sitter from this folder, where it finds the grammar and builds its parser once
+// (`--grammar-path` would build it again for every file).
+function treeSitter(program, args) {
+  const run = spawnSync(program, args, { cwd: here, encoding: 'utf8', maxBuffer: 256 << 20, timeout: TREE_SITTER_TIMEOUT_MS });
+  if (run.error) {
+    fail(`cannot run tree-sitter ${args[0]}: ${run.error.message}`);
+  }
+  return run;
 }
 
 // Whether the compiler parses the file, and the first line of what it says when it does not.
@@ -95,9 +108,56 @@ async function inParallel(items, task) {
   return results;
 }
 
+// The files of `mustParse` that do not parse clean, each with the first node that is wrong.
+function parseFailures(program, mustParse) {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'sg-corpus-'));
+  const list = path.join(folder, 'paths.txt');
+  fs.writeFileSync(list, mustParse.map(file => path.join(repo, file)).join('\n') + '\n');
+  // `--quiet` prints a line only for a file with an error, naming its first `ERROR` or
+  // `MISSING` node; the summary after those lines says how each file went.
+  const run = treeSitter(program, ['parse', '--quiet', '--json-summary', '--paths', list]);
+  fs.rmSync(folder, { recursive: true, force: true });
+
+  const start = run.stdout.indexOf('\n{') + 1 || (run.stdout.startsWith('{') ? 0 : -1);
+  let summary;
+  try {
+    summary = JSON.parse(run.stdout.slice(start));
+  } catch {
+    fail(`tree-sitter parse gave no summary (it ended with ${run.status}):\n${run.stderr}${run.stdout.slice(0, 2000)}`);
+  }
+  // A check that parsed nothing would pass: every file asked for must be in the summary.
+  if (summary.parse_summaries.length !== mustParse.length) {
+    fail(`tree-sitter parsed ${summary.parse_summaries.length} files of the ${mustParse.length} it was given`);
+  }
+  const nodes = new Map();
+  for (const line of run.stdout.slice(0, start).split('\n')) {
+    const found = /^(.*?)\s+Parse:.*?(\((?:ERROR|MISSING)\b.*\))\s*$/.exec(line);
+    if (found) {
+      nodes.set(found[1], found[2]);
+    }
+  }
+  return summary.parse_summaries
+    .filter(parse => !parse.successful)
+    .map(parse => `${path.relative(repo, parse.file)}: ${nodes.get(parse.file) || 'an ERROR or MISSING node'}`);
+}
+
+// The queries that this grammar cannot run: one that names a node the grammar no longer has.
+function queryFailures(program, sample) {
+  const folder = path.join(here, 'queries');
+  const failures = [];
+  for (const name of fs.readdirSync(folder).filter(entry => entry.endsWith('.scm')).sort()) {
+    const run = treeSitter(program, ['query', '--quiet', path.join('queries', name), path.join(repo, sample)]);
+    if (run.status !== 0) {
+      const said = run.stderr.split('\n').filter(line => line.trim() && !/parser directories|init-config|configuration|language grammars/.test(line));
+      failures.push(`queries/${name}: ${said.join(' ').replace(/\x1b\[[0-9;]*m/g, '').trim()}`);
+    }
+  }
+  return failures;
+}
+
 async function main() {
   const sg = findCompiler();
-  const treeSitter = findTreeSitter();
+  const program = findTreeSitter();
 
   const files = execFileSync('git', ['ls-files', '-z', '--', '*.sg'], { cwd: repo, encoding: 'utf8', maxBuffer: 64 << 20 })
     .split('\0')
@@ -111,41 +171,28 @@ async function main() {
   const asked = await inParallel(files, file => compilerParses(sg, file));
   const mustParse = asked.filter(answer => answer.parses).map(answer => answer.file);
   const refused = asked.filter(answer => !answer.parses);
+  if (mustParse.length === 0) {
+    fail(`the compiler parses none of the ${files.length} files: ${refused[0].said}`);
+  }
 
-  // `tree-sitter parse --quiet` prints a line only for a file with an error, and names the
-  // first `ERROR` or `MISSING` node in it. Run from this folder it builds the parser of this
-  // folder once (`--grammar-path` would build it again for every file).
-  const list = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sg-corpus-')), 'paths.txt');
-  fs.writeFileSync(list, mustParse.map(file => path.join(repo, file)).join('\n') + '\n');
-  const parsed = spawnSync(treeSitter, ['parse', '--quiet', '--paths', list], {
-    cwd: here,
-    encoding: 'utf8',
-    maxBuffer: 256 << 20,
-    timeout: PARSE_TIMEOUT_MS,
-  });
-  fs.rmSync(path.dirname(list), { recursive: true, force: true });
-  if (parsed.error) {
-    fail(`cannot run tree-sitter: ${parsed.error.message}`);
-  }
-  const failures = parsed.stdout.split('\n').filter(line => /\((ERROR|MISSING)\b/.test(line));
-  if (parsed.status !== 0 && failures.length === 0) {
-    fail(`tree-sitter ended with ${parsed.status}:\n${parsed.stderr}${parsed.stdout}`);
-  }
+  const failures = parseFailures(program, mustParse);
+  const queries = queryFailures(program, mustParse[0]);
 
   if (verbose) {
     for (const answer of refused) {
       console.log(`not held to the grammar: ${answer.file}: ${answer.said}`);
     }
   }
-  for (const line of failures) {
-    console.log(line.replace(repo + path.sep, '').replace(/\s+/g, ' ').trim());
+  for (const line of [...failures, ...queries]) {
+    console.log(line);
   }
   console.log(
     `${files.length} files, ${mustParse.length} the compiler parses, ` +
     `${mustParse.length - failures.length} parsed clean, ${failures.length} failed ` +
-    `(${refused.length} the compiler refuses and the grammar is not held to)`,
+    `(${refused.length} the compiler refuses and the grammar is not held to); ` +
+    `${queries.length === 0 ? 'the queries run' : `queries that fail: ${queries.length}`}`,
   );
-  process.exit(failures.length === 0 ? 0 : 1);
+  process.exit(failures.length === 0 && queries.length === 0 ? 0 : 1);
 }
 
 main();

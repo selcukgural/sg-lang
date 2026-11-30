@@ -14,7 +14,7 @@ and the background reading behind them.
 | [topics](../topics) | Background: essays on C, Rust, Zig and Go, and on the problem SG sets out to solve |
 | [sources](../sources/reading-list.md) | Reading list: books, Hylo, Vale, Rust writings, tools |
 | [website](../website/README.md) | This site: plain pages made from Markdown by one script |
-| [editors](../editors) | The extension for VS Code, which runs `sg lsp` |
+| [editors](../editors) | The extension for VS Code, which runs `sg lsp`, and the [tree-sitter grammar](../editors/tree-sitter-sg/README.md) of SG, for the editors that read one |
 | [brand](../brand) | The logo, its icons and how they are made; Pasha, the mascot, and Pasha's badge |
 
 ## The design documents

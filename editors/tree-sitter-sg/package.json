@@ -10,10 +10,11 @@
     "directory": "editors/tree-sitter-sg"
   },
   "scripts": {
+    "verify-cli": "node verify-cli.js",
     "generate": "tree-sitter generate",
     "test": "tree-sitter test",
     "check-corpus": "node check-corpus.js",
-    "check": "tree-sitter generate && tree-sitter test && node check-corpus.js"
+    "check": "node verify-cli.js && tree-sitter generate && tree-sitter test && node check-corpus.js"
   },
   "devDependencies": {
     "tree-sitter-cli": "0.27.2"
