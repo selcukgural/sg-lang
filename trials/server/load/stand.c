@@ -23,7 +23,11 @@
                 half a second of the processor (it must not spin on a full table); then each asks
                 once and must be answered (choice 1751 a). A connection reset or closed before
                 any answer is made again 20 ms later, as a client would: macOS does that to one
-                that waited in a full queue of the listener, to the C server's too
+                that waited in a full queue of the listener, to the C server's too. On macOS,
+                whose listener holds 128 in its queue, the same is done in answers, reset, half,
+                split and trickle: with more connections at once than that and a busy machine,
+                the server takes them more slowly than they come (a reset the stand made itself,
+                or one after any answer, is not made again; on Linux nothing is)
      reset      connections reset at random points: before a request, in the middle of one, while
                 the answer is awaited, in the middle of an answer of 1 MB (RESP) or of 2,000
                 (HTTP) (b)
@@ -419,6 +423,11 @@ static int nslots, *free_slots, nfree;
 static int pollfd = -1;
 static int64_t conn_ms = 60000;
 static uint64_t made, retried, cuts, finished_badly, ports_waited;
+/* On macOS, in the scenarios whose clients must be answered, a connection refused, reset or closed
+   before any answer came is made again (see the head): the queue of the listener holds 128 there. */
+static bool queue_retry;
+
+static bool tries_again(const conn* c) { return (c->retry_refused || queue_retry) && c->retries < 1000; }
 
 typedef struct {
     int64_t at;
@@ -689,7 +698,7 @@ static void do_recv(conn* c) {
             finish(c, true, n < 0);
             return;
         }
-        if ((n == 0 || errno == ECONNRESET) && c->got == 0 && c->retry_refused && c->retries < 1000) {
+        if ((n == 0 || errno == ECONNRESET) && c->got == 0 && tries_again(c)) {
             /* macOS resets, or closes, a connection that waited in a full queue of the listener (the
                C server's too); a client tries again. */
             again(c);
@@ -765,7 +774,7 @@ static void open_conn(conn* c) {
             heap_push((timer){now_ns() + 100 * MS, slot_of(c), c->gen, 1});
             return;
         }
-        if (e == ECONNREFUSED && c->retry_refused && c->retries < 1000) {
+        if ((e == ECONNREFUSED || e == ECONNRESET) && tries_again(c)) {
             close(fd);
             c->fd = -1;
             c->retries++;
@@ -794,7 +803,7 @@ static void connect_done(conn* c) {
         on_connected(c);
         return;
     }
-    if ((err == ECONNREFUSED || err == ECONNRESET) && c->retry_refused && c->retries < 1000) {
+    if ((err == ECONNREFUSED || err == ECONNRESET) && tries_again(c)) {
         again(c);
         return;
     }
@@ -1458,6 +1467,10 @@ int main(int argc, char** argv) {
     if (strcmp(scenario, "fds") == 0 && nofile == 0) nofile = 256;
     if (strcmp(scenario, "term") == 0 && grace_ms == 0) usage("term needs --grace, the server's own");
     if (strcmp(scenario, "term") == 0) rounds = 1;
+#ifdef __APPLE__
+    const char* answered[] = {"answers", "half", "reset", "split", "trickle"};
+    for (size_t j = 0; j < sizeof answered / sizeof *answered; j++) queue_retry |= strcmp(scenario, answered[j]) == 0;
+#endif
 
     signal(SIGPIPE, SIG_IGN);
     signal(SIGALRM, on_alarm);

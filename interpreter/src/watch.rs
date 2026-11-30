@@ -655,10 +655,13 @@ mod system {
             let mut known = self.known.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             if flags & (MUST_SCAN | USER_DROPPED | KERNEL_DROPPED) != 0 {
                 let rel = rel.unwrap_or(&[]);
-                self.shared.push(LOST, rel);
-                // What is under it is learnt again, as the program will list it.
+                // What is under it is learnt again, as the program will list it; then the lost
+                // change is told (choice 2428). Told first, a name the program made on it could
+                // be learnt here and its event then taken for no change: what is made after the
+                // program took it is told.
                 forget(&mut known, rel, true);
                 self.learn(&mut known, rel);
+                self.shared.push(LOST, rel);
                 return;
             }
             let Some(rel) = rel else { return };

@@ -9782,10 +9782,12 @@ static void sg_fse_event(sg_fw* w, const char* path, uint32_t flags) {
     }
     if (flags & (SG_FSE_MUST_SCAN | SG_FSE_DROPPED)) {
         if (!rel) { rel = ""; len = 0; }
-        sg_fw_push(w, 3, rel, len);
-        /* What is under it is learnt again, as the program will list it. */
+        /* What is under it is learnt again, as the program will list it; then the lost change is
+           told (choice 2428). Told first, a name the program made on it could be learnt here
+           and its event then taken for no change: what is made after the program took it is told. */
         sg_fse_forget(w, rel, len, true);
         (void)sg_fw_scan(w, rel, len, sg_fse_learn, w->all ? sg_fw_go_in : sg_fw_stay);
+        sg_fw_push(w, 3, rel, len);
         return;
     }
     if (!rel || len == 0 || (!w->all && memchr(rel, '/', (size_t)len))) return;

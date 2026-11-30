@@ -724,7 +724,8 @@ it was given joined with the name. The same on Linux, macOS and Windows:
   points at is not watched.
 - A file made and written may come as made and changed, or only as made (macOS gathers what happens to a file).
 - The same change twice in a row before it is taken is one, and at most 16,384 wait: beyond that they are dropped,
-  and one `Lost` of the folder says so. `Lost` is also the system keeping no more; list that folder again.
+  and one `Lost` of the folder says so. `Lost` is also the system keeping no more; list that folder again. What changes after the `Lost` was taken
+  is told.
 - Once the folder itself is deleted or moved away, `next` gives what came before, then `NotFound`.
 
 `watchAsync` and `watchAllAsync` start a watcher from an async function. Under it are inotify on Linux, FSEvents on
