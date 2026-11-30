@@ -5,6 +5,10 @@ the errors of the checker as you type, from `sg lsp`, and files laid out as `sg 
 out, with a warning on each name written against the naming rule, and snippets for the forms
 written most.
 
+`.sg` files and `sg.format` have an icon of their own in the file tree and on their tabs: the
+letters `sg` in teal. VS Code shows it when the file icon theme has no icon of its own for the
+language, as the default theme, Seti, has none.
+
 ## Colours
 
 The grammar is a TextMate grammar (`syntaxes/sg.tmLanguage.json`), which Sublime Text and the
@@ -90,8 +94,9 @@ Marketplace yet.
 
 The first line writes `editors/vscode/dist/sg-lang-0.0.1.vsix`, the file VS Code installs an
 extension from; the second installs it, as Extensions: Install from VSIX... does in the editor,
-and every window has the extension from then on. The package (about 325 KB) holds the program,
-the grammars, the snippets, the licence, and `vscode-languageclient` with the packages it loads;
+and every window has the extension from then on. The package (about 326 KB) holds the program,
+the grammars, the snippets, the icon of `.sg` files (`icons/sg-file.svg`), the licence, and
+`vscode-languageclient` with the packages it loads;
 `.vscodeignore` leaves out what only describes or tests them. `LICENSE.txt` in it is written from
 the two licences at the root of the repository (`scripts/license.mjs`). `vsce`, which makes the
 package, says the 150 files of JavaScript would load faster joined into one; they are left as
@@ -116,5 +121,8 @@ they are, so that the extension stays plain JavaScript with nothing to build.
   the commit. The sample of SG must itself pass `sg fmt --check` and `sg test`.
 - `test/package.mjs` opens the package and follows every `require` from `extension.js`: each file
   it reaches must be in the package, and beside those the package may hold only the files its
-  `package.json` names, the licences, and the `package.json` of each package; a folder of
-  JavaScript that nothing loads fails it.
+  `package.json` names (the icon among them), the licences, and the `package.json` of each
+  package; a folder of JavaScript that nothing loads fails it.
+
+The icon is not drawn here: `brand/icon/make.py` writes `icons/sg-file.svg` (see
+`brand/README.md`). The extension has no icon of its own for a store yet.
