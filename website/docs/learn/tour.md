@@ -264,6 +264,6 @@ ok    twice doubles
 
 ## Where next
 
-[The SG book](./book/01-getting-started.md) takes each of these in turn, from the first program to tasks, C and
+[The SG Book](./book/01-getting-started.md) takes each of these in turn, from the first program to tasks, C and
 building for a machine without an operating system. [The library](../library/index.md) has a page for each of the
 types used most, and [SG for Rust programmers](./for-rust.md) puts each idea of Rust beside the way SG writes it.

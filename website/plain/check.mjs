@@ -179,8 +179,9 @@ if (!existsSync(join(manRoot, 'man7'))) {
 
 // The titles of the pages, as a tab shows them (choice 2502): the page, then the part of the site it is in,
 // `match - SG Reference`; the first page of a part has the part's name alone, and the front page the site's.
-// The page's own name is the one its `og:title` has, so the two cannot part. No two pages have one title:
-// two tabs that read the same cannot be told apart.
+// The page's own name is the one its `og:title` has, so the two cannot part; the front page's `og:title` is
+// its title. No two pages have one title (build.mjs refuses that too): two tabs that read the same cannot be
+// told apart.
 const SITE = 'SG Programming Language';
 const BOOK = 'The SG Book';
 const PARTS = { learn: 'Learn SG', reference: 'SG Reference', library: 'SG Library', manual: 'SG Manual', benchmarks: 'SG Benchmarks', about: 'About SG' };
@@ -213,13 +214,15 @@ for (const path of existsSync(built) ? htmlFiles(built).sort() : []) {
     continue;
   }
   const part = url.startsWith('learn/book/') ? BOOK : folder === null ? SITE : PARTS[folder];
-  if (url === (folder === null ? 'index.html' : `${folder}/index.html`)) {
-    if (title !== part) fail(`the title is \`${title}\`, where this page has the name of its part alone, \`${part}\``);
-    continue;
-  }
   const own = (html.match(/<meta property="og:title" content="([^"]*)">/) || [])[1];
   if (!own) fail('no og:title');
-  else if (title !== `${own} - ${part}`) fail(`the title is \`${title}\`, where the rule gives \`${own} - ${part}\``);
+  if (url === (folder === null ? 'index.html' : `${folder}/index.html`)) {
+    if (title !== part) fail(`the title is \`${title}\`, where this page has the name of its part alone, \`${part}\``);
+    // Where a link to the front page is shared, it has the name its tab has.
+    if (url === 'index.html' && own && own !== SITE) fail(`the og:title is \`${own}\`, where the front page's is \`${SITE}\``);
+    continue;
+  }
+  if (own && title !== `${own} - ${part}`) fail(`the title is \`${title}\`, where the rule gives \`${own} - ${part}\``);
 }
 
 console.log(`${programs} programs of SG on the pages of the words and the front page, ${manuals} manual pages read by mandoc${mandoc ? '' : ' (no mandoc here)'}, ${titles} titles of pages, ${failures} wrong`);
