@@ -1,0 +1,751 @@
+================================================================================
+Variables
+================================================================================
+
+void main() {
+    var a = 1
+    int b = 2
+    var c = a + b
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (variable_declaration
+        name: (identifier)
+        value: (integer_literal))
+      (variable_declaration
+        type: (primitive_type)
+        name: (identifier)
+        value: (integer_literal))
+      (variable_declaration
+        name: (identifier)
+        value: (binary_expression
+          left: (identifier)
+          right: (identifier))))))
+
+================================================================================
+Assignments
+================================================================================
+
+void main() {
+    a = 1
+    a.b = 2
+    a.b.c[i] = 3
+    xs[i + 1] = 4
+    this.count += 1
+    a -= 1
+    a *= 2
+    a /= 2
+    a %= 2
+    a &= 1
+    a |= 1
+    a ^= 1
+    a <<= 1
+    a >>= 1
+    _ = try w.seek(0)
+    (a) = 5
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (assignment_statement
+        left: (identifier)
+        right: (integer_literal))
+      (assignment_statement
+        left: (member_expression
+          object: (identifier)
+          property: (field_identifier))
+        right: (integer_literal))
+      (assignment_statement
+        left: (index_expression
+          object: (member_expression
+            object: (member_expression
+              object: (identifier)
+              property: (field_identifier))
+            property: (field_identifier))
+          index: (identifier))
+        right: (integer_literal))
+      (assignment_statement
+        left: (index_expression
+          object: (identifier)
+          index: (binary_expression
+            left: (identifier)
+            right: (integer_literal)))
+        right: (integer_literal))
+      (assignment_statement
+        left: (member_expression
+          object: (this)
+          property: (field_identifier))
+        right: (integer_literal))
+      (assignment_statement
+        left: (identifier)
+        right: (integer_literal))
+      (assignment_statement
+        left: (identifier)
+        right: (integer_literal))
+      (assignment_statement
+        left: (identifier)
+        right: (integer_literal))
+      (assignment_statement
+        left: (identifier)
+        right: (integer_literal))
+      (assignment_statement
+        left: (identifier)
+        right: (integer_literal))
+      (assignment_statement
+        left: (identifier)
+        right: (integer_literal))
+      (assignment_statement
+        left: (identifier)
+        right: (integer_literal))
+      (assignment_statement
+        left: (identifier)
+        right: (integer_literal))
+      (assignment_statement
+        left: (identifier)
+        right: (integer_literal))
+      (assignment_statement
+        left: (identifier)
+        right: (try_expression
+          value: (call_expression
+            function: (member_expression
+              object: (identifier)
+              property: (field_identifier))
+            arguments: (argument_list
+              (integer_literal)))))
+      (assignment_statement
+        left: (parenthesized_expression
+          (identifier))
+        right: (integer_literal)))))
+
+================================================================================
+if, else if, else
+================================================================================
+
+void main() {
+    if a {
+        b()
+    }
+    if a == 1 {
+        b()
+    } else if a == 2 {
+        c()
+    } else {
+        d()
+    }
+    if a { b() } else { c() }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (if_statement
+        condition: (identifier)
+        consequence: (block
+          (call_expression
+            function: (identifier)
+            arguments: (argument_list))))
+      (if_statement
+        condition: (binary_expression
+          left: (identifier)
+          right: (integer_literal))
+        consequence: (block
+          (call_expression
+            function: (identifier)
+            arguments: (argument_list)))
+        alternative: (if_statement
+          condition: (binary_expression
+            left: (identifier)
+            right: (integer_literal))
+          consequence: (block
+            (call_expression
+              function: (identifier)
+              arguments: (argument_list)))
+          alternative: (block
+            (call_expression
+              function: (identifier)
+              arguments: (argument_list)))))
+      (if_statement
+        condition: (identifier)
+        consequence: (block
+          (call_expression
+            function: (identifier)
+            arguments: (argument_list)))
+        alternative: (block
+          (call_expression
+            function: (identifier)
+            arguments: (argument_list)))))))
+
+================================================================================
+while
+================================================================================
+
+void main() {
+    while i < n {
+        i += 1
+    }
+    while true {
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (while_statement
+        condition: (binary_expression
+          left: (identifier)
+          right: (identifier))
+        body: (block
+          (assignment_statement
+            left: (identifier)
+            right: (integer_literal))))
+      (while_statement
+        condition: (boolean_literal)
+        body: (block)))))
+
+================================================================================
+for over a range, a range from its end, and a collection
+================================================================================
+
+void main() {
+    for i in 0..n {
+    }
+    for i in a + 1..b * 2 {
+    }
+    for i in (0..n).reversed() {
+    }
+    for x in xs {
+    }
+    for x in read xs {
+    }
+    for x in ref this.items {
+    }
+    for line in text.lines() {
+    }
+    for x in flag ? a : b {
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (for_statement
+        variable: (identifier)
+        iterable: (range_expression
+          start: (integer_literal)
+          end: (identifier))
+        body: (block))
+      (for_statement
+        variable: (identifier)
+        iterable: (range_expression
+          start: (binary_expression
+            left: (identifier)
+            right: (integer_literal))
+          end: (binary_expression
+            left: (identifier)
+            right: (integer_literal)))
+        body: (block))
+      (for_statement
+        variable: (identifier)
+        iterable: (reversed_range_expression
+          (range_expression
+            start: (integer_literal)
+            end: (identifier))
+          method: (field_identifier))
+        body: (block))
+      (for_statement
+        variable: (identifier)
+        iterable: (identifier)
+        body: (block))
+      (for_statement
+        variable: (identifier)
+        iterable: (borrow_expression
+          value: (identifier))
+        body: (block))
+      (for_statement
+        variable: (identifier)
+        iterable: (borrow_expression
+          value: (member_expression
+            object: (this)
+            property: (field_identifier)))
+        body: (block))
+      (for_statement
+        variable: (identifier)
+        iterable: (call_expression
+          function: (member_expression
+            object: (identifier)
+            property: (field_identifier))
+          arguments: (argument_list))
+        body: (block))
+      (for_statement
+        variable: (identifier)
+        iterable: (conditional_expression
+          condition: (identifier)
+          consequence: (identifier)
+          alternative: (identifier))
+        body: (block)))))
+
+================================================================================
+Loops with a name
+================================================================================
+
+void main() {
+    outer: for i in 0..n {
+        inner: while true {
+            if a {
+                break outer
+            }
+            if b {
+                continue outer
+            }
+            break
+        }
+        continue
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (labeled_statement
+        label: (label)
+        body: (for_statement
+          variable: (identifier)
+          iterable: (range_expression
+            start: (integer_literal)
+            end: (identifier))
+          body: (block
+            (labeled_statement
+              label: (label)
+              body: (while_statement
+                condition: (boolean_literal)
+                body: (block
+                  (if_statement
+                    condition: (identifier)
+                    consequence: (block
+                      (break_statement
+                        (label))))
+                  (if_statement
+                    condition: (identifier)
+                    consequence: (block
+                      (continue_statement
+                        (label))))
+                  (break_statement))))
+            (continue_statement)))))))
+
+================================================================================
+return
+================================================================================
+
+int f() {
+    if a {
+        return
+    }
+    return a + 1
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (if_statement
+        condition: (identifier)
+        consequence: (block
+          (return_statement)))
+      (return_statement
+        (binary_expression
+          left: (identifier)
+          right: (integer_literal))))))
+
+================================================================================
+A shared value opened for a block
+================================================================================
+
+void main() {
+    read folder as f {
+        print(f.name)
+    }
+    ref this.cache as c {
+        c.clear()
+    }
+    read node.next.value as v {
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (as_statement
+        value: (borrow_expression
+          value: (identifier))
+        name: (identifier)
+        body: (block
+          (call_expression
+            function: (identifier)
+            arguments: (argument_list
+              (member_expression
+                object: (identifier)
+                property: (field_identifier))))))
+      (as_statement
+        value: (borrow_expression
+          value: (member_expression
+            object: (this)
+            property: (field_identifier)))
+        name: (identifier)
+        body: (block
+          (call_expression
+            function: (member_expression
+              object: (identifier)
+              property: (field_identifier))
+            arguments: (argument_list))))
+      (as_statement
+        value: (borrow_expression
+          value: (member_expression
+            object: (member_expression
+              object: (identifier)
+              property: (field_identifier))
+            property: (field_identifier)))
+        name: (identifier)
+        body: (block)))))
+
+================================================================================
+lock
+================================================================================
+
+void main() {
+    lock total as c {
+        c += 1
+    }
+    lock a as x, b as y {
+    }
+    lock jobs as q when q.length() > 0 {
+    }
+    lock (queue) as q {
+    }
+    lock this.state as s when s.ready && !s.closed {
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (lock_statement
+        (lock_item
+          value: (identifier)
+          name: (identifier))
+        body: (block
+          (assignment_statement
+            left: (identifier)
+            right: (integer_literal))))
+      (lock_statement
+        (lock_item
+          value: (identifier)
+          name: (identifier))
+        (lock_item
+          value: (identifier)
+          name: (identifier))
+        body: (block))
+      (lock_statement
+        (lock_item
+          value: (identifier)
+          name: (identifier))
+        condition: (binary_expression
+          left: (call_expression
+            function: (member_expression
+              object: (identifier)
+              property: (field_identifier))
+            arguments: (argument_list))
+          right: (integer_literal))
+        body: (block))
+      (lock_statement
+        (lock_item
+          value: (parenthesized_expression
+            (identifier))
+          name: (identifier))
+        body: (block))
+      (lock_statement
+        (lock_item
+          value: (member_expression
+            object: (this)
+            property: (field_identifier))
+          name: (identifier))
+        condition: (binary_expression
+          left: (member_expression
+            object: (identifier)
+            property: (field_identifier))
+          right: (unary_expression
+            operand: (member_expression
+              object: (identifier)
+              property: (field_identifier))))
+        body: (block)))))
+
+================================================================================
+await lock, and a lock that a token can cancel
+================================================================================
+
+async void run(read CancellationToken token) {
+    await lock queue as q when q.done {
+    }
+    await lock (read token) queue as q when q.done {
+        q.take()
+    } cancelled {
+        return
+    }
+    lock (read token) a as x, b as y when x.ready {
+    } cancelled {
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list
+      (parameter
+        type: (reference_type
+          type: (type_identifier))
+        name: (identifier)))
+    body: (block
+      (lock_statement
+        (lock_item
+          value: (identifier)
+          name: (identifier))
+        condition: (member_expression
+          object: (identifier)
+          property: (field_identifier))
+        body: (block))
+      (lock_statement
+        token: (borrow_expression
+          value: (identifier))
+        (lock_item
+          value: (identifier)
+          name: (identifier))
+        condition: (member_expression
+          object: (identifier)
+          property: (field_identifier))
+        body: (block
+          (call_expression
+            function: (member_expression
+              object: (identifier)
+              property: (field_identifier))
+            arguments: (argument_list)))
+        cancelled: (block
+          (return_statement)))
+      (lock_statement
+        token: (borrow_expression
+          value: (identifier))
+        (lock_item
+          value: (identifier)
+          name: (identifier))
+        (lock_item
+          value: (identifier)
+          name: (identifier))
+        condition: (member_expression
+          object: (identifier)
+          property: (field_identifier))
+        body: (block)
+        cancelled: (block)))))
+
+================================================================================
+unsafe: a block, and in front of a value
+================================================================================
+
+void main() {
+    unsafe {
+        p[0] = 1
+        opterr = 0
+    }
+    var first = unsafe p[0]
+    unsafe free(p)
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (unsafe_statement
+        body: (block
+          (assignment_statement
+            left: (index_expression
+              object: (identifier)
+              index: (integer_literal))
+            right: (integer_literal))
+          (assignment_statement
+            left: (identifier)
+            right: (integer_literal))))
+      (variable_declaration
+        name: (identifier)
+        value: (unsafe_expression
+          value: (index_expression
+            object: (identifier)
+            index: (integer_literal))))
+      (unsafe_expression
+        value: (call_expression
+          function: (identifier)
+          arguments: (argument_list
+            (identifier)))))))
+
+================================================================================
+A const and a static in a block
+================================================================================
+
+void main() {
+    const int Size = 64
+    const int[] Small = { 1, 2 }
+    const assert(Size > 0, "a size")
+    static int Hits = seed()
+    static locked Config Settings = Config.defaults()
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (const_declaration
+        type: (primitive_type)
+        name: (identifier)
+        value: (integer_literal))
+      (const_declaration
+        type: (slice_type
+          element: (primitive_type))
+        name: (identifier)
+        value: (initializer_list
+          (integer_literal)
+          (integer_literal)))
+      (const_assert_declaration
+        arguments: (argument_list
+          (binary_expression
+            left: (identifier)
+            right: (integer_literal))
+          (string_literal
+            (string_content))))
+      (static_declaration
+        type: (primitive_type)
+        name: (identifier)
+        value: (call_expression
+          function: (identifier)
+          arguments: (argument_list)))
+      (static_declaration
+        type: (type_identifier)
+        name: (identifier)
+        value: (call_expression
+          function: (member_expression
+            object: (identifier)
+            property: (field_identifier))
+          arguments: (argument_list))))))
+
+================================================================================
+A call, a match and a try as statements
+================================================================================
+
+void main() {
+    print("x")
+    list.add(1)
+    try file.close()
+    await task
+    match x {
+        1 => print("one")
+        _ => print("other")
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (call_expression
+        function: (identifier)
+        arguments: (argument_list
+          (string_literal
+            (string_content))))
+      (call_expression
+        function: (member_expression
+          object: (identifier)
+          property: (field_identifier))
+        arguments: (argument_list
+          (integer_literal)))
+      (try_expression
+        value: (call_expression
+          function: (member_expression
+            object: (identifier)
+            property: (field_identifier))
+          arguments: (argument_list)))
+      (await_expression
+        value: (identifier))
+      (match_expression
+        value: (identifier)
+        body: (match_block
+          (match_arm
+            pattern: (integer_literal)
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list
+                (string_literal
+                  (string_content)))))
+          (match_arm
+            pattern: (wildcard_pattern)
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list
+                (string_literal
+                  (string_content))))))))))

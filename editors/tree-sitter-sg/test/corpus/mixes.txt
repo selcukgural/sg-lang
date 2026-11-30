@@ -1,0 +1,266 @@
+================================================================================
+Types and values in one line
+================================================================================
+
+void main() {
+    var a = List<int>().length()
+    var b = new shared locked List<int>()
+    var c = cond ? xs[0] : ys[1]
+    var d = x is null ? 1 : 2
+    var e = (int)xs[0] * (long)n
+    var g = f(a < b, c > (d))
+    var h = Memory.sizeOf<Header>() < limit
+    var i = -xs[^1].count
+    var j = a.b < c.d ? List<int>() : other
+    (a).b()
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (variable_declaration
+        name: (identifier)
+        value: (call_expression
+          function: (member_expression
+            object: (collection_expression
+              type: (generic_type
+                type: (type_identifier)
+                type_arguments: (type_arguments
+                  (primitive_type)))
+              arguments: (argument_list))
+            property: (field_identifier))
+          arguments: (argument_list)))
+      (variable_declaration
+        name: (identifier)
+        value: (new_expression
+          value: (collection_expression
+            type: (generic_type
+              type: (type_identifier)
+              type_arguments: (type_arguments
+                (primitive_type)))
+            arguments: (argument_list))))
+      (variable_declaration
+        name: (identifier)
+        value: (conditional_expression
+          condition: (identifier)
+          consequence: (index_expression
+            object: (identifier)
+            index: (integer_literal))
+          alternative: (index_expression
+            object: (identifier)
+            index: (integer_literal))))
+      (variable_declaration
+        name: (identifier)
+        value: (conditional_expression
+          condition: (is_expression
+            value: (identifier)
+            pattern: (null_literal))
+          consequence: (integer_literal)
+          alternative: (integer_literal)))
+      (variable_declaration
+        name: (identifier)
+        value: (binary_expression
+          left: (cast_expression
+            type: (primitive_type)
+            value: (index_expression
+              object: (identifier)
+              index: (integer_literal)))
+          right: (cast_expression
+            type: (primitive_type)
+            value: (identifier))))
+      (variable_declaration
+        name: (identifier)
+        value: (call_expression
+          function: (identifier)
+          arguments: (argument_list
+            (collection_expression
+              type: (generic_type
+                type: (type_identifier)
+                type_arguments: (type_arguments
+                  (type_identifier)
+                  (type_identifier)))
+              arguments: (argument_list
+                (identifier))))))
+      (variable_declaration
+        name: (identifier)
+        value: (binary_expression
+          left: (call_expression
+            function: (member_expression
+              object: (identifier)
+              property: (field_identifier))
+            type_arguments: (type_arguments
+              (type_identifier))
+            arguments: (argument_list))
+          right: (identifier)))
+      (variable_declaration
+        name: (identifier)
+        value: (unary_expression
+          operand: (member_expression
+            object: (index_expression
+              object: (identifier)
+              index: (from_end_expression
+                (integer_literal)))
+            property: (field_identifier))))
+      (variable_declaration
+        name: (identifier)
+        value: (conditional_expression
+          condition: (binary_expression
+            left: (member_expression
+              object: (identifier)
+              property: (field_identifier))
+            right: (member_expression
+              object: (identifier)
+              property: (field_identifier)))
+          consequence: (collection_expression
+            type: (generic_type
+              type: (type_identifier)
+              type_arguments: (type_arguments
+                (primitive_type)))
+            arguments: (argument_list))
+          alternative: (identifier)))
+      (call_expression
+        function: (member_expression
+          object: (parenthesized_expression
+            (identifier))
+          property: (field_identifier))
+        arguments: (argument_list)))))
+
+================================================================================
+Heads of statements that end where a block starts
+================================================================================
+
+void main() {
+    for i in xs[1..3] {
+    }
+    for i in 0..xs.length() - 1 {
+    }
+    if x is Some(v) && v > 0 {
+    }
+    if !(a < b) || (c)[0] > d {
+    }
+    match x.kind() {
+        A => f()
+    }
+    while (read queue).length() > 0 {
+    }
+    if a < b && c > d {
+    }
+    if List<int>().isEmpty() {
+    }
+    for x in List<int>(4) {
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (for_statement
+        variable: (identifier)
+        iterable: (index_expression
+          object: (identifier)
+          index: (range_expression
+            start: (integer_literal)
+            end: (integer_literal)))
+        body: (block))
+      (for_statement
+        variable: (identifier)
+        iterable: (range_expression
+          start: (integer_literal)
+          end: (binary_expression
+            left: (call_expression
+              function: (member_expression
+                object: (identifier)
+                property: (field_identifier))
+              arguments: (argument_list))
+            right: (integer_literal)))
+        body: (block))
+      (if_statement
+        condition: (binary_expression
+          left: (is_expression
+            value: (identifier)
+            pattern: (variant_pattern
+              name: (identifier)
+              arguments: (pattern_arguments
+                (identifier))))
+          right: (binary_expression
+            left: (identifier)
+            right: (integer_literal)))
+        consequence: (block))
+      (if_statement
+        condition: (binary_expression
+          left: (unary_expression
+            operand: (parenthesized_expression
+              (binary_expression
+                left: (identifier)
+                right: (identifier))))
+          right: (binary_expression
+            left: (index_expression
+              object: (parenthesized_expression
+                (identifier))
+              index: (integer_literal))
+            right: (identifier)))
+        consequence: (block))
+      (match_expression
+        value: (call_expression
+          function: (member_expression
+            object: (identifier)
+            property: (field_identifier))
+          arguments: (argument_list))
+        body: (match_block
+          (match_arm
+            pattern: (identifier)
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list)))))
+      (while_statement
+        condition: (binary_expression
+          left: (call_expression
+            function: (member_expression
+              object: (parenthesized_expression
+                (borrow_expression
+                  value: (identifier)))
+              property: (field_identifier))
+            arguments: (argument_list))
+          right: (integer_literal))
+        body: (block))
+      (if_statement
+        condition: (binary_expression
+          left: (binary_expression
+            left: (identifier)
+            right: (identifier))
+          right: (binary_expression
+            left: (identifier)
+            right: (identifier)))
+        consequence: (block))
+      (if_statement
+        condition: (call_expression
+          function: (member_expression
+            object: (collection_expression
+              type: (generic_type
+                type: (type_identifier)
+                type_arguments: (type_arguments
+                  (primitive_type)))
+              arguments: (argument_list))
+            property: (field_identifier))
+          arguments: (argument_list))
+        consequence: (block))
+      (for_statement
+        variable: (identifier)
+        iterable: (collection_expression
+          type: (generic_type
+            type: (type_identifier)
+            type_arguments: (type_arguments
+              (primitive_type)))
+          arguments: (argument_list
+            (integer_literal)))
+        body: (block)))))

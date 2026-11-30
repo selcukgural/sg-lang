@@ -1,0 +1,7 @@
+node_modules/
+build/
+log.html
+*.dylib
+*.so
+*.dll
+*.wasm
