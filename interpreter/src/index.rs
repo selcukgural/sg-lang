@@ -62,7 +62,8 @@ pub struct Symbol {
     pub file: usize,
     /// Where its name is written, in its file.
     pub name_span: Span,
-    /// The whole of the declaration; for now, its name.
+    /// The whole of the declaration, from its first word to its last character; the name, for a
+    /// parameter or a variable.
     pub range: Span,
     /// The line that tells of it, as SG writes one: `int add(int a, int b)`, `read string name`.
     pub shown: String,
@@ -122,6 +123,8 @@ struct Builder<'a> {
     sources: &'a Sources,
     decls: &'a Decls,
     cache: &'a [PathBuf],
+    /// Where each declaration is written, by where its name starts (`Program::extents`).
+    extents: &'a HashMap<usize, Span>,
     index: Index,
     members: HashMap<(String, String), usize>,
     /// The parameters and variables, by where their names start in the whole text.
@@ -167,8 +170,13 @@ impl<'a> Builder<'a> {
         let file = self.file_of(name_span.start);
         let start = self.sources.files[file].start;
         let span = Span::new(name_span.start - start, name_span.end - start);
+        let end = self.sources.files[file].end;
+        let range = match self.extents.get(&name_span.start) {
+            Some(whole) if whole.start >= start && whole.start <= name_span.start && whole.end >= name_span.end && whole.end <= end => Span::new(whole.start - start, whole.end - start),
+            _ => span,
+        };
         let id = self.index.symbols.len();
-        self.index.symbols.push(Symbol { kind, name: name.to_string(), full: full.to_string(), container, file, name_span: span, range: span, shown: plain(shown), ty, public, origin: self.origin(file) });
+        self.index.symbols.push(Symbol { kind, name: name.to_string(), full: full.to_string(), container, file, name_span: span, range, shown: plain(shown), ty, public, origin: self.origin(file) });
         self.index.files[file].refs.push(Ref { span, target: Target::Symbol(id), declares: true });
         Some(id)
     }
@@ -457,7 +465,7 @@ impl Index {
     /// of the cache of packages, to tell whose code a file is.
     pub fn build(prog: &Program, decls: &Decls, sources: &Sources, cache: &[PathBuf]) -> Index {
         let index = Index { files: sources.files.iter().map(|_| FileIndex::default()).collect(), ..Index::default() };
-        let mut builder = Builder { sources, decls, cache, index, members: HashMap::new(), locals: HashMap::new(), params: HashSet::new() };
+        let mut builder = Builder { sources, decls, cache, extents: &prog.extents, index, members: HashMap::new(), locals: HashMap::new(), params: HashSet::new() };
         builder.declarations(prog);
         builder.noted(prog);
         builder.ordered();

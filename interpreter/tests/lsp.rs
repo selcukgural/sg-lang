@@ -952,6 +952,76 @@ fn goes_to_where_a_name_is_declared() {
     assert_eq!(client.finish(), 0);
 }
 
+/// The outline of a file, each symbol as `depth kind name: range | selection`, where `range` is
+/// the text the symbol reaches over with its line ends written `⏎`, and `selection` its name.
+fn outline(client: &mut Client, uri: &str, text: &str) -> Vec<String> {
+    fn walk(each: &Json, text: &str, depth: usize, into: &mut Vec<String>) {
+        let span = |range: &Json| &text[offset(text, range.get("start"))..offset(text, range.get("end"))];
+        let (whole, name) = (span(each.get("range")), span(each.get("selectionRange")));
+        let kind = each.get("kind").as_u64().unwrap();
+        into.push(format!("{depth} {kind} {}: {} | {name}", each.get("name").as_str().unwrap(), whole.replace('\n', "⏎")));
+        assert_eq!(each.get("name").as_str(), Some(name), "the name is the text of the selection");
+        for child in each.get("children").as_array() {
+            walk(child, text, depth + 1, into);
+        }
+    }
+    let reply = client.request("textDocument/documentSymbol", Json::obj(vec![("textDocument", Json::obj(vec![("uri", Json::str(uri))]))]));
+    assert!(reply.get("error").is_null(), "{reply:?}");
+    let mut found = Vec::new();
+    for each in reply.get("result").as_array() {
+        walk(each, text, 0, &mut found);
+    }
+    found
+}
+
+/// The outline of a file: what it declares, in the order it is written, each type with its
+/// members inside it, each reaching from its first word to its last character.
+#[test]
+fn outlines_what_a_file_declares() {
+    let (_, uri, module_uri) = kinds("outlines_a_file");
+    let mut client = Client::start();
+    client.open(&uri, KINDS);
+    assert!(client.diagnostics(&uri).is_empty());
+    let sum = "int sum(read this) {⏎        return this.x + this.y⏎    }";
+    let point = format!("struct Point {{⏎    int x⏎    int y⏎⏎    {sum}⏎}}");
+    let shape = "enum Shape {⏎    Circle(int radius)⏎    Empty⏎}";
+    let area = "int area(read Shape shape) {⏎    match shape {⏎        Circle(r) => return r * r * Limit⏎        Empty => return Base⏎    }⏎}";
+    let main = &KINDS[KINDS.find("void main").unwrap()..KINDS.len() - 1].replace('\n', "⏎");
+    let expected = vec![
+        "0 26 Count: alias Count = int | Count".to_string(),
+        "0 14 Limit: const int Limit = 3 | Limit".to_string(),
+        "0 13 Base: static int Base = Limit + 1 | Base".to_string(),
+        format!("0 23 Point: {point} | Point"),
+        "1 8 x: int x | x".to_string(),
+        "1 8 y: int y | y".to_string(),
+        format!("1 6 sum: {sum} | sum"),
+        format!("0 10 Shape: {shape} | Shape"),
+        "1 22 Circle: Circle(int radius) | Circle".to_string(),
+        "2 8 radius: radius | radius".to_string(),
+        "1 22 Empty: Empty | Empty".to_string(),
+        format!("0 12 area: {area} | area"),
+        format!("0 12 main: {main} | main"),
+    ];
+    assert_eq!(outline(&mut client, &uri, KINDS), expected);
+    // A file of a module that is not open is outlined from the check of the program; its
+    // `public` is part of what it declares.
+    let module = "public int twice(int x) {\n    return x * 2\n}\n";
+    assert_eq!(outline(&mut client, &module_uri, module), vec!["0 12 twice: public int twice(int x) {⏎    return x * 2⏎} | twice".to_string()]);
+    // A line written in a body since the last check that has an index (this text's check has
+    // none: the line does not parse): the body reaches over it, and over what it holds.
+    let grown = KINDS.replace("        return this.x + this.y\n", "        var z = (\n        return this.x + this.y\n");
+    assert!(!client.diagnostics_after(&uri, &grown).is_empty());
+    let new_sum = "int sum(read this) {⏎        var z = (⏎        return this.x + this.y⏎    }";
+    let grown_expected: Vec<String> = expected.iter().map(|line| line.replace(sum, new_sum)).collect();
+    assert_eq!(outline(&mut client, &uri, &grown), grown_expected);
+    // A name changed since: its declaration is left out until a check knows it again.
+    let renamed = KINDS.replace("int area(read Shape shape)", "int areas(read Shape shape");
+    assert!(!client.diagnostics_after(&uri, &renamed).is_empty());
+    let without: Vec<String> = expected.iter().filter(|line| !line.starts_with("0 12 area:")).cloned().collect();
+    assert_eq!(outline(&mut client, &uri, &renamed), without);
+    assert_eq!(client.finish(), 0);
+}
+
 /// The index outlives a mistake in a body, and a text that has changed since it was made: a
 /// name is answered where its text and the text beside it are as they were, at the place it
 /// has now (choice 2484).

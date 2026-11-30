@@ -37,7 +37,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::diag::{Diag, Span};
-use crate::index::{Index, Symbol, Target};
+use crate::index::{Index, Symbol, SymbolKind, Target};
 use crate::json::{self, Json};
 use crate::source::Sources;
 use crate::text::{Lines, Shift};
@@ -316,7 +316,7 @@ pub fn serve(mut input: impl BufRead, output: impl Write + Send + 'static) -> i3
             }
             // What is answered from a check goes to the worker, which checks first if a change
             // waits: the fixes are those of the text the editor has now.
-            "textDocument/codeAction" | "textDocument/hover" | "textDocument/definition" | "textDocument/typeDefinition" if is_request => {
+            "textDocument/codeAction" | "textDocument/hover" | "textDocument/definition" | "textDocument/typeDefinition" | "textDocument/documentSymbol" if is_request => {
                 let about = params.get("textDocument").get("uri").as_str().and_then(uri_to_path);
                 let mut locked = lock(&state);
                 let about = about.map(|path| {
@@ -409,6 +409,10 @@ fn answer(state: &Arc<Mutex<State>>, out: &Out, ask: Ask) {
             let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| at_cursor(state, &ask.method, &ask.params)));
             reply(ask.id, found.ok().flatten().unwrap_or(Json::Null))
         }
+        (false, false, "textDocument/documentSymbol") => {
+            let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| document_symbols(state, &ask.params)));
+            reply(ask.id, found.ok().flatten().unwrap_or(Json::Null))
+        }
         (false, false, method) => error_reply(ask.id, -32601, &format!("`{method}` is not served")),
     };
     send(out, &message);
@@ -440,6 +444,7 @@ fn capabilities() -> Json {
                 ("hoverProvider", Json::Bool(true)),
                 ("definitionProvider", Json::Bool(true)),
                 ("typeDefinitionProvider", Json::Bool(true)),
+                ("documentSymbolProvider", Json::Bool(true)),
             ]),
         ),
         ("serverInfo", Json::obj(vec![("name", Json::str("sg")), ("version", Json::str(env!("CARGO_PKG_VERSION")))])),
@@ -886,11 +891,8 @@ fn at_cursor(state: &Arc<Mutex<State>>, method: &str, params: &Json) -> Option<J
     // A going-to may land in the language's own module, whose files are then written for the
     // editor; a hover never writes anything.
     let std_folder = if method == "textDocument/hover" { None } else { std_folder(&mut state) };
-    // The name the file has in a check, and the newest check that has an index and read it.
-    let read = read_as(&path, &cache_folders());
-    let analysis = state.indexed.values().filter(|analysis| analysis.sources.as_ref().is_some_and(|sources| sources.files.iter().any(|file| Path::new(&file.path) == read))).max_by_key(|analysis| analysis.generation)?.clone();
+    let (analysis, file) = newest_index(&state, &path)?;
     let (index, sources) = (analysis.index.as_ref()?, analysis.sources.as_ref()?);
-    let file = sources.files.iter().position(|file| Path::new(&file.path) == read)?;
     let indexed = &sources.text[sources.files[file].start..sources.files[file].end];
     let now = state.docs.get(&path).map_or(indexed, |doc| doc.text.as_str());
     let seen = Seen { sources, indexed, shift: Shift::between(indexed, now), std_folder };
@@ -933,6 +935,73 @@ fn at_cursor(state: &Arc<Mutex<State>>, method: &str, params: &Json) -> Option<J
         }
         _ => None,
     }
+}
+
+/// The newest check that has an index and read the file, and the file's number in it: the file
+/// by the name it has in a check.
+fn newest_index(state: &State, path: &Path) -> Option<(Arc<Analysis>, usize)> {
+    let read = read_as(path, &cache_folders());
+    let analysis = state.indexed.values().filter(|analysis| analysis.sources.as_ref().is_some_and(|sources| sources.files.iter().any(|file| Path::new(&file.path) == read))).max_by_key(|analysis| analysis.generation)?.clone();
+    let file = analysis.sources.as_ref()?.files.iter().position(|file| Path::new(&file.path) == read)?;
+    Some((analysis, file))
+}
+
+/// How the protocol calls a kind of symbol.
+fn symbol_kind(kind: SymbolKind) -> f64 {
+    match kind {
+        SymbolKind::Method => 6.0,
+        SymbolKind::Field => 8.0,
+        SymbolKind::Enum => 10.0,
+        SymbolKind::Function => 12.0,
+        SymbolKind::Static | SymbolKind::CVariable | SymbolKind::Parameter | SymbolKind::Local => 13.0,
+        SymbolKind::Const => 14.0,
+        SymbolKind::Variant => 22.0,
+        SymbolKind::Struct => 23.0,
+        SymbolKind::Alias => 26.0,
+    }
+}
+
+/// What a file declares, as the editor shows it in its outline (`textDocument/documentSymbol`):
+/// each type with its fields, variants and methods inside it, and what a variant carries inside
+/// the variant. From the newest check that read the file, placed in the text the editor has now:
+/// a declaration whose name has changed since is left out, one whose body has changed reaches
+/// over what was written in it.
+fn document_symbols(state: &Arc<Mutex<State>>, params: &Json) -> Option<Json> {
+    let path = params.get("textDocument").get("uri").as_str().and_then(uri_to_path)?;
+    let state = lock(state);
+    let (analysis, file) = newest_index(&state, &path)?;
+    let (index, sources) = (analysis.index.as_ref()?, analysis.sources.as_ref()?);
+    let indexed = &sources.text[sources.files[file].start..sources.files[file].end];
+    let now = state.docs.get(&path).map_or(indexed, |doc| doc.text.as_str());
+    let shift = Shift::between(indexed, now);
+    let lines = Lines::of(now);
+    let mut inside: HashMap<usize, Vec<usize>> = HashMap::new();
+    for (id, symbol) in index.symbols.iter().enumerate() {
+        if let Some(container) = symbol.container.filter(|_| symbol.file == file) {
+            inside.entry(container).or_default().push(id);
+        }
+    }
+    fn shown(id: usize, index: &Index, inside: &HashMap<usize, Vec<usize>>, shift: &Shift, lines: &Lines, now: &str) -> Option<Json> {
+        let symbol = &index.symbols[id];
+        let name = shift.span_to_new(symbol.name_span)?;
+        let range = shift.span_around_to_new(symbol.range);
+        let mut members = inside.get(&id).cloned().unwrap_or_default();
+        members.sort_by_key(|member| index.symbols[*member].name_span.start);
+        let children: Vec<Json> = members.into_iter().filter_map(|member| shown(member, index, inside, shift, lines, now)).collect();
+        let mut fields = vec![
+            ("name", Json::str(symbol.name.clone())),
+            ("detail", Json::str(symbol.shown.clone())),
+            ("kind", Json::num(symbol_kind(symbol.kind))),
+            ("range", range_json(lines.range(now, range))),
+            ("selectionRange", range_json(lines.range(now, name))),
+        ];
+        if !children.is_empty() {
+            fields.push(("children", Json::Arr(children)));
+        }
+        Some(Json::obj(fields))
+    }
+    let outline = index.files.get(file)?.outline.iter().filter_map(|id| shown(*id, index, &inside, &shift, &lines, now)).collect();
+    Some(Json::Arr(outline))
 }
 
 /// Where a symbol is declared, for the editor to go to: in the language's own module, the file
