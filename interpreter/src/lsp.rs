@@ -51,6 +51,10 @@ struct State {
     fixes: HashMap<String, Vec<Fixable>>,
     /// The files that have diagnostics in the editor now.
     shown: HashSet<String>,
+    /// The `use` lines that bring nothing of each file, from the last check that found no
+    /// error, with the text it checked: `sg fmt` takes them away (2462, 2464) when the text is
+    /// still that one, and checks nothing again.
+    unused: HashMap<PathBuf, (String, Vec<Span>)>,
 }
 
 type Out = Arc<Mutex<Box<dyn Write + Send>>>;
@@ -155,6 +159,9 @@ pub fn serve(mut input: impl BufRead, output: impl Write + Send + 'static) -> i3
                 let doc = params.get("textDocument");
                 if let (Some(uri), Some(text)) = (doc.get("uri").as_str(), doc.get("text").as_str()) {
                     if let Some(path) = uri_to_path(uri) {
+                        if is_settings(&path) {
+                            publish_settings(&out, uri, text);
+                        }
                         lock(&state).docs.insert(path, Doc { uri: uri.to_string(), text: text.to_string() });
                         let _ = changed.send(());
                     }
@@ -165,6 +172,9 @@ pub fn serve(mut input: impl BufRead, output: impl Write + Send + 'static) -> i3
                 // The whole text comes with each change (`textDocumentSync` 1): the last is kept.
                 let text = params.get("contentChanges").as_array().iter().rev().find_map(|change| change.get("text").as_str());
                 if let (Some(path), Some(text)) = (uri_to_path(uri), text) {
+                    if is_settings(&path) {
+                        publish_settings(&out, uri, text);
+                    }
                     if let Some(doc) = lock(&state).docs.get_mut(&path) {
                         doc.text = text.to_string();
                     }
@@ -173,6 +183,10 @@ pub fn serve(mut input: impl BufRead, output: impl Write + Send + 'static) -> i3
             }
             "textDocument/didClose" => {
                 if let Some(path) = params.get("textDocument").get("uri").as_str().and_then(uri_to_path) {
+                    // What was shown in an `sg.format` goes with it.
+                    if is_settings(&path) {
+                        publish_settings(&out, params.get("textDocument").get("uri").as_str().unwrap_or(""), "");
+                    }
                     lock(&state).docs.remove(&path);
                     let _ = changed.send(());
                 }
@@ -181,6 +195,23 @@ pub fn serve(mut input: impl BufRead, output: impl Write + Send + 'static) -> i3
                 let _ = changed.send(());
             }
             "textDocument/codeAction" => send(&out, &reply(id, code_actions(&state, params))),
+            "textDocument/formatting" | "textDocument/rangeFormatting" => {
+                let lines = (method == "textDocument/rangeFormatting").then(|| {
+                    let range = params.get("range");
+                    let (start, end) = (range.get("start"), range.get("end"));
+                    let first = start.get("line").as_u64().unwrap_or(0) as usize;
+                    let mut last = end.get("line").as_u64().unwrap_or(0) as usize;
+                    // A range that ends at the start of a line leaves that line out.
+                    if end.get("character").as_u64() == Some(0) && last > first {
+                        last -= 1;
+                    }
+                    (first, last)
+                });
+                match format_edits(&state, params, lines) {
+                    Ok(edits) => send(&out, &reply(id, edits)),
+                    Err(message) => send(&out, &error_reply(id, -32803, &message)),
+                }
+            }
             _ if is_request => send(&out, &error_reply(id, -32601, &format!("`{method}` is not served"))),
             _ => {}
         }
@@ -210,14 +241,76 @@ fn capabilities() -> Json {
                 ("positionEncoding", Json::str("utf-16")),
                 ("textDocumentSync", Json::obj(vec![("openClose", Json::Bool(true)), ("change", Json::num(1)), ("save", Json::Bool(true))])),
                 ("codeActionProvider", Json::obj(vec![("codeActionKinds", Json::Arr(vec![Json::str("quickfix")]))])),
+                ("documentFormattingProvider", Json::Bool(true)),
+                ("documentRangeFormattingProvider", Json::Bool(true)),
             ]),
         ),
         ("serverInfo", Json::obj(vec![("name", Json::str("sg")), ("version", Json::str(env!("CARGO_PKG_VERSION")))])),
     ])
 }
 
+/// Whether the file is an `sg.format` (2466).
+fn is_settings(path: &Path) -> bool {
+    path.file_name().is_some_and(|name| name == crate::fmt::FILE)
+}
+
+/// The lines of an `sg.format` that could not be taken, shown in it as warnings (2466).
+fn publish_settings(out: &Out, uri: &str, text: &str) {
+    let (_, warnings) = crate::fmt::parse_settings(text);
+    let lines: Vec<&str> = text.lines().collect();
+    let diagnostics = warnings
+        .iter()
+        .map(|warning| {
+            let line = warning.line.saturating_sub(1) as u64;
+            let width = lines.get(line as usize).map_or(0, |text| text.encode_utf16().count()) as u64;
+            Json::obj(vec![("range", range_json((line, 0, line, width))), ("severity", Json::num(2)), ("source", Json::str("sg fmt")), ("message", Json::str(warning.message.clone()))])
+        })
+        .collect();
+    let params = Json::obj(vec![("uri", Json::str(uri)), ("diagnostics", Json::Arr(diagnostics))]);
+    send(out, &Json::obj(vec![("jsonrpc", Json::str("2.0")), ("method", Json::str("textDocument/publishDiagnostics")), ("params", params)]));
+}
+
+/// The edits that lay out an open file as its `sg.format` says (2462): one for each piece of
+/// lines that changes, whole lines, so that what did not change is not touched. `lines`: only
+/// the pieces that meet these lines.
+fn format_edits(state: &Arc<Mutex<State>>, params: &Json, lines: Option<(usize, usize)>) -> Result<Json, String> {
+    let uri = params.get("textDocument").get("uri").as_str().unwrap_or("");
+    let path = uri_to_path(uri).ok_or_else(|| format!("`{uri}` is not a file"))?;
+    let (text, unused) = {
+        let state = lock(state);
+        let text = match state.docs.get(&path) {
+            Some(doc) => doc.text.clone(),
+            None => std::fs::read_to_string(&path).map_err(|error| format!("cannot read {}: {error}", path.display()))?,
+        };
+        // The `use` lines the last check found, if it checked this text.
+        let unused = state.unused.get(&path).filter(|(checked, _)| *checked == text).map(|(_, spans)| spans.clone()).unwrap_or_default();
+        (text, unused)
+    };
+    let folder = path.parent().map(Path::to_path_buf).unwrap_or_default();
+    let settings = crate::fmt::find_settings(&folder).map_or_else(crate::fmt::Settings::default, |file| crate::fmt::read_settings(&file).0);
+    let pieces = crate::fmt::changed(&text, &settings, &unused).map_err(|diag| diag.shown_msg())?;
+    let starts: Vec<usize> = std::iter::once(0).chain(text.match_indices('\n').map(|(at, _)| at + 1)).collect();
+    let line_count = if text.ends_with('\n') || text.is_empty() { starts.len() - 1 } else { starts.len() };
+    let edits = pieces
+        .into_iter()
+        .filter(|piece| lines.is_none_or(|(first, last)| piece.first <= last && piece.last > first))
+        .map(|piece| {
+            let start = (piece.first as u64, 0);
+            // The end of the file, when its last line has no end.
+            let end = if piece.last >= line_count && !text.ends_with('\n') && !text.is_empty() {
+                let last = line_count - 1;
+                (last as u64, text[starts[last]..].trim_end_matches('\r').encode_utf16().count() as u64)
+            } else {
+                (piece.last as u64, 0)
+            };
+            Json::obj(vec![("range", range_json((start.0, start.1, end.0, end.1))), ("newText", Json::str(piece.text))])
+        })
+        .collect();
+    Ok(Json::Arr(edits))
+}
+
 /// The folder of the program a file belongs to, or the file itself.
-fn program_of(file: &Path) -> PathBuf {
+pub(crate) fn program_of(file: &Path) -> PathBuf {
     let mut folder = file.parent();
     for _ in 0..MAX_UP {
         let Some(dir) = folder else { break };
@@ -236,7 +329,8 @@ fn check_open(state: &Arc<Mutex<State>>, out: &Out) {
         (state.docs.iter().map(|(path, doc)| (path.clone(), doc.text.clone())).collect(), state.docs.iter().map(|(path, doc)| (path.clone(), doc.uri.clone())).collect())
     };
     let mut programs: Vec<(PathBuf, Vec<PathBuf>)> = Vec::new();
-    for path in open.keys() {
+    // An `sg.format` open in the editor is told of as it changes, and is no program.
+    for path in open.keys().filter(|path| !is_settings(path)) {
         let root = program_of(path);
         match programs.iter_mut().find(|(seen, _)| *seen == root) {
             Some((_, files)) => files.push(path.clone()),
@@ -259,6 +353,14 @@ fn check_open(state: &Arc<Mutex<State>>, out: &Out) {
                     // With no error, each `use` that brings no name is shown dimmed, in the files
                     // open in the editor (choice 2256).
                     Ok(unused) => {
+                        let mut found: HashMap<PathBuf, (String, Vec<Span>)> = files.iter().filter_map(|file| open.get(file).map(|text| (file.clone(), (text.clone(), Vec::new())))).collect();
+                        for span in &unused {
+                            let file = sources.file_at(span.start);
+                            if let Some((_, spans)) = found.get_mut(Path::new(&file.path)) {
+                                spans.push(Span::new(span.start - file.start, span.end - file.start));
+                            }
+                        }
+                        lock(state).unused.extend(found);
                         return unused
                             .into_iter()
                             .map(|span| place_of(span, Some(&sources), &fallback, &uri_of))
@@ -266,7 +368,13 @@ fn check_open(state: &Arc<Mutex<State>>, out: &Out) {
                             .map(|(uri, range)| (uri, unused_use(range), None))
                             .collect();
                     }
-                    Err(diag) => (diag, Some(sources)),
+                    Err(diag) => {
+                        let mut locked = lock(state);
+                        for file in files {
+                            locked.unused.remove(file);
+                        }
+                        (diag, Some(sources))
+                    }
                 },
                 Err(message) => (Diag::error(Span::new(0, 0), message), None),
             };

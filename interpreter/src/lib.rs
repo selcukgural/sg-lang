@@ -33,6 +33,7 @@ pub mod names;
 pub mod source;
 pub mod project;
 pub mod fetch;
+pub mod fmt;
 pub mod sha256;
 pub mod opening;
 pub mod json;
@@ -352,9 +353,12 @@ pub fn check_sources(sources: &Sources) -> Result<(), Diag> {
 }
 
 /// Checks a program with its tests, as `check_sources` does, and gives the `use` lines that
-/// brought no name (choice 2256).
+/// brought no name (choice 2256). Only of the files whose tests were checked: a `use` a test
+/// alone needs is used, and the tests of a module read only because the program names it are
+/// left out (`load` without `every_module`).
 pub fn unused_uses(sources: &Sources) -> Result<Vec<diag::Span>, Diag> {
-    on_large_stack(|| check_all(sources, true).map(|prog| check::unused_uses(&prog)))
+    let spans = on_large_stack(|| check_all(sources, true).map(|prog| check::unused_uses(&prog)))?;
+    Ok(spans.into_iter().filter(|span| sources.file_at(span.start).tested).collect())
 }
 
 /// The back end for a program that is one text. `path` names the source file in the panic
@@ -441,7 +445,7 @@ pub fn missing_library(sources: &Sources, tests: bool, library: bool) -> Option<
     })
 }
 
-fn on_large_stack<T: Send>(work: impl FnOnce() -> T + Send) -> T {
+pub(crate) fn on_large_stack<T: Send>(work: impl FnOnce() -> T + Send) -> T {
     on_stack(STACK_BYTES, work)
 }
 

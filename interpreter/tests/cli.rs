@@ -3958,6 +3958,7 @@ fn every_command_answers_help() {
         (&["build", "main.sg", "--release", "-h"][..], "sg-build"),
         (&["emit-c", "--help"][..], "sg-emit-c"),
         (&["lsp", "--help"][..], "sg-lsp"),
+        (&["fmt", "--check", "-h"][..], "sg-fmt"),
         (&["help", "--help"][..], "sg-help"),
         (&["add", "--help"][..], "sg-add"),
         (&["lock", "-h"][..], "sg-add"),
@@ -4122,4 +4123,222 @@ fn link_local_address() -> Option<String> {
         return (host.starts_with("fe80") && host.contains('%')).then_some(host);
     }
     None
+}
+
+/// `sg fmt` with what it is given on its input, the cache in `dir/cache`, where the note of
+/// `removeUnusedUses` was given already.
+fn sg_fed(dir: &Path, words: &[&str], input: &str) -> Output {
+    use std::io::Write;
+    let cache = told_cache(dir);
+    let mut child = Command::new(env!("CARGO_BIN_EXE_sg")).args(words).env("SG_CACHE", cache).current_dir(dir).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    let mut feed = child.stdin.take().unwrap();
+    let input = input.to_string();
+    let writer = std::thread::spawn(move || {
+        let _ = feed.write_all(input.as_bytes());
+    });
+    let out = child.wait_with_output().unwrap();
+    writer.join().unwrap();
+    out
+}
+
+/// A folder of the cache in which the note of `removeUnusedUses` was given already (2469).
+fn told_cache(dir: &Path) -> PathBuf {
+    let cache = dir.join("cache");
+    std::fs::create_dir_all(&cache).unwrap();
+    std::fs::write(cache.join("fmt-told-unused-uses"), "").unwrap();
+    cache
+}
+
+/// `sg` with these words in `dir`, the folder of the cache `cache`.
+fn sg_cached(dir: &Path, cache: &Path, words: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_sg")).args(words).env("SG_CACHE", cache).current_dir(dir).stdin(Stdio::null()).finished()
+}
+
+/// `sg fmt` (choices 2432, 2459, 2460): writes only what changes and names it; `--check` writes
+/// nothing and fails when something would change; a file that does not parse is told with its
+/// place and left as it was while the others are written; folders are gone through but for
+/// hidden ones, `target` and links; a file keeps its permissions.
+#[test]
+fn fmt_writes_what_changes_and_checks() {
+    let dir = work("fmt_writes_what_changes_and_checks");
+    let messy = "void main(){\n  var x=1+2\n    print( x )\n}\n";
+    let tidy = "void main() {\n    var x = 1 + 2\n    print(x)\n}\n";
+    write(&dir, "a.sg", messy);
+    write(&dir, "b.sg", tidy);
+    std::fs::create_dir_all(dir.join("inner")).unwrap();
+    write(&dir, "inner/c.sg", messy);
+    for skipped in [".hidden", "target"] {
+        std::fs::create_dir_all(dir.join(skipped)).unwrap();
+        write(&dir, &format!("{skipped}/d.sg"), messy);
+    }
+    write(&dir, "notes.txt", messy);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(dir.join("a.sg"), std::fs::Permissions::from_mode(0o640)).unwrap();
+        std::os::unix::fs::symlink(dir.join("inner"), dir.join("link")).unwrap();
+    }
+    let (code, out, err) = ran(&sg(&dir, &["fmt", "--check"]));
+    assert_eq!((code, err.as_str()), (1, ""));
+    let named: Vec<&str> = out.lines().collect();
+    assert_eq!(named.len(), 2, "{out}");
+    assert!(named[0].ends_with("a.sg") && named[1].ends_with("c.sg"), "{out}");
+    assert_eq!(std::fs::read_to_string(dir.join("a.sg")).unwrap(), messy);
+    let (code, out, err) = ran(&sg(&dir, &["fmt"]));
+    assert_eq!((code, out.lines().count(), err.as_str()), (0, 2, ""), "{out}");
+    for file in ["a.sg", "b.sg", "inner/c.sg"] {
+        assert_eq!(std::fs::read_to_string(dir.join(file)).unwrap(), tidy, "{file}");
+    }
+    for file in [".hidden/d.sg", "target/d.sg", "notes.txt"] {
+        assert_eq!(std::fs::read_to_string(dir.join(file)).unwrap(), messy, "{file}");
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(dir.join("a.sg")).unwrap().permissions().mode() & 0o777, 0o640);
+    }
+    // Nothing is left beside the files it wrote.
+    let left: Vec<String> = std::fs::read_dir(&dir).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned()).filter(|name| name.ends_with(".fmt")).collect();
+    assert!(left.is_empty(), "{left:?}");
+    assert_eq!(ran(&sg(&dir, &["fmt", "--check", "."])), (0, String::new(), String::new()));
+    // A file that does not parse: told with its place, left as it was; the others are written.
+    let broken = "void main() {\n    print(\n}\n";
+    write(&dir, "broken.sg", broken);
+    write(&dir, "e.sg", messy);
+    let (code, out, err) = ran(&sg(&dir, &["fmt", "broken.sg", "e.sg"]));
+    assert_eq!(code, 1);
+    assert_eq!(out, "e.sg\n");
+    assert!(err.starts_with("error: ") && err.contains("--> broken.sg:"), "{err}");
+    assert_eq!(std::fs::read_to_string(dir.join("broken.sg")).unwrap(), broken);
+    assert_eq!(std::fs::read_to_string(dir.join("e.sg")).unwrap(), tidy);
+    // What is not there, and words it does not take.
+    let (code, _, err) = ran(&sg(&dir, &["fmt", "missing.sg"]));
+    assert_eq!((code, err.as_str()), (1, "error: missing.sg is not there\n"));
+    for words in [&["fmt", "--fast"][..], &["fmt", "--check", "--check"], &["fmt", "-", "a.sg"], &["fmt", "--init", "a.sg"], &["fmt", "--stdin-path", "a.sg"], &["fmt", "--settings"]] {
+        let (code, out, err) = ran(&sg(&dir, words));
+        assert_eq!((code, out.as_str()), (2, ""), "{words:?}");
+        assert!(err.starts_with("usage: sg fmt"), "{words:?}: {err}");
+    }
+}
+
+/// `sg fmt -` (2459): the input written to the output; `--stdin-path` says where the text would
+/// be, for the `sg.format` above it and the `use` lines that bring nothing. CRLF lines come out
+/// as `lineEnd` says, and a text between three quotes keeps its value as its line moves.
+#[test]
+fn fmt_reads_its_input_as_an_editor_gives_it() {
+    let dir = work("fmt_reads_its_input_as_an_editor_gives_it");
+    let messy = "void main(){\r\n        var text = \"\"\"\r\n            one\r\n              two\r\n            \"\"\"\r\n  print(text)\r\n}\r\n";
+    let (code, out, err) = ran(&sg_fed(&dir, &["fmt", "-"], messy));
+    assert_eq!((code, err.as_str()), (0, ""));
+    assert_eq!(out, "void main() {\n    var text = \"\"\"\n        one\n          two\n        \"\"\"\n    print(text)\n}\n");
+    // The value is the same: the program prints the same lines.
+    write(&dir, "before.sg", messy);
+    write(&dir, "after.sg", &out);
+    assert_eq!(ran(&sg(&dir, &["before.sg"])).1, ran(&sg(&dir, &["after.sg"])).1);
+    std::fs::create_dir_all(dir.join("app/tools")).unwrap();
+    write(&dir, "app/sg.format", "lineEnd crlf\nindent 2\nremoveUnusedUses yes\n");
+    write(&dir, "app/tools/tools.sg", "public int twice(int x) {\n  return x * 2\n}\n");
+    write(&dir, "app/main.sg", "");
+    let main = "use tools\nuse missing_but_unchecked\n\nvoid main() {\n    print(1)\n}\n";
+    // `use` of a module that is not there: the program has an error, so no `use` goes.
+    let (code, out, _) = ran(&sg_fed(&dir, &["fmt", "--stdin-path", "app/main.sg", "-"], main));
+    assert_eq!(code, 0);
+    assert_eq!(out, "use missing_but_unchecked\r\nuse tools\r\n\r\nvoid main() {\r\n  print(1)\r\n}\r\n");
+    let main = "use tools\n\nvoid main() {\n    print(1)\n}\n";
+    let (code, out, err) = ran(&sg_fed(&dir, &["fmt", "--stdin-path", "app/main.sg", "-"], main));
+    assert_eq!((code, err.as_str()), (0, ""));
+    assert_eq!(out, "void main() {\r\n  print(1)\r\n}\r\n");
+    // `--settings` names the file of settings; without a path, no `use` is taken away.
+    write(&dir, "tabs.format", "indent tabs\n");
+    let (code, out, _) = ran(&sg_fed(&dir, &["fmt", "--settings", "tabs.format", "-"], main));
+    assert_eq!((code, out.as_str()), (0, "use tools\n\nvoid main() {\n\tprint(1)\n}\n"));
+    // What does not parse: nothing on the output.
+    let (code, out, err) = ran(&sg_fed(&dir, &["fmt", "-"], "void main() {\n    print(\n}\n"));
+    assert_eq!((code, out.as_str()), (1, ""));
+    assert!(err.contains("--> <input>:"), "{err}");
+}
+
+/// `sg.format` (2452, 2452a, 2452b): the nearest above a file, not above a folder with an
+/// `sg.project`; a line that cannot be taken is a warning with its line and keeps the default,
+/// the other lines are taken; `--init` writes every setting at its default, and
+/// `--settings-used` says where each comes from.
+#[test]
+fn fmt_takes_what_sg_format_says() {
+    let dir = work("fmt_takes_what_sg_format_says");
+    write(&dir, "sg.format", "indent 2\nIndent 3\nblankLines 2\nblankLines 0\nspaceAroundOperators maybe\ncommentGap\nfoo yes\n");
+    let messy = "void main() {\n    var x = 1+2  // three\n    var yy = 4 // four\n\n\n\n    print(x)\n}\n";
+    write(&dir, "a.sg", messy);
+    std::fs::create_dir_all(dir.join("package")).unwrap();
+    write(&dir, "package/sg.project", "package example.org/package\n");
+    write(&dir, "package/p.sg", messy);
+    let (code, out, err) = ran(&sg(&dir, &["fmt"]));
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(out.lines().count(), 2);
+    // The file is named from the current folder.
+    let warned: Vec<String> = err.lines().map(String::from).collect();
+    assert_eq!(warned.len(), 5, "{err}");
+    assert_eq!(warned[0], "warning: sg.format:2: there is no setting `Indent`: it is written `indent`");
+    assert_eq!(warned[1], "warning: sg.format:4: `blankLines` is set on line 3 already; this line is left out");
+    assert!(warned[2].contains(":5: `maybe` is not a value of `spaceAroundOperators`"), "{err}");
+    assert!(warned[3].contains(":6: `commentGap` needs a value"), "{err}");
+    assert!(warned[4].contains(":7: there is no setting `foo`; the settings are `indent`, "), "{err}");
+    assert_eq!(std::fs::read_to_string(dir.join("a.sg")).unwrap(), "void main() {\n  var x = 1 + 2  // three\n  var yy = 4     // four\n\n\n  print(x)\n}\n");
+    // The package keeps the layout of no `sg.format`: the defaults.
+    assert_eq!(std::fs::read_to_string(dir.join("package/p.sg")).unwrap(), "void main() {\n    var x = 1 + 2  // three\n    var yy = 4     // four\n\n    print(x)\n}\n");
+    let (code, out, _) = ran(&sg(&dir, &["fmt", "--settings-used", "a.sg"]));
+    assert_eq!(code, 0);
+    assert!(out.lines().any(|line| line.starts_with("indent ") && line.contains(" 2 ") && line.ends_with("  sg.format:1")), "{out}");
+    assert!(out.lines().any(|line| line.starts_with("blankLines ") && line.ends_with("sg.format:3")), "{out}");
+    assert!(out.lines().any(|line| line.starts_with("spaceAroundOperators ") && line.contains("yes") && line.ends_with("default")), "{out}");
+    assert_eq!(out.lines().count(), 13);
+    // `--init` writes the defaults, which are the layout of no file at all.
+    let fresh = dir.join("fresh");
+    std::fs::create_dir_all(&fresh).unwrap();
+    assert_eq!(ran(&sg(&fresh, &["fmt", "--init"])), (0, "wrote sg.format\n".into(), String::new()));
+    let (code, _, err) = ran(&sg(&fresh, &["fmt", "--init"]));
+    assert_eq!((code, err.as_str()), (1, "error: there is an `sg.format` here already\n"));
+    write(&fresh, "a.sg", messy);
+    assert_eq!(ran(&sg(&fresh, &["fmt", "a.sg"])).2, "");
+    assert_eq!(std::fs::read_to_string(fresh.join("a.sg")).unwrap(), std::fs::read_to_string(dir.join("package/p.sg")).unwrap());
+    let (_, out, _) = ran(&sg(&fresh, &["fmt", "--settings-used", "a.sg"]));
+    assert!(out.lines().all(|line| !line.ends_with("default")), "{out}");
+    // A file that is not UTF-8 gives the defaults and says so.
+    let odd = dir.join("odd");
+    std::fs::create_dir_all(&odd).unwrap();
+    std::fs::write(odd.join("sg.format"), [0xff, 0xfe]).unwrap();
+    write(&odd, "a.sg", messy);
+    let (code, _, err) = ran(&sg(&odd, &["fmt", "a.sg"]));
+    assert_eq!(code, 0);
+    assert!(err.contains("sg.format: it is not UTF-8; the defaults are taken"), "{err}");
+}
+
+/// `removeUnusedUses` (2464, 2468, 2469): off unless `sg.format` asks; then a `use` that brings
+/// nothing goes when the program checks, one a test of a module needs stays, and none goes while
+/// the program has an error. That it checks each program is said once on the machine.
+#[test]
+fn fmt_takes_away_a_use_that_brings_nothing() {
+    let dir = work("fmt_takes_away_a_use_that_brings_nothing");
+    let cache = dir.join("cache");
+    for module in ["tools", "other", "third"] {
+        std::fs::create_dir_all(dir.join(module)).unwrap();
+        write(&dir, &format!("{module}/{module}.sg"), &format!("public int {module}One(int x) {{\n    return x\n}}\n"));
+    }
+    write(&dir, "tools/tests.sg", "use third\n\ntest \"third is there\" {\n    assert(thirdOne(1) == 1)\n}\n");
+    let main = "use other  // not used\nuse third\nuse tools\n\nvoid main() {\n    print(toolsOne(1))\n}\n";
+    write(&dir, "main.sg", main);
+    // Off by default: every `use` stays, and nothing is said.
+    assert_eq!(ran(&sg_cached(&dir, &cache, &["fmt", "--check"])), (0, String::new(), String::new()));
+    write(&dir, "sg.format", "removeUnusedUses yes\n");
+    let (code, out, err) = ran(&sg_cached(&dir, &cache, &["fmt"]));
+    assert_eq!(code, 0);
+    assert_eq!(err, "note: removeUnusedUses checks the program of each file it lays out, so a run over many files takes longer; this is said once on this machine\n");
+    assert_eq!(out.trim(), "main.sg");
+    assert_eq!(std::fs::read_to_string(dir.join("main.sg")).unwrap(), "use tools\n\nvoid main() {\n    print(toolsOne(1))\n}\n");
+    assert!(std::fs::read_to_string(dir.join("tools/tests.sg")).unwrap().starts_with("use third\n"));
+    // Said once: not again.
+    write(&dir, "main.sg", main);
+    assert_eq!(ran(&sg_cached(&dir, &cache, &["fmt"])), (0, "main.sg\n".to_string(), String::new()));
+    // With an error, nothing goes.
+    write(&dir, "main.sg", "use other\nuse tools\n\nvoid main() {\n    print(toolsOne(missing))\n}\n");
+    assert_eq!(ran(&sg_cached(&dir, &cache, &["fmt", "--check"])).0, 0);
 }

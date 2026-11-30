@@ -415,3 +415,104 @@ fn shows_a_use_that_brings_no_name_dimmed() {
     assert!(client.diagnostics(&uri).is_empty());
     assert_eq!(client.finish(), 0);
 }
+
+/// The edits of a reply applied to `text`, the last first, as an editor applies them: each
+/// range is of the text before any edit.
+fn apply_all(text: &str, edits: &[Json]) -> String {
+    let mut edits = edits.to_vec();
+    edits.sort_by_key(|edit| std::cmp::Reverse(offset(text, edit.get("range").get("start"))));
+    edits.iter().fold(text.to_string(), |text, edit| apply(&text, edit))
+}
+
+fn format_request(client: &mut Client, uri: &str, range: Option<(u64, u64)>) -> Json {
+    let mut params = vec![("textDocument", Json::obj(vec![("uri", Json::str(uri))])), ("options", Json::obj(vec![("tabSize", Json::num(4)), ("insertSpaces", Json::Bool(true))]))];
+    let method = match range {
+        Some((first, last)) => {
+            let at = |line: u64| Json::obj(vec![("line", Json::num(line as f64)), ("character", Json::num(0))]);
+            params.push(("range", Json::obj(vec![("start", at(first)), ("end", at(last))])));
+            "textDocument/rangeFormatting"
+        }
+        None => "textDocument/formatting",
+    };
+    client.request(method, Json::obj(params))
+}
+
+#[test]
+fn formats_a_file_with_edits_of_whole_lines() {
+    // Choices 2462, 2464 and 2468: the edits lay the text out as `sg fmt` does, each of whole lines,
+    // none for a line that does not change; the `use` that brings nothing goes once the check
+    // has found it, and a range formats only the lines it meets.
+    let dir = folder("format");
+    std::fs::create_dir_all(dir.join("tools")).unwrap();
+    std::fs::write(dir.join("tools").join("tools.sg"), "public int twice(int x) {\n    return x * 2\n}\n").unwrap();
+    std::fs::create_dir_all(dir.join("other")).unwrap();
+    std::fs::write(dir.join("other").join("other.sg"), "public int thrice(int x) {\n    return x * 3\n}\n").unwrap();
+    std::fs::write(dir.join("sg.format"), "indent 2\nremoveUnusedUses yes\n").unwrap();
+    let main = dir.join("main.sg");
+    let text = "use tools\nuse other\n\nvoid main() {\n        var x=twice(2)\n    print(x)\n\n\n    print(x+1)\n}\n";
+    std::fs::write(&main, text).unwrap();
+    let uri = sg::lsp::path_to_uri(&main);
+    let mut client = Client::start();
+    client.open(&uri, text);
+    // The check, which finds the `use` that brings nothing.
+    assert_eq!(client.diagnostics(&uri).len(), 1);
+    let reply = format_request(&mut client, &uri, None);
+    let edits = reply.get("result").as_array().to_vec();
+    let formatted = apply_all(text, &edits);
+    assert_eq!(formatted, "use tools\n\nvoid main() {\n  var x = twice(2)\n  print(x)\n\n  print(x + 1)\n}\n");
+    for edit in &edits {
+        assert_eq!(edit.get("range").get("start").get("character").as_u64(), Some(0), "{edit:?}");
+        assert_eq!(edit.get("range").get("end").get("character").as_u64(), Some(0), "{edit:?}");
+    }
+    // `void main() {`, `}` and the empty line after the `use` lines are left alone.
+    assert!(edits.iter().all(|edit| !matches!(edit.get("range").get("start").get("line").as_u64(), Some(2 | 3 | 9))), "{edits:?}");
+    // Only the lines of the range: the line of `var x` alone.
+    let reply = format_request(&mut client, &uri, Some((4, 5)));
+    assert_eq!(apply_all(text, reply.get("result").as_array()), "use tools\nuse other\n\nvoid main() {\n  var x = twice(2)\n    print(x)\n\n\n    print(x+1)\n}\n");
+    // A text that does not parse is an error, and nothing is changed.
+    client.change(&uri, "void main() {\n    print(\n}\n");
+    let reply = format_request(&mut client, &uri, None);
+    assert!(!reply.get("error").is_null(), "{reply:?}");
+    assert_eq!(client.finish(), 0);
+}
+
+#[test]
+fn shows_what_is_wrong_in_sg_format() {
+    // Choice 2466: each line of an `sg.format` that is not taken is a warning on that line; the
+    // file is no program, and nothing else is shown for it.
+    let dir = folder("settings");
+    let path = dir.join("sg.format");
+    let text = "indent 2\nIndent 3\nsortUses maybe\n";
+    std::fs::write(&path, text).unwrap();
+    let uri = sg::lsp::path_to_uri(&path);
+    let mut client = Client::start();
+    client.open(&uri, text);
+    let found = client.diagnostics(&uri);
+    let lines: Vec<u64> = found.iter().map(|shown| shown.get("range").get("start").get("line").as_u64().unwrap()).collect();
+    assert_eq!(lines, [1, 2], "{found:?}");
+    assert!(found.iter().all(|shown| shown.get("severity").as_u64() == Some(2)));
+    assert!(found[0].get("message").as_str().unwrap().contains("`indent`"), "{found:?}");
+    client.change(&uri, "indent 2\n");
+    assert!(client.diagnostics(&uri).is_empty());
+    assert_eq!(client.finish(), 0);
+}
+
+#[test]
+fn does_not_dim_a_use_a_test_of_a_module_needs() {
+    // The tests of a module read only because the program names it are not checked, so what
+    // their `use` brings is not known, and the `use` is not shown as bringing nothing.
+    let dir = folder("unused_use_in_test");
+    std::fs::create_dir_all(dir.join("tools")).unwrap();
+    std::fs::create_dir_all(dir.join("other")).unwrap();
+    std::fs::write(dir.join("other").join("other.sg"), "public int thrice(int x) {\n    return x * 3\n}\n").unwrap();
+    std::fs::write(dir.join("tools").join("tools.sg"), "public int twice(int x) {\n    return x * 2\n}\n").unwrap();
+    let tests = dir.join("tools").join("tests.sg");
+    let text = "use other\n\ntest \"thrice is three times\" {\n    assert(thrice(2) == 6)\n}\n";
+    std::fs::write(&tests, text).unwrap();
+    std::fs::write(dir.join("main.sg"), "use tools\n\nvoid main() {\n    print(twice(2))\n}\n").unwrap();
+    let uri = sg::lsp::path_to_uri(&tests);
+    let mut client = Client::start();
+    client.open(&uri, text);
+    assert!(client.diagnostics(&uri).is_empty());
+    assert_eq!(client.finish(), 0);
+}

@@ -1,8 +1,8 @@
 public struct Product {
     public readonly string code
     public readonly string name
-    public long price                        // in cents; read and written from outside
-    int quantity                             // no public: only the stock module sees it
+    public long price  // in cents; read and written from outside
+    int quantity       // no public: only the stock module sees it
 
     public Product create(string code, string name, long price) {
         return Product { code = code, name = name, price = price, quantity = 0 }
@@ -13,7 +13,7 @@ public struct Product {
     }
 }
 
-public enum StockError : Formattable, Equatable {    // the variants are visible together with the enum
+public enum StockError : Formattable, Equatable {  // the variants are visible together with the enum
     UnknownProduct(string code)
     NotEnough(string code, int wanted, int available)
 }

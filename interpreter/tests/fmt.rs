@@ -1,0 +1,118 @@
+//! `sg fmt` (choices 2432, 2452-2467): each file of `tests/fmt` laid out with the `sg.format`
+//! beside it (`name.format`, the defaults where there is none) gives `name.out`, which gives
+//! itself again; and every file of SG in the repository that parses, laid out with several
+//! settings, keeps its tokens, its line ends and its comments, and gives itself again.
+//! `UPDATE_GOLDEN=1` writes the `.out` files anew.
+
+use std::path::{Path, PathBuf};
+
+use sg::fmt::{format, parse_settings, Settings};
+
+fn cases() -> Vec<PathBuf> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("fmt");
+    let mut found: Vec<PathBuf> = std::fs::read_dir(&dir).unwrap().map(|entry| entry.unwrap().path()).filter(|path| path.extension().is_some_and(|ext| ext == "sg")).collect();
+    found.sort();
+    found
+}
+
+#[test]
+fn lays_out_each_case_as_its_settings_say() {
+    let update = std::env::var_os("UPDATE_GOLDEN").is_some();
+    let mut wrong = Vec::new();
+    let cases = cases();
+    assert!(cases.len() >= 10);
+    for case in cases {
+        let src = std::fs::read_to_string(&case).unwrap();
+        let settings = match std::fs::read_to_string(case.with_extension("format")) {
+            Ok(text) => {
+                let (settings, warnings) = parse_settings(&text);
+                assert!(warnings.is_empty(), "{}: {warnings:?}", case.display());
+                settings
+            }
+            Err(_) => Settings::default(),
+        };
+        let out = format(&src, &settings, &[]).unwrap_or_else(|diag| panic!("{}: {}", case.display(), diag.msg));
+        assert_eq!(format(&out, &settings, &[]).unwrap(), out, "{}: laid out again, it changes", case.display());
+        let expected = case.with_extension("out");
+        if update {
+            std::fs::write(&expected, &out).unwrap();
+            continue;
+        }
+        match std::fs::read_to_string(&expected) {
+            Ok(text) if text == out => {}
+            Ok(text) => wrong.push(format!("{}:\n--- expected\n{text}\n--- got\n{out}", case.display())),
+            Err(_) => wrong.push(format!("{}: no .out file (UPDATE_GOLDEN=1 writes it)", case.display())),
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The files of SG of the repository: the language's own, the packages, the trials, the
+/// examples and the tests.
+fn every_file() -> Vec<PathBuf> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf();
+    let mut found = Vec::new();
+    let mut folders = vec![root];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).unwrap() {
+            let entry = entry.unwrap();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let kind = entry.file_type().unwrap();
+            if kind.is_dir() && !name.starts_with('.') && name != "target" && name != "node_modules" && name != "zig-out" {
+                folders.push(entry.path());
+            } else if kind.is_file() && name.ends_with(".sg") {
+                found.push(entry.path());
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+#[test]
+fn keeps_every_file_of_the_repository_as_it_was_meant() {
+    let mixes: Vec<Settings> = [
+        "",
+        "indent 2\ncontinuationIndent 2\nspaceAroundOperators no\nspaceInBraces no\nalignComments no\n",
+        "indent tabs\nblankLines 0\nspaceInParens yes\nspaceInBrackets yes\nlineEnd crlf\ncommentGap 1\nsortUses no\n",
+        "indent 8\nblankLines 5\nblankAfterOpen yes\ncontinuationIndent 0\n",
+    ]
+    .iter()
+    .map(|text| parse_settings(text).0)
+    .collect();
+    let files = every_file();
+    assert!(files.len() > 2000, "{}", files.len());
+    let parts: Vec<&[PathBuf]> = files.chunks(files.len().div_ceil(8)).collect();
+    let wrong: Vec<String> = std::thread::scope(|scope| {
+        let workers: Vec<_> = parts
+            .iter()
+            .map(|part| {
+                let mixes = &mixes;
+                std::thread::Builder::new()
+                    .stack_size(64 << 20)
+                    .spawn_scoped(scope, move || {
+                        let mut wrong = Vec::new();
+                        for file in part.iter() {
+                            let Ok(src) = std::fs::read_to_string(file) else { continue };
+                            for settings in mixes {
+                                match format(&src, settings, &[]) {
+                                    Ok(out) => match format(&out, settings, &[]) {
+                                        Ok(again) if again == out => {}
+                                        Ok(_) => wrong.push(format!("{}: laid out again, it changes ({settings:?})", file.display())),
+                                        Err(diag) => wrong.push(format!("{}: laid out again: {} ({settings:?})", file.display(), diag.msg)),
+                                    },
+                                    // A file that does not parse is a test of an error, and left alone.
+                                    Err(diag) if diag.msg.contains("mistake in sg fmt") => wrong.push(format!("{}: {} ({settings:?})", file.display(), diag.msg)),
+                                    Err(_) => break,
+                                }
+                            }
+                        }
+                        wrong
+                    })
+                    .unwrap()
+            })
+            .collect();
+        workers.into_iter().flat_map(|worker| worker.join().unwrap()).collect()
+    });
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

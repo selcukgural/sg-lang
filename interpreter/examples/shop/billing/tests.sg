@@ -10,7 +10,7 @@ test "invoice total and stock change together" {
     try invoice.add(ref warehouse, "K-1", 10)
 
     assert(invoice.total() == 15000)
-    assert(invoice.lines.length() == 1)              // lines is not public, but this is billing
+    assert(invoice.lines.length() == 1)  // lines is not public, but this is billing
     var pen = warehouse.get("K-1") ?? panic("K-1 was added")
-    assert(pen.available() == 90)                    // quantity is not visible from here, the public way is used
+    assert(pen.available() == 90)  // quantity is not visible from here, the public way is used
 }

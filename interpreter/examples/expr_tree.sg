@@ -21,7 +21,7 @@ int apply(read Operator op, int a, int b) {
 }
 
 int eval(read Expr e) {
-    return match e {                     // e is read, so the names in the arms are read too
+    return match e {  // e is read, so the names in the arms are read too
         Number(v) => v
         Negate(operand) => -eval(operand)
         Binary(op, left, right) => {

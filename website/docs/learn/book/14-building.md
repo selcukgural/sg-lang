@@ -1,6 +1,6 @@
 ---
 title: Building programs
-description: Debug and release builds, the C that SG writes, libraries, the three systems, machines without an operating system, and the editor.
+description: Debug and release builds, the C that SG writes, libraries, the three systems, machines without an operating system, laying out the files, and the editor.
 sidebar_position: 14
 ---
 
@@ -228,14 +228,27 @@ memory: 6 block(s) taken, 6 given back
 powering off
 ```
 
+## Laying out the files
+
+`sg fmt` lays out every `.sg` file of the folder it is run in and of the folders inside it: how far in each line
+is, the space between tokens, the empty lines, the comments at the ends of lines, the order of the `use` lines,
+and, when `removeUnusedUses yes` asks, a `use` that brings no name, which goes. It never splits or joins a line, since a line end ends a statement.
+The layout is the one of the language's own files unless an `sg.format` above the files says otherwise, with
+lines such as `indent 2` or `spaceAroundOperators no`; `sg fmt --init` writes one with every setting and what it
+does. `sg fmt --check` changes nothing and fails when a file would change, for a check before a commit or in CI.
+The settings, and what each does, are on its page: `sg help sg-fmt`, or `sg fmt --help`.
+
 ## The editor
 
 `sg lsp` is the language server an editor starts. As you type, it shows the first error of the program the file
 belongs to, with its notes, its hint and a link to the second place it names, and reads what the editor has not
 saved. Some hints are fixes applied with one click: a conversion `(int)x`, `.clone()` of a text that is only
-borrowed, `_ = ` before a value dropped on purpose, and a missing `use`. The extension for VS Code
-(`editors/vscode`) brings colours, brackets, comments and indentation, and starts `sg lsp`; how to install it is
-in [Install](../install.md). Another editor starts `sg lsp` the same way, with `--stdio` if its client adds it.
+borrowed, `_ = ` before a value dropped on purpose, and a missing `use`. Asked to format a file, or the lines
+picked, it lays them out as `sg fmt` does, with the same `sg.format`. The extension for VS Code
+(`editors/vscode`) brings colours, brackets, comments and indentation, starts `sg lsp`, and is the formatter of
+`.sg` files, so formatting on save works once `editor.formatOnSave` is on; how to install it is in
+[Install](../install.md). Another editor starts `sg lsp` the same way, with `--stdio` if its client adds it, or
+runs `sg fmt --stdin-path file.sg -` to lay out what it holds.
 
 ## Help
 

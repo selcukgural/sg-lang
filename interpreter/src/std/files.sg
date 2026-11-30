@@ -206,7 +206,7 @@ struct FileLock {
         var pause = 1
         while true {
             if token.isCancelled() {
-                return Error(IoError.Cancelled(Cancelled { }))
+                return Error(IoError.Cancelled(Cancelled {}))
             }
             var got = false
             if together {
@@ -245,7 +245,7 @@ struct FileLock {
         var pause = 1
         while true {
             if token.isCancelled() {
-                return Error(IoError.Cancelled(Cancelled { }))
+                return Error(IoError.Cancelled(Cancelled {}))
             }
             var got = false
             if together {

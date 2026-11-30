@@ -1,7 +1,7 @@
 // The program of the "Stock and invoice" example: three folders, three modules.
 // Run it with `sg examples/shop/main.sg`, its tests with `sg test examples/shop`.
-use stock
 use billing
+use stock
 
 Result<void, StockError> main() {
     var warehouse = Warehouse()
@@ -13,8 +13,8 @@ Result<void, StockError> main() {
     var invoice = Invoice("ada")
     try invoice.add(ref warehouse, "K-1", 10)
     try invoice.add(ref warehouse, "D-1", 2)
-    print($"{invoice.customer}: {invoice.total()} cents")    // ada: 23000 cents
+    print($"{invoice.customer}: {invoice.total()} cents")  // ada: 23000 cents
 
-    try invoice.add(ref warehouse, "D-1", 50)                // NotEnough("D-1", 50, 18), exit code 1
+    try invoice.add(ref warehouse, "D-1", 50)  // NotEnough("D-1", 50, 18), exit code 1
     return Ok()
 }

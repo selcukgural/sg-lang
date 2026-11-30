@@ -171,7 +171,6 @@ void undo(ref List<byte> list, nint length) {
     }
 }
 
-
 public struct Base64 {
     // The bytes in the standard alphabet (`+` and `/`), padded with `=` to a multiple of four.
     public string encode(read byte[] data) {

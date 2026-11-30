@@ -112,7 +112,7 @@ pub struct Token {
 
 impl Tok {
     /// A line ending with this token continues on the next line.
-    fn continues_line(&self) -> bool {
+    pub fn continues_line(&self) -> bool {
         matches!(
             self,
             Tok::Comma

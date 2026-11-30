@@ -1,8 +1,8 @@
 ---
 name: sg lsp
 kind: command
-summary: The language server an editor starts: the first error as you type, and fixes applied with one click.
-see: sg, sg help, sg emit-c, sg test, use
+summary: The language server an editor starts: the first error as you type, fixes applied with one click, and the file laid out as sg fmt lays it out.
+see: sg, sg help, sg fmt, sg emit-c, sg test, use
 learn: ../docs/learn/book/14-building.md#the-editor
 ---
 
@@ -38,11 +38,20 @@ conversion, `(int)seats`; `.clone()` of a text that is only borrowed; `_ = ` bef
 and a missing `use`. There is no hover, no going to a definition and no completion: such a request gets the
 error `-32601` and its name.
 
+The editor can ask for a file to be laid out, the whole of it or the lines picked, and the server answers with
+what `sg fmt` would write, with the settings of the `sg.format` above the file: an edit for each run of lines
+that changes, whole lines, and none for a line that stays, so the cursor and what the editor marks on the other
+lines stay where they are. With `removeUnusedUses yes`, a `use` that brings no name goes when the last check
+of the text found it, and stays when the text changed since; laying out checks nothing again. A text that does not parse is answered with an
+error, and nothing changes. An `sg.format` open in the editor is read as it is written, and each line of it that
+cannot be taken is shown as a warning on that line.
+
 The packages of the program are read from the cache, as `sg add` and the lock left them. The server fetches
 nothing: a package that is not in the cache is an error in the editor, and running the program, `sg main.sg`, fetches it.
 
 It says it counts the columns of a line in UTF-16, as the protocol does by default; that each change sends the
-whole text; that it wants to know when a file is opened, closed and saved; and that it gives quick fixes. A
+whole text; that it wants to know when a file is opened, closed and saved; that it gives quick fixes; and that
+it lays out a file and lines of one. A
 header line takes at most 8 KB and a message at most 64 MB; a `Content-Length` past that, or one too long for a
 number, is told as a message too large. The exit code is 0 when the editor asked to
 `shutdown` and then to `exit`, and 1 when the input ends before that or a message cannot be read, which is
@@ -92,8 +101,8 @@ done < "$1"
 $ cd talk
 $ sh frame.sh session.txt | sg lsp > replies.txt; echo $?
 0
-$ grep -o '"capabilities":{[^}]*{[^}]*}[^}]*{[^}]*}}' replies.txt
-"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1,"save":true},"codeActionProvider":{"codeActionKinds":["quickfix"]}}
+$ grep -o '"capabilities":{[^}]*{[^}]*}[^}]*{[^}]*}[^}]*}' replies.txt
+"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1,"save":true},"codeActionProvider":{"codeActionKinds":["quickfix"]},"documentFormattingProvider":true,"documentRangeFormattingProvider":true}
 $ tr -d '\r' < replies.txt | sed 's/Content-Length: [0-9]*$//' | grep . | grep -v '"id":1,'
 {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///home/ada/seats/main.sg","diagnostics":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"severity":1,"source":"sg","message":"expected `int`, found `long`\nhint: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build"}]}}
 {"jsonrpc":"2.0","id":2,"result":[{"title":"sg: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build","kind":"quickfix","diagnostics":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"severity":1,"source":"sg","message":"expected `int`, found `long`\nhint: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build"}],"isPreferred":true,"edit":{"changes":{"file:///home/ada/seats/main.sg":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"newText":"(int)seats"}]}}}]}

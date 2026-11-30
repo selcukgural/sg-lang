@@ -71,6 +71,11 @@ jobs:
           ulimit -a
       - name: Tests
         run: cargo test --release
+      # The files of the repository in the layout of `sg fmt` with its defaults (choice 2461): the
+      # language's own, the packages, the trials, the examples and the benches. Only here: on
+      # Windows a checkout may end lines with CRLF.
+      - name: Layout
+        run: ./target/release/sg fmt --check src/std ../packages ../trials examples bench
       # A client whose local ports run out (choice 1751 i): the range narrowed to 100 ports after
       # the other tests, which it would starve, and the one test alone.
       - name: Out of local ports

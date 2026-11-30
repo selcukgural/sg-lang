@@ -34,9 +34,9 @@ extern "z", "zlib", "libz" {
 // is closed (`Closable`).
 public struct Deflater : Disposable, Closable {
     raw ZStream stream
-    raw byte input      // what zlib reads, 64 KB at a time
-    raw byte output     // what zlib writes into, 64 KB at a time
-    List<byte> packed   // compressed, not yet taken
+    raw byte input     // what zlib reads, 64 KB at a time
+    raw byte output    // what zlib writes into, 64 KB at a time
+    List<byte> packed  // compressed, not yet taken
     bool ended
 
     // A stream compressed at a level from 0 (stored as it is) to 9 (smallest); zlib's own

@@ -65,7 +65,7 @@ test "indexOf returns null for an unknown code" {
 }
 
 test "received goods are added to stock" {
-    var warehouse = try penStock(100)                // an error here fails the test and is printed
+    var warehouse = try penStock(100)  // an error here fails the test and is printed
     try warehouse.receive("K-1", 20)
     assert(warehouse.products[0].quantity == 120)
 }

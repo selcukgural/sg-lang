@@ -19,11 +19,11 @@ public struct Stack {
     }
 
     public int? pop(ref this) {
-        var node = try this.top.take()      // an empty stack: `try` returns null
-        this.top = node.next        // `node` is owned, so its field can move out
+        var node = try this.top.take()  // an empty stack: `try` returns null
+        this.top = node.next            // `node` is owned, so its field can move out
         this.count -= 1
         return node.value
-    }                               // the node is freed here
+    }  // the node is freed here
 
     public int? peek(read this) {
         var top = read this.top
@@ -56,7 +56,7 @@ void fill(ref Stack stack, int n) {
 }
 
 void main() {
-    var stack = Stack()             // short for Stack.create()
+    var stack = Stack()  // short for Stack.create()
     print(stack.isEmpty())
     stack.push(1)
     stack.push(2)

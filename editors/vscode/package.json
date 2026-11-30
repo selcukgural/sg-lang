@@ -1,7 +1,7 @@
 {
   "name": "sg-lang",
   "displayName": "SG",
-  "description": "The SG language: colours, brackets, comments and indentation, and the errors of `sg lsp` as you type, with fixes.",
+  "description": "The SG language: colours, brackets, comments and indentation, the errors of `sg lsp` as you type, with fixes, and files laid out as `sg fmt` lays them out.",
   "version": "0.0.1",
   "publisher": "sg-lang",
   "license": "(MIT OR Apache-2.0)",
@@ -17,7 +17,8 @@
   ],
   "main": "./extension.js",
   "activationEvents": [
-    "onLanguage:sg"
+    "onLanguage:sg",
+    "onLanguage:sg-format"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -40,6 +41,16 @@
           ".sg"
         ],
         "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "sg-format",
+        "aliases": [
+          "SG layout settings"
+        ],
+        "filenames": [
+          "sg.format"
+        ],
+        "configuration": "./sg-format-configuration.json"
       }
     ],
     "grammars": [
@@ -47,8 +58,18 @@
         "language": "sg",
         "scopeName": "source.sg",
         "path": "./syntaxes/sg.tmLanguage.json"
+      },
+      {
+        "language": "sg-format",
+        "scopeName": "source.sg-format",
+        "path": "./syntaxes/sg-format.tmLanguage.json"
       }
     ],
+    "configurationDefaults": {
+      "[sg]": {
+        "editor.defaultFormatter": "sg-lang.sg-lang"
+      }
+    },
     "configuration": {
       "title": "SG",
       "properties": {
