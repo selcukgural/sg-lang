@@ -35,6 +35,19 @@ impl Client {
 
     /// The server started with these words.
     fn start_as(variables: &[(&str, &Path)], words: &[&str]) -> Client {
+        Client::start_told(variables, words, Json::obj(vec![]))
+    }
+
+    /// The server, told that the editor asks for the edit of a code action only when one is
+    /// chosen (`codeAction/resolve`).
+    fn start_resolving() -> Client {
+        let properties = Json::obj(vec![("properties", Json::Arr(vec![Json::str("edit")]))]);
+        let capabilities = Json::obj(vec![("textDocument", Json::obj(vec![("codeAction", Json::obj(vec![("resolveSupport", properties)]))]))]);
+        Client::start_told(&[], &["lsp"], Json::obj(vec![("capabilities", capabilities)]))
+    }
+
+    /// The server started with these words and told what the editor can do.
+    fn start_told(variables: &[(&str, &Path)], words: &[&str], initialize: Json) -> Client {
         let mut command = Command::new(env!("CARGO_BIN_EXE_sg"));
         for (name, value) in variables {
             command.env(name, value);
@@ -58,7 +71,7 @@ impl Client {
             });
         }
         let mut client = Client { child, done, input, output, next_id: 1 };
-        let reply = client.request("initialize", Json::obj(vec![]));
+        let reply = client.request("initialize", initialize);
         assert_eq!(reply.get("result").get("capabilities").get("positionEncoding").as_str(), Some("utf-16"));
         client.notify("initialized", Json::obj(vec![]));
         client
@@ -1358,5 +1371,246 @@ fn checks_the_sources_of_the_language_own_module_as_the_module() {
     let mut client = Client::start();
     client.open(&uri, &signals);
     assert!(client.diagnostics(&uri).iter().any(|found| found.get("message").as_str().is_some_and(|message| message.contains("`System`"))));
+    assert_eq!(client.finish(), 0);
+}
+
+impl Client {
+    /// The places the server gives for the `nth` time `word` is written: each file, and the
+    /// line and the columns there.
+    fn places(&mut self, method: &str, uri: &str, text: &str, word: &str, nth: usize, with_declaration: bool) -> Vec<(String, u64, u64, u64)> {
+        let mut params = vec![("textDocument", Json::obj(vec![("uri", Json::str(uri))])), ("position", place(text, word, nth, 0))];
+        params.push(("context", Json::obj(vec![("includeDeclaration", Json::Bool(with_declaration))])));
+        let reply = self.request(method, Json::obj(params));
+        assert!(reply.get("error").is_null(), "{method}: {reply:?}");
+        let mut found: Vec<(String, u64, u64, u64)> = reply
+            .get("result")
+            .as_array()
+            .iter()
+            .map(|place| {
+                let (start, end) = (place.get("range").get("start"), place.get("range").get("end"));
+                (place.get("uri").as_str().unwrap_or(uri).to_string(), start.get("line").as_u64().unwrap(), start.get("character").as_u64().unwrap(), end.get("character").as_u64().unwrap())
+            })
+            .collect();
+        found.sort();
+        found
+    }
+
+    /// Asks to rename the `nth` time `word` is written to `to`: the edit, or why not.
+    fn rename(&mut self, uri: &str, text: &str, word: &str, nth: usize, to: &str) -> Result<Json, String> {
+        let params = Json::obj(vec![("textDocument", Json::obj(vec![("uri", Json::str(uri))])), ("position", place(text, word, nth, 0)), ("newName", Json::str(to))]);
+        let reply = self.request("textDocument/rename", params);
+        match reply.get("error").is_null() {
+            true => Ok(reply.get("result").clone()),
+            false => Err(reply.get("error").get("message").as_str().unwrap_or("").to_string()),
+        }
+    }
+
+    /// The code actions on the lines of `diagnostic`.
+    fn actions(&mut self, uri: &str, diagnostic: &Json) -> Vec<Json> {
+        let params = Json::obj(vec![
+            ("textDocument", Json::obj(vec![("uri", Json::str(uri))])),
+            ("range", diagnostic.get("range").clone()),
+            ("context", Json::obj(vec![("diagnostics", Json::Arr(vec![diagnostic.clone()]))])),
+        ]);
+        let reply = self.request("textDocument/codeAction", params);
+        reply.get("result").as_array().to_vec()
+    }
+}
+
+/// Makes the edits of a rename in the files they name, on the disk, and gives each file's new
+/// text by its URI.
+fn make_edit(edit: &Json) -> Vec<(String, String)> {
+    let Json::Obj(changes) = edit.get("changes").clone() else { panic!("no changes: {edit:?}") };
+    changes
+        .into_iter()
+        .map(|(uri, edits)| {
+            let path = sg::lsp::uri_to_path(&uri).unwrap();
+            let text = apply_all(&std::fs::read_to_string(&path).unwrap(), edits.as_array());
+            std::fs::write(&path, &text).unwrap();
+            (uri, text)
+        })
+        .collect()
+}
+
+/// The places a name is written with the meaning it has, across the files of the program, and
+/// in the file the cursor is in.
+#[test]
+fn finds_every_place_a_name_is_written() {
+    let (_, uri, module_uri) = kinds("finds_every_place");
+    let mut client = Client::start();
+    client.open(&uri, KINDS);
+    assert!(client.diagnostics(&uri).is_empty());
+    let line_column = |word: &str, nth: usize| {
+        let at = KINDS.match_indices(word).nth(nth).unwrap().0;
+        (KINDS[..at].matches('\n').count() as u64, (at - KINDS[..at].rfind('\n').map_or(0, |end| end + 1)) as u64)
+    };
+    let at = |word: &str, nth: usize, name: &str| {
+        let (line, column) = line_column(word, nth);
+        let column = column + word.find(name).unwrap() as u64;
+        (uri.clone(), line, column, column + name.len() as u64)
+    };
+    // A variable, from where it is used: where it is declared and each use.
+    assert_eq!(client.places("textDocument/references", &uri, KINDS, "point", 1, true), vec![at("var point", 0, "point"), at("point.sum", 0, "point")]);
+    // Without the declaration.
+    assert_eq!(client.places("textDocument/references", &uri, KINDS, "point", 0, false), vec![at("point.sum", 0, "point")]);
+    // A const, a field written after a value and in a value that is built.
+    assert_eq!(client.places("textDocument/references", &uri, KINDS, "Limit", 0, true), vec![at("Limit = 3", 0, "Limit"), at("Limit + 1", 0, "Limit"), at("Limit\n", 0, "Limit")]);
+    assert_eq!(client.places("textDocument/references", &uri, KINDS, "x +", 0, true), vec![at("int x", 0, "x"), at("x +", 0, "x"), at("x = 1", 0, "x")]);
+    // A function of a module: its declaration in the module's file, which is not open.
+    assert_eq!(client.places("textDocument/references", &uri, KINDS, "twice", 0, true), vec![at("twice", 0, "twice"), (module_uri.clone(), 0, 11, 16)]);
+    assert_eq!(client.places("textDocument/references", &uri, KINDS, "twice", 0, false), vec![at("twice", 0, "twice")]);
+    // A variant where a value is built and in a pattern; a module.
+    assert_eq!(client.places("textDocument/references", &uri, KINDS, "Circle", 2, true), vec![at("Circle(int", 0, "Circle"), at("Circle(r)", 0, "Circle"), at("Circle(2)", 0, "Circle")]);
+    assert_eq!(client.places("textDocument/references", &uri, KINDS, "tools", 0, true), vec![at("tools", 0, "tools")]);
+    // The places in the file, to be shown alike.
+    assert_eq!(client.places("textDocument/documentHighlight", &uri, KINDS, "Limit", 1, true), vec![at("Limit = 3", 0, "Limit"), at("Limit + 1", 0, "Limit"), at("Limit\n", 0, "Limit")]);
+    // A word of the language, a place with no name: nothing.
+    assert!(client.places("textDocument/references", &uri, KINDS, "void", 0, true).is_empty());
+    assert!(client.places("textDocument/documentHighlight", &uri, KINDS, "= 3", 0, true).is_empty());
+    assert_eq!(client.finish(), 0);
+}
+
+/// A rename edits every place the program writes the name, also in a file that is not open,
+/// and leaves a program that checks (choice 2482).
+#[test]
+fn renames_a_name_everywhere_the_program_writes_it() {
+    let (dir, uri, module_uri) = kinds("renames_a_name");
+    let mut client = Client::start();
+    client.open(&uri, KINDS);
+    assert!(client.diagnostics(&uri).is_empty());
+    // What is renamed, and how it is written now.
+    let params = Json::obj(vec![("textDocument", Json::obj(vec![("uri", Json::str(&uri))])), ("position", place(KINDS, "Limit", 2, 2))]);
+    let prepared = client.request("textDocument/prepareRename", params).get("result").clone();
+    assert_eq!(prepared.get("placeholder").as_str(), Some("Limit"));
+    assert_eq!(&KINDS[offset(KINDS, prepared.get("range").get("start"))..offset(KINDS, prepared.get("range").get("end"))], "Limit");
+    // A function of a module, from where it is used: both files are edited.
+    let edit = client.rename(&uri, KINDS, "twice", 0, "double").unwrap();
+    let texts = make_edit(&edit);
+    assert_eq!(texts.len(), 2, "{texts:?}");
+    assert!(texts.iter().any(|(edited, text)| *edited == module_uri && text.starts_with("public int double(int x)")), "{texts:?}");
+    let renamed = texts.iter().find(|(edited, _)| *edited == uri).unwrap().1.clone();
+    assert!(renamed.contains("+ double(2)") && !renamed.contains("twice"), "{renamed}");
+    assert_eq!(checks(&dir), Ok(()));
+    // A field, a variant, a parameter, a type: each checks after.
+    client.change(&uri, &renamed);
+    assert!(client.diagnostics(&uri).is_empty());
+    let mut text = renamed;
+    for (word, nth, to) in [("x +", 0, "across"), ("Circle", 0, "Round"), ("shape", 0, "form"), ("Point", 0, "Spot"), ("Count", 0, "Number"), ("r)", 0, "radius")] {
+        let edit = client.rename(&uri, &text, word, nth, to).unwrap_or_else(|why| panic!("`{word}` to `{to}`: {why}"));
+        text = make_edit(&edit).into_iter().find(|(edited, _)| *edited == uri).unwrap().1;
+        assert_eq!(checks(&dir), Ok(()), "`{word}` to `{to}`:\n{text}");
+        client.change(&uri, &text);
+        assert!(client.diagnostics(&uri).is_empty(), "`{word}` to `{to}`");
+    }
+    assert!(text.contains("struct Spot {\n    int across") && text.contains("this.across + this.y") && text.contains("Spot { across = 1"), "{text}");
+    assert!(text.contains("Round(radius) => return radius * radius") && text.contains("read Shape form") && text.contains("Number total"), "{text}");
+    // A name another already has where it is used, or that is no name: refused with why.
+    let refused = |client: &mut Client, word: &str, nth: usize, to: &str| client.rename(&uri, &text, word, nth, to).expect_err(&format!("`{word}` to `{to}` is refused"));
+    assert!(refused(&mut client, "Limit", 0, "Base").contains("would not check"));
+    assert!(refused(&mut client, "point", 0, "total").contains("would not check"));
+    assert!(refused(&mut client, "point", 0, "return").contains("not a name"));
+    assert!(refused(&mut client, "point", 0, "two words").contains("not a name"));
+    // What the program does not declare, or that is called by its name.
+    assert!(client.rename(&uri, &text, "print", 0, "show").is_err());
+    assert!(refused(&mut client, "tools", 0, "helpers").contains("module"));
+    assert!(refused(&mut client, "this.across", 0, "self").contains("`this`"));
+    assert!(refused(&mut client, "main", 0, "start").contains("`main`"));
+    // A program with a mistake is not renamed.
+    let wrong = text.replace("print($", "print(missing, $");
+    client.change(&uri, &wrong);
+    assert!(!client.diagnostics(&uri).is_empty());
+    assert!(client.rename(&uri, &wrong, "point", 0, "spot").unwrap_err().contains("mistake"));
+    assert_eq!(client.finish(), 0);
+}
+
+/// What C knows by its name, and the methods the language calls by theirs, are not renamed.
+#[test]
+fn does_not_rename_what_is_called_by_its_name() {
+    let dir = folder("does_not_rename_c");
+    let text = "extern {\n    nuint strlen(read CString text)\n}\n\nstruct Version : Comparable {\n    int number\n\n    int compare(read this, read Version other) {\n        return this.number - other.number\n    }\n\n    int next(read this) {\n        return this.number + 1\n    }\n}\n\nvoid main() {\n    var one = Version { number = 1 }\n    var two = Version { number = 2 }\n    print(one.next())\n    print(one < two)\n}\n";
+    let path = dir.join("main.sg");
+    std::fs::write(&path, text).unwrap();
+    let uri = sg::lsp::path_to_uri(&path);
+    let mut client = Client::start();
+    client.open(&uri, text);
+    assert_eq!(client.diagnostics(&uri), Vec::<Json>::new());
+    assert!(client.rename(&uri, text, "strlen", 0, "length").unwrap_err().contains("C"));
+    assert!(client.rename(&uri, text, "compare", 0, "order").unwrap_err().contains("calls `compare`"));
+    assert!(client.rename(&uri, text, "next", 0, "equals").unwrap_err().contains("calls a method named `equals`"));
+    assert!(client.rename(&uri, text, "next", 0, "following").is_ok());
+    assert_eq!(client.finish(), 0);
+}
+
+/// A name against the naming rule has a fix that renames it as the rule writes it, everywhere
+/// the program writes it; the file and the program have one that renames every such name, and
+/// leaves out a name whose rename would not check (choice 2485).
+#[test]
+fn renames_a_name_against_the_naming_rule() {
+    let dir = folder("renames_by_the_rule");
+    std::fs::create_dir_all(dir.join("tools")).unwrap();
+    std::fs::write(dir.join("tools").join("math.sg"), "public int add_one(int x) {\n    return x + 1\n}\n").unwrap();
+    let text = "use tools\n\nint read_line(int max_size) {\n    return max_size\n}\n\nvoid main() {\n    var my_count = read_line(2)\n    var myTotal = add_one(my_count)\n    var my_total = 1\n    print(my_count + myTotal + my_total)\n}\n";
+    let path = dir.join("main.sg");
+    std::fs::write(&path, text).unwrap();
+    let uri = sg::lsp::path_to_uri(&path);
+    let mut client = Client::start();
+    client.open(&uri, text);
+    let found = client.diagnostics(&uri);
+    assert_eq!(found.len(), 4, "{found:?}");
+    // One name: renamed where it is declared and where it is used.
+    let actions = client.actions(&uri, &found[0]);
+    let titles: Vec<&str> = actions.iter().filter_map(|action| action.get("title").as_str()).collect();
+    assert_eq!(titles, ["sg: rename `read_line` to `readLine`", "sg: rename `max_size` to `maxSize`", "sg: rename every name of this file against the naming rule", "sg: rename every name of the program against the naming rule"]);
+    let texts = make_edit(actions[0].get("edit"));
+    assert_eq!(texts.len(), 1);
+    assert!(texts[0].1.contains("int readLine(int max_size)") && texts[0].1.contains("= readLine(2)"), "{}", texts[0].1);
+    assert_eq!(checks(&dir), Ok(()));
+    // Every name of the file: `my_total` would be `myTotal`, which the function has: left as it is.
+    let text = texts[0].1.clone();
+    let found = client.diagnostics_after(&uri, &text);
+    assert_eq!(found.len(), 3, "{found:?}");
+    let actions = client.actions(&uri, &found[0]);
+    let every = actions.iter().find(|action| action.get("title").as_str() == Some("sg: rename every name of this file against the naming rule")).expect("the file's");
+    let texts = make_edit(every.get("edit"));
+    assert!(texts[0].1.contains("int readLine(int maxSize) {\n    return maxSize") && texts[0].1.contains("var myCount = readLine(2)") && texts[0].1.contains("var my_total = 1"), "{}", texts[0].1);
+    assert_eq!(checks(&dir), Ok(()));
+    // The program: the module's function too, with the file that uses it.
+    std::fs::write(&path, &text).unwrap();
+    let found = client.diagnostics_after(&uri, &text);
+    let actions = client.actions(&uri, &found[0]);
+    let every = actions.iter().find(|action| action.get("title").as_str() == Some("sg: rename every name of the program against the naming rule")).expect("the program's");
+    let texts = make_edit(every.get("edit"));
+    assert_eq!(texts.len(), 2, "{texts:?}");
+    assert!(texts.iter().any(|(_, text)| text.starts_with("public int addOne(int x)")), "{texts:?}");
+    assert!(texts.iter().any(|(_, text)| text.contains("var myTotal = addOne(myCount)")), "{texts:?}");
+    assert_eq!(checks(&dir), Ok(()));
+    assert_eq!(client.finish(), 0);
+}
+
+/// An editor that asks for the edit of an action only when it is chosen gets the renames by the
+/// naming rule without it, and the edit when it asks.
+#[test]
+fn makes_a_rename_by_the_rule_when_it_is_chosen() {
+    let dir = folder("renames_when_chosen");
+    let text = "int read_line(int max_size) {\n    return max_size\n}\n\nvoid main() {\n    print(read_line(2))\n}\n";
+    let path = dir.join("main.sg");
+    std::fs::write(&path, text).unwrap();
+    let uri = sg::lsp::path_to_uri(&path);
+    let mut client = Client::start_resolving();
+    client.open(&uri, text);
+    let found = client.diagnostics(&uri);
+    assert_eq!(found.len(), 2, "{found:?}");
+    let actions = client.actions(&uri, &found[0]);
+    assert!(actions.iter().all(|action| action.get("edit").is_null()), "{actions:?}");
+    let reply = client.request("codeAction/resolve", actions[0].clone());
+    assert!(reply.get("error").is_null(), "{reply:?}");
+    let texts = make_edit(reply.get("result").get("edit"));
+    assert_eq!(texts[0].1, "int readLine(int max_size) {\n    return max_size\n}\n\nvoid main() {\n    print(readLine(2))\n}\n");
+    assert_eq!(checks(&dir), Ok(()));
+    // Asked again of a text where it is no longer: refused.
+    client.change(&uri, &texts[0].1);
+    let _ = client.diagnostics(&uri);
+    let reply = client.request("codeAction/resolve", actions[0].clone());
+    assert!(!reply.get("error").is_null(), "{reply:?}");
     assert_eq!(client.finish(), 0);
 }

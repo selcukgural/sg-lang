@@ -23,6 +23,7 @@ pub mod parser;
 pub mod quiet;
 pub mod raw;
 pub mod reach;
+pub mod rename;
 pub mod root;
 pub mod shortest;
 #[cfg(unix)]
