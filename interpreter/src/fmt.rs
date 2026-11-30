@@ -986,8 +986,8 @@ fn line_column(src: &str, offset: usize) -> (usize, usize) {
 /// the program at `root` (2464). Nothing when the program has an error: what a `use` brings is
 /// known only of a program that checks.
 fn unused_of(root: &Path, open: &std::collections::HashMap<PathBuf, String>) -> Vec<(PathBuf, Span)> {
-    // Every module of a folder, with its tests: a `use` a test alone needs is used.
-    let Ok(sources) = crate::source::load_over(root, root.is_dir(), open) else { return Vec::new() };
+    // Every module of a program's folder, with its tests: a `use` a test alone needs is used.
+    let Ok(sources) = crate::source::load_over(root, crate::lsp::reads_every_module(root), open) else { return Vec::new() };
     let Ok(spans) = crate::unused_uses(&sources) else { return Vec::new() };
     spans
         .into_iter()
