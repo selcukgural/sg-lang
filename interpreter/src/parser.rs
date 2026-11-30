@@ -28,7 +28,7 @@ pub fn parse_files(src: &str, files: &[FileIn]) -> Res<Program> {
     let mut program = Program { structs: Vec::new(), enums: Vec::new(), funcs: Vec::new(), tests: Vec::new(), aliases: Vec::new(), files: Vec::new(), plain: Default::default(), foreign: Default::default(), cvars: Vec::new(), cvar_types: Default::default(), blocks: Vec::new(), exported: Default::default(), variadic: Default::default(), library: false, freestanding: false, other_machine: false, left_out: Default::default(), lib_dirs: Vec::new(), home: None, consts: Vec::new(), const_values: Default::default(), embeds: Vec::new(), sizes: Default::default(), statics: Vec::new(), value_layouts: Default::default(), windows: Default::default() };
     for (start, end, module, map) in files {
         let toks = lex(src, Span::new(*start, *end), false)?;
-        let mut parser = Parser { src, map: map.clone(), toks, i: 0, struct_literals: true, condition: false, visible: Vec::new(), embed_base: program.embeds.len(), embeds: Vec::new(), in_text: false, consts_found: Vec::new(), in_const: false, visible_statics: Vec::new(), statics_found: Vec::new(), depth: 0, declaring: None, roles: Vec::new(), names: Vec::new() };
+        let mut parser = Parser { embed_base: program.embeds.len(), ..Parser::new(src, map.clone(), toks) };
         let (structs, enums, funcs, aliases) = (program.structs.len(), program.enums.len(), program.funcs.len(), program.aliases.len());
         let (cvars, blocks, consts, statics) = (program.cvars.len(), program.blocks.len(), program.consts.len(), program.statics.len());
         let uses = parser.file(&mut program)?;
@@ -167,13 +167,19 @@ pub struct Marked {
 pub fn roles(src: &str) -> Res<Marked> {
     let toks = lex(src, Span::new(0, src.len()), false)?;
     let roles = vec![Role::Plain; toks.len()];
-    let mut parser = Parser { src, map: Default::default(), toks, i: 0, struct_literals: true, condition: false, visible: Vec::new(), embed_base: 0, embeds: Vec::new(), in_text: false, consts_found: Vec::new(), in_const: false, visible_statics: Vec::new(), statics_found: Vec::new(), depth: 0, declaring: None, roles, names: Vec::new() };
+    let mut parser = Parser { roles, ..Parser::new(src, Default::default(), toks) };
     let mut program = Program { structs: Vec::new(), enums: Vec::new(), funcs: Vec::new(), tests: Vec::new(), aliases: Vec::new(), files: Vec::new(), plain: Default::default(), foreign: Default::default(), cvars: Vec::new(), cvar_types: Default::default(), blocks: Vec::new(), exported: Default::default(), variadic: Default::default(), library: false, freestanding: false, other_machine: false, left_out: Default::default(), lib_dirs: Vec::new(), home: None, consts: Vec::new(), const_values: Default::default(), embeds: Vec::new(), sizes: Default::default(), statics: Vec::new(), value_layouts: Default::default(), windows: Default::default() };
     parser.file(&mut program)?;
     Ok(Marked { toks: parser.toks, roles: parser.roles, names: parser.names })
 }
 
 impl<'a> Parser<'a> {
+    /// A parser at the first of the tokens of a file, with nothing read yet: the embeds counted
+    /// from zero, outside a text, at no depth, and keeping nothing for `sg fmt`.
+    fn new(src: &'a str, map: std::sync::Arc<crate::ast::ModuleMap>, toks: Vec<Token>) -> Self {
+        Parser { src, map, toks, i: 0, struct_literals: true, condition: false, visible: Vec::new(), embed_base: 0, embeds: Vec::new(), in_text: false, consts_found: Vec::new(), in_const: false, visible_statics: Vec::new(), statics_found: Vec::new(), depth: 0, declaring: None, roles: Vec::new(), names: Vec::new() }
+    }
+
     /// Reads one level deeper; the level is given back however the reading ends.
     fn nest<T>(&mut self, read: impl FnOnce(&mut Self) -> Res<T>) -> Res<T> {
         let before = self.depth;
@@ -3616,7 +3622,7 @@ impl<'a> Parser<'a> {
                 Part::Text(text) => result.push(InterpPart::Text(text)),
                 Part::Code(range, spec) => {
                     let toks = lex(self.src, range, true)?;
-                    let mut inner = Parser { src: self.src, map: self.map.clone(), toks, i: 0, struct_literals: true, condition: false, visible: Vec::new(), embeds: Vec::new(), embed_base: 0, in_text: true, consts_found: Vec::new(), in_const: false, visible_statics: Vec::new(), statics_found: Vec::new(), depth: self.depth, declaring: None, roles: Vec::new(), names: Vec::new() };
+                    let mut inner = Parser { in_text: true, depth: self.depth, ..Parser::new(self.src, self.map.clone(), toks) };
                     let expr = inner.expr()?;
                     if *inner.peek() != Tok::Eof {
                         let diag = inner.unexpected("`}`");
