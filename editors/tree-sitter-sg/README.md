@@ -4,11 +4,12 @@ A [tree-sitter](https://tree-sitter.github.io) grammar for SG (`.sg` files): the
 editor colours a file by, finds its brackets in, indents it with and draws its outline from. Zed,
 Neovim and Helix read such a grammar. It is not published anywhere yet, and no editor extension
 uses it yet; it lives in this repository so that a change of the language and the change of the
-grammar are one pull request.
+grammar are one pull request (choice 2498).
 
 The compiler does not use it. The source of truth for the syntax is the compiler's own front end
-(`interpreter/src/lexer.rs`, `interpreter/src/parser.rs`), and a check holds the grammar to it:
-every `.sg` file of the repository that the compiler parses must parse here too.
+(`interpreter/src/lexer.rs`, `interpreter/src/parser.rs`), and two checks hold the grammar to it
+(choice 2499): every `.sg` file of the repository that the compiler parses must parse here too, and
+so must every word of the language written as a name wherever the compiler takes it as one.
 
 ## What is here
 
@@ -22,7 +23,9 @@ every `.sg` file of the repository that the compiler parses must parse here too.
 | `queries/locals.scm` | Where a name is declared and used, for `tree-sitter highlight` and the editors that read it |
 | `test/corpus/*.txt` | A piece of SG and the tree it must give, for every form of the language |
 | `test/highlight/highlights.sg` | Lines of SG and the capture each part takes. A `.sg` file of the repository like any other, so it is kept as `sg fmt` lays it out: a comment stands at the indentation of the code around it, which is why a line that opens a block takes no comments there |
-| `check-corpus.js` | The check against the compiler |
+| `check-corpus.js` | The check against the compiler, over the files of the repository |
+| `check-words.js` | The check against the compiler, over the words that are also names |
+| `check-lib.js` | What the two share |
 | `verify-cli.js`, `cli-checksums.json` | The check that the `tree-sitter` program is the pinned one |
 
 There is no `injections.scm`: a value inside `$"..."` is parsed by the grammar itself, so nothing
@@ -40,9 +43,10 @@ node verify-cli.js           # the program npm fetched is the pinned one
 npx tree-sitter generate     # grammar.js -> src/
 npx tree-sitter test         # test/corpus and test/highlight
 node check-corpus.js         # every .sg file of the repository, against the compiler
+node check-words.js          # every word that is also a name, in every place a name stands
 ```
 
-`npm run check` runs the four in that order. `npx tree-sitter parse file.sg` prints the tree of a
+`npm run check` runs the five in that order. `npx tree-sitter parse file.sg` prints the tree of a
 file, and `npx tree-sitter highlight file.sg` colours it in the terminal.
 
 When the language changes:
@@ -56,8 +60,11 @@ When the language changes:
    the check as soon as they are in the repository.
 5. A node that was renamed or taken away: the queries of `queries/` name nodes, and
    `check-corpus.js` fails for a query the grammar can no longer run.
+6. A new word that is a name elsewhere is part of `check-words.js` once it has a token in the
+   lexer, stands in `WORDS` of the parser or has a page in `website/words/`; a word with none of
+   the three is added to `OTHER_WORDS` there, and a new place a name can stand to `PLACES`.
 
-## The check against the compiler
+## The checks against the compiler
 
 `check-corpus.js` takes every tracked `.sg` file (`git ls-files '*.sg'`: the library, the
 packages, the trials, the examples, the benches, the tests) and asks the compiler whether it
@@ -70,8 +77,16 @@ are left out by the compiler's own answer, not by a list.
 The check also fails for a query that this grammar cannot run, and when tree-sitter parsed fewer
 files than it was given.
 
-It does not compare trees with the compiler's. The tests of `test/corpus/` hold the shape of the
-tree, form by form.
+`check-words.js` is for what those files seldom do. Many words of SG are words only where they
+stand, and a grammar reads a word as a keyword more easily than the compiler does. The check
+writes every word (those with a token in the lexer, those of `WORDS` in the parser, those with a
+page in `website/words/`, and a few it lists itself) in every place a name can stand (a variable,
+a parameter, a field, a function, a label, the value of a `match`, about seventy of them), one
+small file for each. The compiler says which of them parse, and those must parse here: `var from
+= 1` and `long as = 2` do, `var if = 1` does not and is left out.
+
+Neither check compares trees with the compiler's. The tests of `test/corpus/` hold the shape of
+the tree, form by form.
 
 ## How the grammar follows the compiler
 
@@ -109,14 +124,18 @@ Where the tree is not what the compiler builds:
 The captures are those of Zed's themes (<https://zed.dev/docs/extensions/languages>). A name in
 PascalCase is captured as a type wherever it stands: types, variants, consts and statics are
 written so and nothing else is (`sg fmt` holds the rule), and where such a name is used the grammar
-cannot tell which of them it is. The TextMate grammar of `editors/vscode` does the same.
+cannot tell which of them it is. The TextMate grammar of `editors/vscode` does the same. A finer
+class only where a name is declared (a variant, a const) would colour the declaration unlike its
+uses, so none is given (choice 2500).
 
 ## The tree-sitter CLI
 
 `package.json` pins `tree-sitter-cli` to an exact version and `package-lock.json` its hash. The
 npm package is a small script that downloads the program itself from tree-sitter's release on
 GitHub when it is installed, so `cli-checksums.json` keeps the hash of the program for each
-system and `node verify-cli.js` compares it. After a change of the version (`npm install
+system and `node verify-cli.js` compares it. CI runs no script of the package at all: after `npm
+ci --ignore-scripts`, `node verify-cli.js --install` downloads the program itself and keeps it
+only when its hash is the pinned one. After a change of the version (`npm install
 --save-exact --save-dev tree-sitter-cli@x.y.z`), `node verify-cli.js --update` downloads the
 release for each system, checks each file against the digest GitHub lists for it, and writes the
 hashes; then `npx tree-sitter generate` again, since a new version may write `src/` differently.

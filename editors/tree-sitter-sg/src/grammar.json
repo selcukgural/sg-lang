@@ -81,7 +81,7 @@
         },
         {
           "type": "SYMBOL",
-          "name": "const_assertion"
+          "name": "const_assert_declaration"
         },
         {
           "type": "SYMBOL",
@@ -1405,7 +1405,7 @@
         }
       ]
     },
-    "const_assertion": {
+    "const_assert_declaration": {
       "type": "SEQ",
       "members": [
         {
@@ -1571,7 +1571,7 @@
                     },
                     {
                       "type": "SYMBOL",
-                      "name": "opaque_struct_declaration"
+                      "name": "extern_struct_declaration"
                     }
                   ]
                 },
@@ -1597,7 +1597,7 @@
                           },
                           {
                             "type": "SYMBOL",
-                            "name": "opaque_struct_declaration"
+                            "name": "extern_struct_declaration"
                           }
                         ]
                       }
@@ -1703,7 +1703,7 @@
         }
       ]
     },
-    "opaque_struct_declaration": {
+    "extern_struct_declaration": {
       "type": "SEQ",
       "members": [
         {
@@ -2378,7 +2378,7 @@
         },
         {
           "type": "SYMBOL",
-          "name": "const_assertion"
+          "name": "const_assert_declaration"
         },
         {
           "type": "SYMBOL",
@@ -2694,7 +2694,7 @@
               },
               {
                 "type": "SYMBOL",
-                "name": "reversed_range"
+                "name": "reversed_range_expression"
               }
             ]
           }
@@ -2709,7 +2709,7 @@
         }
       ]
     },
-    "reversed_range": {
+    "reversed_range_expression": {
       "type": "SEQ",
       "members": [
         {

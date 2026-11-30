@@ -274,7 +274,7 @@ void main() {
         body: (block))
       (for_statement
         variable: (identifier)
-        iterable: (reversed_range
+        iterable: (reversed_range_expression
           (range_expression
             start: (integer_literal)
             end: (identifier))
@@ -668,7 +668,7 @@ void main() {
         value: (initializer_list
           (integer_literal)
           (integer_literal)))
-      (const_assertion
+      (const_assert_declaration
         arguments: (argument_list
           (binary_expression
             left: (identifier)

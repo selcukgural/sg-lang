@@ -70,7 +70,7 @@
   type: (_) @context
   name: (_) @name) @item
 
-(opaque_struct_declaration
+(extern_struct_declaration
   "public"? @context
   "struct" @context
   name: (_) @name) @item

@@ -169,7 +169,7 @@ module.exports = grammar({
       $.enum_declaration,
       $.alias_declaration,
       $.const_declaration,
-      $.const_assertion,
+      $.const_assert_declaration,
       $.static_declaration,
       $.extern_block,
       $.test_declaration,
@@ -321,7 +321,7 @@ module.exports = grammar({
     ),
 
     // `const assert(Memory.sizeOf<Header>() == 16, "the header is 16 bytes")`
-    const_assertion: $ => seq('const', 'assert', field('arguments', $.argument_list)),
+    const_assert_declaration: $ => seq('const', 'assert', field('arguments', $.argument_list)),
 
     // `static Table Crc = makeCrcTable()`, `static locked Config Settings = ...`; also a statement.
     static_declaration: $ => seq(
@@ -343,7 +343,7 @@ module.exports = grammar({
 
     declaration_list: $ => seq(
       '{',
-      lines($, choice($.function_signature, $.extern_variable_declaration, $.opaque_struct_declaration)),
+      lines($, choice($.function_signature, $.extern_variable_declaration, $.extern_struct_declaration)),
       '}',
     ),
 
@@ -362,7 +362,7 @@ module.exports = grammar({
     ),
 
     // `struct sqlite3`: a type of C seen only behind a raw pointer.
-    opaque_struct_declaration: $ => seq(
+    extern_struct_declaration: $ => seq(
       optional('public'),
       'struct',
       field('name', $._type_identifier),
@@ -454,7 +454,7 @@ module.exports = grammar({
     _statement: $ => choice(
       $.variable_declaration,
       $.const_declaration,
-      $.const_assertion,
+      $.const_assert_declaration,
       $.static_declaration,
       $.assignment_statement,
       $.if_statement,
@@ -511,11 +511,11 @@ module.exports = grammar({
       'for',
       field('variable', $._name),
       'in',
-      field('iterable', choice($._expression, $.range_expression, $.reversed_range)),
+      field('iterable', choice($._expression, $.range_expression, $.reversed_range_expression)),
       field('body', $.block),
     ),
 
-    reversed_range: $ => seq(
+    reversed_range_expression: $ => seq(
       '(',
       $.range_expression,
       ')',

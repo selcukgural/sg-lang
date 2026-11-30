@@ -1606,7 +1606,7 @@
           "named": true
         },
         {
-          "type": "const_assertion",
+          "type": "const_assert_declaration",
           "named": true
         },
         {
@@ -3034,7 +3034,7 @@
     }
   },
   {
-    "type": "const_assertion",
+    "type": "const_assert_declaration",
     "named": true,
     "fields": {
       "arguments": {
@@ -3305,15 +3305,15 @@
       "required": false,
       "types": [
         {
+          "type": "extern_struct_declaration",
+          "named": true
+        },
+        {
           "type": "extern_variable_declaration",
           "named": true
         },
         {
           "type": "function_signature",
-          "named": true
-        },
-        {
-          "type": "opaque_struct_declaration",
           "named": true
         }
       ]
@@ -3580,6 +3580,22 @@
         "types": [
           {
             "type": "string_literal",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "extern_struct_declaration",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "type_identifier",
             "named": true
           }
         ]
@@ -4239,7 +4255,7 @@
             "named": true
           },
           {
-            "type": "reversed_range",
+            "type": "reversed_range_expression",
             "named": true
           },
           {
@@ -6420,7 +6436,7 @@
             "named": true
           },
           {
-            "type": "const_assertion",
+            "type": "const_assert_declaration",
             "named": true
           },
           {
@@ -7348,22 +7364,6 @@
             "type": "slice_type",
             "named": true
           },
-          {
-            "type": "type_identifier",
-            "named": true
-          }
-        ]
-      }
-    }
-  },
-  {
-    "type": "opaque_struct_declaration",
-    "named": true,
-    "fields": {
-      "name": {
-        "multiple": false,
-        "required": true,
-        "types": [
           {
             "type": "type_identifier",
             "named": true
@@ -8754,7 +8754,7 @@
     }
   },
   {
-    "type": "reversed_range",
+    "type": "reversed_range_expression",
     "named": true,
     "fields": {
       "method": {
@@ -8893,7 +8893,7 @@
             "named": true
           },
           {
-            "type": "const_assertion",
+            "type": "const_assert_declaration",
             "named": true
           },
           {
@@ -9737,7 +9737,7 @@
           "named": true
         },
         {
-          "type": "const_assertion",
+          "type": "const_assert_declaration",
           "named": true
         },
         {

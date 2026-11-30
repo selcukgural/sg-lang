@@ -41,7 +41,7 @@
   function: (member_expression
     property: (field_identifier) @function.method))
 
-(reversed_range
+(reversed_range_expression
   method: (field_identifier) @function.method)
 
 ; Types, variants, consts and statics are written in PascalCase, and everything else is not:

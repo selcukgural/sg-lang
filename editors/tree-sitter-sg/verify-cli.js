@@ -9,6 +9,9 @@
 // with anything.
 //
 //   node verify-cli.js           ends with 1 when the program is not the pinned one
+//   node verify-cli.js --install after `npm ci --ignore-scripts`, which runs no script of the
+//                                package: downloads the program for this system itself, and
+//                                keeps it only when its hash is the pinned one
 //   node verify-cli.js --update  after the version changed in package.json: downloads the
 //                                release for each system, checks each file against the
 //                                digest GitHub lists for it, and writes cli-checksums.json
@@ -49,17 +52,22 @@ function installedVersion() {
   return lock.packages['node_modules/tree-sitter-cli'].version;
 }
 
-function verify() {
+// The pinned hashes, the system's name, and where the program stands in node_modules.
+function pinned() {
   const checksums = JSON.parse(fs.readFileSync(checksumsPath, 'utf8'));
   const version = installedVersion();
   if (checksums.version !== version) {
     fail(`package-lock.json pins tree-sitter-cli ${version}, and cli-checksums.json is for ${checksums.version}.\n` +
       '  Run `node verify-cli.js --update` and commit cli-checksums.json with the new version.');
   }
-  const name = systemName();
   const program = path.join(here, 'node_modules', 'tree-sitter-cli', process.platform === 'win32' ? 'tree-sitter.exe' : 'tree-sitter');
+  return { checksums, version, name: systemName(), program };
+}
+
+function verify() {
+  const { checksums, version, name, program } = pinned();
   if (!fs.existsSync(program)) {
-    fail(`${program} is not there; run \`npm ci\` first.`);
+    fail(`${program} is not there; run \`npm ci\` first, or \`node verify-cli.js --install\` after \`npm ci --ignore-scripts\`.`);
   }
   const found = sha256(fs.readFileSync(program));
   if (found !== checksums.sha256[name]) {
@@ -98,6 +106,24 @@ function download(url, redirects = 0) {
   });
 }
 
+// Downloads the program for this system, as the package's own install script would, and
+// writes it only when it is the pinned one.
+async function install() {
+  const { checksums, version, name, program } = pinned();
+  if (!fs.existsSync(path.dirname(program))) {
+    fail(`${path.dirname(program)} is not there; run \`npm ci --ignore-scripts\` first.`);
+  }
+  const unpacked = zlib.gunzipSync(await download(`https://github.com/tree-sitter/tree-sitter/releases/download/v${version}/tree-sitter-${name}.gz`));
+  const found = sha256(unpacked);
+  if (found !== checksums.sha256[name]) {
+    fail(`the tree-sitter program downloaded for ${name} is not the pinned one, and is not kept.\n` +
+      `  expected ${checksums.sha256[name]}\n  found    ${found}`);
+  }
+  fs.writeFileSync(program, unpacked, { mode: 0o755 });
+  fs.chmodSync(program, 0o755);
+  console.log(`tree-sitter ${version} for ${name} is installed, and is the pinned program`);
+}
+
 async function update() {
   const version = installedVersion();
   const release = JSON.parse((await download(`https://api.github.com/repos/tree-sitter/tree-sitter/releases/tags/v${version}`)).toString('utf8'));
@@ -121,6 +147,8 @@ async function update() {
 
 if (process.argv.includes('--update')) {
   update().catch(error => fail(error.message));
+} else if (process.argv.includes('--install')) {
+  install().catch(error => fail(error.message));
 } else {
   verify();
 }

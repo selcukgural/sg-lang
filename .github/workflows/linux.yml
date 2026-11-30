@@ -94,20 +94,26 @@ jobs:
           npm run package
           npm run test:package
       # The tree-sitter grammar of SG (`editors/tree-sitter-sg`), which editors colour a file by,
-      # held to the compiler: the `tree-sitter` program that `npm ci` fetched is the one pinned by
-      # its hash; what `tree-sitter generate` writes from the grammar is what the repository holds
-      # in `src/`; the grammar's own tests pass; and every .sg file of the repository that `sg`
-      # parses (the one the tests above built) parses with the grammar too. Before the step that
-      # narrows the local ports, since `npm ci` downloads.
+      # held to the compiler with the `sg` built above (choices 2498, 2499): the `tree-sitter`
+      # program is fetched by the grammar's own script and kept only when its hash is the pinned
+      # one, no script of the npm package run; what `tree-sitter generate` writes from the grammar
+      # is what the repository holds in `src/`; the grammar's own tests pass; every .sg file of the
+      # repository that `sg` parses parses with the grammar too; and so does every word of the
+      # language written as a name in every place a name can stand, where `sg` takes it. Before
+      # the ports are narrowed, since both fetch; five minutes, where all of it takes under one.
       - name: Tree-sitter grammar
         working-directory: editors/tree-sitter-sg
+        timeout-minutes: 5
+        env:
+          SG: ${{ github.workspace }}/interpreter/target/release/sg
         run: |
-          npm ci
-          node verify-cli.js
+          npm ci --ignore-scripts
+          node verify-cli.js --install
           npx tree-sitter generate
           git diff --exit-code -- src
           npx tree-sitter test
           node check-corpus.js
+          node check-words.js
       # A client whose local ports run out (choice 1751 i): the range narrowed to 100 ports after
       # the other tests, which it would starve, and the one test alone.
       - name: Out of local ports

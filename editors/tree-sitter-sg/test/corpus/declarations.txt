@@ -585,12 +585,12 @@ static locked Config Settings = Config.defaults()
       arguments: (argument_list
         (string_literal
           (string_content)))))
-  (const_assertion
+  (const_assert_declaration
     arguments: (argument_list
       (binary_expression
         left: (identifier)
         right: (integer_literal))))
-  (const_assertion
+  (const_assert_declaration
     arguments: (argument_list
       (binary_expression
         left: (call_expression
@@ -679,9 +679,9 @@ extern "./native.c" {
     library: (string_literal
       (string_content))
     body: (declaration_list
-      (opaque_struct_declaration
+      (extern_struct_declaration
         name: (type_identifier))
-      (opaque_struct_declaration
+      (extern_struct_declaration
         name: (type_identifier))
       (function_signature
         return_type: (primitive_type)
