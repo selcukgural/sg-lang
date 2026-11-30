@@ -1,0 +1,17 @@
+// A value that is never read is looked for in the bodies that have no other mistake: the one
+// in `half` is told beside the mistake of `twice`. The one in `twice`, written after its
+// mistake, waits: a body tells its first mistake only.
+int twice(int n) {
+    int doubled = n * "2"
+    var spare = 1
+    return doubled
+}
+
+int half(int n) {
+    var spare = 1
+    return n / 2
+}
+
+void main() {
+    print(twice(1) + half(2))
+}

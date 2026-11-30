@@ -1,0 +1,20 @@
+// A function and a method are bodies of their own: the mistake of each is told. The methods
+// are checked after the functions, and the mistakes are told in the order of the file.
+struct Counter {
+    int count
+
+    void add(ref this, int n) {
+        this.count += n
+        this.total += n
+    }
+
+    int value(read this) {
+        return this.count
+    }
+}
+
+void main() {
+    var counter = Counter { count = 0 }
+    counter.add(1)
+    print(counter.valeu())
+}

@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::ast::*;
-use crate::diag::{nearest, nearest_or_start, Diag, Span};
+use crate::diag::{nearest, nearest_or_start, Diag, Diags, Span};
 use crate::exhaust;
 use crate::source::{std_types, STD_MODULE, STD_STREAM_CALLS};
 use crate::types::{FloatTy, IntTy, Net, TextIter, Ty};
@@ -1021,9 +1021,16 @@ struct Decls {
 
 /// With `tests` the `test` blocks are checked too and `main` may be missing: that is what the
 /// test command compiles. A normal run leaves the tests out.
-pub fn check(prog: &mut Program, src: &str, tests: bool) -> Res<()> {
+///
+/// What is found wrong is given in the order it is shown, by file and then by place in the
+/// file: a mistake in what is declared alone, as it stops the reading there, or else every
+/// mistake that stands by itself, at most one of each body (choice 2477).
+pub fn check(prog: &mut Program, src: &str, tests: bool) -> Result<(), Diags> {
     let decls = declare(prog, src, tests)?;
-    bodies(prog, &decls, src, tests)
+    match bodies(prog, &decls, src, tests) {
+        found if found.is_empty() => Ok(()),
+        found => Err(Diags(found)),
+    }
 }
 
 /// The declarations, in the order the rules are told: the names of the modules, of the functions,
@@ -1488,7 +1495,9 @@ fn declare(prog: &mut Program, src: &str, tests: bool) -> Res<Decls> {
     }
 
     // Raw pointers in fields and signatures point at plain data.
-    raw_rule(&structs)?;
+    if let Some(diag) = raw_rule(&structs).into_iter().next() {
+        return Err(diag);
+    }
 
     // A function of C takes and gives what C can hold without a copy nobody sees.
     let mut by_c_name: HashMap<&str, &Func> = HashMap::new();
@@ -1861,7 +1870,13 @@ fn declare(prog: &mut Program, src: &str, tests: bool) -> Res<Decls> {
 /// The bodies, once the declarations are known: every function and method, the `const assert`s,
 /// the tests when `tests` is set, and then the rules that need every body checked (the waits,
 /// the statics, a program without an operating system, the values never read).
-fn bodies(prog: &mut Program, decls: &Decls, src: &str, tests: bool) -> Res<()> {
+///
+/// A body with a mistake does not stop the others: what a body means depends on what is
+/// declared and on no other body, so the first mistake of each is one that stands by itself, and
+/// all of them are given (choice 2477). A rule that reads a body is held only to the bodies left
+/// whole by the rules before it, and a rule that reads the whole program (the waits, the
+/// statics, a program without an operating system) waits until every body is whole.
+fn bodies(prog: &mut Program, decls: &Decls, src: &str, tests: bool) -> Vec<Diag> {
     let Decls { names, copyable, formattable, equatable, comparable, structs, enums, sigs, consts: const_table } = decls;
     let sets = Promised { copyable, formattable, equatable, keys: &names.keys, comparable, clonable: &names.clonable };
     // What gives the value of a static of a block sees the consts and statics of the blocks
@@ -1984,24 +1999,70 @@ fn bodies(prog: &mut Program, decls: &Decls, src: &str, tests: bool) -> Res<()> 
             Place::Enum(owner, method) => &enums[&prog.enums[owner].name].methods[&prog.enums[owner].methods[method].name],
         })
         .collect();
-    // What each body was found to use, in the order of the bodies, for the rule of values that
-    // are never read: it comes last, after every other error.
-    let mut seen: Vec<crate::unread::Seen> = Vec::new();
-    for (index, place) in places.into_iter().enumerate() {
-        seen.push(body(place.func_mut(prog), place_sigs[index], owners[index].as_deref(), const_table)?);
-    }
-    const_asserts(prog, const_table, structs, src)?;
+    // Where each body lies, from its name to the end of its last statement: a mistake a later
+    // rule finds is the mistake of the body it lies in.
+    let reach = |name: Span, body: &Block| (name.start, body.last().map_or(name.end, |last| last.span.end.max(name.end)));
+    let mut found = Found { reach: places.iter().map(|place| { let func = place.func(prog); reach(func.name_span, &func.body) }).collect(), first: Vec::new(), apart: Vec::new() };
     if tests {
-        seen.extend(check_tests(prog, names, const_table, &sets, structs, enums, sigs, src)?);
+        found.reach.extend(prog.tests.iter().map(|test| reach(test.name_span, &test.body)));
     }
-    thread_rule_of_locked(structs, enums, names)?;
-    raw_rule(structs)?;
+    found.first.resize_with(found.reach.len(), || None);
+    // What each body was found to use, in the order of the bodies, for the rule of values that
+    // are never read; nothing for a body with a mistake.
+    let mut seen: Vec<Option<crate::unread::Seen>> = Vec::new();
+    for (index, place) in places.iter().enumerate() {
+        let kept = Kept::now();
+        match body(place.func_mut(prog), place_sigs[index], owners[index].as_deref(), const_table) {
+            Ok(used) => seen.push(Some(used)),
+            Err(diag) => {
+                kept.back();
+                found.first[index] = Some(diag);
+                seen.push(None);
+            }
+        }
+    }
+    for diag in const_asserts(prog, const_table, structs, src) {
+        found.at(diag);
+    }
+    if tests {
+        for (index, checked) in check_tests(prog, names, const_table, &sets, structs, enums, sigs, src).into_iter().enumerate() {
+            match checked {
+                Ok(used) => seen.push(Some(used)),
+                Err(diag) => {
+                    found.first[places.len() + index] = Some(diag);
+                    seen.push(None);
+                }
+            }
+        }
+    }
+    // Whether every body is whole, read to its end with nothing wrong: the rules of the whole
+    // program read each of them. (A `const assert` that fails inside a body leaves it whole.)
+    let whole = seen.iter().all(Option::is_some);
+    // What gives a static of a block its value is a body of its own, written inside the body
+    // of the block and seeing none of its variables. With a mistake there the body around it is
+    // not whole either: a variable of the block may be never read for that reason alone.
+    let mut around = vec![false; found.reach.len()];
+    for inner in (0..found.reach.len()).filter(|index| seen[*index].is_none()) {
+        let (start, end) = found.reach[inner];
+        for (outer, reach) in found.reach.iter().enumerate() {
+            around[outer] |= outer != inner && reach.0 <= start && end <= reach.1;
+        }
+    }
+    for diag in thread_rule_of_locked(structs, enums, names).into_iter().chain(raw_rule(structs)) {
+        found.at(diag);
+    }
     // What lies in raw memory is laid out from the types of the fields.
     prog.plain = plain_types(structs);
-    crate::waits::check(prog)?;
-    statics_found(prog, src, structs, enums)?;
+    if whole {
+        if let Err(diag) = crate::waits::check(prog) {
+            found.at(diag);
+        }
+        if let Err(diag) = statics_found(prog, src, structs, enums) {
+            found.at(diag);
+        }
+    }
     // A program without an operating system is held to the rule of its own.
-    if prog.freestanding {
+    if whole && prog.freestanding {
         // The types the program writes in its signatures and its fields.
         let mut declared: Vec<(Span, Ty)> = Vec::new();
         let own = |name: &str| module_of(name) != crate::source::STD_MODULE;
@@ -2028,27 +2089,87 @@ fn bodies(prog: &mut Program, decls: &Decls, src: &str, tests: bool) -> Res<()> 
                 signature(&mut declared, method, &info.methods[&method.name]);
             }
         }
-        prog.left_out = crate::freestanding::check(prog, &declared)?;
+        match crate::freestanding::check(prog, &declared) {
+            Ok(left_out) => prog.left_out = left_out,
+            Err(diag) => found.at(diag),
+        }
     }
-    let bodies = prog.funcs.iter().filter(|func| func.foreign.is_none()).map(|func| &func.body);
-    let methods = prog.structs.iter().flat_map(|decl| &decl.methods).chain(prog.enums.iter().flat_map(|decl| &decl.methods)).map(|method| &method.body);
+    // A value never read, in each body no rule before this one found a mistake in.
+    let bodies = places.iter().map(|place| &place.func(prog).body);
     let tested = prog.tests.iter().map(|test| &test.body).take(if tests { usize::MAX } else { 0 });
-    for (body, seen) in bodies.chain(methods).chain(tested).zip(&seen) {
-        crate::unread::check(body, seen, &|ty: &Ty| disposes(ty, structs), src)?;
+    for (index, (body, seen)) in bodies.chain(tested).zip(&seen).enumerate() {
+        let (None, Some(seen), false) = (&found.first[index], seen, around[index]) else { continue };
+        if let Err(diag) = crate::unread::check(body, seen, &|ty: &Ty| disposes(ty, structs), src) {
+            found.first[index] = Some(diag);
+        }
     }
     // A count of an array found from the text of a const agrees with what the const holds.
     for (at, (count, full)) in SIZES.with(|sizes| sizes.borrow().clone()) {
         if !matches!(prog.const_values.get(&full), Some((_, ConstVal::Int(_, held))) if *held == count as i128) {
-            return Err(Diag::error(Span::new(at, at + 1), format!("the count of this array was found as {count} before the types, and the const holds another value"))
+            found.at(Diag::error(Span::new(at, at + 1), format!("the count of this array was found as {count} before the types, and the const holds another value"))
                 .note("the count of an array is found from integer consts and operators, before the types are known"));
+            continue;
         }
         prog.sizes.insert(at, count);
+    }
+    let mut all: Vec<Diag> = found.first.into_iter().flatten().chain(found.apart).collect();
+    if !all.is_empty() {
+        // By file and then by place in the file: the files lie one after another in the text.
+        all.sort_by_key(|diag| diag.span.start);
+        return all;
     }
     prog.windows = WINDOWS.with(|found| std::mem::take(&mut *found.borrow_mut()));
     // A static whose value was found here needs no function to find it.
     let found: HashSet<String> = prog.statics.iter().filter(|decl| decl.value.is_some()).map(|decl| decl.init.clone()).collect();
     prog.funcs.retain(|func| !found.contains(&func.name));
-    Ok(())
+    Vec::new()
+}
+
+/// The mistakes found in the bodies of a program: the first of each body, and those that lie in
+/// no body.
+struct Found {
+    /// Where each body lies, the functions and methods first and then the tests.
+    reach: Vec<(usize, usize)>,
+    /// The first mistake of each body, in the order of `reach`.
+    first: Vec<Option<Diag>>,
+    /// The mistakes outside every body: in a type a field is given, in a `const assert`.
+    apart: Vec<Diag>,
+}
+
+impl Found {
+    /// A mistake a rule found after the bodies were checked each by itself: it is the mistake
+    /// of the body it lies in, and is left out when that body has one already, which may be
+    /// why. What gives a static of a block its value lies inside the body of the block, and is
+    /// the body the mistake belongs to: the smallest that holds it.
+    fn at(&mut self, diag: Diag) {
+        let holds = |(start, end): &(usize, usize)| *start <= diag.span.start && diag.span.start <= *end;
+        let inside = self.reach.iter().enumerate().filter(|(_, reach)| holds(reach)).min_by_key(|(_, (start, end))| end - start).map(|(index, _)| index);
+        match inside {
+            Some(index) if self.first[index].is_none() => self.first[index] = Some(diag),
+            Some(_) => {}
+            None => self.apart.push(diag),
+        }
+    }
+}
+
+/// How many types the rules of `locked`, of `raw` and of `CFunc` have been given to look at: a
+/// body with a mistake takes back the ones it gave, read as far as the mistake and no further.
+struct Kept {
+    locked: usize,
+    raw: usize,
+    cfuncs: usize,
+}
+
+impl Kept {
+    fn now() -> Kept {
+        Kept { locked: LOCKED.with(|found| found.borrow().len()), raw: RAW.with(|found| found.borrow().len()), cfuncs: CFUNCS.with(|found| found.borrow().len()) }
+    }
+
+    fn back(self) {
+        LOCKED.with(|found| found.borrow_mut().truncate(self.locked));
+        RAW.with(|found| found.borrow_mut().truncate(self.raw));
+        CFUNCS.with(|found| found.borrow_mut().truncate(self.cfuncs));
+    }
 }
 
 /// The statics, once every body is checked: the value of one given what the rule of a const
@@ -2199,6 +2320,14 @@ impl Place {
         }
     }
 
+    fn func(self, prog: &Program) -> &Func {
+        match self {
+            Place::Func(index) => &prog.funcs[index],
+            Place::Struct(owner, method) => &prog.structs[owner].methods[method],
+            Place::Enum(owner, method) => &prog.enums[owner].methods[method],
+        }
+    }
+
     fn owner(self, prog: &Program) -> Option<String> {
         match self {
             Place::Func(_) => None,
@@ -2223,13 +2352,10 @@ pub fn measures_type(expr: &Expr) -> bool {
 }
 
 /// Each `const assert` holds, or is a compile error that says what it was found to be: for a
-/// comparison, the value of each side too.
-fn const_asserts(prog: &Program, table: &ConstTable, structs: &HashMap<String, StructInfo>, src: &str) -> Res<()> {
-    for decl in &prog.consts {
-        let Some(assert) = &decl.assert else { continue };
-        if matches!(table.values.get(&decl.name), Some((_, ConstVal::Bool(true)))) || (prog.other_machine && measures_type(&decl.init)) {
-            continue;
-        }
+/// comparison, the value of each side too. Every one that does not hold is given: what a
+/// const holds is found from the consts alone, so one says nothing of another.
+fn const_asserts(prog: &Program, table: &ConstTable, structs: &HashMap<String, StructInfo>, src: &str) -> Vec<Diag> {
+    let failed = |decl: &ConstDecl, assert: &ConstAssert| -> Res<Diag> {
         let mut diag = Diag::error(decl.init.span, match &assert.message {
             Some(message) => format!("const assert failed: {message}"),
             None => format!("const assert failed: {}", &src[decl.init.span.start..decl.init.span.end]),
@@ -2243,9 +2369,17 @@ fn const_asserts(prog: &Program, table: &ConstTable, structs: &HashMap<String, S
                 }
             }
         }
-        return Err(diag);
+        Ok(diag)
+    };
+    let mut found = Vec::new();
+    for decl in &prog.consts {
+        let Some(assert) = &decl.assert else { continue };
+        if matches!(table.values.get(&decl.name), Some((_, ConstVal::Bool(true)))) || (prog.other_machine && measures_type(&decl.init)) {
+            continue;
+        }
+        found.push(failed(decl, assert).unwrap_or_else(|diag| diag));
     }
-    Ok(())
+    found
 }
 
 /// A value of a const as a program writes it, for the message of a `const assert`.
@@ -2706,14 +2840,15 @@ fn kept_open(ty: &Ty, structs: &HashMap<String, StructInfo>, enums: &HashMap<Str
 }
 
 /// What each `shared locked T` holds follows the thread rule: several tasks reach it.
-fn thread_rule_of_locked(structs: &HashMap<String, StructInfo>, enums: &HashMap<String, EnumInfo>, names: &Names) -> Res<()> {
+fn thread_rule_of_locked(structs: &HashMap<String, StructInfo>, enums: &HashMap<String, EnumInfo>, names: &Names) -> Vec<Diag> {
+    let mut broken = Vec::new();
     for (inner, span) in LOCKED.with(|found| std::mem::take(&mut *found.borrow_mut())) {
         if let Some((part, at)) = stays(&inner, structs, enums, names, &mut Vec::new()) {
             let what = if part == inner { String::new() } else { format!(", which holds a `{part}`{at}") };
-            return Err(Diag::error(span, format!("a `locked` value cannot hold a `{inner}`{what}: {}", why_it_stays(&part, names))).note(THREAD_RULE));
+            broken.push(Diag::error(span, format!("a `locked` value cannot hold a `{inner}`{what}: {}", why_it_stays(&part, names))).note(THREAD_RULE));
         }
     }
-    Ok(())
+    broken
 }
 
 /// A variable of this type has a use in its end alone: a `dispose` runs there, of its struct or
@@ -2742,10 +2877,11 @@ fn check_tests(
     enums: &HashMap<String, EnumInfo>,
     sigs: &HashMap<String, FuncSig>,
     src: &str,
-) -> Res<Vec<crate::unread::Seen>> {
+) -> Vec<Res<crate::unread::Seen>> {
     let (copyable, formattable, equatable, comparable) = (sets.copyable, sets.formattable, sets.equatable, sets.comparable);
-    let mut seen = Vec::new();
-    for position in 0..prog.tests.len() {
+    let count = prog.tests.len();
+    // Each test is a body of its own: a mistake in one says nothing of the next (choice 2477).
+    let mut one = |position: usize| -> Res<crate::unread::Seen> {
         let test = &prog.tests[position];
         let test_span = test.name_span;
         // A name is one line of the report, the same letter for letter in the interpreter and in
@@ -2811,9 +2947,14 @@ fn check_tests(
         checker.block(&mut prog.tests[position].body, &[])?;
         checker.borrow_conflicts()?;
         crate::opening::open(&mut prog.tests[position].body, &|ty: &Ty| lends(ty, names), src)?;
-        seen.push(checker.seen);
-    }
-    Ok(seen)
+        Ok(checker.seen)
+    };
+    (0..count)
+        .map(|position| {
+            let kept = Kept::now();
+            one(position).inspect_err(|_| kept.back())
+        })
+        .collect()
 }
 
 /// What is said where a `vector` is used as if it had operations (2414): its items are read
@@ -18887,15 +19028,15 @@ fn not_lent(place: &Expr, structs: &HashMap<String, StructInfo>, src: &str, writ
     }
 }
 
-/// Every `raw T` resolved since the last call points at plain data or at `void`.
-fn raw_rule(structs: &HashMap<String, StructInfo>) -> Res<()> {
+/// Every `raw T` resolved since the last call points at plain data or at `void`, and every
+/// `CFunc` takes and gives types of C: each one that does not, in the order they were written
+/// down (the `CFunc`s first).
+fn raw_rule(structs: &HashMap<String, StructInfo>) -> Vec<Diag> {
+    let mut broken = Vec::new();
     for (found, span) in CFUNCS.with(|found| std::mem::take(&mut *found.borrow_mut())) {
         let Ty::CFunc(params, ret) = &found else { unreachable!("only `CFunc` types are kept") };
-        for ty in params.iter().chain(std::iter::once(&**ret)) {
-            if (ty == &**ret && *ty == Ty::Void) || c_value(ty, structs) {
-                continue;
-            }
-            return Err(c_value_error(Diag::error(span, format!("a function of C cannot take or give a `{ty}`")), ty, structs));
+        if let Some(ty) = params.iter().chain(std::iter::once(&**ret)).find(|ty| !((*ty == &**ret && **ty == Ty::Void) || c_value(ty, structs))) {
+            broken.push(c_value_error(Diag::error(span, format!("a function of C cannot take or give a `{ty}`")), ty, structs));
         }
     }
     for (inner, span) in RAW.with(|found| std::mem::take(&mut *found.borrow_mut())) {
@@ -18908,13 +19049,13 @@ fn raw_rule(structs: &HashMap<String, StructInfo>) -> Res<()> {
                 true => diag,
                 false => diag.note(format!("it holds a `{part}`")),
             };
-            if matches!(&part, Ty::Struct(name) if structs[name].disposable) {
-                return Err(diag.note("a `Disposable` value is disposed of when it ends, and nothing in raw memory ends"));
-            }
-            return Err(diag.note("plain data is numbers, `bool`, `char`, raw pointers, and arrays and structs of them: what owns nothing and can be copied byte by byte"));
+            broken.push(match matches!(&part, Ty::Struct(name) if structs[name].disposable) {
+                true => diag.note("a `Disposable` value is disposed of when it ends, and nothing in raw memory ends"),
+                false => diag.note("plain data is numbers, `bool`, `char`, raw pointers, and arrays and structs of them: what owns nothing and can be copied byte by byte"),
+            });
         }
     }
-    Ok(())
+    broken
 }
 
 fn wrap(expr: &mut Expr, build: impl FnOnce(Box<Expr>) -> ExprKind) {
@@ -19057,9 +19198,240 @@ mod tests {
         for (declared, name) in ints.chain(floats).chain(bytes) {
             let src = format!("void main() {{\n    {declared}\n    _ = n.{name}()\n}}\n");
             let mut out = Vec::new();
-            if let Err(crate::Stop::Diag(diag)) = crate::run(&src, &mut out) {
-                assert!(!diag.msg.contains("has no method"), "{name}: {}", diag.msg);
+            if let Err(crate::Stop::Errors(found)) = crate::run(&src, &mut out) {
+                for diag in &found.0 {
+                    assert!(!diag.msg.contains("has no method"), "{name}: {}", diag.msg);
+                }
             }
         }
+    }
+
+    /// What `bodies` finds in a program that is one text, each mistake as it is shown; `None`
+    /// when the text does not parse or a declaration is refused, which is told alone.
+    fn found_in_bodies(text: &str) -> Option<Vec<String>> {
+        let sources = crate::Sources::single(text, "broken.sg");
+        crate::on_large_stack(|| {
+            let mut prog = crate::parse(&sources, false).ok()?;
+            let decls = super::declare(&mut prog, &sources.text, false).ok()?;
+            Some(super::bodies(&mut prog, &decls, &sources.text, false).iter().map(|diag| diag.render_in(&sources)).collect())
+        })
+    }
+
+    /// The text with the bytes of `span` blanked, line ends kept: every place after it stays.
+    fn blanked(text: &str, span: crate::diag::Span) -> String {
+        let middle: String = text[span.start..span.end].chars().map(|c| if c == '\n' { '\n' } else { ' ' }).collect();
+        format!("{}{middle}{}", &text[..span.start], &text[span.end..])
+    }
+
+    /// One body of a program broken in one way, the text as long as it was: a statement taken
+    /// away (the first, the last), a name written wrong, a number given as a text.
+    fn broken(text: &str, body: &[crate::diag::Span], way: usize) -> Option<String> {
+        let (first, last) = (*body.first()?, *body.last()?);
+        let within = crate::diag::Span::new(first.start, last.end);
+        let toks = crate::lexer::lex(text, within, false).ok()?;
+        match way {
+            0 => Some(blanked(text, first)),
+            1 if body.len() > 1 => Some(blanked(text, last)),
+            2 => {
+                let name = toks.iter().find(|tok| matches!(tok.tok, crate::lexer::Tok::Ident(_)))?.span;
+                let wrong = if text.as_bytes()[name.end - 1] == b'Q' { "Z" } else { "Q" };
+                Some(format!("{}{wrong}{}", &text[..name.end - 1], &text[name.end..]))
+            }
+            3 => {
+                let number = toks.iter().find(|tok| matches!(tok.tok, crate::lexer::Tok::Int(_)) && tok.span.end - tok.span.start >= 2)?.span;
+                Some(format!("{}\"{}\"{}", &text[..number.start], "x".repeat(number.end - number.start - 2), &text[number.end..]))
+            }
+            _ => None,
+        }
+    }
+
+    /// A mistake in one body says nothing of another (choice 2477): over the programs of
+    /// `tests/cases` that check, one body is broken at a time, in four ways, and then two bodies
+    /// at once. The checker never panics and ends in time; and what it finds with two bodies
+    /// broken is what it finds with each broken alone, put together, no more and no less. A
+    /// rule that reads the whole program waits while a body has a mistake, so what such a rule
+    /// found with one body broken may be missing with two: nothing else may be.
+    #[test]
+    fn a_broken_body_says_nothing_of_another() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cases");
+        let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(&dir).unwrap().map(|entry| entry.unwrap().path()).filter(|path| path.extension().is_some_and(|ext| ext == "sg") && path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("ok_"))).collect();
+        files.sort();
+        assert!(files.len() > 300, "{}", files.len());
+        let started = std::time::Instant::now();
+        let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+        let counts: Vec<(usize, usize, usize, usize)> = std::thread::scope(|scope| {
+            let workers: Vec<_> = (0..threads)
+                .map(|worker| {
+                    let files = &files;
+                    scope.spawn(move || {
+                        let (mut singles, mut pairs, mut waited, mut wrong) = (0, 0, 0, 0);
+                        for path in files.iter().skip(worker).step_by(threads) {
+                            let text = std::fs::read_to_string(path).unwrap();
+                            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+                            // The bodies written in the file, by the places of their statements.
+                            let sources = crate::Sources::single(&text, "broken.sg");
+                            let Ok(prog) = crate::on_large_stack(|| crate::parse(&sources, false)) else { continue };
+                            let methods = prog.structs.iter().flat_map(|decl| &decl.methods).chain(prog.enums.iter().flat_map(|decl| &decl.methods));
+                            let bodies: Vec<Vec<crate::diag::Span>> = prog.funcs.iter().chain(methods).filter(|func| func.name_span.end <= text.len() && !func.name.contains('#') && !func.body.is_empty()).map(|func| func.body.iter().map(|stmt| stmt.span).collect()).collect();
+                            if found_in_bodies(&text) != Some(Vec::new()) || bodies.len() < 2 {
+                                continue;
+                            }
+                            // The first body with the last, and each of the first eight with the next.
+                            let together = std::iter::once((0, bodies.len() - 1)).chain((0..bodies.len() - 1).take(8).map(|at| (at, at + 1)));
+                            for ((one, other), way) in together.flat_map(|(one, other)| (0..4).map(move |way| ((one, other), way))) {
+                                let (one, other) = (&bodies[one], &bodies[other]);
+                                let (Some(first), Some(second)) = (broken(&text, one, way), broken(&text, other, way)) else { continue };
+                                // Both at once: the two are apart, so each is broken in the text of the other.
+                                let Some(both) = broken(&first, other, way) else { continue };
+                                let run = |text: &str| std::panic::catch_unwind(|| found_in_bodies(text)).unwrap_or_else(|_| panic!("{name}, way {way}: the checker panicked on\n{text}"));
+                                let (Some(alone), Some(apart), Some(together)) = (run(&first), run(&second), run(&both)) else { continue };
+                                singles += 2;
+                                pairs += 1;
+                                wrong += usize::from(!alone.is_empty()) + usize::from(!apart.is_empty());
+                                let mut union: Vec<&String> = alone.iter().chain(&apart).collect();
+                                union.sort();
+                                union.dedup();
+                                for told in &together {
+                                    assert!(union.contains(&told), "{name}, way {way}: with two bodies broken this is told, and with neither alone:\n{told}\nalone:\n{}\n{}", alone.join("\n"), apart.join("\n"));
+                                }
+                                // What is missing was found by a rule of the whole program: with the
+                                // other body right, and its own right too, it is told again.
+                                for told in union.iter().filter(|told| !together.contains(told)) {
+                                    waited += 1;
+                                    let whole = [&alone, &apart].iter().all(|found| found.is_empty() || found.contains(told));
+                                    assert!(!alone.is_empty() && !apart.is_empty() && !whole, "{name}, way {way}: this is told with one body broken and not with two:\n{told}\ntogether:\n{}", together.join("\n"));
+                                }
+                            }
+                        }
+                        (singles, pairs, waited, wrong)
+                    })
+                })
+                .collect();
+            workers.into_iter().map(|worker| worker.join().unwrap()).collect()
+        });
+        let (singles, pairs, waited, wrong) = counts.iter().fold((0, 0, 0, 0), |sum, each| (sum.0 + each.0, sum.1 + each.1, sum.2 + each.2, sum.3 + each.3));
+        // Most of what is broken is found to be wrong, or the test would hold for nothing.
+        assert!(pairs > 1000 && wrong * 2 > singles, "{pairs} pairs of bodies were broken, and {wrong} of {singles} bodies broken alone were found wrong");
+        assert!(started.elapsed() < std::time::Duration::from_secs(300), "{singles} programs with one body broken and {pairs} with two took {:?}", started.elapsed());
+        eprintln!("{singles} programs with one body broken ({wrong} found wrong), {pairs} with two, {waited} mistakes that waited, in {:?}", started.elapsed());
+    }
+
+    /// Bodies broken each in a way of its own: `NAME` is the name the body is given.
+    const BROKEN: &[&str] = &[
+        "int NAME(int n) {\n    return n + nowhere\n}\n",
+        "int NAME(int n) {\n    return nothing(n)\n}\n",
+        "int NAME(int n) {\n    return n * \"2\"\n}\n",
+        "int NAME(int n) {\n    return helper(n, 2)\n}\n",
+        "int NAME(int n) {\n    return helper()\n}\n",
+        "int NAME(int n) {\n    return \"text\"\n}\n",
+        "int NAME(int n) {\n    if n > 0 {\n        return 1\n    }\n}\n",
+        "int NAME(int n) {\n    return n\n    return 0\n}\n",
+        "int NAME(int n) {\n    var spare = 1\n    return n\n}\n",
+        "int NAME(int n) {\n    var point = Point { x = n, y = 2 }\n    return point.z\n}\n",
+        "int NAME(int n) {\n    var point = Point { x = n, y = 2 }\n    return point.norm()\n}\n",
+        "int NAME(int n) {\n    var point = Point { x = n }\n    return point.x\n}\n",
+        "int NAME(int n) {\n    var shape = Shape.Square(n)\n    return shape.size()\n}\n",
+        "int NAME(int n) {\n    var shape = Shape.Circle(n)\n    return match shape {\n        Circle(r) => r\n    }\n}\n",
+        "int NAME(int n) {\n    if n {\n        return 1\n    }\n    return 0\n}\n",
+        "int NAME(int n) {\n    break\n    return n\n}\n",
+        "int NAME(int n) {\n    continue\n    return n\n}\n",
+        "nint NAME(int n) {\n    var items = List<int>()\n    var moved = items\n    items.add(n)\n    return moved.length()\n}\n",
+        "int NAME(int n) {\n    helper(n)\n    return n\n}\n",
+        "int NAME(int n) {\n    var m = 1\n    var m = 2\n    return m + n\n}\n",
+        "int NAME(int n) {\n    return n[0]\n}\n",
+        "int NAME(int n) {\n    int m = null\n    return m + n\n}\n",
+        "int NAME(int n) {\n    Nowhere m = n\n    return n\n}\n",
+        "int NAME(int n) {\n    int m = 99999999999\n    return m + n\n}\n",
+        "int NAME(int n) {\n    return this.x + n\n}\n",
+        "void NAME(read List<int> items) {\n    items.add(1)\n}\n",
+        "int NAME(int n) {\n    n.missing = 1\n    return n\n}\n",
+        "int NAME(int n) {\n    for item in n {\n        print(item)\n    }\n    return n\n}\n",
+        "int NAME(int n) {\n    return await helper(n)\n}\n",
+        "int NAME(int n) {\n    var shape = Shape.Empty\n    return shape.radius\n}\n",
+        "int NAME(int n) {\n    Point.x = n\n    return n\n}\n",
+    ];
+
+    /// A program whose every body is broken, each in a way of its own (choice 2477): each tells
+    /// its mistake, in the order they are written, as it tells it when it is the only one broken.
+    #[test]
+    fn every_body_broken_tells_its_own_mistake() {
+        let around = "struct Point {\n    int x\n    int y\n}\n\nenum Shape {\n    Circle(int radius)\n    Empty\n\n    int size(read this) {\n        return match this {\n            Circle(r) => r\n            Empty => 0\n        }\n    }\n}\n\nint helper(int n) {\n    return n\n}\n\n";
+        let main = "void main() {\n    print(helper(1))\n}\n";
+        let first_line = |told: &String| told.lines().next().unwrap_or_default().to_string();
+        let mut alone: Vec<String> = Vec::new();
+        for (at, body) in BROKEN.iter().enumerate() {
+            let text = format!("{around}{}\n{main}", body.replace("NAME", &format!("step{at}")));
+            let found = found_in_bodies(&text).unwrap_or_else(|| panic!("this is refused before the bodies are read:\n{text}"));
+            assert_eq!(found.len(), 1, "one mistake is looked for in\n{text}\nfound:\n{}", found.join("\n"));
+            // The mistake lies in the broken body, which starts on line 22.
+            let line: usize = found[0].lines().find(|line| line.starts_with("  --> ")).and_then(|place| place.rsplit(':').nth(1)).and_then(|line| line.parse().ok()).unwrap_or_else(|| panic!("no place in\n{}", found[0]));
+            assert!((22..22 + body.lines().count()).contains(&line), "{}", found[0]);
+            alone.push(first_line(&found[0]));
+        }
+        // No two are the same mistake.
+        let mut kinds = alone.clone();
+        kinds.sort();
+        kinds.dedup();
+        assert_eq!(kinds.len(), BROKEN.len(), "{alone:#?}");
+        let bodies: Vec<String> = BROKEN.iter().enumerate().map(|(at, body)| body.replace("NAME", &format!("step{at}"))).collect();
+        let found = found_in_bodies(&format!("{around}{}\n{main}", bodies.join("\n"))).expect("the declarations are right");
+        assert_eq!(found.iter().map(first_line).collect::<Vec<_>>(), alone);
+        // The other way round, and with the main function broken too: still each its own.
+        let turned: Vec<String> = bodies.iter().rev().cloned().collect();
+        let found = found_in_bodies(&format!("{around}void main() {{\n    print(helper(nowhere))\n}}\n\n{}", turned.join("\n"))).expect("the declarations are right");
+        let mut expected: Vec<String> = alone.iter().rev().cloned().collect();
+        expected.insert(0, "error: there is no variable named `nowhere`".to_string());
+        assert_eq!(found.iter().map(first_line).collect::<Vec<_>>(), expected);
+    }
+
+    /// A broken body written after every program of `tests/cases` that is refused in its bodies:
+    /// the mistake of the new body is told, and it changes nothing of what the program told
+    /// alone, but that a rule of the whole program now waits (the waits, the statics). A body
+    /// such a rule found a mistake in is then looked at by the rule after it, of the values
+    /// never read, which may tell of one there: nothing else is new.
+    #[test]
+    fn a_broken_body_beside_a_refused_program() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cases");
+        let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(&dir).unwrap().map(|entry| entry.unwrap().path()).filter(|path| path.extension().is_some_and(|ext| ext == "sg") && path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("error_"))).collect();
+        files.sort();
+        let added = "\nint sgAddedBody(int n) {\n    return n * \"sgAdded\"\n}\n";
+        let first_line = |told: &String| told.lines().next().unwrap_or_default().to_string();
+        let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+        let counts: Vec<(usize, Vec<String>, usize)> = std::thread::scope(|scope| {
+            let workers: Vec<_> = (0..threads)
+                .map(|worker| {
+                    let files = &files;
+                    scope.spawn(move || {
+                        let (mut tried, mut waited, mut after) = (0, Vec::new(), 0);
+                        for path in files.iter().skip(worker).step_by(threads) {
+                            let text = std::fs::read_to_string(path).unwrap();
+                            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+                            let Some(alone) = found_in_bodies(&text) else { continue };
+                            let longer = format!("{text}{added}");
+                            let with = std::panic::catch_unwind(|| found_in_bodies(&longer)).unwrap_or_else(|_| panic!("{name}: the checker panicked with a broken body added"));
+                            let with = with.unwrap_or_else(|| panic!("{name}: a body added is refused before the bodies are read"));
+                            tried += 1;
+                            let new: Vec<&String> = with.iter().filter(|told| told.contains("sgAdded")).collect();
+                            assert_eq!(new.len(), 1, "{name}: the mistake of the added body is told once:\n{}", with.join("\n"));
+                            let gone: Vec<&String> = alone.iter().filter(|told| !with.contains(told)).collect();
+                            for told in with.iter().filter(|told| !new.contains(told) && !alone.contains(told)) {
+                                let never_read = first_line(told).ends_with("is never used") || first_line(told).ends_with("is given values that are never read");
+                                assert!(never_read && !gone.is_empty(), "{name}: this is told only with a body added:\n{told}");
+                                after += 1;
+                            }
+                            waited.extend(gone.iter().map(|told| format!("{name}: {}", first_line(told))));
+                        }
+                        (tried, waited, after)
+                    })
+                })
+                .collect();
+            workers.into_iter().map(|worker| worker.join().unwrap()).collect()
+        });
+        let tried: usize = counts.iter().map(|(tried, _, _)| tried).sum();
+        let after: usize = counts.iter().map(|(_, _, after)| after).sum();
+        let mut waited: Vec<String> = counts.into_iter().flat_map(|(_, waited, _)| waited).collect();
+        waited.sort();
+        eprintln!("{tried} programs refused in their bodies; {after} values never read told in their place; {} mistakes waited:\n{}", waited.len(), waited.join("\n"));
+        assert!(tried > 1000, "{tried}");
     }
 }

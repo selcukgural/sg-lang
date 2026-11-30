@@ -1,0 +1,35 @@
+// A method of a struct and a method of an enum, each with a mistake: both are told, and the
+// methods without one say nothing.
+struct Box {
+    int side
+
+    int area(read this) {
+        return this.side * this.side
+    }
+
+    int volume(read this) {
+        return this.area() * this.depth
+    }
+}
+
+enum Shape {
+    Circle(int radius)
+    Empty
+
+    int size(read this) {
+        return match this {
+            Circle(r) => r
+            Empty => 0
+        }
+    }
+
+    bool isEmpty(read this) {
+        return this.size() == "0"
+    }
+}
+
+void main() {
+    var box = Box { side = 2 }
+    print(box.volume())
+    print(Shape.Empty.isEmpty())
+}

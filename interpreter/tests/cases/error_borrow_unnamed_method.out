@@ -1,3 +1,9 @@
+error: a `string` field cannot be moved out through a borrow
+  --> error_borrow_unnamed_method.sg:5:16
+ 5 |         return this.name
+   |                ^^^^^^^^^
+  hint: borrow it instead: `read this.name`
+
 error: this borrows from `make()`, a value with no name: it is gone when the line ends, and `label` would still look at it
   --> error_borrow_unnamed_method.sg:14:17
  14 |     var label = make().label()

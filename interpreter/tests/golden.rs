@@ -428,6 +428,7 @@ fn run_file(path: &Path) -> String {
         match result {
             Ok(()) => {}
             Err(sg::Stop::Diag(diag)) => text.push_str(&diag.render_in(&sources)),
+            Err(sg::Stop::Errors(found)) => text.push_str(&found.render_in(&sources)),
             Err(sg::Stop::Failed(error)) => text.push_str(&format!("error: {error}\n")),
             Err(sg::Stop::Exit(code)) => text.push_str(&exit_line(Some(code as i32))),
             Err(other) => text.push_str(&format!("{other:?}\n")),
@@ -458,6 +459,7 @@ fn run_file(path: &Path) -> String {
     match result {
         Ok(()) => {}
         Err(sg::Stop::Diag(diag)) => text.push_str(&diag.render(&src, &name)),
+        Err(sg::Stop::Errors(found)) => text.push_str(&found.render(&src, &name)),
         Err(sg::Stop::Failed(error)) => text.push_str(&format!("error: {error}\n")),
         Err(sg::Stop::Exit(code)) => text.push_str(&exit_line(Some(code as i32))),
         Err(other) => text.push_str(&format!("{other:?}\n")),
@@ -493,6 +495,7 @@ fn run_program(path: &Path, tests: bool, within: &Path) -> String {
     match result {
         Ok(()) => {}
         Err(sg::Stop::Diag(diag)) => text.push_str(&diag.render_in(&sources)),
+        Err(sg::Stop::Errors(found)) => text.push_str(&found.render_in(&sources)),
         Err(sg::Stop::Failed(error)) => text.push_str(&format!("error: {error}\n")),
         Err(sg::Stop::Exit(code)) => text.push_str(&exit_line(Some(code as i32))),
         Err(other) => text.push_str(&format!("{other:?}\n")),
@@ -2696,6 +2699,7 @@ fn const_that_would_spin_is_refused() {
     let source = "int spin() {\n    var n = 0\n    while n >= 0 {\n        n = n + 1 - 1\n    }\n    return n\n}\n\nconst int Spun = spin()\n\nvoid main() {\n    print(Spun)\n}\n";
     let started = std::time::Instant::now();
     let error = sg::emit_c(source, "spin.sg", true).expect_err("a const that calls is refused");
+    let error = error.first();
     assert_eq!(error.msg, "a const calls no function");
     assert_eq!(&source[error.span.start..error.span.end], "spin");
     assert!(started.elapsed() < std::time::Duration::from_secs(2), "refusing it took {:?}", started.elapsed());
@@ -2726,7 +2730,7 @@ fn deep_sources_are_errors() {
         let started = std::time::Instant::now();
         let loaded = sg::load(&path, false).unwrap();
         let error = sg::emit_c_sources(&loaded, true).expect_err("a program nested 100 000 deep is refused");
-        assert_eq!(error.msg, "this is nested more than 1000 deep", "{name}");
+        assert_eq!(error.first().msg, "this is nested more than 1000 deep", "{name}");
         assert!(started.elapsed() < std::time::Duration::from_secs(10), "{name}: refusing it took {:?}", started.elapsed());
     }
 }

@@ -2701,6 +2701,8 @@ impl Value {
 #[derive(Debug)]
 pub enum Stop {
     Diag(Diag),
+    /// What a check found wrong in the program, which was not started (choice 2477).
+    Errors(crate::diag::Diags),
     /// Output was closed (`program | head`): exit silently.
     OutputClosed,
     /// Writing to output failed: stop with a message.
@@ -2740,6 +2742,12 @@ pub struct World<'w> {
 impl From<Diag> for Stop {
     fn from(diag: Diag) -> Stop {
         Stop::Diag(diag)
+    }
+}
+
+impl From<crate::diag::Diags> for Stop {
+    fn from(found: crate::diag::Diags) -> Stop {
+        Stop::Errors(found)
     }
 }
 
@@ -3849,7 +3857,7 @@ impl<'a, 'e> Interp<'a, 'e> {
         }
         crate::tell_at_end(&stop, self.io.sources);
         let code = match stop {
-            Stop::Diag(_) | Stop::Failed(_) | Stop::OutputFailed(_) => 1,
+            Stop::Diag(_) | Stop::Errors(_) | Stop::Failed(_) | Stop::OutputFailed(_) => 1,
             Stop::Exit(code) => i32::from(code),
             Stop::OutputClosed => 0,
             Stop::TestsFailed => 1,

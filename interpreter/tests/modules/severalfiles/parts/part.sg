@@ -1,0 +1,8 @@
+public struct Part {
+    public string name
+    public int weight
+
+    public Part create(string name, int weight) {
+        return Part { name = name, weight = wieght }
+    }
+}

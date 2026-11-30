@@ -203,11 +203,18 @@ error: there is no function named `sum`
  2 |     assert(sum(read List<int>()) == 0)
    |            ^^^
   hint: `sum` is in `shop/stock/shelf.sg`; the files of a folder are one program: name the folder, `shop/stock`, in place of the file
+
+error: there is no function named `Shelf`
+  --> shop/stock/tests.sg:6:17
+ 6 |     var shelf = Shelf(3)
+   |                 ^^^^^
+  hint: `Shelf` is in `shop/stock/shelf.sg`; the files of a folder are one program: name the folder, `shop/stock`, in place of the file
 ```
 
 The tests in `stock` reach `sum` and the field `counts`, which are not public, since they are in its module;
 the test in `main.sg` sees what is public. `sg test shop/main.sg` runs the same three tests, the module's
-because `main.sg` uses it. `tests.sg` given alone is a program of one file, without `shelf.sg` beside it.
+because `main.sg` uses it. `tests.sg` given alone is a program of one file, without `shelf.sg` beside it: each
+of its two tests lacks a name of that file, and each says so.
 
 ### Compiled, and a leak
 

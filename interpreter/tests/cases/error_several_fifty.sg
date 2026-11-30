@@ -1,0 +1,271 @@
+// Fifty functions, each with a mistake of its own, of five kinds in turn: a name that is
+// not there, an operator on the wrong types, an argument too many, a function that is not
+// there, a value never read. All fifty are told, in the order they are written.
+int helper(int n) {
+    return n
+}
+
+int step01(int n) {
+    return n + other01
+}
+
+int step02(int n) {
+    return n * "2"
+}
+
+int step03(int n) {
+    return helper(n, 3)
+}
+
+int step04(int n) {
+    return unknown04(n)
+}
+
+int step05(int n) {
+    var spare = 5
+    return n
+}
+
+int step06(int n) {
+    return n + other06
+}
+
+int step07(int n) {
+    return n * "7"
+}
+
+int step08(int n) {
+    return helper(n, 8)
+}
+
+int step09(int n) {
+    return unknown09(n)
+}
+
+int step10(int n) {
+    var spare = 10
+    return n
+}
+
+int step11(int n) {
+    return n + other11
+}
+
+int step12(int n) {
+    return n * "12"
+}
+
+int step13(int n) {
+    return helper(n, 13)
+}
+
+int step14(int n) {
+    return unknown14(n)
+}
+
+int step15(int n) {
+    var spare = 15
+    return n
+}
+
+int step16(int n) {
+    return n + other16
+}
+
+int step17(int n) {
+    return n * "17"
+}
+
+int step18(int n) {
+    return helper(n, 18)
+}
+
+int step19(int n) {
+    return unknown19(n)
+}
+
+int step20(int n) {
+    var spare = 20
+    return n
+}
+
+int step21(int n) {
+    return n + other21
+}
+
+int step22(int n) {
+    return n * "22"
+}
+
+int step23(int n) {
+    return helper(n, 23)
+}
+
+int step24(int n) {
+    return unknown24(n)
+}
+
+int step25(int n) {
+    var spare = 25
+    return n
+}
+
+int step26(int n) {
+    return n + other26
+}
+
+int step27(int n) {
+    return n * "27"
+}
+
+int step28(int n) {
+    return helper(n, 28)
+}
+
+int step29(int n) {
+    return unknown29(n)
+}
+
+int step30(int n) {
+    var spare = 30
+    return n
+}
+
+int step31(int n) {
+    return n + other31
+}
+
+int step32(int n) {
+    return n * "32"
+}
+
+int step33(int n) {
+    return helper(n, 33)
+}
+
+int step34(int n) {
+    return unknown34(n)
+}
+
+int step35(int n) {
+    var spare = 35
+    return n
+}
+
+int step36(int n) {
+    return n + other36
+}
+
+int step37(int n) {
+    return n * "37"
+}
+
+int step38(int n) {
+    return helper(n, 38)
+}
+
+int step39(int n) {
+    return unknown39(n)
+}
+
+int step40(int n) {
+    var spare = 40
+    return n
+}
+
+int step41(int n) {
+    return n + other41
+}
+
+int step42(int n) {
+    return n * "42"
+}
+
+int step43(int n) {
+    return helper(n, 43)
+}
+
+int step44(int n) {
+    return unknown44(n)
+}
+
+int step45(int n) {
+    var spare = 45
+    return n
+}
+
+int step46(int n) {
+    return n + other46
+}
+
+int step47(int n) {
+    return n * "47"
+}
+
+int step48(int n) {
+    return helper(n, 48)
+}
+
+int step49(int n) {
+    return unknown49(n)
+}
+
+int step50(int n) {
+    var spare = 50
+    return n
+}
+
+void main() {
+    var total = helper(0)
+    total += step01(1)
+    total += step02(2)
+    total += step03(3)
+    total += step04(4)
+    total += step05(5)
+    total += step06(6)
+    total += step07(7)
+    total += step08(8)
+    total += step09(9)
+    total += step10(10)
+    total += step11(11)
+    total += step12(12)
+    total += step13(13)
+    total += step14(14)
+    total += step15(15)
+    total += step16(16)
+    total += step17(17)
+    total += step18(18)
+    total += step19(19)
+    total += step20(20)
+    total += step21(21)
+    total += step22(22)
+    total += step23(23)
+    total += step24(24)
+    total += step25(25)
+    total += step26(26)
+    total += step27(27)
+    total += step28(28)
+    total += step29(29)
+    total += step30(30)
+    total += step31(31)
+    total += step32(32)
+    total += step33(33)
+    total += step34(34)
+    total += step35(35)
+    total += step36(36)
+    total += step37(37)
+    total += step38(38)
+    total += step39(39)
+    total += step40(40)
+    total += step41(41)
+    total += step42(42)
+    total += step43(43)
+    total += step44(44)
+    total += step45(45)
+    total += step46(46)
+    total += step47(47)
+    total += step48(48)
+    total += step49(49)
+    total += step50(50)
+    print(total)
+}

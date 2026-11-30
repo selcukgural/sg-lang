@@ -43,7 +43,10 @@
 - **Of fuzzing for differences (1361-1368)**: the generator writes stages 1 and 2, and the borrows of stage 3
   (1593); moves of other values than lists, and tasks with channels, compared in any order (stage 4), are still
   to come. The reducer takes statements and blocks away, not parts of an expression.
-- **Of editor support (1369-1376)**: one error at a time, since the checker stops at the first; the type of what
+- **Of editor support (1369-1376)**: one error at a time where the mistake is in the syntax or in what is
+  declared, since the parser and the reading of the declarations stop at the first (the bodies tell one each,
+  2477); inside a body only its first mistake; a `lock` or an async function that waits, and a static that needs
+  itself, told only once every body is right; the type of what
   the pointer is over, going to where a name is defined and the names of a file (part 3), and completion as you
   type, which needs a parser that goes on after an error (part 4). Four hints have a fix so far; the others are
   shown as text and get theirs one by one. Not published to the Marketplace or Open VSX: that comes with the

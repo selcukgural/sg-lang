@@ -41,11 +41,11 @@ A folder is a program too (`sg shop`): every `.sg` file in it, with the folders 
 
 ## An editor
 
-The extension for VS Code is in the repository (`editors/vscode`): colours, an icon for `.sg` files, the first
-error of the program as you type, with a fix applied with one click for some hints, a file laid out as `sg fmt`
-lays it out (Format Document, or on each save with `"editor.formatOnSave": true`), and snippets for the forms
-you write most: type `main`, `fn`, `struct`, `enum`, `match`, `for` or `test` and pick the form. It starts
-`sg lsp`, the language server built into `sg`. It is not on the Marketplace yet; until then:
+The extension for VS Code is in the repository (`editors/vscode`): colours, an icon for `.sg` files, the
+mistakes of the program as you type, with a fix applied with one click for some hints, a file laid out as
+`sg fmt` lays it out (Format Document, or on each save with `"editor.formatOnSave": true`), and snippets for
+the forms you write most: type `main`, `fn`, `struct`, `enum`, `match`, `for` or `test` and pick the form. It
+starts `sg lsp`, the language server built into `sg`. It is not on the Marketplace yet; until then:
 
 ```bash
 (cd editors/vscode && npm ci --ignore-scripts)

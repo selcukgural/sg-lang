@@ -1,0 +1,9 @@
+error: `Box` has no field `depth`
+  --> error_several_methods.sg:11:35
+ 11 |         return this.area() * this.depth
+    |                                   ^^^^^
+
+error: operator `==` is not defined for `int` and `string`
+  --> error_several_methods.sg:27:16
+ 27 |         return this.size() == "0"
+    |                ^^^^^^^^^^^^^^^^^^

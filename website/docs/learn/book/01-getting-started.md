@@ -230,7 +230,7 @@ whose work can fail can also be written `Result<void, E> main()`: if it ends wit
 
 ## When the compiler refuses a program
 
-The compiler checks the whole program before anything runs, and stops at the first fault. Its message names the
+The compiler checks the whole program before anything runs. It tells of a fault with a message that names the
 file, the line and the column, shows the line, and often ends with a hint:
 
 ```sg error
@@ -249,6 +249,37 @@ error: expected `int`, found `string`
 
 A variable keeps the type it started with, and `"three"` is text. Read the hint when there is one: it is
 usually the fix. The editor extension shows the same message as you type.
+
+When several functions have a fault, each tells its first one, in the order they are written:
+
+```sg error
+int twice(int n) {
+    return n * "2"
+}
+
+void main() {
+    print(twice(count))
+}
+```
+
+```text
+error: operator `*` is not defined for `int` and `string`
+  --> example.sg:2:12
+ 2 |     return n * "2"
+   |            ^^^^^^^
+
+error: there is no variable named `count`
+  --> example.sg:6:17
+ 6 |     print(twice(count))
+   |                 ^^^^^
+```
+
+The first message is about `twice`: `*` does not multiply a number by a text. The second is about `main`, which
+names a variable that was never declared. `main` calls `twice` as it is declared, `int twice(int n)`, whatever
+is wrong inside it, so neither fault is there because of the other, and both can be mended in one go. Inside one
+function only the first fault is told, since what follows it may be wrong because of it. A fault in the way the
+program is written (a `}` that is missing) or in what it declares (a field of a type that does not exist) is
+told alone: nothing after it can be read with certainty.
 
 ## When a program panics
 

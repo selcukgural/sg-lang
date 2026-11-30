@@ -350,3 +350,45 @@ error: `main` is written `void main()` or `Result<void, E> main()`
 ```
 
 The exit code is given with `exit(code)`, and an error by returning it from `Result<void, E> main()`.
+
+### Several functions with a mistake
+
+```sg error
+int twice(int n) {
+    return n * "2"
+}
+
+int half(int n) {
+    var rest = n % 2
+    return n / 2
+}
+
+void main() {
+    print(twice(count) + half(4))
+}
+```
+
+```text
+error: operator `*` is not defined for `int` and `string`
+  --> example.sg:2:12
+ 2 |     return n * "2"
+   |            ^^^^^^^
+
+error: `rest` is never used
+  --> example.sg:6:9
+ 6 |     var rest = n % 2
+   |         ^^^^
+  hint: take the line away; to run what it is given and drop the value on purpose, write `_ = ...`
+
+error: there is no variable named `count`
+  --> example.sg:11:17
+ 11 |     print(twice(count) + half(4))
+    |                 ^^^^^
+```
+
+The first error of each function, method and `test` block is told, with an empty line between two, in the order
+of the files (the program's own by name, then those of each module) and of the lines in them; the exit code is 1,
+as for one. What a function means depends on what is declared and not on another function's body, so none of the
+three is there because of another. What follows an error in the same function waits until that one is put right.
+An error in the syntax, or in what is declared, is told alone; and a rule that reads the whole program (a `lock`
+block that waits, a static whose value needs itself) is told once every function is right.

@@ -3,3 +3,9 @@ error: `sortBy` changes the list, but it is reached through a `read` borrow
  7 |     xs.sortBy(down)
    |     ^^
   hint: take the value as `ref` instead of `read`
+
+error: expected `read List<int>`, found `List<int>`
+  --> error_sort_by_through_read.sg:12:10
+ 12 |     show(xs)
+    |          ^^
+  hint: lend it with `read`: `read xs`

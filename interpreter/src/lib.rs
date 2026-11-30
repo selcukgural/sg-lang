@@ -49,7 +49,7 @@ pub mod watch;
 
 use std::io::Write;
 
-pub use diag::Diag;
+pub use diag::{Diag, Diags};
 pub use interp::{Stop, World};
 pub use source::{load, load_over, Sources};
 
@@ -193,28 +193,44 @@ fn embeds(prog: &mut ast::Program, sources: &Sources) -> Result<(), Diag> {
 /// Parses and checks the program. For a name that was not found, the modules no file names
 /// are looked at too: if one of them has the name and it is `public`, the hint is the missing
 /// `use` line.
-fn check_all(sources: &Sources, tests: bool) -> Result<ast::Program, Diag> {
+fn check_all(sources: &Sources, tests: bool) -> Result<ast::Program, Diags> {
     let mut prog = parse(sources, tests)?;
-    match check::check(&mut prog, &sources.text, tests) {
-        Ok(()) => Ok(prog),
-        Err(diag) => Err(match missing_use(sources, &diag) {
-            Some(module) => with_use(sources, diag, &module),
-            None => match beside_in_folder(sources, &diag) {
-                Some((file, folder)) => {
-                    let name = diag.msg.split('`').nth(1).unwrap_or_default().to_string();
-                    let mut diag = diag.hint(format!("`{name}` is in `{file}`; the files of a folder are one program: name the folder, `{folder}`, in place of the file"));
-                    diag.fix = None;
-                    diag
-                }
-                None => diag,
-            },
-        }),
-    }
+    checked(&mut prog, sources, tests, true)?;
+    Ok(prog)
 }
+
+/// Checks a program that is read, and gives what is wrong in it as it is told: every mistake
+/// the checker found (choice 2477), each with the hint of the `use` line it lacks, or, with
+/// `beside`, of the file of its folder that has the name.
+fn checked(prog: &mut ast::Program, sources: &Sources, tests: bool, beside: bool) -> Result<(), Diags> {
+    let Err(found) = check::check(prog, &sources.text, tests) else { return Ok(()) };
+    // The modules no file names, and the files beside the program's own, are read once, and
+    // only if a mistake asks for them.
+    let (unread, others) = (std::cell::OnceCell::new(), std::cell::OnceCell::new());
+    let told = found.0.into_iter().map(|diag| match missing_use(sources, &diag, &unread) {
+        Some(module) => with_use(sources, diag, &module),
+        None => match beside.then(|| beside_in_folder(sources, &diag, &others)).flatten() {
+            Some((file, folder)) => {
+                let name = diag.msg.split('`').nth(1).unwrap_or_default().to_string();
+                let mut diag = diag.hint(format!("`{name}` is in `{file}`; the files of a folder are one program: name the folder, `{folder}`, in place of the file"));
+                diag.fix = None;
+                diag
+            }
+            None => diag,
+        },
+    });
+    // Telling only the first mistake would be `.take(1)` here: every command and the editor
+    // read what a check found through this one place.
+    Err(Diags(told.collect()))
+}
+
+/// The names each file beside the program's own declares, in the order of the files, and the
+/// folder they are in: read once for all the mistakes of a check.
+type Beside = (String, Vec<(String, Vec<String>)>);
 
 /// The file beside the program's own that declares the name not found, when a file of a folder
 /// is given alone (choice 2242), and the folder.
-fn beside_in_folder(sources: &Sources, diag: &Diag) -> Option<(String, String)> {
+fn beside_in_folder(sources: &Sources, diag: &Diag, others: &std::cell::OnceCell<Beside>) -> Option<(String, String)> {
     // A name the program uses, not a `main` it lacks.
     if !diag.msg.starts_with("there is no ") || !diag.msg.contains(" named `") || diag.msg.contains("module") {
         return None;
@@ -224,14 +240,17 @@ fn beside_in_folder(sources: &Sources, diag: &Diag) -> Option<(String, String)> 
     if !file.module.is_empty() {
         return None;
     }
-    let (folder, beside) = sources.beside();
-    beside.into_iter().find_map(|(path, text)| {
-        let prog = parser::parse_files(&text, &[(0, text.len(), String::new(), file.map.clone())]).ok()?;
-        let types = prog.structs.iter().map(|decl| &decl.name).chain(prog.enums.iter().map(|decl| &decl.name)).chain(prog.aliases.iter().map(|decl| &decl.name));
-        let values = prog.funcs.iter().map(|func| &func.name).chain(prog.consts.iter().map(|decl| &decl.name));
-        let mut names = types.chain(values);
-        names.any(|full| ast::short_name(full) == name).then(|| (path, folder.clone()))
-    })
+    let (folder, beside) = others.get_or_init(|| {
+        let (folder, beside) = sources.beside();
+        let declared = beside.into_iter().filter_map(|(path, text)| {
+            let prog = parser::parse_files(&text, &[(0, text.len(), String::new(), file.map.clone())]).ok()?;
+            let types = prog.structs.iter().map(|decl| &decl.name).chain(prog.enums.iter().map(|decl| &decl.name)).chain(prog.aliases.iter().map(|decl| &decl.name));
+            let values = prog.funcs.iter().map(|func| &func.name).chain(prog.consts.iter().map(|decl| &decl.name));
+            Some((path, types.chain(values).map(|full| ast::short_name(full).to_string()).collect()))
+        });
+        (folder, declared.collect())
+    });
+    beside.iter().find(|(_, names)| names.iter().any(|declared| declared == name)).map(|(path, _)| (path.clone(), folder.clone()))
 }
 
 /// The hint of the missing `use` line, and its fix: the line put before the first line of the
@@ -251,7 +270,10 @@ fn with_use(sources: &Sources, diag: Diag, module: &str) -> Diag {
     diag.hint(format!("`use {module}` at the top of the file")).fix(place, format!("use {module}\n"))
 }
 
-fn missing_use(sources: &Sources, diag: &Diag) -> Option<String> {
+/// The module that has the name a mistake did not find, among those no file of the program
+/// names. `unread` keeps the `public` names of those modules, each with its module, once they
+/// have been read for one mistake: the others of the same check ask the same folders.
+fn missing_use(sources: &Sources, diag: &Diag, unread: &std::cell::OnceCell<Vec<(String, String)>>) -> Option<String> {
     if !diag.msg.starts_with("there is no ") || diag.msg.contains("module") {
         return None;
     }
@@ -260,22 +282,24 @@ fn missing_use(sources: &Sources, diag: &Diag) -> Option<String> {
     if !sources.file_at(diag.span.start).map.prefix.is_empty() {
         return None;
     }
-    let all = sources.with_every_module()?;
-    let unread = &all.files[sources.files.len()..];
-    // Each module is read apart, so that a folder whose files do not parse takes nothing from the
-    // others.
-    let mut modules: Vec<String> = Vec::new();
-    let mut names: Vec<&str> = unread.iter().map(|file| file.module.as_str()).collect();
-    names.dedup();
-    for module in names {
-        let files: Vec<parser::FileIn> = unread.iter().filter(|file| file.module == module).map(|file| (file.start, file.end, file.module.clone(), file.map.clone())).collect();
-        let Ok(prog) = parser::parse_files(&all.text, &files) else { continue };
-        let types = prog.structs.iter().map(|decl| (&decl.name, decl.public)).chain(prog.enums.iter().map(|decl| (&decl.name, decl.public)));
-        let funcs = prog.funcs.iter().map(|func| (&func.name, func.public));
-        modules.extend(types.chain(funcs).filter(|(full, public)| *public && ast::short_name(full) == name).map(|(full, _)| ast::module_of(full).to_string()));
-    }
-    modules.sort();
-    modules.into_iter().next()
+    let public = unread.get_or_init(|| {
+        let Some(all) = sources.with_every_module() else { return Vec::new() };
+        let unread = &all.files[sources.files.len()..];
+        // Each module is read apart, so that a folder whose files do not parse takes nothing from
+        // the others.
+        let mut public: Vec<(String, String)> = Vec::new();
+        let mut names: Vec<&str> = unread.iter().map(|file| file.module.as_str()).collect();
+        names.dedup();
+        for module in names {
+            let files: Vec<parser::FileIn> = unread.iter().filter(|file| file.module == module).map(|file| (file.start, file.end, file.module.clone(), file.map.clone())).collect();
+            let Ok(prog) = parser::parse_files(&all.text, &files) else { continue };
+            let types = prog.structs.iter().map(|decl| (&decl.name, decl.public)).chain(prog.enums.iter().map(|decl| (&decl.name, decl.public)));
+            let funcs = prog.funcs.iter().map(|func| (&func.name, func.public));
+            public.extend(types.chain(funcs).filter(|(_, public)| *public).map(|(full, _)| (ast::short_name(full).to_string(), ast::module_of(full).to_string())));
+        }
+        public
+    });
+    public.iter().filter(|(short, _)| short == name).map(|(_, module)| module).min().cloned()
 }
 
 /// Whether the standard error, a terminal, shows the colours `Log` gives its levels (choice
@@ -294,6 +318,7 @@ pub fn tell_at_end(stop: &Stop, sources: &Sources) {
     let broken = |written: std::io::Result<()>| matches!(written, Err(error) if cfg!(unix) && error.kind() == std::io::ErrorKind::BrokenPipe);
     let into_a_pipe_no_one_reads = match stop {
         Stop::Diag(diag) => broken(err.write_all(diag.render_in(sources).as_bytes())) && diag.kind == diag::Kind::Error,
+        Stop::Errors(found) => broken(err.write_all(found.render_in(sources).as_bytes())),
         Stop::Failed(text) => broken(writeln!(err, "error: {text}")),
         Stop::OutputFailed(error) => {
             let _ = writeln!(err, "error: cannot write output: {error}");
@@ -346,9 +371,9 @@ pub fn test_sources(sources: &Sources, out: &mut (dyn Write + Send)) -> Result<b
     })
 }
 
-/// Parses and checks the program, `test` blocks too, as an editor shows it (`sg lsp`): the first
-/// error, or nothing.
-pub fn check_sources(sources: &Sources) -> Result<(), Diag> {
+/// Parses and checks the program, `test` blocks too, as an editor shows it (`sg lsp`): what is
+/// wrong in it, or nothing.
+pub fn check_sources(sources: &Sources) -> Result<(), Diags> {
     on_large_stack(|| check_all(sources, true).map(|_| ()))
 }
 
@@ -356,42 +381,34 @@ pub fn check_sources(sources: &Sources) -> Result<(), Diag> {
 /// brought no name (choice 2256). Only of the files whose tests were checked: a `use` a test
 /// alone needs is used, and the tests of a module read only because the program names it are
 /// left out (`load` without `every_module`).
-pub fn unused_uses(sources: &Sources) -> Result<Vec<diag::Span>, Diag> {
+pub fn unused_uses(sources: &Sources) -> Result<Vec<diag::Span>, Diags> {
     let spans = on_large_stack(|| check_all(sources, true).map(|prog| check::unused_uses(&prog)))?;
     Ok(spans.into_iter().filter(|span| sources.file_at(span.start).tested).collect())
 }
 
 /// The back end for a program that is one text. `path` names the source file in the panic
 /// messages of the compiled program.
-pub fn emit_c(src: &str, path: &str, checked: bool) -> Result<String, Diag> {
+pub fn emit_c(src: &str, path: &str, checked: bool) -> Result<String, Diags> {
     emit_c_sources(&Sources::single(src, path), checked)
 }
 
 /// The back end: parses and checks the program and writes it as C. `checked`: a debug build,
 /// where integer overflow panics; a release build wraps.
-pub fn emit_c_sources(sources: &Sources, checked: bool) -> Result<String, Diag> {
+pub fn emit_c_sources(sources: &Sources, checked: bool) -> Result<String, Diags> {
     on_large_stack(|| {
         let mut prog = check_all(sources, false)?;
-        emit_c::emit(&mut prog, sources, checked, false)
+        Ok(emit_c::emit(&mut prog, sources, checked, false)?)
     })
 }
 
 /// The back end for a library C calls (`sg build --library` or `--shared`): the C of the
 /// library, which has no `main`, and its header, named `name`; `links` are the libraries a
 /// program adds when it links the static one.
-pub fn emit_c_library(sources: &Sources, checked: bool, name: &str) -> Result<(String, String), Diag> {
+pub fn emit_c_library(sources: &Sources, checked: bool, name: &str) -> Result<(String, String), Diags> {
     on_large_stack(|| {
         let mut prog = parse(sources, false)?;
         prog.library = true;
-        match check::check(&mut prog, &sources.text, false) {
-            Ok(()) => {}
-            Err(diag) => {
-                return Err(match missing_use(sources, &diag) {
-                    Some(module) => with_use(sources, diag, &module),
-                    None => diag,
-                })
-            }
-        }
+        self::checked(&mut prog, sources, false, false)?;
         let code = emit_c::emit(&mut prog, sources, checked, false)?;
         let links = emit_c::link_flags(&code);
         Ok((code, header::header(&prog, name, &links)))
@@ -401,32 +418,27 @@ pub fn emit_c_library(sources: &Sources, checked: bool, name: &str) -> Result<(S
 /// The back end for a program built without an operating system (`sg build --freestanding`):
 /// its C has no `main` and includes only the headers C promises there; the code that starts
 /// the machine calls its `export` functions.
-pub fn emit_c_freestanding(sources: &Sources, checked: bool) -> Result<String, Diag> {
+pub fn emit_c_freestanding(sources: &Sources, checked: bool) -> Result<String, Diags> {
     emit_c_freestanding_for(sources, checked, false)
 }
 
 /// The same, for the machine Clang's `--target` names when `other_machine` is set.
-pub fn emit_c_freestanding_for(sources: &Sources, checked: bool, other_machine: bool) -> Result<String, Diag> {
+pub fn emit_c_freestanding_for(sources: &Sources, checked: bool, other_machine: bool) -> Result<String, Diags> {
     on_large_stack(|| {
         let mut prog = parse(sources, false)?;
         prog.freestanding = true;
         prog.other_machine = other_machine;
-        if let Err(diag) = check::check(&mut prog, &sources.text, false) {
-            return Err(match missing_use(sources, &diag) {
-                Some(module) => with_use(sources, diag, &module),
-                None => diag,
-            });
-        }
-        emit_c::emit(&mut prog, sources, checked, false)
+        self::checked(&mut prog, sources, false, false)?;
+        Ok(emit_c::emit(&mut prog, sources, checked, false)?)
     })
 }
 
 /// The back end for the test command: the program that runs the `test` blocks, each in a
 /// process of its own, and reports them as the interpreter does.
-pub fn emit_c_tests(sources: &Sources, checked: bool) -> Result<String, Diag> {
+pub fn emit_c_tests(sources: &Sources, checked: bool) -> Result<String, Diags> {
     on_large_stack(|| {
         let mut prog = check_all(sources, true)?;
-        emit_c::emit(&mut prog, sources, checked, true)
+        Ok(emit_c::emit(&mut prog, sources, checked, true)?)
     })
 }
 

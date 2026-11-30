@@ -11,7 +11,7 @@ fuzz_target!(|data: &[u8]| {
     // A debug build (overflow panics) for an even length, a release build (it wraps) for an odd.
     let checked = data.len() % 2 == 0;
     let sources = sg::Sources::single(text, sg_fuzz::PATH);
-    if let Err(diag) = sg::emit_c_sources(&sources, checked) {
-        let _ = diag.render_in(&sources);
+    if let Err(found) = sg::emit_c_sources(&sources, checked) {
+        let _ = found.render_in(&sources);
     }
 });

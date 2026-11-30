@@ -1,0 +1,17 @@
+// Each `test` block is a body of its own: the mistake of one does not hide the mistake of the
+// next, and the test between them, which has none, says nothing.
+int twice(int n) {
+    return n * 2
+}
+
+test "twice doubles" {
+    assert(twice(2) == "4")
+}
+
+test "twice of nothing" {
+    assert(twice(0) == 0)
+}
+
+test "twice of a negative number" {
+    assert(twise(-1) == -2)
+}

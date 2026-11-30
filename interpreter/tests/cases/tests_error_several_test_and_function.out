@@ -1,0 +1,10 @@
+error: there is no variable named `two`
+  --> tests_error_several_test_and_function.sg:4:16
+ 4 |     return n * two
+   |                ^^^
+
+error: `expected` is never used
+  --> tests_error_several_test_and_function.sg:8:9
+ 8 |     var expected = 4
+   |         ^^^^^^^^
+  hint: take the line away; to run what it is given and drop the value on purpose, write `_ = ...`

@@ -108,17 +108,17 @@ fn build(path: &str, out: Option<String>, release: bool, made: Made, machine: &M
     };
     let (code, header) = match emitted {
         Ok(code) => code,
-        Err(mut diag) => {
+        Err(mut found) => {
             // `sg emit-c` prints the C of a library or an object, which `sg build` builds: its hint
             // names its own command (choice 2240).
             if out.is_none() {
-                if let Some(hint) = &mut diag.hint {
+                for hint in found.0.iter_mut().filter_map(|diag| diag.hint.as_mut()) {
                     for made in ["--library`, or `--shared", "--freestanding"] {
                         *hint = hint.replace(&format!("is built with `sg build <folder> {made}`"), &format!("is printed with `sg emit-c <folder> {}`", made.split('`').next().unwrap_or(made)));
                     }
                 }
             }
-            tell_part!("{}", diag.render_in(&sources));
+            tell_part!("{}", found.render_in(&sources));
             return ExitCode::FAILURE;
         }
     };
@@ -866,7 +866,7 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
-        Err(stop @ Stop::Diag(_)) => {
+        Err(stop @ (Stop::Diag(_) | Stop::Errors(_))) => {
             sg::tell_at_end(&stop, &sources);
             ExitCode::FAILURE
         }

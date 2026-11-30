@@ -1,0 +1,4 @@
+error: there is no variable named `missing`
+  --> error_several_whole_program_waits.sg:17:19
+ 17 |     print(First + missing)
+    |                   ^^^^^^^

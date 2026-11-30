@@ -1,0 +1,22 @@
+// A `const assert` that fails is told beside the mistakes of the bodies, each one that fails:
+// what a const holds is found from consts alone. One written inside a body leaves the body
+// whole, so the rule that reads the whole program is not kept waiting, and tells of the two
+// statics that need each other.
+const int Seats = 4
+const assert(Seats > 4, "more than four seats")
+
+static int First = first()
+static int Second = second()
+
+int first() {
+    return Second + 1
+}
+
+int second() {
+    const assert(Seats % 2 == 1)
+    return First + 1
+}
+
+void main() {
+    print(First)
+}

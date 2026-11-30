@@ -1,0 +1,2 @@
+// A package with a mistake in one of its bodies, for `error_several_package`.
+package example.com/eve/broken

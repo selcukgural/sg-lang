@@ -424,7 +424,7 @@ fn measured_for_the_target() {
     let src = "const assert(Memory.sizeOf<nint>() == 4, \"a word of four bytes\")\n\nexport int start() {\n    return 1\n}\n\nvoid onPanic(read string message) {\n}\n";
     let sources = || sg::Sources::single(src, "measured.sg");
     let here = sg::emit_c_freestanding(&sources(), true).expect_err("refused on this machine");
-    assert!(here.msg.contains("const assert failed: a word of four bytes"), "{}", here.msg);
+    assert!(here.first().msg.contains("const assert failed: a word of four bytes"), "{}", here.first().msg);
     let code = sg::emit_c_freestanding_for(&sources(), true, true).unwrap_or_else(|diag| panic!("{}", diag.render(src, "measured.sg")));
     assert!(code.contains("_Static_assert((((int64_t)sizeof(int64_t)) == 4LL), \"measured.sg:1: const assert failed: a word of four bytes\");"), "no `_Static_assert` in the C");
 }

@@ -1,0 +1,9 @@
+// The second file of the module.
+public int widthOf(read Part part) {
+    return part.weight / 2 + part.name
+}
+
+test "a part has half its weight as its width" {
+    var wheel = Part.create("wheel", 4)
+    assert(widthOf(read wheel) == two)
+}

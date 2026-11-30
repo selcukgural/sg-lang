@@ -1,0 +1,9 @@
+error: operator `*` is not defined for `int` and `string`
+  --> error_several_functions.sg:4:12
+ 4 |     return n * "2"
+   |            ^^^^^^^
+
+error: there is no function named `missing`
+  --> error_several_functions.sg:12:13
+ 12 |     int x = missing(3)
+    |             ^^^^^^^

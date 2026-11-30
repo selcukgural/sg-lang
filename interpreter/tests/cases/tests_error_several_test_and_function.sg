@@ -1,0 +1,10 @@
+// A function and a test that calls it, each with a mistake of its own: both are told. The
+// test is right to call `twice` as it is declared, whatever is wrong inside it.
+int twice(int n) {
+    return n * two
+}
+
+test "twice doubles" {
+    var expected = 4
+    assert(twice(2) == 4)
+}

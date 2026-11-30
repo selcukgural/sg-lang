@@ -3,3 +3,9 @@ error: this line is never run: the loop before it never ends, since no `break` l
  10 |     return 0
     |     ^^^^^^^^
   hint: take it away, with the lines after it in the block
+
+error: expected `read List<int>`, found `List<int>`
+  --> error_never_run_after_loop.sg:14:17
+ 14 |     print(first(List<int> { 0, 2 }))
+    |                 ^^^^^^^^^^^^^^^^^^
+  hint: lend it with `read`: `read List<int> { 0, 2 }`

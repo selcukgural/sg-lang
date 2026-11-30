@@ -1,0 +1,18 @@
+// A rule that reads the whole program waits until every body is whole. The two statics need
+// each other, which is found through the functions they call; but `main` has a mistake, so
+// only that one is told. With `main` put right the statics are told of: see
+// `error_several_whole_program_then`.
+static int First = first()
+static int Second = second()
+
+int first() {
+    return Second + 1
+}
+
+int second() {
+    return First + 1
+}
+
+void main() {
+    print(First + missing)
+}

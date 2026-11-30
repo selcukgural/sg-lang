@@ -1,0 +1,10 @@
+error: operator `*` is not defined for `int` and `string`
+  --> error_several_unread_elsewhere.sg:5:19
+ 5 |     int doubled = n * "2"
+   |                   ^^^^^^^
+
+error: `spare` is never used
+  --> error_several_unread_elsewhere.sg:11:9
+ 11 |     var spare = 1
+    |         ^^^^^
+  hint: take the line away; to run what it is given and drop the value on purpose, write `_ = ...`

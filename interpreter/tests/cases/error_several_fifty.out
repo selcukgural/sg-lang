@@ -1,0 +1,259 @@
+error: there is no variable named `other01`
+  --> error_several_fifty.sg:9:16
+ 9 |     return n + other01
+   |                ^^^^^^^
+
+error: operator `*` is not defined for `int` and `string`
+  --> error_several_fifty.sg:13:12
+ 13 |     return n * "2"
+    |            ^^^^^^^
+
+error: `helper` takes 1 argument, 2 given
+  --> error_several_fifty.sg:17:12
+ 17 |     return helper(n, 3)
+    |            ^^^^^^^^^^^^
+
+error: there is no function named `unknown04`
+  --> error_several_fifty.sg:21:12
+ 21 |     return unknown04(n)
+    |            ^^^^^^^^^
+
+error: `spare` is never used
+  --> error_several_fifty.sg:25:9
+ 25 |     var spare = 5
+    |         ^^^^^
+  hint: take the line away; to run what it is given and drop the value on purpose, write `_ = ...`
+
+error: there is no variable named `other06`
+  --> error_several_fifty.sg:30:16
+ 30 |     return n + other06
+    |                ^^^^^^^
+
+error: operator `*` is not defined for `int` and `string`
+  --> error_several_fifty.sg:34:12
+ 34 |     return n * "7"
+    |            ^^^^^^^
+
+error: `helper` takes 1 argument, 2 given
+  --> error_several_fifty.sg:38:12
+ 38 |     return helper(n, 8)
+    |            ^^^^^^^^^^^^
+
+error: there is no function named `unknown09`
+  --> error_several_fifty.sg:42:12
+ 42 |     return unknown09(n)
+    |            ^^^^^^^^^
+
+error: `spare` is never used
+  --> error_several_fifty.sg:46:9
+ 46 |     var spare = 10
+    |         ^^^^^
+  hint: take the line away; to run what it is given and drop the value on purpose, write `_ = ...`
+
+error: there is no variable named `other11`
+  --> error_several_fifty.sg:51:16
+ 51 |     return n + other11
+    |                ^^^^^^^
+
+error: operator `*` is not defined for `int` and `string`
+  --> error_several_fifty.sg:55:12
+ 55 |     return n * "12"
+    |            ^^^^^^^^
+
+error: `helper` takes 1 argument, 2 given
+  --> error_several_fifty.sg:59:12
+ 59 |     return helper(n, 13)
+    |            ^^^^^^^^^^^^^
+
+error: there is no function named `unknown14`
+  --> error_several_fifty.sg:63:12
+ 63 |     return unknown14(n)
+    |            ^^^^^^^^^
+
+error: `spare` is never used
+  --> error_several_fifty.sg:67:9
+ 67 |     var spare = 15
+    |         ^^^^^
+  hint: take the line away; to run what it is given and drop the value on purpose, write `_ = ...`
+
+error: there is no variable named `other16`
+  --> error_several_fifty.sg:72:16
+ 72 |     return n + other16
+    |                ^^^^^^^
+
+error: operator `*` is not defined for `int` and `string`
+  --> error_several_fifty.sg:76:12
+ 76 |     return n * "17"
+    |            ^^^^^^^^
+
+error: `helper` takes 1 argument, 2 given
+  --> error_several_fifty.sg:80:12
+ 80 |     return helper(n, 18)
+    |            ^^^^^^^^^^^^^
+
+error: there is no function named `unknown19`
+  --> error_several_fifty.sg:84:12
+ 84 |     return unknown19(n)
+    |            ^^^^^^^^^
+
+error: `spare` is never used
+  --> error_several_fifty.sg:88:9
+ 88 |     var spare = 20
+    |         ^^^^^
+  hint: take the line away; to run what it is given and drop the value on purpose, write `_ = ...`
+
+error: there is no variable named `other21`
+  --> error_several_fifty.sg:93:16
+ 93 |     return n + other21
+    |                ^^^^^^^
+
+error: operator `*` is not defined for `int` and `string`
+  --> error_several_fifty.sg:97:12
+ 97 |     return n * "22"
+    |            ^^^^^^^^
+
+error: `helper` takes 1 argument, 2 given
+  --> error_several_fifty.sg:101:12
+ 101 |     return helper(n, 23)
+     |            ^^^^^^^^^^^^^
+
+error: there is no function named `unknown24`
+  --> error_several_fifty.sg:105:12
+ 105 |     return unknown24(n)
+     |            ^^^^^^^^^
+
+error: `spare` is never used
+  --> error_several_fifty.sg:109:9
+ 109 |     var spare = 25
+     |         ^^^^^
+  hint: take the line away; to run what it is given and drop the value on purpose, write `_ = ...`
+
+error: there is no variable named `other26`
+  --> error_several_fifty.sg:114:16
+ 114 |     return n + other26
+     |                ^^^^^^^
+
+error: operator `*` is not defined for `int` and `string`
+  --> error_several_fifty.sg:118:12
+ 118 |     return n * "27"
+     |            ^^^^^^^^
+
+error: `helper` takes 1 argument, 2 given
+  --> error_several_fifty.sg:122:12
+ 122 |     return helper(n, 28)
+     |            ^^^^^^^^^^^^^
+
+error: there is no function named `unknown29`
+  --> error_several_fifty.sg:126:12
+ 126 |     return unknown29(n)
+     |            ^^^^^^^^^
+
+error: `spare` is never used
+  --> error_several_fifty.sg:130:9
+ 130 |     var spare = 30
+     |         ^^^^^
+  hint: take the line away; to run what it is given and drop the value on purpose, write `_ = ...`
+
+error: there is no variable named `other31`
+  --> error_several_fifty.sg:135:16
+ 135 |     return n + other31
+     |                ^^^^^^^
+
+error: operator `*` is not defined for `int` and `string`
+  --> error_several_fifty.sg:139:12
+ 139 |     return n * "32"
+     |            ^^^^^^^^
+
+error: `helper` takes 1 argument, 2 given
+  --> error_several_fifty.sg:143:12
+ 143 |     return helper(n, 33)
+     |            ^^^^^^^^^^^^^
+
+error: there is no function named `unknown34`
+  --> error_several_fifty.sg:147:12
+ 147 |     return unknown34(n)
+     |            ^^^^^^^^^
+
+error: `spare` is never used
+  --> error_several_fifty.sg:151:9
+ 151 |     var spare = 35
+     |         ^^^^^
+  hint: take the line away; to run what it is given and drop the value on purpose, write `_ = ...`
+
+error: there is no variable named `other36`
+  --> error_several_fifty.sg:156:16
+ 156 |     return n + other36
+     |                ^^^^^^^
+
+error: operator `*` is not defined for `int` and `string`
+  --> error_several_fifty.sg:160:12
+ 160 |     return n * "37"
+     |            ^^^^^^^^
+
+error: `helper` takes 1 argument, 2 given
+  --> error_several_fifty.sg:164:12
+ 164 |     return helper(n, 38)
+     |            ^^^^^^^^^^^^^
+
+error: there is no function named `unknown39`
+  --> error_several_fifty.sg:168:12
+ 168 |     return unknown39(n)
+     |            ^^^^^^^^^
+
+error: `spare` is never used
+  --> error_several_fifty.sg:172:9
+ 172 |     var spare = 40
+     |         ^^^^^
+  hint: take the line away; to run what it is given and drop the value on purpose, write `_ = ...`
+
+error: there is no variable named `other41`
+  --> error_several_fifty.sg:177:16
+ 177 |     return n + other41
+     |                ^^^^^^^
+
+error: operator `*` is not defined for `int` and `string`
+  --> error_several_fifty.sg:181:12
+ 181 |     return n * "42"
+     |            ^^^^^^^^
+
+error: `helper` takes 1 argument, 2 given
+  --> error_several_fifty.sg:185:12
+ 185 |     return helper(n, 43)
+     |            ^^^^^^^^^^^^^
+
+error: there is no function named `unknown44`
+  --> error_several_fifty.sg:189:12
+ 189 |     return unknown44(n)
+     |            ^^^^^^^^^
+
+error: `spare` is never used
+  --> error_several_fifty.sg:193:9
+ 193 |     var spare = 45
+     |         ^^^^^
+  hint: take the line away; to run what it is given and drop the value on purpose, write `_ = ...`
+
+error: there is no variable named `other46`
+  --> error_several_fifty.sg:198:16
+ 198 |     return n + other46
+     |                ^^^^^^^
+
+error: operator `*` is not defined for `int` and `string`
+  --> error_several_fifty.sg:202:12
+ 202 |     return n * "47"
+     |            ^^^^^^^^
+
+error: `helper` takes 1 argument, 2 given
+  --> error_several_fifty.sg:206:12
+ 206 |     return helper(n, 48)
+     |            ^^^^^^^^^^^^^
+
+error: there is no function named `unknown49`
+  --> error_several_fifty.sg:210:12
+ 210 |     return unknown49(n)
+     |            ^^^^^^^^^
+
+error: `spare` is never used
+  --> error_several_fifty.sg:214:9
+ 214 |     var spare = 50
+     |         ^^^^^
+  hint: take the line away; to run what it is given and drop the value on purpose, write `_ = ...`
