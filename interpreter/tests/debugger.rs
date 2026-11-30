@@ -1112,13 +1112,9 @@ fn a_debug_build_stops_where_it_panics() {
     if !debugger_there() {
         return;
     }
-    let cases: [(&str, &str, &[&str], Option<&str>, &str); 4] = [
-        ("panic plain", PANIC_PLAIN, &[], None, "pick"),
-        ("panic thread", PANIC_THREAD, &[], None, "pick"),
-        ("panic task", PANIC_TASK, &[], None, "pick"),
-        ("panic test", PANIC_TEST, &["--test"], Some("--only 1"), "pick"),
-    ];
-    for (name, source, how, words, function) in cases {
+    let none: &[&str] = &[];
+    let cases = [("panic plain", PANIC_PLAIN, none, None), ("panic thread", PANIC_THREAD, none, None), ("panic task", PANIC_TASK, none, None), ("panic test", PANIC_TEST, &["--test"][..], Some("--only 1"))];
+    for (name, source, how, words) in cases {
         let dir = written_as(name, source);
         let program = built(&dir, "prog", how);
         let before: Vec<String> = words.map(words_of_run).into_iter().collect();
@@ -1129,7 +1125,7 @@ fn a_debug_build_stops_where_it_panics() {
         assert!(said.contains("sg_panic_stop"), "{name}: no stop on `sg_panic_stop`:\n{said}");
         let ended = if cfg!(target_os = "macos") { "exited with status = 1" } else { "exited with code 01" };
         assert!(!said.contains(ended), "{name}: the program ended:\n{said}");
-        frame_named(&said, function);
+        frame_named(&said, "pick");
         let line = line_with(source, "xs[at]");
         assert!(said.contains(&format!("main.sg:{line}")), "{name}: the stack does not name main.sg:{line}:\n{said}");
         if source == PANIC_TEST {
