@@ -1,0 +1,300 @@
+# Made by website/plain/build.mjs for the language server; change website/docs/library/ and build the site.
+# type, name, method or static, signature, what it does, address
+string	toString	method	string toString() on $"..." and on a number	The text as a new string	https://sg-lang.org/library/string#making-text
+string	clone	method	string clone(read this)	A copy that owns its bytes	https://sg-lang.org/library/string#making-text
+string	withCapacity	static	string string.withCapacity(nint n)	An empty text with room for n bytes	https://sg-lang.org/library/string#making-text
+string	write	method	void write(ref this, x)	Adds at the end whatever print takes	https://sg-lang.org/library/string#making-text
+string	clear	method	void clear(ref this)	Empties the text and keeps its memory	https://sg-lang.org/library/string#making-text
+string	length	method	nint length(read this)	The length in bytes	https://sg-lang.org/library/string#bytes-and-views
+string	asBytes	method	read byte[] asBytes(read this)	The bytes, to look at	https://sg-lang.org/library/string#bytes-and-views
+string	fromUtf8	static	Result<read string, TextError> string.fromUtf8(read byte[] bytes)	The bytes as text, or the place of the first byte that is not UTF-8 (cause.position)	https://sg-lang.org/library/string#bytes-and-views
+string	indexOf	method	nint? indexOf(read this, x)	The place of the first x, a char, a read string or a byte, or null	https://sg-lang.org/library/string#looking-inside
+string	lastIndexOf	method	nint? lastIndexOf(read this, x)	The place of the last one	https://sg-lang.org/library/string#looking-inside
+string	contains	method	bool contains(read this, x)	Whether x (a char or a read string) is in the text	https://sg-lang.org/library/string#looking-inside
+string	startsWith	method	bool startsWith(read this, x), bool endsWith(read this, x)	Whether the text starts or ends with x	https://sg-lang.org/library/string#looking-inside
+string	endsWith	method	bool startsWith(read this, x), bool endsWith(read this, x)	Whether the text starts or ends with x	https://sg-lang.org/library/string#looking-inside
+string	equalsIgnoreAsciiCase	method	bool equalsIgnoreAsciiCase(read this, read string other)	Equal when A-Z and a-z are taken as the same	https://sg-lang.org/library/string#looking-inside
+string	equalsIgnoreCase	method	bool equalsIgnoreCase(read this, read string other)	Equal by Unicode's full case folding, with no allocation	https://sg-lang.org/library/string#looking-inside
+string	compare	method	int compare(read this, read string other), bool equals(read this, read string other)	What < and == are short for: the order of the bytes	https://sg-lang.org/library/string#looking-inside
+string	equals	method	int compare(read this, read string other), bool equals(read this, read string other)	What < and == are short for: the order of the bytes	https://sg-lang.org/library/string#looking-inside
+string	trim	method	read string trim(read this), trimStart, trimEnd	The text without the white space around it	https://sg-lang.org/library/string#parts-of-a-text
+string	trimStart	method	read string trim(read this), trimStart, trimEnd	The text without the white space around it	https://sg-lang.org/library/string#parts-of-a-text
+string	trimEnd	method	read string trim(read this), trimStart, trimEnd	The text without the white space around it	https://sg-lang.org/library/string#parts-of-a-text
+string	split	method	split(read this, x)	The parts between each x, a char or a read string; split("") is an error	https://sg-lang.org/library/string#parts-of-a-text
+string	splitWhitespace	method	splitWhitespace(read this)	The words, apart at any Unicode white space	https://sg-lang.org/library/string#parts-of-a-text
+string	lines	method	lines(read this)	The lines, without \n or \r\n	https://sg-lang.org/library/string#parts-of-a-text
+string	chars	method	chars(read this)	Each char	https://sg-lang.org/library/string#parts-of-a-text
+string	replaceAll	method	string replaceAll(read this, old, new)	Every old replaced by new, each a char or a read string	https://sg-lang.org/library/string#new-text-from-text
+string	repeat	method	string repeat(read this, nint n)	The text n times	https://sg-lang.org/library/string#new-text-from-text
+string	toUpper	method	string toUpper(read this), string toLower(read this)	By Unicode's full mappings: "straße".toUpper() is "STRASSE", and Σ at the end of a word becomes ς	https://sg-lang.org/library/string#new-text-from-text
+string	toLower	method	string toUpper(read this), string toLower(read this)	By Unicode's full mappings: "straße".toUpper() is "STRASSE", and Σ at the end of a word becomes ς	https://sg-lang.org/library/string#new-text-from-text
+string	foldCase	method	string foldCase(read this)	The text as it is compared without case	https://sg-lang.org/library/string#new-text-from-text
+string	join	static	string string.join(read string separator, read List<string> parts)	The parts with the separator between them	https://sg-lang.org/library/string#new-text-from-text
+char	isAsciiDigit	method	bool isAsciiDigit(read this), isAsciiLetter, isAsciiAlphanumeric, isAsciiUpper, isAsciiLower, isAsciiWhitespace, isAscii	Tests on ASCII, on char and on byte	https://sg-lang.org/library/string#char
+char	isAsciiLetter	method	bool isAsciiDigit(read this), isAsciiLetter, isAsciiAlphanumeric, isAsciiUpper, isAsciiLower, isAsciiWhitespace, isAscii	Tests on ASCII, on char and on byte	https://sg-lang.org/library/string#char
+char	isAsciiAlphanumeric	method	bool isAsciiDigit(read this), isAsciiLetter, isAsciiAlphanumeric, isAsciiUpper, isAsciiLower, isAsciiWhitespace, isAscii	Tests on ASCII, on char and on byte	https://sg-lang.org/library/string#char
+char	isAsciiUpper	method	bool isAsciiDigit(read this), isAsciiLetter, isAsciiAlphanumeric, isAsciiUpper, isAsciiLower, isAsciiWhitespace, isAscii	Tests on ASCII, on char and on byte	https://sg-lang.org/library/string#char
+char	isAsciiLower	method	bool isAsciiDigit(read this), isAsciiLetter, isAsciiAlphanumeric, isAsciiUpper, isAsciiLower, isAsciiWhitespace, isAscii	Tests on ASCII, on char and on byte	https://sg-lang.org/library/string#char
+char	isAsciiWhitespace	method	bool isAsciiDigit(read this), isAsciiLetter, isAsciiAlphanumeric, isAsciiUpper, isAsciiLower, isAsciiWhitespace, isAscii	Tests on ASCII, on char and on byte	https://sg-lang.org/library/string#char
+char	isAscii	method	bool isAsciiDigit(read this), isAsciiLetter, isAsciiAlphanumeric, isAsciiUpper, isAsciiLower, isAsciiWhitespace, isAscii	Tests on ASCII, on char and on byte	https://sg-lang.org/library/string#char
+char	toAsciiUpper	method	toAsciiUpper(read this), toAsciiLower(read this)	a-z to A-Z and back; on byte too	https://sg-lang.org/library/string#char
+char	toAsciiLower	method	toAsciiUpper(read this), toAsciiLower(read this)	a-z to A-Z and back; on byte too	https://sg-lang.org/library/string#char
+char	isLetter	method	bool isLetter(read this), isNumeric, isAlphanumeric, isUpper, isLower, isControl, isWhitespace	Unicode 17.0's categories: L, N, L or N, Lu, Ll, Cc, and white space	https://sg-lang.org/library/string#char
+char	isNumeric	method	bool isLetter(read this), isNumeric, isAlphanumeric, isUpper, isLower, isControl, isWhitespace	Unicode 17.0's categories: L, N, L or N, Lu, Ll, Cc, and white space	https://sg-lang.org/library/string#char
+char	isAlphanumeric	method	bool isLetter(read this), isNumeric, isAlphanumeric, isUpper, isLower, isControl, isWhitespace	Unicode 17.0's categories: L, N, L or N, Lu, Ll, Cc, and white space	https://sg-lang.org/library/string#char
+char	isUpper	method	bool isLetter(read this), isNumeric, isAlphanumeric, isUpper, isLower, isControl, isWhitespace	Unicode 17.0's categories: L, N, L or N, Lu, Ll, Cc, and white space	https://sg-lang.org/library/string#char
+char	isLower	method	bool isLetter(read this), isNumeric, isAlphanumeric, isUpper, isLower, isControl, isWhitespace	Unicode 17.0's categories: L, N, L or N, Lu, Ll, Cc, and white space	https://sg-lang.org/library/string#char
+char	isControl	method	bool isLetter(read this), isNumeric, isAlphanumeric, isUpper, isLower, isControl, isWhitespace	Unicode 17.0's categories: L, N, L or N, Lu, Ll, Cc, and white space	https://sg-lang.org/library/string#char
+char	isWhitespace	method	bool isLetter(read this), isNumeric, isAlphanumeric, isUpper, isLower, isControl, isWhitespace	Unicode 17.0's categories: L, N, L or N, Lu, Ll, Cc, and white space	https://sg-lang.org/library/string#char
+char	toUpper	method	char toUpper(read this), char toLower(read this)	One character for one: 'ß'.toUpper() is 'ß'	https://sg-lang.org/library/string#char
+char	toLower	method	char toUpper(read this), char toLower(read this)	One character for one: 'ß'.toUpper() is 'ß'	https://sg-lang.org/library/string#char
+char	utf8Length	method	nint utf8Length(read this)	How many bytes the character takes in UTF-8	https://sg-lang.org/library/string#char
+char	category	method	UnicodeCategory category(read this)	Its general category in Unicode 17.0: UppercaseLetter, DecimalNumber, CurrencySymbol, ... Unassigned; abbreviation() gives the short name, Lu	https://sg-lang.org/library/string#char
+number	tryToByte	method	U? tryToU()	tryToInt(), tryToByte() and the others: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
+number	tryToSbyte	method	U? tryToU()	tryToInt(), tryToByte() and the others: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
+number	tryToShort	method	U? tryToU()	tryToInt(), tryToByte() and the others: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
+number	tryToUshort	method	U? tryToU()	tryToInt(), tryToByte() and the others: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
+number	tryToInt	method	U? tryToU()	tryToInt(), tryToByte() and the others: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
+number	tryToUint	method	U? tryToU()	tryToInt(), tryToByte() and the others: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
+number	tryToLong	method	U? tryToU()	tryToInt(), tryToByte() and the others: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
+number	tryToUlong	method	U? tryToU()	tryToInt(), tryToByte() and the others: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
+number	tryToNint	method	U? tryToU()	tryToInt(), tryToByte() and the others: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
+number	tryToNuint	method	U? tryToU()	tryToInt(), tryToByte() and the others: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
+number	wrappingToByte	method	U wrappingToU()	the bits that fit: wrappingToInt(), on integers only	https://sg-lang.org/library/numbers#conversions
+number	wrappingToSbyte	method	U wrappingToU()	the bits that fit: wrappingToInt(), on integers only	https://sg-lang.org/library/numbers#conversions
+number	wrappingToShort	method	U wrappingToU()	the bits that fit: wrappingToInt(), on integers only	https://sg-lang.org/library/numbers#conversions
+number	wrappingToUshort	method	U wrappingToU()	the bits that fit: wrappingToInt(), on integers only	https://sg-lang.org/library/numbers#conversions
+number	wrappingToInt	method	U wrappingToU()	the bits that fit: wrappingToInt(), on integers only	https://sg-lang.org/library/numbers#conversions
+number	wrappingToUint	method	U wrappingToU()	the bits that fit: wrappingToInt(), on integers only	https://sg-lang.org/library/numbers#conversions
+number	wrappingToLong	method	U wrappingToU()	the bits that fit: wrappingToInt(), on integers only	https://sg-lang.org/library/numbers#conversions
+number	wrappingToUlong	method	U wrappingToU()	the bits that fit: wrappingToInt(), on integers only	https://sg-lang.org/library/numbers#conversions
+number	wrappingToNint	method	U wrappingToU()	the bits that fit: wrappingToInt(), on integers only	https://sg-lang.org/library/numbers#conversions
+number	wrappingToNuint	method	U wrappingToU()	the bits that fit: wrappingToInt(), on integers only	https://sg-lang.org/library/numbers#conversions
+number	saturatingToByte	method	U saturatingToU()	the nearest end of U where the value does not fit; on fractional numbers too	https://sg-lang.org/library/numbers#conversions
+number	saturatingToSbyte	method	U saturatingToU()	the nearest end of U where the value does not fit; on fractional numbers too	https://sg-lang.org/library/numbers#conversions
+number	saturatingToShort	method	U saturatingToU()	the nearest end of U where the value does not fit; on fractional numbers too	https://sg-lang.org/library/numbers#conversions
+number	saturatingToUshort	method	U saturatingToU()	the nearest end of U where the value does not fit; on fractional numbers too	https://sg-lang.org/library/numbers#conversions
+number	saturatingToInt	method	U saturatingToU()	the nearest end of U where the value does not fit; on fractional numbers too	https://sg-lang.org/library/numbers#conversions
+number	saturatingToUint	method	U saturatingToU()	the nearest end of U where the value does not fit; on fractional numbers too	https://sg-lang.org/library/numbers#conversions
+number	saturatingToLong	method	U saturatingToU()	the nearest end of U where the value does not fit; on fractional numbers too	https://sg-lang.org/library/numbers#conversions
+number	saturatingToUlong	method	U saturatingToU()	the nearest end of U where the value does not fit; on fractional numbers too	https://sg-lang.org/library/numbers#conversions
+number	saturatingToNint	method	U saturatingToU()	the nearest end of U where the value does not fit; on fractional numbers too	https://sg-lang.org/library/numbers#conversions
+number	saturatingToNuint	method	U saturatingToU()	the nearest end of U where the value does not fit; on fractional numbers too	https://sg-lang.org/library/numbers#conversions
+number	tryToChar	method	char? tryToChar()	the character of a code, or null	https://sg-lang.org/library/numbers#conversions
+number	tryAdd	method	T? tryAdd(T other), trySubtract, tryMultiply, tryDivide	null where the operator would panic (overflow, or division by 0)	https://sg-lang.org/library/numbers#arithmetic
+number	trySubtract	method	T? tryAdd(T other), trySubtract, tryMultiply, tryDivide	null where the operator would panic (overflow, or division by 0)	https://sg-lang.org/library/numbers#arithmetic
+number	tryMultiply	method	T? tryAdd(T other), trySubtract, tryMultiply, tryDivide	null where the operator would panic (overflow, or division by 0)	https://sg-lang.org/library/numbers#arithmetic
+number	tryDivide	method	T? tryAdd(T other), trySubtract, tryMultiply, tryDivide	null where the operator would panic (overflow, or division by 0)	https://sg-lang.org/library/numbers#arithmetic
+number	wrappingAdd	method	T wrappingAdd(T other), wrappingSubtract, wrappingMultiply	the result wrapped around	https://sg-lang.org/library/numbers#arithmetic
+number	wrappingSubtract	method	T wrappingAdd(T other), wrappingSubtract, wrappingMultiply	the result wrapped around	https://sg-lang.org/library/numbers#arithmetic
+number	wrappingMultiply	method	T wrappingAdd(T other), wrappingSubtract, wrappingMultiply	the result wrapped around	https://sg-lang.org/library/numbers#arithmetic
+number	saturatingAdd	method	T saturatingAdd(T other), saturatingSubtract, saturatingMultiply	the nearest end of the type	https://sg-lang.org/library/numbers#arithmetic
+number	saturatingSubtract	method	T saturatingAdd(T other), saturatingSubtract, saturatingMultiply	the nearest end of the type	https://sg-lang.org/library/numbers#arithmetic
+number	saturatingMultiply	method	T saturatingAdd(T other), saturatingSubtract, saturatingMultiply	the nearest end of the type	https://sg-lang.org/library/numbers#arithmetic
+number	min	method	T min(T other), T max(T other), T clamp(T low, T high)	the smaller, the larger, the value kept inside low..=high	https://sg-lang.org/library/numbers#arithmetic
+number	max	method	T min(T other), T max(T other), T clamp(T low, T high)	the smaller, the larger, the value kept inside low..=high	https://sg-lang.org/library/numbers#arithmetic
+number	clamp	method	T min(T other), T max(T other), T clamp(T low, T high)	the smaller, the larger, the value kept inside low..=high	https://sg-lang.org/library/numbers#arithmetic
+number	compare	method	int compare(T other), bool equals(T other)	what < and == are short for	https://sg-lang.org/library/numbers#arithmetic
+number	equals	method	int compare(T other), bool equals(T other)	what < and == are short for	https://sg-lang.org/library/numbers#arithmetic
+number	abs	method	T abs()	the size; int.MinValue.abs() overflows, as -x does	https://sg-lang.org/library/numbers#arithmetic
+number	tryAbs	method	T? tryAbs(), T wrappingAbs()	null, or the value wrapped, for the most negative number	https://sg-lang.org/library/numbers#arithmetic
+number	wrappingAbs	method	T? tryAbs(), T wrappingAbs()	null, or the value wrapped, for the most negative number	https://sg-lang.org/library/numbers#arithmetic
+number	unsignedAbs	method	U unsignedAbs()	the size as the unsigned type of the same width (a uint for an int), which always fits	https://sg-lang.org/library/numbers#arithmetic
+number	tryNegate	method	T? tryNegate(), T wrappingNegate()	-x that cannot panic	https://sg-lang.org/library/numbers#arithmetic
+number	wrappingNegate	method	T? tryNegate(), T wrappingNegate()	-x that cannot panic	https://sg-lang.org/library/numbers#arithmetic
+number	countOnes	method	int countOnes(), int countZeros()	how many bits are 1, or 0	https://sg-lang.org/library/numbers#bits
+number	countZeros	method	int countOnes(), int countZeros()	how many bits are 1, or 0	https://sg-lang.org/library/numbers#bits
+number	leadingZeros	method	int leadingZeros(), int trailingZeros(), int leadingOnes(), int trailingOnes()	the bits from the top, or from the bottom, up to the first that differs	https://sg-lang.org/library/numbers#bits
+number	trailingZeros	method	int leadingZeros(), int trailingZeros(), int leadingOnes(), int trailingOnes()	the bits from the top, or from the bottom, up to the first that differs	https://sg-lang.org/library/numbers#bits
+number	leadingOnes	method	int leadingZeros(), int trailingZeros(), int leadingOnes(), int trailingOnes()	the bits from the top, or from the bottom, up to the first that differs	https://sg-lang.org/library/numbers#bits
+number	trailingOnes	method	int leadingZeros(), int trailingZeros(), int leadingOnes(), int trailingOnes()	the bits from the top, or from the bottom, up to the first that differs	https://sg-lang.org/library/numbers#bits
+number	rotateLeft	method	T rotateLeft(int n), T rotateRight(int n)	the bits turned around by n	https://sg-lang.org/library/numbers#bits
+number	rotateRight	method	T rotateLeft(int n), T rotateRight(int n)	the bits turned around by n	https://sg-lang.org/library/numbers#bits
+number	reverseBytes	method	T reverseBytes(), T reverseBits()	the bytes, or the bits, in the other order	https://sg-lang.org/library/numbers#bits
+number	reverseBits	method	T reverseBytes(), T reverseBits()	the bytes, or the bits, in the other order	https://sg-lang.org/library/numbers#bits
+number	isPowerOfTwo	method	bool isPowerOfTwo()	whether exactly one bit is 1	https://sg-lang.org/library/numbers#bits
+number	nextPowerOfTwo	method	T nextPowerOfTwo()	the smallest power of two not below the value; one past the type follows the rule of overflow	https://sg-lang.org/library/numbers#bits
+number	log2	method	int log2()	the place of the highest 1; a panic for 0 in every build	https://sg-lang.org/library/numbers#bits
+number	toBits	method	ulong toBits() on a double, uint toBits() on a float	the bits of the number, as they lie in memory	https://sg-lang.org/library/numbers#the-bits-of-float-and-double
+number	fromBits	static	double double.fromBits(ulong bits), float float.fromBits(uint bits)	the number those bits are	https://sg-lang.org/library/numbers#the-bits-of-float-and-double
+number	parse	static	Result<T, NumberError> T.parse(read string text)	the number the text writes, on every number type	https://sg-lang.org/library/numbers#numbers-from-text
+number	parseHex	static	Result<T, NumberError> T.parseHex(read string text)	hex digits (ff, FF, no 0x), on every integer type	https://sg-lang.org/library/numbers#numbers-from-text
+number	fromLittleEndian	static	T T.fromLittleEndian(read byte[] bytes)	the number written by exactly as many bytes as the type takes, the lowest first	https://sg-lang.org/library/numbers#numbers-as-bytes
+number	fromBigEndian	static	T T.fromBigEndian(read byte[] bytes)	the same, the highest first	https://sg-lang.org/library/numbers#numbers-as-bytes
+number	toLittleEndian	method	byte[N] toLittleEndian(), byte[N] toBigEndian()	the bytes of the number	https://sg-lang.org/library/numbers#numbers-as-bytes
+number	toBigEndian	method	byte[N] toLittleEndian(), byte[N] toBigEndian()	the bytes of the number	https://sg-lang.org/library/numbers#numbers-as-bytes
+List	repeat	static	List<T> List<T>.repeat(T item, nint count)	count copies of a Copyable item, in one block: List<byte>.repeat(0, 65536) is a buffer of a size known when the program runs. Zeros come from fresh zeroed memory, nothing written; fewer than 0 items is a panic	https://sg-lang.org/library/collections#listt
+List	withCapacity	static	List<T> List<T>.withCapacity(nint count)	An empty list with room for count items, taken at once, so that adding that many never moves it; fewer than 0 is a panic	https://sg-lang.org/library/collections#listt
+List	add	method	void add(ref this, T item)	Adds the item at the end	https://sg-lang.org/library/collections#listt
+List	addAll	method	void addAll(ref this, read T[] items)	Copies the items to the end, when they are Copyable	https://sg-lang.org/library/collections#listt
+List	length	method	nint length(read this)	The number of items	https://sg-lang.org/library/collections#listt
+List	get	method	read T? get(read this, nint i)	The item, or null outside the list	https://sg-lang.org/library/collections#listt
+List	removeLast	method	T? removeLast(ref this)	Takes the last item out, or gives null when the list is empty	https://sg-lang.org/library/collections#listt
+List	clear	method	void clear(ref this)	Removes every item, and keeps the memory	https://sg-lang.org/library/collections#listt
+List	reverse	method	void reverse(ref this)	Puts the items in the other order	https://sg-lang.org/library/collections#listt
+List	indexOf	method	nint? indexOf(read this, read T item), bool contains(read this, read T item)	Where the first equal item is; for Equatable items	https://sg-lang.org/library/collections#listt
+List	contains	method	nint? indexOf(read this, read T item), bool contains(read this, read T item)	Where the first equal item is; for Equatable items	https://sg-lang.org/library/collections#listt
+List	indexOf	method	nint? indexOf(read this, read byte[] run)	Of bytes: where the run of bytes first lies, as indexOf of a text finds a text: data.indexOf(read "\r\n".asBytes())	https://sg-lang.org/library/collections#listt
+List	sort	method	void sort(ref this)	Puts Comparable items in order (numbers and text are)	https://sg-lang.org/library/collections#listt
+List	copyFrom	method	void copyFrom(ref this, read T[] items)	Copies Copyable items over as many; a panic if the lengths differ. The two may look at one place, as memmove	https://sg-lang.org/library/collections#listt
+List	binarySearch	method	nint? binarySearch(read this, read T item)	On items in order: the place of the first equal one, or null, found by halving	https://sg-lang.org/library/collections#listt
+List	lowerBound	method	nint lowerBound(read this, read T item), nint upperBound(read this, read T item)	On items in order: the first place whose item is not less than item, or is greater than it	https://sg-lang.org/library/collections#listt
+List	upperBound	method	nint lowerBound(read this, read T item), nint upperBound(read this, read T item)	On items in order: the first place whose item is not less than item, or is greater than it	https://sg-lang.org/library/collections#listt
+List	sortBy	method	void sortBy(ref this, Func<read T, read T, int> f)	Puts any items in the order of a named function: f(a, b) is below zero when a comes first, zero when the two are equal, above zero when b does. Equal items keep their order. A Copyable item is given as it is: Func<int, int, int> for a List<int>	https://sg-lang.org/library/collections#listt
+List	binarySearchBy	method	nint? binarySearchBy(read this, K key, Func<read T, K, int> f)	On items in the order of f: the place of the first one for which f(item, key) is zero, or null. The key may be of any type, copied or read	https://sg-lang.org/library/collections#listt
+List	lowerBoundBy	method	nint lowerBoundBy(read this, K key, Func<read T, K, int> f), nint upperBoundBy(...)	The first place where f(item, key) is not below zero, or is above it	https://sg-lang.org/library/collections#listt
+List	upperBoundBy	method	nint lowerBoundBy(read this, K key, Func<read T, K, int> f), nint upperBoundBy(...)	The first place where f(item, key) is not below zero, or is above it	https://sg-lang.org/library/collections#listt
+T[N]	length	method	length, get, indexOf, contains, binarySearch, lowerBound, upperBound, sort, sortBy, binarySearchBy, lowerBoundBy, upperBoundBy, reverse, copyFrom	As on a List	https://sg-lang.org/library/collections#tn
+T[N]	get	method	length, get, indexOf, contains, binarySearch, lowerBound, upperBound, sort, sortBy, binarySearchBy, lowerBoundBy, upperBoundBy, reverse, copyFrom	As on a List	https://sg-lang.org/library/collections#tn
+T[N]	indexOf	method	length, get, indexOf, contains, binarySearch, lowerBound, upperBound, sort, sortBy, binarySearchBy, lowerBoundBy, upperBoundBy, reverse, copyFrom	As on a List	https://sg-lang.org/library/collections#tn
+T[N]	contains	method	length, get, indexOf, contains, binarySearch, lowerBound, upperBound, sort, sortBy, binarySearchBy, lowerBoundBy, upperBoundBy, reverse, copyFrom	As on a List	https://sg-lang.org/library/collections#tn
+T[N]	binarySearch	method	length, get, indexOf, contains, binarySearch, lowerBound, upperBound, sort, sortBy, binarySearchBy, lowerBoundBy, upperBoundBy, reverse, copyFrom	As on a List	https://sg-lang.org/library/collections#tn
+T[N]	lowerBound	method	length, get, indexOf, contains, binarySearch, lowerBound, upperBound, sort, sortBy, binarySearchBy, lowerBoundBy, upperBoundBy, reverse, copyFrom	As on a List	https://sg-lang.org/library/collections#tn
+T[N]	upperBound	method	length, get, indexOf, contains, binarySearch, lowerBound, upperBound, sort, sortBy, binarySearchBy, lowerBoundBy, upperBoundBy, reverse, copyFrom	As on a List	https://sg-lang.org/library/collections#tn
+T[N]	sort	method	length, get, indexOf, contains, binarySearch, lowerBound, upperBound, sort, sortBy, binarySearchBy, lowerBoundBy, upperBoundBy, reverse, copyFrom	As on a List	https://sg-lang.org/library/collections#tn
+T[N]	sortBy	method	length, get, indexOf, contains, binarySearch, lowerBound, upperBound, sort, sortBy, binarySearchBy, lowerBoundBy, upperBoundBy, reverse, copyFrom	As on a List	https://sg-lang.org/library/collections#tn
+T[N]	binarySearchBy	method	length, get, indexOf, contains, binarySearch, lowerBound, upperBound, sort, sortBy, binarySearchBy, lowerBoundBy, upperBoundBy, reverse, copyFrom	As on a List	https://sg-lang.org/library/collections#tn
+T[N]	lowerBoundBy	method	length, get, indexOf, contains, binarySearch, lowerBound, upperBound, sort, sortBy, binarySearchBy, lowerBoundBy, upperBoundBy, reverse, copyFrom	As on a List	https://sg-lang.org/library/collections#tn
+T[N]	upperBoundBy	method	length, get, indexOf, contains, binarySearch, lowerBound, upperBound, sort, sortBy, binarySearchBy, lowerBoundBy, upperBoundBy, reverse, copyFrom	As on a List	https://sg-lang.org/library/collections#tn
+T[N]	reverse	method	length, get, indexOf, contains, binarySearch, lowerBound, upperBound, sort, sortBy, binarySearchBy, lowerBoundBy, upperBoundBy, reverse, copyFrom	As on a List	https://sg-lang.org/library/collections#tn
+T[N]	copyFrom	method	length, get, indexOf, contains, binarySearch, lowerBound, upperBound, sort, sortBy, binarySearchBy, lowerBoundBy, upperBoundBy, reverse, copyFrom	As on a List	https://sg-lang.org/library/collections#tn
+T[]	indexOf	method	indexOf, contains, binarySearch, lowerBound, upperBound, binarySearchBy, lowerBoundBy, upperBoundBy	As on a list, the places counted from the start of the slice	https://sg-lang.org/library/collections#slices
+T[]	contains	method	indexOf, contains, binarySearch, lowerBound, upperBound, binarySearchBy, lowerBoundBy, upperBoundBy	As on a list, the places counted from the start of the slice	https://sg-lang.org/library/collections#slices
+T[]	binarySearch	method	indexOf, contains, binarySearch, lowerBound, upperBound, binarySearchBy, lowerBoundBy, upperBoundBy	As on a list, the places counted from the start of the slice	https://sg-lang.org/library/collections#slices
+T[]	lowerBound	method	indexOf, contains, binarySearch, lowerBound, upperBound, binarySearchBy, lowerBoundBy, upperBoundBy	As on a list, the places counted from the start of the slice	https://sg-lang.org/library/collections#slices
+T[]	upperBound	method	indexOf, contains, binarySearch, lowerBound, upperBound, binarySearchBy, lowerBoundBy, upperBoundBy	As on a list, the places counted from the start of the slice	https://sg-lang.org/library/collections#slices
+T[]	binarySearchBy	method	indexOf, contains, binarySearch, lowerBound, upperBound, binarySearchBy, lowerBoundBy, upperBoundBy	As on a list, the places counted from the start of the slice	https://sg-lang.org/library/collections#slices
+T[]	lowerBoundBy	method	indexOf, contains, binarySearch, lowerBound, upperBound, binarySearchBy, lowerBoundBy, upperBoundBy	As on a list, the places counted from the start of the slice	https://sg-lang.org/library/collections#slices
+T[]	upperBoundBy	method	indexOf, contains, binarySearch, lowerBound, upperBound, binarySearchBy, lowerBoundBy, upperBoundBy	As on a list, the places counted from the start of the slice	https://sg-lang.org/library/collections#slices
+T[]	sort	method	sort, sortBy, reverse, copyFrom, s[i] = v	Only through a ref T[]; xs[2..5].sort() sorts those items where they are, buf[0..n].copyFrom(buf[k..k + n]) copies inside one list	https://sg-lang.org/library/collections#slices
+T[]	sortBy	method	sort, sortBy, reverse, copyFrom, s[i] = v	Only through a ref T[]; xs[2..5].sort() sorts those items where they are, buf[0..n].copyFrom(buf[k..k + n]) copies inside one list	https://sg-lang.org/library/collections#slices
+T[]	reverse	method	sort, sortBy, reverse, copyFrom, s[i] = v	Only through a ref T[]; xs[2..5].sort() sorts those items where they are, buf[0..n].copyFrom(buf[k..k + n]) copies inside one list	https://sg-lang.org/library/collections#slices
+T[]	copyFrom	method	sort, sortBy, reverse, copyFrom, s[i] = v	Only through a ref T[]; xs[2..5].sort() sorts those items where they are, buf[0..n].copyFrom(buf[k..k + n]) copies inside one list	https://sg-lang.org/library/collections#slices
+HashMap	add	method	void add(ref this, K key, V value)	Puts in a new key; a panic when the key is there already	https://sg-lang.org/library/collections#hashmapk-v
+HashMap	get	method	read V? get(read this, read K key)	What is under the key, or null	https://sg-lang.org/library/collections#hashmapk-v
+HashMap	getOrAdd	method	ref V getOrAdd(ref this, read K key, V initial)	What is under the key, put in with initial first when it is missing	https://sg-lang.org/library/collections#hashmapk-v
+HashMap	contains	method	bool contains(read this, read K key)	Whether the key is there	https://sg-lang.org/library/collections#hashmapk-v
+HashMap	remove	method	V? remove(ref this, read K key)	Takes the entry out and gives its value, or null	https://sg-lang.org/library/collections#hashmapk-v
+HashMap	length	method	nint length(read this), void clear(ref this)	The number of entries; removes them all	https://sg-lang.org/library/collections#hashmapk-v
+HashMap	clear	method	nint length(read this), void clear(ref this)	The number of entries; removes them all	https://sg-lang.org/library/collections#hashmapk-v
+HashSet	add	method	bool add(ref this, T item)	Puts the item in: true if it was not there	https://sg-lang.org/library/collections#hashsett
+HashSet	remove	method	bool remove(ref this, read T item)	Takes it out: true if it was there	https://sg-lang.org/library/collections#hashsett
+HashSet	contains	method	bool contains(read this, read T item)	Whether it is there	https://sg-lang.org/library/collections#hashsett
+HashSet	length	method	nint length(read this), void clear(ref this)	The number of items; removes them all	https://sg-lang.org/library/collections#hashsett
+HashSet	clear	method	nint length(read this), void clear(ref this)	The number of items; removes them all	https://sg-lang.org/library/collections#hashsett
+File	readText	static	Result<string, IoError> File.readText(read string path)	The text of the file, checked to be UTF-8	https://sg-lang.org/library/files#whole-files
+File	readBytes	static	Result<List<byte>, IoError> File.readBytes(read string path)	The bytes of the file	https://sg-lang.org/library/files#whole-files
+File	writeText	static	Result<void, IoError> File.writeText(read string path, read string text)	Makes the file, or empties it, and writes the text	https://sg-lang.org/library/files#whole-files
+File	writeBytes	static	Result<void, IoError> File.writeBytes(read string path, read byte[] bytes)	The same with bytes	https://sg-lang.org/library/files#whole-files
+File	appendText	static	Result<void, IoError> File.appendText(read string path, read string text)	Writes after what the file holds; a missing file is made	https://sg-lang.org/library/files#whole-files
+File	delete	static	Result<void, IoError> File.delete(read string path)	Removes the file	https://sg-lang.org/library/files#whole-files
+File	move	static	Result<void, IoError> File.move(read string from, read string to)	Renames it; never takes the place of a file (AlreadyExists, told in the same step)	https://sg-lang.org/library/files#whole-files
+File	replace	static	Result<void, IoError> File.replace(read string from, read string to)	Renames it over to, in one step, even while to is open, on Windows as well	https://sg-lang.org/library/files#whole-files
+File	copy	static	Result<void, IoError> File.copy(read string from, read string to)	A new file with the bytes and the permissions; to must not be there	https://sg-lang.org/library/files#whole-files
+File	info	static	Result<FileInfo, IoError> File.info(read string path)	What the system knows of it, a link followed	https://sg-lang.org/library/files#whole-files
+File	exists	static	bool File.exists(read string path)	Whether the path names a file (a folder is not one)	https://sg-lang.org/library/files#whole-files
+File	createTempPath	static	Result<string, IoError> File.createTempPath()	A new empty file in Directory.temp() that only the user can read and write, and its path	https://sg-lang.org/library/files#whole-files
+File	openTemp	static	Result<StreamWriter, IoError> File.openTemp()	A writer of a new file with no name, gone when it is closed (see A file with no name)	https://sg-lang.org/library/files#whole-files
+File	createLink	static	Result<void, IoError> File.createLink(read string target, read string path)	A symbolic link at path that holds target as it is given (see Links and permissions)	https://sg-lang.org/library/files#whole-files
+File	createHardLink	static	Result<void, IoError> File.createHardLink(read string existing, read string path)	One more name of the file	https://sg-lang.org/library/files#whole-files
+File	readLink	static	Result<string, IoError> File.readLink(read string path)	What a symbolic link holds; a path that is no link is InvalidInput	https://sg-lang.org/library/files#whole-files
+File	linkInfo	static	Result<FileInfo, IoError> File.linkInfo(read string path)	What the system knows of the path itself, a link not followed (its kind is Link)	https://sg-lang.org/library/files#whole-files
+File	setPermissions	static	Result<void, IoError> File.setPermissions(read string path, int mode)	The bits of the mode of Unix, 0o644; on Windows only whether it may be written	https://sg-lang.org/library/files#whole-files
+File	mapRead	static	Result<MappedFile, IoError> unsafe File.mapRead(read string path)	The file put in the memory of the program to be read (see A file in memory)	https://sg-lang.org/library/files#whole-files
+File	create	static	Result<StreamWriter, IoError> File.create(read string path)	A writer of a new or emptied file	https://sg-lang.org/library/files#streamwriter
+File	openAppend	static	Result<StreamWriter, IoError> File.openAppend(read string path)	One that writes after what the file holds	https://sg-lang.org/library/files#streamwriter
+File	openWrite	static	Result<StreamWriter, IoError> File.openWrite(read string path)	One that writes from the start over what the file holds; a missing file is made	https://sg-lang.org/library/files#streamwriter
+File	openUpdate	static	Result<StreamWriter, IoError> File.openUpdate(read string path)	The same of a file that is there, opened to be read too (see One file, read and written)	https://sg-lang.org/library/files#streamwriter
+StreamWriter	write	method	Result<void, IoError> write(ref this, x), writeLine(ref this, x)	Writes whatever print takes, with or without a line end	https://sg-lang.org/library/files#streamwriter
+StreamWriter	writeLine	method	Result<void, IoError> write(ref this, x), writeLine(ref this, x)	Writes whatever print takes, with or without a line end	https://sg-lang.org/library/files#streamwriter
+StreamWriter	writeBytes	method	Result<void, IoError> writeBytes(ref this, read byte[] bytes)	Writes the bytes as they are	https://sg-lang.org/library/files#streamwriter
+StreamWriter	writePieces	method	Result<void, IoError> writePieces(ref this, read List<read byte[]> pieces)	Writes every piece in turn, as writeBytes of each would; what the block has no room for goes to the file with one call of the system (writev) on Linux and macOS	https://sg-lang.org/library/files#streamwriter
+StreamWriter	flush	method	Result<void, IoError> flush(ref this)	Hands what the block holds to the system	https://sg-lang.org/library/files#streamwriter
+StreamWriter	close	method	Result<void, IoError> close(this)	Writes what is left and closes the file	https://sg-lang.org/library/files#streamwriter
+StreamWriter	seek	method	Result<long, IoError> seek(ref this, SeekFrom to)	Writes what it holds, then moves; gives the new place	https://sg-lang.org/library/files#streamwriter
+StreamWriter	position	method	Result<long, IoError> position(read this)	Where the next write starts: where the file stands and what the writer holds beyond it; nothing is written	https://sg-lang.org/library/files#streamwriter
+StreamWriter	openReader	method	Result<StreamReader, IoError> openReader(read this)	A reader of the file it writes, for a writer of File.openUpdate or File.openTemp	https://sg-lang.org/library/files#streamwriter
+StreamWriter	syncData	method	Result<void, IoError> syncData(ref this)	Writes what it holds, then waits until the system has put the file's bytes on the disk, with what is needed to read them back	https://sg-lang.org/library/files#streamwriter
+StreamWriter	sync	method	Result<void, IoError> sync(ref this)	The same, and the rest of what the system keeps of the file, its times among it	https://sg-lang.org/library/files#streamwriter
+StreamWriter	setLength	method	Result<void, IoError> setLength(ref this, long length)	Writes what it holds, then cuts the file to length bytes or makes it longer with zeros; where the writer stands does not move	https://sg-lang.org/library/files#streamwriter
+StreamWriter	isTerminal	method	bool isTerminal(read this)	Whether it writes to a terminal (see below)	https://sg-lang.org/library/files#streamwriter
+File	open	static	Result<StreamReader, IoError> File.open(read string path)	A reader of the file	https://sg-lang.org/library/files#streamreader
+File	openRegular	static	Result<StreamReader, IoError> File.openRegular(read string path)	The same, but only of a regular file: a folder is IsDirectory, anything else NotAFile	https://sg-lang.org/library/files#streamreader
+StreamReader	readLine	method	Result<bool, IoError> readLine(ref this, ref string line)	The next line into line, without its \n or \r\n; false at the end	https://sg-lang.org/library/files#streamreader
+StreamReader	readLineBytes	method	Result<bool, IoError> readLineBytes(ref this, ref List<byte> line)	The same with the bytes of the line as they are, none checked to be UTF-8, for a search with isMatchBytes	https://sg-lang.org/library/files#streamreader
+StreamReader	readText	method	Result<string, IoError> readText(ref this)	All that is left	https://sg-lang.org/library/files#streamreader
+StreamReader	lines	method	lines(ref this)	Each line as a Result<string, IoError>, for a for	https://sg-lang.org/library/files#streamreader
+StreamReader	readBytes	method	Result<nint, IoError> readBytes(ref this, ref byte[] buffer)	Fills the buffer unless the end comes first; how many bytes	https://sg-lang.org/library/files#streamreader
+StreamReader	readSome	method	Result<nint, IoError> readSome(ref this, ref byte[] buffer)	What the block holds, or what one read of the system gives; 0 at the end	https://sg-lang.org/library/files#streamreader
+StreamReader	fill	method	Result<bool, IoError> fill(ref this)	One more read of the system behind what the block holds; false at the end	https://sg-lang.org/library/files#streamreader
+StreamReader	buffered	method	read byte[] buffered(read this)	What the block holds and has not been given out, lent where it lies	https://sg-lang.org/library/files#streamreader
+StreamReader	consume	method	consume(ref this, nint n)	Gives out the first n bytes of the block; more than it holds is a panic	https://sg-lang.org/library/files#streamreader
+StreamReader	seek	method	Result<long, IoError> seek(ref this, SeekFrom to)	Moves, inside its block when it can; gives the new place	https://sg-lang.org/library/files#streamreader
+StreamReader	position	method	Result<long, IoError> position(read this)	Where the next read starts; nothing moves (see One file, read and written)	https://sg-lang.org/library/files#streamreader
+StreamReader	info	method	Result<FileInfo, IoError> info(read this)	What the system knows of the file it reads, asked of the open file	https://sg-lang.org/library/files#streamreader
+StreamReader	isTerminal	method	bool isTerminal(read this)	Whether it reads from a terminal (see below)	https://sg-lang.org/library/files#streamreader
+StreamReader	lock	method	Result<void, IoError> lock(ref this)	The whole file for this stream alone, waited for while another holds a lock of it	https://sg-lang.org/library/files#the-lock-of-a-file
+StreamReader	lockShared	method	Result<void, IoError> lockShared(ref this)	The same, shared with others that lock it shared	https://sg-lang.org/library/files#the-lock-of-a-file
+StreamReader	tryLock	method	Result<bool, IoError> tryLock(ref this)	As lock, but false at once where another holds a lock	https://sg-lang.org/library/files#the-lock-of-a-file
+StreamReader	tryLockShared	method	Result<bool, IoError> tryLockShared(ref this)	As lockShared, but false at once where another holds it alone	https://sg-lang.org/library/files#the-lock-of-a-file
+StreamReader	unlock	method	Result<void, IoError> unlock(ref this)	Lets the lock go; a writer writes what it holds first, and lets go also when that fails	https://sg-lang.org/library/files#the-lock-of-a-file
+Task	run	static	Task<R> Task.run(work, args...)	Starts work(args...) as a task; R is what work returns. work is a function or a Func	https://sg-lang.org/library/tasks#taskr
+Task	wait	method	R wait(this)	Waits for the task and gives what it returned; try t.wait() passes its error on	https://sg-lang.org/library/tasks#taskr
+Task	delay	static	Task<void> Task.delay(int ms)	A task that ends after so many milliseconds	https://sg-lang.org/library/tasks#taskr
+Task	delay	static	Task<Result<void, Cancelled>> Task.delay(int ms, read CancellationToken token)	One that ends early, with Cancelled, when the token is cancelled	https://sg-lang.org/library/tasks#taskr
+Task	whenAll	static	Task<List<R>> Task.whenAll(List<Task<R>> tasks)	What every task gave, in the order of the list	https://sg-lang.org/library/tasks#taskr
+Task	whenAny	static	Task<R> Task.whenAny(ref List<Task<R>> tasks)	What the first task to end gave; it is taken out of the list	https://sg-lang.org/library/tasks#taskr
+Task	processorCount	static	nint Task.processorCount()	How many processors the program may run on, at least 1: on Linux those of its affinity, no more than its cgroup's quota; on macOS those on line; on Windows those of its affinity. The number of workers a pool takes by default	https://sg-lang.org/library/tasks#taskr
+TaskGroup	add	method	void add(read this, Task<void> task)	The task is the group's from now on; add neither waits nor refuses	https://sg-lang.org/library/tasks#taskgroup
+TaskGroup	count	method	nint count(read this)	How many of its tasks have not ended	https://sg-lang.org/library/tasks#taskgroup
+TaskGroup	whenRoom	method	Task<void> whenRoom(read this)	Ends once fewer than the limit run; at once without a limit	https://sg-lang.org/library/tasks#taskgroup
+TaskGroup	whenRoom	method	Task<Result<void, Cancelled>> whenRoom(read this, read CancellationToken token)	Ends early, with Cancelled, when the token is cancelled	https://sg-lang.org/library/tasks#taskgroup
+TaskGroup	whenAll	method	Task<void> whenAll(this)	Takes the group, and ends once every task in it has ended	https://sg-lang.org/library/tasks#taskgroup
+TaskGroup	whenAll	method	Task<Result<void, Cancelled>> whenAll(this, read CancellationToken token)	When the token is cancelled, lets the tasks left go and still waits for them; Cancelled then says they were cut	https://sg-lang.org/library/tasks#taskgroup
+Channel	sender	method	Sender<T> sender(read this)	An end that sends	https://sg-lang.org/library/tasks#channelt-and-sendert
+Sender	sender	method	Sender<T> sender(read this)	An end that sends	https://sg-lang.org/library/tasks#channelt-and-sendert
+Channel	clone	method	clone(read this)	One more end of either kind; several receivers share the items	https://sg-lang.org/library/tasks#channelt-and-sendert
+Sender	clone	method	clone(read this)	One more end of either kind; several receivers share the items	https://sg-lang.org/library/tasks#channelt-and-sendert
+Channel	send	method	bool send(read this, T item) on Sender<T>	Waits while the channel is full; false when no end receives any more (the item is dropped)	https://sg-lang.org/library/tasks#channelt-and-sendert
+Sender	send	method	bool send(read this, T item) on Sender<T>	Waits while the channel is full; false when no end receives any more (the item is dropped)	https://sg-lang.org/library/tasks#channelt-and-sendert
+Channel	receive	method	T? receive(read this)	Waits while it is empty; null once every sender has ended and nothing is left	https://sg-lang.org/library/tasks#channelt-and-sendert
+Sender	receive	method	T? receive(read this)	Waits while it is empty; null once every sender has ended and nothing is left	https://sg-lang.org/library/tasks#channelt-and-sendert
+Channel	sendAsync	method	sendAsync(item), receiveAsync()	The same in an async function, awaited	https://sg-lang.org/library/tasks#channelt-and-sendert
+Sender	sendAsync	method	sendAsync(item), receiveAsync()	The same in an async function, awaited	https://sg-lang.org/library/tasks#channelt-and-sendert
+Channel	receiveAsync	method	sendAsync(item), receiveAsync()	The same in an async function, awaited	https://sg-lang.org/library/tasks#channelt-and-sendert
+Sender	receiveAsync	method	sendAsync(item), receiveAsync()	The same in an async function, awaited	https://sg-lang.org/library/tasks#channelt-and-sendert
+atomic	load	method	T load(read this), void store(read this, T value)	Reads, writes	https://sg-lang.org/library/tasks#atomic-t
+atomic	store	method	T load(read this), void store(read this, T value)	Reads, writes	https://sg-lang.org/library/tasks#atomic-t
+atomic	exchange	method	T exchange(read this, T value)	Writes and gives the value before	https://sg-lang.org/library/tasks#atomic-t
+atomic	compareExchange	method	Result<T, T> compareExchange(read this, T expected, T desired), compareExchangeWeak	Writes desired if it holds expected: Ok with the value written over, Error with the one found. The weak one may fail for no reason, in a loop	https://sg-lang.org/library/tasks#atomic-t
+atomic	compareExchangeWeak	method	Result<T, T> compareExchange(read this, T expected, T desired), compareExchangeWeak	Writes desired if it holds expected: Ok with the value written over, Error with the one found. The weak one may fail for no reason, in a loop	https://sg-lang.org/library/tasks#atomic-t
+atomic	fetchAdd	method	T fetchAdd(read this, T n), fetchSub	On numbers; the value before. Overflow follows the rule of the numbers	https://sg-lang.org/library/tasks#atomic-t
+atomic	fetchSub	method	T fetchAdd(read this, T n), fetchSub	On numbers; the value before. Overflow follows the rule of the numbers	https://sg-lang.org/library/tasks#atomic-t
+atomic	wrappingFetchAdd	method	T wrappingFetchAdd(read this, T n)	Wraps in every build	https://sg-lang.org/library/tasks#atomic-t
+atomic	fetchAnd	method	T fetchAnd(read this, T n), fetchOr, fetchXor	On integers and bool	https://sg-lang.org/library/tasks#atomic-t
+atomic	fetchOr	method	T fetchAnd(read this, T n), fetchOr, fetchXor	On integers and bool	https://sg-lang.org/library/tasks#atomic-t
+atomic	fetchXor	method	T fetchAnd(read this, T n), fetchOr, fetchXor	On integers and bool	https://sg-lang.org/library/tasks#atomic-t
+atomic	fetchMax	method	T fetchMax(read this, T n), fetchMin	On integers: keeps the larger or the smaller; the value before	https://sg-lang.org/library/tasks#atomic-t
+atomic	fetchMin	method	T fetchMax(read this, T n), fetchMin	On integers: keeps the larger or the smaller; the value before	https://sg-lang.org/library/tasks#atomic-t
+atomic	wait	method	void wait(read this, T old)	On integers, bool and raw T: sleeps while the value is old, until a notify finds it changed. Not in an async function or a lock block	https://sg-lang.org/library/tasks#atomic-t
+atomic	notifyOne	method	void notifyOne(read this), notifyAll	Wakes one thread asleep in wait on the value, or all of them	https://sg-lang.org/library/tasks#atomic-t
+atomic	notifyAll	method	void notifyOne(read this), notifyAll	Wakes one thread asleep in wait on the value, or all of them	https://sg-lang.org/library/tasks#atomic-t
+Atomic	fence	static	Atomic.fence(MemoryOrder order), Atomic.compilerFence(order), Atomic.spinLoop()	A fence, one for the compiler only, a hint inside a spin loop	https://sg-lang.org/library/tasks#atomic-t
+Atomic	compilerFence	static	Atomic.fence(MemoryOrder order), Atomic.compilerFence(order), Atomic.spinLoop()	A fence, one for the compiler only, a hint inside a spin loop	https://sg-lang.org/library/tasks#atomic-t
+Atomic	spinLoop	static	Atomic.fence(MemoryOrder order), Atomic.compilerFence(order), Atomic.spinLoop()	A fence, one for the compiler only, a hint inside a spin loop	https://sg-lang.org/library/tasks#atomic-t
+CancellationSource	after	static	CancellationSource CancellationSource.after(int ms)	One that cancels by itself after so many milliseconds	https://sg-lang.org/library/tasks#cancellationsource-and-cancellationtoken
+CancellationSource	linked	static	CancellationSource CancellationSource.linked(read CancellationToken token)	One cancelled when the token's source is, as well as by itself; cancelling it leaves that source as it is (tokio's child_token())	https://sg-lang.org/library/tasks#cancellationsource-and-cancellationtoken
+CancellationSource	token	method	CancellationToken token(read this)	A token of the source	https://sg-lang.org/library/tasks#cancellationsource-and-cancellationtoken
+CancellationToken	token	method	CancellationToken token(read this)	A token of the source	https://sg-lang.org/library/tasks#cancellationsource-and-cancellationtoken
+CancellationSource	cancel	method	void cancel(read this)	Cancels every token of it; again is nothing	https://sg-lang.org/library/tasks#cancellationsource-and-cancellationtoken
+CancellationToken	cancel	method	void cancel(read this)	Cancels every token of it; again is nothing	https://sg-lang.org/library/tasks#cancellationsource-and-cancellationtoken
+CancellationSource	cancelAfter	method	void cancelAfter(read this, int ms)	Cancels it ms from now, in place of any time set before (C#'s CancelAfter); 0 cancels now, and a cancelled source stays as it is	https://sg-lang.org/library/tasks#cancellationsource-and-cancellationtoken
+CancellationToken	cancelAfter	method	void cancelAfter(read this, int ms)	Cancels it ms from now, in place of any time set before (C#'s CancelAfter); 0 cancels now, and a cancelled source stays as it is	https://sg-lang.org/library/tasks#cancellationsource-and-cancellationtoken
+CancellationSource	isCancelled	method	bool isCancelled(read this)	On a source and on a token	https://sg-lang.org/library/tasks#cancellationsource-and-cancellationtoken
+CancellationToken	isCancelled	method	bool isCancelled(read this)	On a source and on a token	https://sg-lang.org/library/tasks#cancellationsource-and-cancellationtoken
+CancellationSource	canBeCancelled	method	bool canBeCancelled(read this) on a token	false for CancellationToken.None, true for a token of a source (C#'s CanBeCanceled): a library that sets a time limit of its own links a source only to a token that can cancel	https://sg-lang.org/library/tasks#cancellationsource-and-cancellationtoken
+CancellationToken	canBeCancelled	method	bool canBeCancelled(read this) on a token	false for CancellationToken.None, true for a token of a source (C#'s CanBeCanceled): a library that sets a time limit of its own links a source only to a token that can cancel	https://sg-lang.org/library/tasks#cancellationsource-and-cancellationtoken
+CancellationSource	check	method	Result<void, Cancelled> check(read this) on a token	Error(Cancelled { }) once it is cancelled	https://sg-lang.org/library/tasks#cancellationsource-and-cancellationtoken
+CancellationToken	check	method	Result<void, Cancelled> check(read this) on a token	Error(Cancelled { }) once it is cancelled	https://sg-lang.org/library/tasks#cancellationsource-and-cancellationtoken
+CancellationSource	clone	method	CancellationToken clone(read this)	One more token	https://sg-lang.org/library/tasks#cancellationsource-and-cancellationtoken
+CancellationToken	clone	method	CancellationToken clone(read this)	One more token	https://sg-lang.org/library/tasks#cancellationsource-and-cancellationtoken

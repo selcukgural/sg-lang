@@ -3,7 +3,8 @@
 //! as they do in compiled code, and a path may be longer than 260 characters.
 //!
 //! `sg help` (choice 2082) carries the pages in `src/help/`, which `website/plain/build.mjs` writes:
-//! this lists them for `src/help.rs`, so that a new page needs no line of Rust.
+//! this lists them for `src/help.rs`, so that a new page needs no line of Rust. It writes `members.tsv`
+//! there too, the members of the language's own types the language server shows (choice 2480).
 
 use std::path::Path;
 
@@ -34,5 +35,7 @@ fn main() {
     code.push_str("];\n");
     let names = help.join("names.tsv");
     code.push_str(&format!("/// A line for every name of the index.\npub(crate) static NAMES: &str = include_str!({:?});\n", names.to_str().unwrap()));
+    let members = help.join("members.tsv");
+    code.push_str(&format!("/// A line for every member of the language's own types, for the language server.\npub(crate) static MEMBERS: &str = include_str!({:?});\n", members.to_str().unwrap()));
     std::fs::write(Path::new(&std::env::var("OUT_DIR").unwrap()).join("help.rs"), code).unwrap();
 }

@@ -434,6 +434,39 @@ fn exposes(what: &str, span: Span, ty: &Ty, names: &Names) -> Res<()> {
 
 /// One place a returned borrow may come from.
 /// The constants of a number type: `int.MaxValue`, `double.NaN`.
+/// The name the pages of the library give the type of a value, for its members of the
+/// language's own (choice 2480): `List` for every `List<T>`, `number` for every number, `T[N]`
+/// for an array; through what lends, holds or may be `null`. A struct or an enum by its name.
+fn language_type(ty: &Ty) -> Option<String> {
+    let name = match ty {
+        Ty::Read(inner) | Ty::Ref(inner) | Ty::Ptr(inner) | Ty::Nullable(inner) => return language_type(inner),
+        Ty::Int(_) | Ty::Float(_) => "number",
+        Ty::Str | Ty::Fmt => "string",
+        Ty::Char => "char",
+        Ty::Bool => "bool",
+        Ty::List(_) => "List",
+        Ty::Map(..) => "HashMap",
+        Ty::Set(_) => "HashSet",
+        Ty::Array(..) => "T[N]",
+        Ty::Slice(_) => "T[]",
+        Ty::Reader(_) => "StreamReader",
+        Ty::Writer => "StreamWriter",
+        Ty::Task(_) => "Task",
+        Ty::Group => "TaskGroup",
+        Ty::Channel(_) => "Channel",
+        Ty::Sender(_) => "Sender",
+        Ty::Atomic(_) => "atomic",
+        Ty::Source => "CancellationSource",
+        Ty::Token => "CancellationToken",
+        Ty::Locked(_) => "shared locked",
+        Ty::Shared(..) => "shared",
+        Ty::Weak(..) => "weak",
+        Ty::Struct(full) | Ty::Enum(full) => short_name(full),
+        _ => return None,
+    };
+    Some(name.to_string())
+}
+
 fn constant(ty: &Ty, name: &str, span: Span) -> Res<()> {
     let names: &[&str] = match ty {
         Ty::Int(_) => &["MinValue", "MaxValue"],
@@ -11315,8 +11348,16 @@ impl<'a> Checker<'a> {
             }
             ExprKind::Method { recv, name, name_span, args, callee } => {
                 let ty = self.method(recv, name, *name_span, args, callee, span)?;
-                if let Callee::Method { owner, .. } | Callee::Static { owner, .. } = &*callee {
-                    self.names.note(*name_span, || Meant::Member { owner: owner.clone(), name: name.clone() });
+                match &*callee {
+                    Callee::Method { owner, .. } | Callee::Static { owner, .. } => self.names.note(*name_span, || Meant::Member { owner: owner.clone(), name: name.clone() }),
+                    // A member of the language's own, by the type it is of, as its page names it
+                    // (choice 2480): what the server shows over it is in `help/members.tsv`.
+                    _ if self.names.record.is_some() => {
+                        if let Some(owner) = self.language_owner(recv) {
+                            self.names.note(*name_span, || Meant::Member { owner, name: name.clone() });
+                        }
+                    }
+                    _ => {}
                 }
                 // `a.equals(read b)` made by the language is `a == b` (choice 2213).
                 if std::mem::take(&mut self.equals_made) {
@@ -11878,6 +11919,20 @@ impl<'a> Checker<'a> {
             return None;
         }
         Ty::from_name(name).filter(Ty::is_number)
+    }
+
+    /// The type a member of the language's own written after `recv` belongs to, as the pages of
+    /// the library name it: a type written in front of the dot (`File`, `string`; a number is
+    /// `number`), or the type of the value.
+    fn language_owner(&mut self, recv: &Expr) -> Option<String> {
+        match &recv.kind {
+            ExprKind::Var(name) if self.find(name).is_none() => Some(match Ty::from_name(name) {
+                Some(ty) if ty.is_number() => "number".to_string(),
+                _ => name.clone(),
+            }),
+            ExprKind::Collection { ty, items: None, .. } if recv.span.end == ty.span.end => language_type(&resolve_type(ty, self.names, false).ok()?),
+            _ => language_type(&recv.ty),
+        }
     }
 
     /// `CancellationSource` or `CancellationToken` written in front of a dot. A variable of
