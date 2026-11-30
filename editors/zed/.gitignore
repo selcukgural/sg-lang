@@ -1,0 +1,4 @@
+# What Zed and cargo build here when the extension is installed from this folder.
+target/
+grammars/
+extension.wasm

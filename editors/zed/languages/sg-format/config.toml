@@ -1,0 +1,7 @@
+# `sg.format`, the file of settings `sg fmt` lays the files of a folder out by: one setting a
+# line, a name and a value, and `//` starts a comment. It has no grammar here, so it has no
+# colours; what the language gives it is its comments and `sg lsp`, which shows each line it
+# cannot take as a warning.
+name = "SG Layout Settings"
+path_suffixes = ["sg.format"]
+line_comments = ["// "]

@@ -1,0 +1,25 @@
+id = "sg"
+name = "SG"
+description = "The SG language: colours, the outline, brackets and indentation, the mistakes of a program as you type, with fixes, and files laid out as sg fmt lays them out."
+version = "0.0.1"
+schema_version = 1
+authors = ["Selçuk GÜRAL"]
+repository = "https://github.com/sg-language/sg-lang"
+
+# The tree-sitter grammar of SG, in this repository. Zed compiles `src/parser.c` and
+# `src/scanner.c` of `path` at `rev`, so `rev` is a commit of `main` whose grammar is the one
+# the queries of `languages/sg` are written for: `node check.js` says when it is not.
+[grammars.sg]
+repository = "https://github.com/sg-language/sg-lang"
+rev = "ca6727ec28694d14e8eb181fecd7bf0c399dd1dd"
+path = "editors/tree-sitter-sg"
+
+# `sg lsp`, the language server inside `sg`. It also reads an `sg.format` open in the editor,
+# and tells a file of SG from one of those by its name.
+[language_servers.sg]
+name = "sg lsp"
+languages = ["SG", "SG Layout Settings"]
+
+[language_servers.sg.language_ids]
+"SG" = "sg"
+"SG Layout Settings" = "sg-format"
