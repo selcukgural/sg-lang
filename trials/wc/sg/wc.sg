@@ -66,8 +66,9 @@ void main(List<string> args) {
                     }
                 }
             }
+            // The error of opening names the path (2443); one of reading does not.
             Error(cause) => {
-                printError($"wc: {name}: {cause}")
+                printError($"wc: {cause}")
                 code = 1
             }
         }

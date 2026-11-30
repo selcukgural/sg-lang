@@ -115,11 +115,11 @@ async Result<void, IoError> main() {
 
     match await Directory.watchAsync(read Path.join(read root, "top.txt")) {
         Ok(_) => print("a file watched")
-        Error(cause) => print($"a file: {cause}")
+        Error(cause) => print($"a file: {cause}".toString().replaceAll(read root, "{root}").replaceAll("\\", "/"))
     }
     match await Directory.watchAllAsync(read Path.join(read root, "none")) {
         Ok(_) => print("nothing watched")
-        Error(cause) => print($"nothing: {cause}")
+        Error(cause) => print($"nothing: {cause}".toString().replaceAll(read root, "{root}").replaceAll("\\", "/"))
     }
 
     // The folder itself gone: what came before, then `NotFound` for ever.

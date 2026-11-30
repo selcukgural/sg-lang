@@ -747,8 +747,9 @@ new one. The job control and the pseudo terminals got a page of their own on the
 Before the preview comes what it needs ([What the preview needs](../../design/decisions/2026-11-30.md#preview-needs),
 2429-2437): a borrow no longer leaves an arm of `?:` or `match` whose values have ended (2429), and a list, an array
 and a slice are sorted and searched in the order of a named function, `sortBy`, `binarySearchBy`, `lowerBoundBy` and
-`upperBoundBy` (2430, 2438-2442). The path in `IoError`, the mended documents, `sg fmt`, the type under the cursor
-in the editor and the small leftovers follow.
+`upperBoundBy` (2430, 2438-2442), and a call that takes a path puts it in its `IoError`, `nope.txt: not found`
+(2431, 2443-2451). The mended documents, `sg fmt`, the type under the cursor in the editor and the small leftovers
+follow; `embed`, `Memory.offsetOf` and `(a..b).reversed()` stay (2436 withdrawn).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night, and the time clang
 takes over a function with many formatted values, which Lox's trial found. XML is not in `std` (1551, in place of 1413)

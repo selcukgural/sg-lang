@@ -24,7 +24,7 @@ cancelled before: cancelled
 made ROOT/kept.txt
 -- flat
 made ROOT/top.txt
-a file: not a folder
-nothing: not found
+a file: {root}/top.txt: not a folder
+nothing: {root}/none: not found
 the folder deleted: not found
 and again: not found

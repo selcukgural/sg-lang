@@ -14,4 +14,4 @@ talk: A|B|
 talk ended: exited with code 0
 talk ended: exited with code 0
 twenty: 4194304
-broken: not found
+broken: sg-no-such-program: not found

@@ -142,7 +142,7 @@ It prints:
 
 ```text
 waits: cancelled
-run: not found
+run: no such file: not found
 ```
 
 ## `TaskGroup`

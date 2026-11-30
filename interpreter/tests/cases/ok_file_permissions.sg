@@ -1,10 +1,17 @@
 // The permissions of a file (choices 1977, 1978): the bits of the mode of Unix, written in octal.
 // Windows keeps only whether a file may be written, the bit of its owner: a file there is `0o666`, or
 // `0o444` when it may only be read, and a folder `0o777` or `0o555`.
-void said(Result<void, IoError> result) {
+
+// What went wrong, the folder made for the test written `{root}` (its name is new each run) and the
+// `\` of Windows written `/`: the error names the path it was given (2443).
+void told(read string root, read IoError cause) {
+    print($"{cause}".toString().replaceAll(root, "{root}").replaceAll("\\", "/"))
+}
+
+void said(read string root, Result<void, IoError> result) {
     match result {
         Ok => print("ok")
-        Error(cause) => print(cause)
+        Error(cause) => told(root, read cause)
     }
 }
 
@@ -45,7 +52,7 @@ Result<void, IoError> main() {
     print(try File.readText(read file))
     try File.setPermissions(read file, 0o644)
     print(try writable(read file))
-    said(File.writeText(read file, "again"))
+    said(read root, File.writeText(read file, "again"))
 
     // What Linux and macOS keep of every bit.
     if !OperatingSystem.isWindows() {
@@ -72,10 +79,10 @@ Result<void, IoError> main() {
     try File.setPermissions(read file, 0o644)
 
     // A mode outside the bits, and a path that is not there.
-    said(File.setPermissions(read file, 0o10000))
-    said(File.setPermissions(read file, -1))
-    said(File.setPermissions(read Path.join(read root, "missing"), 0o644))
-    said(File.setPermissions("zero\0byte", 0o644))
+    said(read root, File.setPermissions(read file, 0o10000))
+    said(read root, File.setPermissions(read file, -1))
+    said(read root, File.setPermissions(read Path.join(read root, "missing"), 0o644))
+    said(read root, File.setPermissions("zero\0byte", 0o644))
 
     try asynchronous(file.clone()).wait()
     try Directory.deleteAll(read root)

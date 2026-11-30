@@ -64,15 +64,15 @@ Result<void, IoError> main() {
     print(none.bytes().length())
     match unsafe File.mapRead(read root) {
         Ok(_) => print("a folder mapped?")
-        Error(cause) => print(cause)
+        Error(cause) => print($"{cause}".toString().replaceAll(read root, "{root}").replaceAll("\\", "/"))
     }
     match unsafe File.mapRead(read Path.join(read root, "missing")) {
         Ok(_) => print("mapped?")
-        Error(cause) => print(cause)
+        Error(cause) => print($"{cause}".toString().replaceAll(read root, "{root}").replaceAll("\\", "/"))
     }
     match unsafe File.mapRead("zero\0byte") {
         Ok(_) => print("mapped?")
-        Error(cause) => print(cause)
+        Error(cause) => print($"{cause}".toString().replaceAll(read root, "{root}").replaceAll("\\", "/"))
     }
 
     // To another task, and many times over: each is taken out where it ends.

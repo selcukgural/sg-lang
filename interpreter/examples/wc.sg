@@ -51,7 +51,7 @@ void main(List<string> args) {
                 show(counts, name)
             }
             Error(cause) => {
-                printError($"wc: {name}: {cause}")
+                printError($"wc: {cause}")
                 failed = true
             }
         }

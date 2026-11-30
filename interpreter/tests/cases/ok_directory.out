@@ -1,6 +1,6 @@
 create: done
-create again: already exists
-create without the folders on the way: not found
+create again: {dir}/tree: already exists
+create without the folders on the way: {dir}/x/y/z: not found
 createAll: done
 createAll again: done
 true
@@ -13,24 +13,24 @@ tree:
   link Link
   sub Directory
   ä File
-createAll through a file: not a folder
-createAll of a file: already exists
-list a file: not a folder
-list a missing folder: not found
+createAll through a file: {dir}/tree/a.txt/x: not a folder
+createAll of a file: {dir}/tree/a.txt: already exists
+list a file: {dir}/tree/a.txt: not a folder
+list a missing folder: {dir}/missing: not found
 File 5 true
 Directory
 false
 true
 false
-info of a missing file: not found
-delete: folder not empty
-delete a file: not a folder
-deleteAll of a link: not a folder
-deleteAll of a file: not a folder
+info of a missing file: {dir}/missing: not found
+delete: {dir}/tree: folder not empty
+delete a file: {dir}/tree/a.txt: not a folder
+deleteAll of a link: {dir}/tree/link: not a folder
+deleteAll of a file: {dir}/tree/a.txt: not a folder
 deleteAll: done
 false
 still here
-deleteAll again: not found
+deleteAll again: {dir}/tree: not found
 delete an empty folder: done
 true
 true

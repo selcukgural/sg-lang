@@ -528,7 +528,7 @@ long number(read List<string> args, nint at, long most) {
     return value
 }
 
-void fail(IoError cause) {
+void fail(read IoError cause) {
     printError($"net: {cause}")
     exit(1)
 }
@@ -581,7 +581,7 @@ void main(List<string> args) {
                 }
                 print($"{name} {clients}\nmessages {messages}\nbytes {messages * size}\nsum {s}")
             }
-            Error(cause) => fail(cause)
+            Error(cause) => fail(read cause)
         }
         return
     }
@@ -595,7 +595,7 @@ void main(List<string> args) {
         }
         match bytes {
             Ok(b) => print($"connections {count}\nbytes {b}")
-            Error(cause) => fail(cause)
+            Error(cause) => fail(read cause)
         }
         return
     }
@@ -613,7 +613,7 @@ void main(List<string> args) {
         }
         match streamed {
             Ok(s) => print($"bytes {s.bytes}\nsum {s.sum}")
-            Error(cause) => fail(cause)
+            Error(cause) => fail(read cause)
         }
         return
     }
@@ -634,7 +634,7 @@ void main(List<string> args) {
         }
         match counted {
             Ok(c) => print($"lines {c.lines}\nbytes {c.bytes}\nlongest {c.longest}")
-            Error(cause) => fail(cause)
+            Error(cause) => fail(read cause)
         }
         return
     }

@@ -1440,7 +1440,7 @@ each call gives a `Result` whose error is the built-in `IoError`. The words of t
 line into one text:
 
 ```
-public enum IoError : Copyable, Formattable, Equatable {   // built in
+public enum IoError : Formattable, Equatable {   // built in; owns the path it names, e.path()
     NotFound
     PermissionDenied
     IsDirectory
@@ -1557,7 +1557,7 @@ bool shown = Stdin.isTerminal()                  // a person types the input
 the system keeps eight bits, and it gives no value, so it can stand where one is needed:
 
 ```
-printError($"wc: {name}: {cause}")               // what print wrote before goes out first
+printError($"wc: {cause}")                       // `wc: nope.txt: not found`; what print wrote goes out first
 exit(256)                                        // error: 256 does not fit in byte
 int n = int.parse(text) ?? exit(2)
 var loaded = File.readText(path)

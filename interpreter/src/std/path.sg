@@ -69,11 +69,11 @@ public struct Path {
     // points out of it is still followed when the path is opened.
     public Result<string, IoError> joinInside(read string folder, read string name) {
         if name.length() == 0 || name.contains('\\') || name.contains(':') {
-            return Error(IoError.InvalidInput)
+            return Error(System.errorAt(IoError.InvalidInput, name))
         }
         for part in name.split('/') {
             if !Path.staysInside(part) {
-                return Error(IoError.InvalidInput)
+                return Error(System.errorAt(IoError.InvalidInput, name))
             }
         }
         return Ok(Path.join(folder, name))

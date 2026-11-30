@@ -260,7 +260,7 @@ Result<void, string> readMore(ref Reader r) {
             match File.open(read name) {
                 Ok(f) => r.file = f
                 Error(cause) => {
-                    printError($"jq: error: Could not open {name}: {cause}")
+                    printError($"jq: error: Could not open {cause}")
                     r.missing += 1
                     r.missedOne = true
                     continue

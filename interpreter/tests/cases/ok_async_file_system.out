@@ -4,8 +4,8 @@ false
 true
 b Directory
 one.txt File
-not found
-folder not empty
+{root}/none: not found
+{root}/a: folder not empty
 0
 cancelled
 cancelled

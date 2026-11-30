@@ -462,7 +462,7 @@ fn run_file(path: &Path) -> String {
         Err(sg::Stop::Exit(code)) => text.push_str(&exit_line(Some(code as i32))),
         Err(other) => text.push_str(&format!("{other:?}\n")),
     }
-    default_compiler(&log_times(&text.replace(&given.dir.display().to_string(), "{dir}")))
+    default_compiler(&log_times(&with_slashes(&text.replace(&given.dir.display().to_string(), "{dir}"))))
 }
 
 /// A message that names the C compiler, written with the name of the one used when `CC` names
@@ -528,13 +528,29 @@ fn log_times(text: &str) -> String {
     shown
 }
 
+/// A path in the folder of the test, `{dir}` and what follows it up to a `:`, a space or a `)`,
+/// written with `/`: an `IoError` names the path a call was given (choice 2443), which Windows
+/// joins with `\`.
+fn dir_slashes(line: &str) -> String {
+    let (mut out, mut rest) = (String::new(), line);
+    while let Some(at) = rest.find("{dir}") {
+        out.push_str(&rest[..at + 5]);
+        rest = &rest[at + 5..];
+        let end = rest.find(|c: char| c == ':' || c == ')' || c.is_whitespace()).unwrap_or(rest.len());
+        out.push_str(&rest[..end].replace('\\', "/"));
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
 fn with_slashes(text: &str) -> String {
     if !cfg!(windows) {
         return text.to_string();
     }
     let lines = text.split_inclusive('\n').map(|line| match line.trim_start().starts_with("--> ") {
         true => line.replace('\\', "/"),
-        false => line.to_string(),
+        false => dir_slashes(line),
     });
     lines.collect()
 }
@@ -1748,7 +1764,7 @@ void main() {
     show("with a slash", Command("./here").output())
 }
 "#;
-    const EXPECTED: &str = "ls: /\nhere: not found\nrelative: not found\nwith a slash: here\n";
+    const EXPECTED: &str = "ls: /\nhere: here: not found\nrelative: relative: not found\nwith a slash: here\n";
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let work = root.join("target").join("process-path");
     let _ = std::fs::remove_dir_all(&work);

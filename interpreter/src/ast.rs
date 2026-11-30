@@ -1323,6 +1323,10 @@ pub enum SystemCall {
     /// `System.lookupAsync(host, ref bits, read token)`: the same on a thread of its own, which a
     /// cancel leaves.
     LookupAsync,
+    /// `System.errorAt(cause, read path)`: the `IoError` with the path it names, for an error the
+    /// language's own module finds before the system is asked (choice 2443). A cause that names a
+    /// path already keeps it.
+    ErrorAt,
 }
 
 impl SystemCall {
@@ -1340,6 +1344,32 @@ impl SystemCall {
                 | SystemCall::ReadLink
                 | SystemCall::SetPermissions
         )
+    }
+
+    /// The arguments a failed call names in its `IoError`, as the paths it was given (choices
+    /// 2443 to 2446): one, or the two of a call that takes two, written `from -> to`. The calls
+    /// of a stream, of the network and of other programs name none.
+    pub fn error_paths(self) -> &'static [usize] {
+        match self {
+            SystemCall::Move | SystemCall::Replace | SystemCall::Copy | SystemCall::CreateLink | SystemCall::CreateHardLink => &[0, 1],
+            SystemCall::Delete
+            | SystemCall::ReadLink
+            | SystemCall::SetPermissions
+            | SystemCall::LinkStatus
+            | SystemCall::MapRead
+            | SystemCall::CreateDirectory
+            | SystemCall::RemoveDirectory
+            | SystemCall::RemoveAll
+            | SystemCall::SyncDirectory
+            | SystemCall::List
+            | SystemCall::Status
+            | SystemCall::MakeTemp
+            | SystemCall::MakeTempFile
+            | SystemCall::OpenTemp
+            | SystemCall::WatchStart => &[0],
+            SystemCall::RootOpen | SystemCall::RootReader | SystemCall::RootWriter | SystemCall::RootStatus | SystemCall::RootList | SystemCall::RootMake | SystemCall::RootRemove => &[1],
+            _ => &[],
+        }
     }
 
     /// How many of the arguments are paths.

@@ -20,14 +20,15 @@ async Result<void, IoError> main() {
         print($"{entry.name} {entry.kind}")
     }
     try await Directory.syncAsync(read root)
+    // The error names the path it was given (2443), here inside a folder of its own.
     match await File.infoAsync(read Path.join(read root, "none")) {
         Ok(_) => print("found?")
-        Error(e) => print(e)
+        Error(e) => print($"{e}".toString().replaceAll(read root, "{root}").replaceAll("\\", "/"))
     }
     try await File.deleteAsync(read file)
     match await Directory.deleteAsync(read Path.join(read root, "a")) {
         Ok => print("deleted?")
-        Error(e) => print(e)
+        Error(e) => print($"{e}".toString().replaceAll(read root, "{root}").replaceAll("\\", "/"))
     }
     var temp = try await File.createTempPathAsync()
     var made = try await File.infoAsync(read temp)

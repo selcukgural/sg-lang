@@ -1,11 +1,11 @@
-leaves: not found
+leaves: {dir}/missing.txt: not found
 written before the error
 
-given: not found
+given: {dir}/missing.txt: not found
 given to the task
 
 the task saw cancelled
-ordered: not found
+ordered: {dir}/missing.txt: not found
 closed after the task
 
 first

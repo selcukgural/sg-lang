@@ -72,7 +72,7 @@ two
 three
 [111, 110, 101]
 File 14 true
-not found
+missing.txt: not found
 false
 ```
 
@@ -113,7 +113,7 @@ Result<void, IoError> main() {
     print((info.permissions & 0o200) != 0)
     match File.writeText(read file, "again") {
         Ok => print("written")
-        Error(cause) => print(cause)
+        Error(cause) => print(cause == IoError.PermissionDenied)
     }
     try File.setPermissions(read file, 0o644)
     try Directory.deleteAll(read folder)
@@ -128,7 +128,7 @@ notes.txt
 hello
 Link
 false
-permission denied
+true
 ```
 
 ### A file in memory
@@ -699,8 +699,8 @@ It prints:
 a.txt File
 b.txt File
 logs Directory
-folder not empty
-already exists
+work-folder: folder not empty
+work-folder/a.txt -> work-folder/b.txt: already exists
 a
 false
 ```
@@ -856,11 +856,11 @@ It prints:
 home
 home
 styles
-(outside the root)
-(outside the root)
-(outside the root)
-(not found)
-(invalid input)
+(../secret.txt: outside the root)
+(notes.txt: outside the root)
+(/etc/passwd: outside the root)
+(missing.html: not found)
+(css\main.css: invalid input)
 ```
 
 Line by line: `index.html` is opened; `css/../index.html` goes into `css` and back, and never leaves the folder;
@@ -926,7 +926,7 @@ report.tar.gz
 logs/2026
 [] []
 uploads/2026/report.txt
-invalid input
+../etc/passwd: invalid input
 ```
 
 ### Names that are not text
@@ -964,7 +964,7 @@ checked for `/`, `\`, `.` or a zero byte stays checked.
 
 ## `IoError`
 
-A built-in enum, `Copyable`, `Equatable` and `Formattable`:
+A built-in enum, `Equatable` and `Formattable`. It is not `Copyable`: it owns the path of the call that failed.
 
 | Variant | When |
 |---|---|
@@ -985,7 +985,38 @@ A built-in enum, `Copyable`, `Equatable` and `Formattable`:
 | `ConnectionRefused`, `ConnectionReset`, `AddressInUse`, `AddressNotAvailable`, `HostNotFound`, `LineTooLong`, `MessageTooLong` | The network's |
 
 Printed, an `IoError` is a sentence in lower case, as Go's errors are: `not found`, `permission denied`,
-`invalid text at byte 812`, `system error 5`, so `printError($"{path}: {cause}")` reads as a tool's message.
-`match` and `==` see the variants.
+`invalid text at byte 812`, `system error 5`. A call that takes a path writes that path in front, and a call
+that takes two writes both: `nope.txt: not found`, `a.txt -> b.txt: already exists`. So
+`printError($"wc: {cause}")` reads as a tool's message, and `error: nope.txt: not found` is what `main` ends
+with. `match` and `==` see the variants and not the path: `cause == IoError.NotFound` is `true` whatever was
+not found.
+
+| Method | Gives |
+|---|---|
+| `read string? path(read this)` | The path the call was given, the first of two; `null` for an empty path |
+
+The calls of a stream (`readLine`, `write`, `seek` on a file already open), of the network and of
+`IoError.fromCode` and `IoError.fromErrno` name no path, since they were given none: a program that reads a
+file it opened writes the name itself, `printError($"wc: {name}: {cause}")`. A program not found names the
+program as it was given (`git: not found`); what `run` or `start` meets once it was found names nothing.
+
+```sg
+void main() {
+    match File.readText("nope.txt") {
+        Ok(text) => print(text)
+        Error(cause) => {
+            print(cause)
+            print(cause == IoError.NotFound)
+            print(cause.path() ?? "no path")
+        }
+    }
+}
+```
+
+```text
+nope.txt: not found
+true
+nope.txt
+```
 
 `IoError.fromErrno(n)` and `IoError.fromCode(n)` make one out of what a function of C left.
