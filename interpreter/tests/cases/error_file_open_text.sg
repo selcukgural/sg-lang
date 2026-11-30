@@ -1,0 +1,5 @@
+// C#'s `File.OpenText` is `File.open` here: a reader of bytes as well as text.
+Result<void, IoError> main() {
+    var reader = try File.openText("data.txt")
+    return Ok()
+}

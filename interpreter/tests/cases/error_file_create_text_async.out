@@ -1,6 +1,5 @@
 error: `File` has no function `createTextAsync`
-  `createText` was renamed on 29 November 2026: it reads and writes bytes as well as text
-  --> error_file_create_text_renamed.sg:3:33
+  --> error_file_create_text_async.sg:3:33
  3 |     var writer = try await File.createTextAsync("data.txt")
    |                                 ^^^^^^^^^^^^^^^
   hint: `createAsync`
