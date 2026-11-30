@@ -1,0 +1,20 @@
+name = "SG"
+grammar = "sg"
+path_suffixes = ["sg"]
+line_comments = ["// "]
+# Four spaces a step, which `sg fmt` starts from; an `sg.format` may say otherwise, and laying
+# the file out follows it.
+tab_size = 4
+hard_tabs = false
+autoclose_before = ";:.,=}])> \n\t\""
+# A quote typed inside a text or a comment is not closed by a second one (`overrides.scm` says
+# where those are). `<` and `>` match as a pair where they enclose the arguments of a type
+# (`brackets.scm`), and are not closed for the writer, since `<` is also "less than".
+brackets = [
+    { start = "{", end = "}", close = true, newline = true },
+    { start = "[", end = "]", close = true, newline = true },
+    { start = "(", end = ")", close = true, newline = true },
+    { start = "<", end = ">", close = false, newline = false, not_in = ["string", "comment"] },
+    { start = "\"", end = "\"", close = true, newline = false, not_in = ["string", "comment"] },
+    { start = "'", end = "'", close = true, newline = false, not_in = ["string", "comment"] },
+]

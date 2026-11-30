@@ -3,7 +3,8 @@
 # vscode-languageclient, and to package and test it vsce and the grammar engine of VS Code,
 # vscode-textmate and vscode-oniguruma), the tree-sitter grammar (`editors/tree-sitter-sg`, whose only
 # dependency is the tree-sitter CLI that generates and tests it: a new version also needs `node
-# verify-cli.js --update` and `tree-sitter generate` there, which Dependabot does not run), the web site (`website/plain/`, marked), the Rust versions of the trials
+# verify-cli.js --update` and `tree-sitter generate` there, which Dependabot does not run), the extension for Zed
+# (`editors/zed`, whose crate uses zed_extension_api to start `sg lsp`), the web site (`website/plain/`, marked), the Rust versions of the trials
 # (`trials/`: Rust's `regex`, `serde_json` and `indexmap` for `jq`, `crc32fast` for `kv`, `crossbeam-channel` and `sha2` for
 # `hashsum`, the crates the
 # library is measured against, `tokio` and hyper for the servers, with `tokio-util` for the file server; the Zig versions use only Zig's library and PCRE2 of the system), the Rust side of the
@@ -21,6 +22,10 @@ updates:
       interval: weekly
   - package-ecosystem: cargo
     directory: /fuzz
+    schedule:
+      interval: weekly
+  - package-ecosystem: cargo
+    directory: /editors/zed
     schedule:
       interval: weekly
   - package-ecosystem: npm
