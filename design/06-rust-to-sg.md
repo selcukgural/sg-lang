@@ -126,7 +126,7 @@ Last brought up to date: 28 November 2026, the hundred-and-sixty-sixth slice (`d
 | `s.push_str(x)`, `write!(s, ...)` | `s.write(x)` | built | Takes whatever `print` takes; `+=` on text is an error whose hint is `write` |
 | `s.len()` | `s.length()` | built | In bytes |
 | `s.as_bytes()` | `s.asBytes()` | built | `read byte[]` |
-| `std::str::from_utf8(b)` | `string.fromUtf8(bytes)` | built | `Result<read string, TextError>` |
+| `std::str::from_utf8(b)` | `string.fromUtf8(bytes)` | built | `Result<read string, TextError>`; compiled, checked sixteen bytes at a time in the processor's vectors (NEON, SSSE3), as the `simdutf8` crate does, where `std` reads a word at a time |
 | `&s[a..b]` | `s[a..b]` | built | `read string` |
 | `s.as_bytes()[i]` | `s[i]` | built | One byte |
 | `s.chars()`, `s.split(',')`, `s.split_whitespace()`, `s.lines()` | the same, in camelCase | built | Parts look at the text, nothing copied |

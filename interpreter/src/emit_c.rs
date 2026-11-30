@@ -2828,13 +2828,14 @@ SG_COLD static _Noreturn void sg_bytes_fail(const char* what, int64_t want, int6
     fprintf(stderr, "panic: `%s` reads %lld bytes, and it was given %lld\n", what, (long long)want, (long long)len);
     sg_die(loc);
 }
-/* How many of the bytes, from the first, are whole characters of UTF-8: all of them when they are
-   text, otherwise where the first byte lies that is not part of a character, or the first byte of a
-   character the end cuts off. Sixteen bytes are passed at a time while they are ASCII; in the
-   sixteen that hold a byte past ASCII, the count of the zero bits below its high bit goes straight
-   to it (choice 1550), and the last fifteen bytes are read one by one. */
-static int64_t sg_utf8_valid(const uint8_t* b, int64_t len) {
-    int64_t at = 0;
+/* How many of the bytes, from the first, are whole characters of UTF-8, read one by one from
+   `at`, which is the start of a character: all of them when they are text, otherwise where the
+   first byte lies that is not part of a character, or the first byte of a character the end cuts
+   off. Sixteen bytes are passed at a time while they are ASCII; in the sixteen that hold a byte
+   past ASCII, the count of the zero bits below its high bit goes straight to it (choice 1550).
+   Characters past ASCII that follow one another are read in the inner loop, without going back
+   to the sixteen-byte test after each (choice 2423). */
+static int64_t sg_utf8_from(const uint8_t* b, int64_t len, int64_t at) {
     for (;;) {
         while (at + 16 <= len) {
             uint64_t x, y;
@@ -2851,22 +2852,197 @@ static int64_t sg_utf8_valid(const uint8_t* b, int64_t len) {
         }
         while (at < len && b[at] < 0x80) at++;
         if (at >= len) return len;
-        uint8_t first = b[at];
-        if (first >= 0xC2 && first <= 0xDF) {
-            if (at + 1 >= len || (b[at + 1] & 0xC0) != 0x80) return at;
-            at += 2;
-            continue;
-        }
-        int64_t more;
-        uint8_t low = 0x80, high = 0xBF;
-        if (first >= 0xE0 && first <= 0xEF) { more = 2; if (first == 0xE0) low = 0xA0; if (first == 0xED) high = 0x9F; }
-        else if (first >= 0xF0 && first <= 0xF4) { more = 3; if (first == 0xF0) low = 0x90; if (first == 0xF4) high = 0x8F; }
-        else return at;
-        if (at + more >= len) return at;
-        if (b[at + 1] < low || b[at + 1] > high) return at;
-        for (int64_t i = 2; i <= more; i++) if ((b[at + i] & 0xC0) != 0x80) return at;
-        at += more + 1;
+        do {
+            uint8_t first = b[at];
+            if (first >= 0xC2 && first <= 0xDF) {
+                if (at + 1 >= len || (b[at + 1] & 0xC0) != 0x80) return at;
+                at += 2;
+            } else if (first >= 0xE0 && first <= 0xEF) {
+                if (at + 2 >= len) return at;
+                uint8_t low = first == 0xE0 ? 0xA0 : 0x80, high = first == 0xED ? 0x9F : 0xBF;
+                if (b[at + 1] < low || b[at + 1] > high || (b[at + 2] & 0xC0) != 0x80) return at;
+                at += 3;
+            } else if (first >= 0xF0 && first <= 0xF4) {
+                if (at + 3 >= len) return at;
+                uint8_t low = first == 0xF0 ? 0x90 : 0x80, high = first == 0xF4 ? 0x8F : 0xBF;
+                if (b[at + 1] < low || b[at + 1] > high || (b[at + 2] & 0xC0) != 0x80 || (b[at + 3] & 0xC0) != 0x80) return at;
+                at += 4;
+            } else {
+                return at;
+            }
+            if (at >= len) return len;
+        } while (b[at] >= 0x80);
     }
+}
+
+/* The check of sixteen bytes at a time in vectors (choices 2421, 2422), the way of Keiser and
+   Lemire ("Validating UTF-8 in less than one instruction per byte", 2021): each byte, with the
+   one, two and three before it, is looked up by its halves of four bits in three tables of
+   sixteen, whose bits name the errors the pair may make. On ARM64 every processor has the
+   instructions; on x86-64 the lookup needs SSSE3, which the processor is asked for once with
+   `cpuid`. The vectors are those of the compiler, so no header of the processor's instructions
+   is read (one costs a C compile some 40 ms); only the lookup is the processor's own. Programs
+   without an operating system, or built with `-DSG_UTF8_SCALAR`, read the bytes one by one
+   (choice 2424). */
+#if !SG_FREESTANDING && !defined(SG_UTF8_SCALAR) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__ \
+    && (defined(__aarch64__) || defined(_M_ARM64))
+#define SG_UTF8_VECTOR 1
+#define SG_UTF8_TARGET
+#elif !SG_FREESTANDING && !defined(SG_UTF8_SCALAR) && (defined(__x86_64__) || defined(_M_X64))
+#define SG_UTF8_VECTOR 1
+#if defined(__SSSE3__)
+#define SG_UTF8_TARGET
+#else
+#define SG_UTF8_TARGET __attribute__((target("ssse3")))
+#define SG_UTF8_ASK 1
+#endif
+#endif
+
+#ifdef SG_UTF8_VECTOR
+typedef uint8_t sg_u8x16 __attribute__((vector_size(16)));
+typedef uint64_t sg_u64x2 __attribute__((vector_size(16)));
+typedef char sg_i8x16 __attribute__((vector_size(16)));
+static inline SG_UTF8_TARGET sg_u8x16 sg_v_load(const uint8_t* p) { sg_u8x16 v; memcpy(&v, p, 16); return v; }
+static inline SG_UTF8_TARGET sg_u8x16 sg_v_splat(uint8_t b) { return (sg_u8x16){ b, b, b, b, b, b, b, b, b, b, b, b, b, b, b, b }; }
+/* Each byte of `index`, below 16, picks a byte of `table`. */
+static inline SG_UTF8_TARGET sg_u8x16 sg_v_lookup(sg_u8x16 table, sg_u8x16 index) {
+#if defined(__aarch64__) || defined(_M_ARM64)
+    sg_u8x16 r;
+    __asm__("tbl %0.16b, {%1.16b}, %2.16b" : "=w"(r) : "w"(table), "w"(index));
+    return r;
+#else
+    return (sg_u8x16)__builtin_ia32_pshufb128((sg_i8x16)table, (sg_i8x16)index);
+#endif
+}
+static inline SG_UTF8_TARGET sg_u8x16 sg_v_subs(sg_u8x16 a, sg_u8x16 b) { return (a - b) & (sg_u8x16)(a > b); }
+static inline SG_UTF8_TARGET bool sg_v_any(sg_u8x16 a) { sg_u64x2 w = (sg_u64x2)a; return (w[0] | w[1]) != 0; }
+static inline SG_UTF8_TARGET bool sg_v_ascii(sg_u8x16 a) { sg_u64x2 w = (sg_u64x2)a; return ((w[0] | w[1]) & 0x8080808080808080ULL) == 0; }
+/* The sixteen bytes that end `n` bytes before the end of `cur`: the last `n` of `prev`, then `cur`. */
+#if defined(__clang__) || __GNUC__ >= 12
+#define SG_V_PREV(prev, cur, n) __builtin_shufflevector((prev), (cur), 16 - (n), 17 - (n), 18 - (n), 19 - (n), \
+    20 - (n), 21 - (n), 22 - (n), 23 - (n), 24 - (n), 25 - (n), 26 - (n), 27 - (n), 28 - (n), 29 - (n), 30 - (n), 31 - (n))
+#else
+#define SG_V_PREV(prev, cur, n) __builtin_shuffle((prev), (cur), (sg_u8x16){ 16 - (n), 17 - (n), 18 - (n), 19 - (n), \
+    20 - (n), 21 - (n), 22 - (n), 23 - (n), 24 - (n), 25 - (n), 26 - (n), 27 - (n), 28 - (n), 29 - (n), 30 - (n), 31 - (n) })
+#endif
+/* The bits of the errors: 1 a lead byte without its continuation, 2 a continuation after ASCII,
+   4 an overlong form of three bytes, 8 a code point past U+10FFFF, 16 a surrogate, 32 an
+   overlong form of two bytes, 64 past U+10FFFF or overlong in four bytes, 128 two continuations
+   where the byte before them is not a lead of three or four. */
+static const uint8_t sg_utf8_t1h[16] = { 2, 2, 2, 2, 2, 2, 2, 2, 128, 128, 128, 128, 33, 1, 21, 73 };
+static const uint8_t sg_utf8_t1l[16] = { 231, 163, 131, 131, 139, 203, 203, 203, 203, 203, 203, 203, 203, 219, 203, 203 };
+static const uint8_t sg_utf8_t2h[16] = { 1, 1, 1, 1, 1, 1, 1, 1, 230, 174, 186, 186, 1, 1, 1, 1 };
+/* The lead bytes that, last in a vector, still want a continuation: above these values. */
+static const uint8_t sg_utf8_last[16] = { 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 239, 223, 191 };
+/* The errors of the sixteen bytes `cur`, with `prev` the sixteen before them; none gives zero. */
+static inline SG_UTF8_TARGET sg_u8x16 sg_utf8_errors(sg_u8x16 cur, sg_u8x16 prev) {
+    sg_u8x16 low = sg_v_splat(0x0F);
+    sg_u8x16 prev1 = SG_V_PREV(prev, cur, 1);
+    sg_u8x16 found = sg_v_lookup(sg_v_load(sg_utf8_t1h), prev1 >> 4) & sg_v_lookup(sg_v_load(sg_utf8_t1l), prev1 & low)
+        & sg_v_lookup(sg_v_load(sg_utf8_t2h), cur >> 4);
+    sg_u8x16 third = sg_v_subs(SG_V_PREV(prev, cur, 2), sg_v_splat(0xE0 - 0x80));
+    sg_u8x16 fourth = sg_v_subs(SG_V_PREV(prev, cur, 3), sg_v_splat(0xF0 - 0x80));
+    return ((third | fourth) & sg_v_splat(0x80)) ^ found;
+}
+/* All of the bytes when they are UTF-8; otherwise the start of a character from which the
+   bytes, read one by one, reach the first that is not. The bytes before `at` are ASCII, and at
+   least sixteen follow it. ASCII is passed sixty-four, then sixteen bytes at a time; from the
+   first vector past it every vector is checked, with the one before it. The last sixteen bytes
+   are a vector too, over bytes already checked if they must be, so no byte is read one by one
+   when the bytes are text. Where a vector holds an error, the bytes are read from the start of
+   the character that those before it may have left unfinished. */
+static SG_UTF8_TARGET int64_t sg_utf8_vector(const uint8_t* b, int64_t len, int64_t at) {
+    while (at + 64 <= len && sg_v_ascii(sg_v_load(b + at) | sg_v_load(b + at + 16) | sg_v_load(b + at + 32) | sg_v_load(b + at + 48))) at += 64;
+    while (at + 16 <= len && sg_v_ascii(sg_v_load(b + at))) at += 16;
+    if (len - at < 16) return sg_v_ascii(sg_v_load(b + len - 16)) ? len : at;
+    sg_u8x16 prev = sg_v_splat(0), wanting = sg_v_splat(0), last = sg_v_load(sg_utf8_last);
+    bool bad = false;
+    while (at + 64 <= len) {
+        sg_u8x16 v0 = sg_v_load(b + at), v1 = sg_v_load(b + at + 16), v2 = sg_v_load(b + at + 32), v3 = sg_v_load(b + at + 48);
+        if (sg_v_ascii(v0 | v1 | v2 | v3)) {
+            if (sg_v_any(wanting)) { bad = true; break; }
+        } else {
+            sg_u8x16 errors = sg_utf8_errors(v0, prev) | sg_utf8_errors(v1, v0) | sg_utf8_errors(v2, v1) | sg_utf8_errors(v3, v2);
+            if (sg_v_any(errors)) { bad = true; break; }
+            wanting = sg_v_subs(v3, last);
+        }
+        prev = v3;
+        at += 64;
+    }
+    while (!bad && at + 16 <= len) {
+        sg_u8x16 v = sg_v_load(b + at);
+        if (sg_v_any(sg_utf8_errors(v, prev))) { bad = true; break; }
+        wanting = sg_v_subs(v, last);
+        prev = v;
+        at += 16;
+    }
+    if (!bad && at < len) {
+        /* The last sixteen bytes, and the sixteen before them: when these start before the
+           bytes, the first bytes moved to their end, with zero in place of what is not there (a
+           lookup past 15 gives zero). */
+        sg_u8x16 before;
+        if (len >= 32) before = sg_v_load(b + len - 32);
+        else before = sg_v_lookup(sg_v_load(b), (sg_u8x16){ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 } + sg_v_splat((uint8_t)(len - 32)));
+        sg_u8x16 v = sg_v_load(b + len - 16);
+        bad = sg_v_any(sg_utf8_errors(v, before));
+        wanting = sg_v_subs(v, last);
+    }
+    if (!bad && !sg_v_any(wanting)) return len;
+    int64_t start = at;
+    for (int k = 0; k < 3 && start > 0 && (b[start - 1] & 0xC0) == 0x80; k++) start--;
+    if (start > 0 && b[start - 1] >= 0xC0) start--;
+    return start;
+}
+#ifdef SG_UTF8_ASK
+#include <cpuid.h>
+/* 1 when the processor has SSSE3, 2 when it has not, 0 before it is asked. */
+static int sg_utf8_ssse3 = 0;
+static int sg_utf8_ask(void) {
+    unsigned a = 0, b = 0, c = 0, d = 0;
+    int found = __get_cpuid(1, &a, &b, &c, &d) && ((c >> 9) & 1) ? 1 : 2;
+    __atomic_store_n(&sg_utf8_ssse3, found, __ATOMIC_RELAXED);
+    return found;
+}
+#endif
+#endif
+
+/* `sg_utf8_valid` from `at`, before which the bytes are ASCII: in vectors when at least sixteen
+   bytes are left and the processor has the instructions, otherwise one by one. Kept out of line,
+   so that the short way of `sg_utf8_valid` stays small where it is called. */
+__attribute__((noinline)) static int64_t sg_utf8_rest(const uint8_t* b, int64_t len, int64_t at) {
+#ifdef SG_UTF8_VECTOR
+    if (len - at >= 16) {
+#ifdef SG_UTF8_ASK
+        int ssse3 = __atomic_load_n(&sg_utf8_ssse3, __ATOMIC_RELAXED);
+        if (!ssse3) ssse3 = sg_utf8_ask();
+        if (ssse3 == 1)
+#endif
+        {
+            int64_t start = sg_utf8_vector(b, len, at);
+            return start == len ? len : sg_utf8_from(b, len, start);
+        }
+    }
+#endif
+    return sg_utf8_from(b, len, at);
+}
+static inline uint64_t sg_word_at(const uint8_t* p) { uint64_t w; memcpy(&w, p, 8); return w; }
+static inline uint64_t sg_words_at(const uint8_t* p) { return sg_word_at(p) | sg_word_at(p + 8) | sg_word_at(p + 16) | sg_word_at(p + 24); }
+/* How many of the bytes, from the first, are whole characters of UTF-8 (see `sg_utf8_from`).
+   Up to 128 bytes are first looked at as words of eight, the first and the last half of them,
+   which may overlap, without a loop: when they are ASCII nothing is called. */
+static inline int64_t sg_utf8_valid(const uint8_t* b, int64_t len) {
+    uint64_t w;
+    if (len > 128) return sg_utf8_rest(b, len, 0);
+    if (len >= 64) w = sg_words_at(b) | sg_words_at(b + 32) | sg_words_at(b + len - 64) | sg_words_at(b + len - 32);
+    else if (len >= 32) w = sg_words_at(b) | sg_words_at(b + len - 32);
+    else if (len >= 16) w = sg_word_at(b) | sg_word_at(b + 8) | sg_word_at(b + len - 16) | sg_word_at(b + len - 8);
+    else if (len >= 8) w = sg_word_at(b) | sg_word_at(b + len - 8);
+    else {
+        int64_t at = 0;
+        while (at < len && b[at] < 0x80) at++;
+        return at == len ? len : sg_utf8_from(b, len, at);
+    }
+    return (w & 0x8080808080808080ULL) ? sg_utf8_rest(b, len, 0) : len;
 }
 /* Where the first byte lies that is not part of valid UTF-8, or -1 when the bytes are text. */
 static inline int64_t sg_utf8_bad(const uint8_t* bytes, int64_t len) {
