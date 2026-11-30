@@ -168,9 +168,9 @@
   and in the line gdb writes when it stops; the formatters of `src/debug` loaded without a line typed by hand,
   and carried by `sg` (2487); in them a task and a channel, the frame of a function that is awaited and not
   running (the C does not say which of the frames inside `sg_u` it is), and the variant of an enum with numbers
-  wider than a byte; on Windows the variant of an enum (Clang makes every enum an `int` there, so the tag
-  stays a number), and a `char` and a `shared` value told from a `uint` and a pointer (a `.pdb` keeps no
-  typedef of a variable); `sg.natvis`, for the debuggers of Windows, has not been tried in a debugger yet and
+  wider than a byte; on Windows a `char` and a `shared` value told from a `uint` and a pointer (a `.pdb`
+  keeps no typedef of a variable), and the tag of an enum, written there as an enum of a fixed type, seen in a
+  debugger (it was compiled there as a model only); `sg.natvis`, for the debuggers of Windows, has not been tried in a debugger yet and
   covers only text and the collections of the language's own item types; a stop on a panic of a release
   build, which has no `sg_panic_stop`; the text of the language's own
   module, which lies inside `sg` and is named `<built-in>/std/...`; a path written shorter into the program
