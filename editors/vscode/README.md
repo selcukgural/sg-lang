@@ -1,9 +1,9 @@
 # SG for Visual Studio Code
 
 Colours for SG (`.sg` files), with the brackets, `//` comments and indentation of the language,
-the errors of the checker as you type, from `sg lsp` (choices 1369-1376), and files laid out
-as `sg fmt` lays them out (choices 2462, 2467), with a warning on each name written against the
-naming rule (2471), and snippets for the forms written most.
+the errors of the checker as you type, from `sg lsp`, and files laid out as `sg fmt` lays them
+out, with a warning on each name written against the naming rule, and snippets for the forms
+written most.
 
 ## Colours
 
@@ -35,6 +35,10 @@ when the last check found it. An
 `sg.format` file is coloured, its `//` comments toggle with Ctrl+/ (Cmd+/), and a line of it that
 `sg` cannot take is shown as a warning. A name written against the naming rule, `read_line` where
 SG writes `readLine`, is a warning on the name, as `sg fmt` tells of it.
+
+A new line in a `.sg` file is indented with four spaces, the `indent` that `sg fmt` starts from,
+unless VS Code finds another step in the file or your settings for `[sg]` say otherwise. A
+project whose `sg.format` sets another `indent` gets it at the next layout.
 
 `sg.path` in the settings names the `sg` program; without it, `sg` is looked for on the `PATH`. A
 workspace that is not trusted cannot set it.

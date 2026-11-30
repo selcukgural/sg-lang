@@ -93,7 +93,9 @@
     ],
     "configurationDefaults": {
       "[sg]": {
-        "editor.defaultFormatter": "sg-lang.sg-lang"
+        "editor.defaultFormatter": "sg-lang.sg-lang",
+        "editor.insertSpaces": true,
+        "editor.tabSize": 4
       }
     },
     "configuration": {
