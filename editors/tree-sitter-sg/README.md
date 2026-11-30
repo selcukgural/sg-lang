@@ -2,8 +2,8 @@
 
 A [tree-sitter](https://tree-sitter.github.io) grammar for SG (`.sg` files): the syntax tree an
 editor colours a file by, finds its brackets in, indents it with and draws its outline from. Zed,
-Neovim and Helix read such a grammar. It is not published anywhere yet, and no editor extension
-uses it yet; it lives in this repository so that a change of the language and the change of the
+Neovim and Helix read such a grammar. It is not published anywhere yet; the extension for Zed
+in `editors/zed` uses it, with copies of the queries that a check there holds equal to these; it lives in this repository so that a change of the language and the change of the
 grammar are one pull request (choice 2498).
 
 The compiler does not use it. The source of truth for the syntax is the compiler's own front end
@@ -20,6 +20,7 @@ so must every word of the language written as a name wherever the compiler takes
 | `src/parser.c`, `src/grammar.json`, `src/node-types.json`, `src/tree_sitter/` | What `tree-sitter generate` writes from `grammar.js`. Kept in the repository: an editor builds the parser from `src/parser.c` at the revision it is given, and does not run the generator |
 | `queries/highlights.scm` | Colours, with the capture names Zed's themes know |
 | `queries/indents.scm`, `queries/brackets.scm`, `queries/outline.scm` | Indentation, bracket pairs and the outline, in the form Zed reads |
+| `queries/overrides.scm`, `queries/textobjects.scm` | Two more that Zed reads: where a text and a comment are, and what a function, a class and a comment are to its Vim mode |
 | `queries/locals.scm` | Where a name is declared and used, for `tree-sitter highlight` and the editors that read it |
 | `test/corpus/*.txt` | A piece of SG and the tree it must give, for every form of the language |
 | `test/highlight/highlights.sg` | Lines of SG and the capture each part takes. A `.sg` file of the repository like any other, so it is kept as `sg fmt` lays it out: a comment stands at the indentation of the code around it, which is why a line that opens a block takes no comments there |
