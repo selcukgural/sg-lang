@@ -1,0 +1,8 @@
+// A mistake in a body of a package read from a folder is told beside the program's own: the
+// program's file first, then the file of the package.
+use broken
+
+void main() {
+    print(twice(2) + thrice(3))
+    print(quadruple(4))
+}

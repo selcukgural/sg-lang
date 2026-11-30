@@ -1,0 +1,4 @@
+// The second file of the program: `main.sg` sees `taxOf` without `use`.
+int taxOf(int count) {
+    return count * "18" / 100
+}

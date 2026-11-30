@@ -1,0 +1,30 @@
+error: operator `*` is not defined for `int` and `string`
+  --> severalfiles/billing.sg:3:12
+ 3 |     return count * "18" / 100
+   |            ^^^^^^^^^^^^
+
+error: there is no variable named `nowhere`
+  --> severalfiles/main.sg:7:27
+ 7 |     return taxOf(count) + nowhere
+   |                           ^^^^^^^
+
+error: `parts.Part` has no field `colour`
+  --> severalfiles/main.sg:13:17
+ 13 |     print(wheel.colour)
+    |                 ^^^^^^
+
+error: there is no variable named `wieght`
+  --> severalfiles/parts/part.sg:6:45
+ 6 |         return Part { name = name, weight = wieght }
+   |                                             ^^^^^^
+  hint: `weight`
+
+error: operator `+` is not defined for `int` and `string`
+  --> severalfiles/parts/sizes.sg:3:12
+ 3 |     return part.weight / 2 + part.name
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: there is no variable named `two`
+  --> severalfiles/parts/sizes.sg:8:35
+ 8 |     assert(widthOf(read wheel) == two)
+   |                                   ^^^

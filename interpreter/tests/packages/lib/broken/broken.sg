@@ -1,0 +1,7 @@
+public int twice(int n) {
+    return n * 2
+}
+
+public int thrice(int n) {
+    return n * three
+}

@@ -1,0 +1,10 @@
+error: operator `==` is not defined for `int` and `string`
+  --> tests_error_several_tests.sg:8:12
+ 8 |     assert(twice(2) == "4")
+   |            ^^^^^^^^^^^^^^^
+
+error: there is no function named `twise`
+  --> tests_error_several_tests.sg:16:12
+ 16 |     assert(twise(-1) == -2)
+    |            ^^^^^
+  hint: `twice`

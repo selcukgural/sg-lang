@@ -1,0 +1,9 @@
+error: `seen` takes 0 arguments, 1 given
+  --> error_several_static_and_function.sg:2:25
+ 2 | static List<int> Seen = seen(1)
+   |                         ^^^^^^^
+
+error: operator `+` is not defined for `int` and `bool`
+  --> error_several_static_and_function.sg:11:12
+ 11 |     return Seen[0] + true
+    |            ^^^^^^^^^^^^^^

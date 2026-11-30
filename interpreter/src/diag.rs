@@ -43,6 +43,36 @@ pub struct Diag {
     pub as_written: bool,
 }
 
+/// What a check found wrong in a program, in the order it is shown: by file, and then by place
+/// in the file. Never empty. One mistake stands alone when it is in what is declared, or in
+/// the syntax, since the reading stops there; mistakes in the bodies stand together, at most
+/// one of each body (choice 2477).
+#[derive(Debug)]
+pub struct Diags(pub Vec<Diag>);
+
+impl Diags {
+    /// The first of them: the one a program with a single mistake has.
+    pub fn first(&self) -> &Diag {
+        &self.0[0]
+    }
+
+    /// Each one as it is shown alone, with an empty line between two.
+    pub fn render_in(&self, sources: &crate::source::Sources) -> String {
+        self.0.iter().map(|diag| diag.render_in(sources)).collect::<Vec<_>>().join("\n")
+    }
+
+    /// The same for a program that is one text.
+    pub fn render(&self, src: &str, path: &str) -> String {
+        self.render_in(&crate::source::Sources::single(src, path))
+    }
+}
+
+impl From<Diag> for Diags {
+    fn from(diag: Diag) -> Diags {
+        Diags(vec![diag])
+    }
+}
+
 /// An edit of the source: the text at `span` becomes `text` (an empty span inserts it).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fix {

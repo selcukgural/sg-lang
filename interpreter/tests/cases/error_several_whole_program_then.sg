@@ -1,0 +1,16 @@
+// `error_several_whole_program_waits` with `main` put right: now every body is whole, and the
+// rule that reads the whole program tells of the two statics that need each other.
+static int First = first()
+static int Second = second()
+
+int first() {
+    return Second + 1
+}
+
+int second() {
+    return First + 1
+}
+
+void main() {
+    print(First)
+}

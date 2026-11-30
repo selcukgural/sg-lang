@@ -4366,3 +4366,30 @@ fn fmt_takes_away_a_use_that_brings_nothing() {
     write(&dir, "main.sg", "use other\nuse tools\n\nvoid main() {\n    print(toolsOne(missing))\n}\n");
     assert_eq!(ran(&sg_cached(&dir, &cache, &["fmt", "--check"])).0, 0);
 }
+
+/// A program with a mistake in each of several bodies (choice 2477): every command that checks
+/// tells them all on the standard error, each as it is told alone, with an empty line between
+/// two and none after the last, in the order of the file; the output stays empty and the code is
+/// 1, as for one mistake. The test command and what builds the tests check the `test` blocks
+/// too, and tell of theirs.
+#[test]
+fn tells_the_mistake_of_each_body() {
+    let dir = work("tells_the_mistake_of_each_body");
+    write(&dir, "wrong.sg", "int twice(int n) {\n    return n * \"2\"\n}\n\nvoid main() {\n    print(twice(missing))\n}\n\ntest \"twice\" {\n    assert(twice(2) == four)\n}\n");
+    let first = "error: operator `*` is not defined for `int` and `string`\n  --> wrong.sg:2:12\n 2 |     return n * \"2\"\n   |            ^^^^^^^\n";
+    let second = "error: there is no variable named `missing`\n  --> wrong.sg:6:17\n 6 |     print(twice(missing))\n   |                 ^^^^^^^\n";
+    let third = "error: there is no variable named `four`\n  --> wrong.sg:10:24\n 10 |     assert(twice(2) == four)\n    |                        ^^^^\n";
+    for words in [&["wrong.sg"][..], &["emit-c", "wrong.sg"], &["build", "wrong.sg"]] {
+        assert_eq!(ran(&sg(&dir, words)), (1, String::new(), format!("{first}\n{second}")), "{words:?}");
+    }
+    for words in [&["test", "wrong.sg"][..], &["test", "wrong.sg", "--compiled"], &["build", "wrong.sg", "--test"], &["emit-c", "wrong.sg", "--test"]] {
+        assert_eq!(ran(&sg(&dir, words)), (1, String::new(), format!("{first}\n{second}\n{third}")), "{words:?}");
+    }
+    // Nothing was built.
+    let mut left: Vec<String> = std::fs::read_dir(&dir).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    left.sort();
+    assert_eq!(left, ["wrong.sg"]);
+    // One mistake is told as it always was, with no empty line after it.
+    write(&dir, "one.sg", "void main() {\n    print(missing)\n}\n");
+    assert_eq!(ran(&sg(&dir, &["one.sg"])), (1, String::new(), "error: there is no variable named `missing`\n  --> one.sg:2:11\n 2 |     print(missing)\n   |           ^^^^^^^\n".to_string()));
+}

@@ -4,3 +4,9 @@ error: `count` is a `read` borrow and cannot be written through
  4 |     count = 1
    |     ^^^^^
   hint: change a copy of your own: `var own = count`; or take `ref int` to change the caller's
+
+error: expected `read int`, found `int`
+  --> error_read_param_assigned.sg:9:10
+ 9 |     bump(2)
+   |          ^
+  hint: lend it with `read`: `read 2`

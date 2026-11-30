@@ -1,0 +1,9 @@
+error: there is no function named `quadruple`
+  --> error_several_package/main.sg:7:11
+ 7 |     print(quadruple(4))
+   |           ^^^^^^^^^
+
+error: there is no variable named `three`
+  --> lib/broken/broken.sg:6:16
+ 6 |     return n * three
+   |                ^^^^^

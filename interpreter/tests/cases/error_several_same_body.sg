@@ -1,0 +1,11 @@
+// Two mistakes in one body: the first is told and the second waits, since what follows a
+// mistake in a body may be wrong because of it. Here `total` has no type until the first line
+// is right.
+int sum(int a, int b) {
+    var total = a + missing
+    return total + "1"
+}
+
+void main() {
+    print(sum(1, 2))
+}

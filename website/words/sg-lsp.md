@@ -1,7 +1,7 @@
 ---
 name: sg lsp
 kind: command
-summary: The language server an editor starts: the first error as you type, fixes applied with one click, and the file laid out as sg fmt lays it out.
+summary: The language server an editor starts: the mistakes of a program as you type, fixes applied with one click, and the file laid out as sg fmt lays it out.
 see: sg, sg help, sg fmt, sg emit-c, sg test, use
 learn: ../docs/learn/book/14-building.md#the-editor
 ---
@@ -24,14 +24,18 @@ on the server's standard input and output. A person does not run it; the editor 
 in `.sg`. The extension for VS Code in the repository (`editors/vscode`) starts it, with the colours of SG;
 any editor that speaks the protocol can start it the same way.
 
-As a file is written, the server shows the first error of the program the file belongs to, with its notes and its
-hint, and a link to a second place when the error names one. It checks only; the program is not run. It checks 300
+As a file is written, the server shows what is wrong in the program the file belongs to, each error with its
+notes and its hint, and a link to a second place when the error names one. It checks only; the program is not run. It checks 300
 ms after the last change, so a burst of typing is checked once, and it reads what the editor holds and has not
 saved in place of the file on the disk. A file belongs to the program of the nearest folder above it that has a
 `main.sg`, looked for up to 32 folders; without one, the file is a program of its own with its modules in the
 folders beside it, as `sg file.sg` reads it. The `test` blocks are checked too, so a file of tests needs no `main`.
-A file that has no path yet, one the editor calls `untitled:`, is not checked. One error is shown at a time, since
-the checker stops at the first; an error in another file of the program is shown in that file.
+A file that has no path yet, one the editor calls `untitled:`, is not checked.
+
+The first error of each function, method and `test` block is shown, as `sg` tells them: what a body means
+depends on what is declared and on no other body, so none of them is there because of another. What follows an
+error in the same body is shown once that one is put right, and an error in the syntax or in what is declared
+is shown alone. An error in another file of the program is shown in that file, open in the editor or not.
 
 A hint whose code is certain is a fix: the editor offers it as a quick fix, and one click writes it. Those are a
 conversion, `(int)seats`; `.clone()` of a text that is only borrowed; `_ = ` before a value dropped on purpose;

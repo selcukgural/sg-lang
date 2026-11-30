@@ -1,0 +1,23 @@
+error: const assert failed: more than four seats
+  left:  4
+  right: 4
+  --> error_several_const_assert.sg:6:14
+ 6 | const assert(Seats > 4, "more than four seats")
+   |              ^^^^^^^^^
+
+error: the value of `First` needs itself: `First` -> `Second` -> `First`
+  the value of a static is found the first time it is used, by running what it is given and every function that calls, so it cannot need the static itself
+  --> error_several_const_assert.sg:8:12
+ 8 | static int First = first()
+   |            ^^^^^
+  `Second` is read here, on the way to its value:
+  --> error_several_const_assert.sg:12:12
+ 12 |     return Second + 1
+    |            ^^^^^^
+
+error: const assert failed: Seats % 2 == 1
+  left:  0
+  right: 1
+  --> error_several_const_assert.sg:16:18
+ 16 |     const assert(Seats % 2 == 1)
+    |                  ^^^^^^^^^^^^^^

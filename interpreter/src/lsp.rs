@@ -1,6 +1,7 @@
 //! The language server, `sg lsp` (choices 1369-1376): an editor starts it and talks to it on its
-//! input and output in the Language Server Protocol. It shows the first error of the program a
-//! file belongs to as the file is written, and applies a hint that has a fix with one click.
+//! input and output in the Language Server Protocol. It shows what is wrong in the program a
+//! file belongs to as the file is written, every mistake the check finds (choice 2477), and
+//! applies a hint that has a fix with one click.
 //!
 //! A file belongs to the program `sg` would read it in: the nearest folder above it with a
 //! `main.sg` is a program of a folder, and otherwise the file is a program of its own, its
@@ -348,7 +349,7 @@ fn check_open(state: &Arc<Mutex<State>>, out: &Out) {
         // What the error is shown as is made inside the guard too: a mistake there must not end
         // the thread that checks, which would leave what it showed last for ever (1596).
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let (diag, sources) = match crate::load_over(root, false, &open) {
+            let (wrong, sources) = match crate::load_over(root, false, &open) {
                 Ok(sources) => match crate::unused_uses(&sources) {
                     // With no error, each `use` that brings no name is shown dimmed, in the files
                     // open in the editor (choice 2256).
@@ -368,17 +369,18 @@ fn check_open(state: &Arc<Mutex<State>>, out: &Out) {
                             .map(|(uri, range)| (uri, unused_use(range), None))
                             .collect();
                     }
-                    Err(diag) => {
+                    Err(wrong) => {
                         let mut locked = lock(state);
                         for file in files {
                             locked.unused.remove(file);
                         }
-                        (diag, Some(sources))
+                        (wrong.0, Some(sources))
                     }
                 },
-                Err(message) => (Diag::error(Span::new(0, 0), message), None),
+                Err(message) => (vec![Diag::error(Span::new(0, 0), message)], None),
             };
-            vec![diagnostic_of(&diag, sources.as_ref(), &fallback, &uri_of)]
+            // Every mistake the check found, each with the fix of its own (choice 2477).
+            wrong.iter().map(|diag| diagnostic_of(diag, sources.as_ref(), &fallback, &uri_of)).collect()
         }));
         let shown = match outcome {
             Ok(shown) => shown,

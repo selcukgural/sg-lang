@@ -1,0 +1,14 @@
+// A mistake in one function does not hide the mistake in another: what a body means depends
+// on what is declared and on no other body, so each is told, in the order they are written.
+int twice(int n) {
+    return n * "2"
+}
+
+int half(int n) {
+    return n / 2
+}
+
+void main() {
+    int x = missing(3)
+    print(twice(x) + half(x))
+}

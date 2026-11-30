@@ -1,0 +1,9 @@
+error: `Counter` has no field `total`
+  --> error_several_function_and_method.sg:8:14
+ 8 |         this.total += n
+   |              ^^^^^
+
+error: type `Counter` has no method `valeu`
+  --> error_several_function_and_method.sg:19:19
+ 19 |     print(counter.valeu())
+    |                   ^^^^^

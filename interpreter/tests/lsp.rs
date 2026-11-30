@@ -1,6 +1,7 @@
 //! The language server from outside (choice 1375): a `sg lsp` process, talked to in JSON-RPC as
-//! an editor talks to it. It shows the first error, takes it away once the text is right, reads
-//! what the editor has not saved, and gives fixes whose code compiles (choice 1371).
+//! an editor talks to it. It shows an error, takes it away once the text is right, reads what
+//! the editor has not saved, gives fixes whose code compiles (choice 1371), and shows the
+//! mistake of each body at once, in each file of the program (choice 2477).
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -103,6 +104,12 @@ impl Client {
         self.notify("textDocument/didChange", Json::obj(vec![("textDocument", doc), ("contentChanges", changes)]));
     }
 
+    /// Gives the editor's text of `uri` anew and gives the diagnostics published for it.
+    fn diagnostics_after(&mut self, uri: &str, text: &str) -> Vec<Json> {
+        self.change(uri, text);
+        self.diagnostics(uri)
+    }
+
     /// Asks for the fixes on the lines of `diagnostic` and gives the one edit of the first.
     fn fix(&mut self, uri: &str, diagnostic: &Json) -> (Json, String) {
         let params = Json::obj(vec![
@@ -157,7 +164,7 @@ fn apply(text: &str, edit: &Json) -> String {
 
 fn checks(path: &Path) -> Result<(), String> {
     let sources = sg::load(path, false)?;
-    sg::check_sources(&sources).map_err(|diag| diag.msg)
+    sg::check_sources(&sources).map_err(|found| found.first().msg.clone())
 }
 
 #[test]
@@ -537,5 +544,72 @@ fn does_not_dim_a_use_a_test_of_a_module_needs() {
     let mut client = Client::start();
     client.open(&uri, text);
     assert!(client.diagnostics(&uri).is_empty());
+    assert_eq!(client.finish(), 0);
+}
+
+/// The mistake of each body is shown at once (choice 2477), each with the fix of its own: the
+/// fixes are applied one after another, and the program then compiles.
+#[test]
+fn shows_the_mistake_of_each_body_and_fixes_each() {
+    let dir = folder("several");
+    let path = dir.join("prog.sg");
+    let uri = sg::lsp::path_to_uri(&path);
+    let mut text = "int widen() {\n    long big = 5\n    int small = big + 1\n    return small\n}\n\nstring own(read string name) {\n    return name\n}\n\nint answer() {\n    return 42\n}\n\nvoid main() {\n    answer()\n    print(own(\"ada\"))\n    print(widen())\n}\n".to_string();
+    let mut client = Client::start();
+    client.open(&uri, &text);
+    let found = client.diagnostics(&uri);
+    let lines: Vec<u64> = found.iter().map(|each| each.get("range").get("start").get("line").as_u64().unwrap()).collect();
+    assert_eq!(lines, [2, 7, 15], "{found:?}");
+    assert!(found.iter().all(|each| each.get("severity").as_u64() == Some(1)), "{found:?}");
+    // Each has its own fix, on its own lines.
+    for each in &found {
+        let (edit, edited) = client.fix(&uri, each);
+        assert_eq!(edited, uri);
+        assert_eq!(edit.get("range").get("start").get("line"), each.get("range").get("start").get("line"), "{each:?}");
+    }
+    // Fixed one by one, the last first: the others stay shown, and at the end none is left.
+    for left in (0..3).rev() {
+        let found = client.diagnostics_after(&uri, &text);
+        assert_eq!(found.len(), left + 1, "{found:?}");
+        let (edit, _) = client.fix(&uri, &found[left]);
+        text = apply(&text, &edit);
+    }
+    client.change(&uri, &text);
+    assert!(client.diagnostics(&uri).is_empty(), "{text}");
+    std::fs::write(&path, &text).unwrap();
+    assert_eq!(checks(&path), Ok(()), "the fixed program\n{text}");
+    assert_eq!(client.finish(), 0);
+}
+
+/// The mistakes of two files of a program are shown from one check, each in its file, the file
+/// that is not open in the editor too; and a `use` that brings nothing is not looked for while
+/// the program has a mistake.
+#[test]
+fn shows_the_mistakes_of_each_file() {
+    let dir = folder("several_files");
+    std::fs::create_dir_all(dir.join("tools")).unwrap();
+    std::fs::create_dir_all(dir.join("spare")).unwrap();
+    std::fs::write(dir.join("spare").join("spare.sg"), "public int thrice(int x) {\n    return x * 3\n}\n").unwrap();
+    let module = dir.join("tools").join("math.sg");
+    std::fs::write(&module, "public int twice(int x) {\n    return x * two\n}\n\npublic int half(int x) {\n    return x / 2\n}\n\npublic int quarter(int x) {\n    return half(half(x)) + \"1\"\n}\n").unwrap();
+    let main = dir.join("main.sg");
+    let text = "use spare\nuse tools\n\nint sum(int a, int b) {\n    return a + c\n}\n\nvoid main() {\n    print(sum(twice(2), nothing))\n}\n";
+    std::fs::write(&main, text).unwrap();
+    let (main_uri, module_uri) = (sg::lsp::path_to_uri(&main), sg::lsp::path_to_uri(&module));
+    let mut client = Client::start();
+    client.open(&main_uri, text);
+    let places = |found: &[Json]| -> Vec<(u64, String)> { found.iter().map(|each| (each.get("range").get("start").get("line").as_u64().unwrap(), each.get("message").as_str().unwrap().lines().next().unwrap().to_string())).collect() };
+    // The program's file first, as the two are published in the order of their names.
+    assert_eq!(places(&client.diagnostics(&main_uri)), [(4, "there is no variable named `c`".to_string()), (8, "there is no variable named `nothing`".to_string())]);
+    assert_eq!(places(&client.diagnostics(&module_uri)), [(1, "there is no variable named `two`".to_string()), (9, "operator `+` is not defined for `int` and `string`".to_string())]);
+    // With the module put right its mistakes go, and those of the program's file stay.
+    client.open(&module_uri, "public int twice(int x) {\n    return x * 2\n}\n");
+    assert_eq!(client.diagnostics(&main_uri).len(), 2);
+    assert!(client.diagnostics(&module_uri).is_empty());
+    // With every body right, the `use` that brings no name is shown dimmed.
+    client.change(&main_uri, "use spare\nuse tools\n\nvoid main() {\n    print(twice(2))\n}\n");
+    let found = client.diagnostics(&main_uri);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!((found[0].get("severity").as_u64(), found[0].get("range").get("start").get("line").as_u64()), (Some(4), Some(0)));
     assert_eq!(client.finish(), 0);
 }

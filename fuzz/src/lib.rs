@@ -40,6 +40,7 @@ pub fn run_with_package(program: &str, package: &str) -> Result<(), sg::Stop> {
     let mut out = std::io::sink();
     match sg::run_sources_in(&sources, &mut out, world) {
         Err(sg::Stop::Diag(diag)) => panic!("{}", diag.render_in(&sources)),
+        Err(sg::Stop::Errors(found)) => panic!("{}", found.render_in(&sources)),
         other => other,
     }
 }

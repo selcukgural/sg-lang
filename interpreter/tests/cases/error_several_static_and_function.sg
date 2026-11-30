@@ -1,0 +1,16 @@
+// What a static is given is a body of its own, as a function is: the mistake of each is told.
+static List<int> Seen = seen(1)
+
+List<int> seen() {
+    var list = List<int>()
+    list.add(1)
+    return list
+}
+
+int first() {
+    return Seen[0] + true
+}
+
+void main() {
+    print(first())
+}

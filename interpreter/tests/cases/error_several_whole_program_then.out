@@ -1,0 +1,9 @@
+error: the value of `First` needs itself: `First` -> `Second` -> `First`
+  the value of a static is found the first time it is used, by running what it is given and every function that calls, so it cannot need the static itself
+  --> error_several_whole_program_then.sg:3:12
+ 3 | static int First = first()
+   |            ^^^^^
+  `Second` is read here, on the way to its value:
+  --> error_several_whole_program_then.sg:7:12
+ 7 |     return Second + 1
+   |            ^^^^^^

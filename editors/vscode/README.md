@@ -22,9 +22,11 @@ types (types, variants and consts are written so).
 
 The extension starts `sg lsp`, the language server built into `sg`. A file is checked as part of
 the program `sg` would read it in (the nearest folder above it with a `main.sg`, or the file
-alone), with what the editor holds and has not saved, 300 ms after the last change. The checker
-stops at the first error, so one error is shown at a time, with its notes and its hint; a second
-place the error names (where a value was moved) is a link. A hint whose code is certain comes as a
+alone), with what the editor holds and has not saved, 300 ms after the last change. The first
+mistake of each function, method and `test` block is shown, each with its notes and its hint, in
+every file of the program; what follows a mistake in the same body is shown once that one is put
+right, and a mistake in the syntax or in a declaration is shown alone. A second place an error
+names (where a value was moved) is a link. A hint whose code is certain comes as a
 quick fix (the light bulb, or Ctrl+. / Cmd+.): a conversion `(int)x`, `.clone()` of a text that is
 only borrowed, `_ = ` before a value dropped on purpose, and a missing `use` line. When the program
 has no error, a `use` line that brings no name the file uses is shown dimmed.

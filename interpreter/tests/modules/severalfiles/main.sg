@@ -1,0 +1,14 @@
+// A program of two files and a module of two files, with a mistake in a body of each file and
+// two in this one. They are told by file and then by place in the file: the files of the
+// program by name (`billing.sg` before `main.sg`), then those of the module, by name too.
+use parts
+
+int total(int count) {
+    return taxOf(count) + nowhere
+}
+
+void main() {
+    var wheel = Part.create("wheel", 4)
+    print(total(wheel.weight) + widthOf(read wheel))
+    print(wheel.colour)
+}
