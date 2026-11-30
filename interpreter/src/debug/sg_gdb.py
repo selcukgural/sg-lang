@@ -22,6 +22,10 @@
 # a map or a `char?` it is shown as a character, since their types name it). A value that was
 # moved out is told only of an enum and a `Result`; a moved text, list or map is left empty or
 # as it was. `print /r` shows a value as the C has it.
+#
+# `sg-locals` shows the parameters and the variables of the frame without what the C computes
+# on the way (`sg_t4`): `info args`, and `info locals` with the names that start as a name of
+# SG does.
 
 import re
 
@@ -149,7 +153,7 @@ def _has_field(val, name):
         return False
 
 
-def _text(val, owned, with_length=True):
+def _text(val, owned):
     """A `sg_string` (`owned`) or a `sg_str` in words."""
     length = int(val["len"])
     if not owned and length == -1:
@@ -169,7 +173,8 @@ def _text(val, owned, with_length=True):
         # The last byte of a text can be read, as the first ones can.
         _read(start + length - 1, 1)
     quoted = _quoted(data, shown < length)
-    return "%s len=%d" % (quoted, length) if with_length else quoted
+    # The length is said only of a text that is not shown whole.
+    return "%s len=%d" % (quoted, length) if shown < length else quoted
 
 
 class _Printer(object):
@@ -192,12 +197,6 @@ class TextPrinter(_Printer):
 
     def said(self):
         return _text(self.val, self.name == "sg_string")
-
-    def brief(self):
-        try:
-            return _text(self.val, self.name == "sg_string", False)
-        except Exception:  # noqa: BLE001
-            return INVALID
 
 
 _CHAR = []
@@ -299,8 +298,6 @@ class ArrayPrinter(_Printer):
 def _brief(value):
     """A value in a few words, for the line of what holds it; None when it has none."""
     printer = _lookup(value)
-    if isinstance(printer, TextPrinter):
-        return printer.brief()
     if printer is not None:
         said = printer.to_string() if hasattr(printer, "to_string") else None
         return said if isinstance(said, str) else None
@@ -623,6 +620,24 @@ class CharCommand(gdb.Command):
             gdb.write("%s U+%04X\n" % (said, code))
 
 
+class LocalsCommand(gdb.Command):
+    """sg-locals: the parameters and the variables of the frame, without what the C computes
+    on the way (`sg_t4`, `sg_t5`). In an `async` function they lie in its frame, `sg_f`."""
+
+    def __init__(self):
+        super(LocalsCommand, self).__init__("sg-locals", gdb.COMMAND_STACK)
+
+    def invoke(self, argument, from_tty):
+        try:
+            gdb.execute("info args -q", from_tty)
+            gdb.execute("info locals -q ^v_", from_tty)
+        except gdb.error:
+            # A gdb that takes no pattern after `info locals`: all of them.
+            gdb.execute("info args", from_tty)
+            gdb.execute("info locals", from_tty)
+
+
 gdb.printing.register_pretty_printer(gdb.current_objfile(), SgPrinters(), replace=True)
+LocalsCommand()
 RcCommand()
 CharCommand()

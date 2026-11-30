@@ -21,6 +21,9 @@
 # a map or a `char?` it is shown as a character, since their types name it). A value that was
 # moved out is told only of an enum and a `Result`; a moved text, list or map is left empty or
 # as it was. `frame variable --raw` shows a value as the C has it.
+#
+# `sg-locals` shows the parameters and the variables of the frame without what the C computes
+# on the way (`sg_t4`): `frame variable` of the names that start as a name of SG does.
 
 import re
 
@@ -167,7 +170,8 @@ def _text(valobj, owned):
     if shown < length:
         # The last byte of a text can be read, as the first ones can.
         _read(raw, start + length - 1, 1)
-    return "%s len=%d" % (_quoted(data, shown < length), length)
+    # The length is said only of a text that is not shown whole.
+    return "%s len=%d" % (_quoted(data, True), length) if shown < length else _quoted(data, False)
 
 
 @_guarded
@@ -184,15 +188,7 @@ def _brief(valobj):
     """A value in a few words, for the summary of what holds it; None when it has none."""
     if not valobj.IsValid():
         return INVALID
-    said = valobj.GetSummary() or valobj.GetValue()
-    return _without_length(valobj, said) if said else None
-
-
-def _without_length(valobj, said):
-    """The summary of a text without its length, for where the text is part of a line."""
-    if _type_name(valobj) in ("sg_string", "sg_str"):
-        return re.sub(r" len=\d+$", "", said)
-    return said
+    return valobj.GetSummary() or valobj.GetValue() or None
 
 
 def _char_type(valobj):
@@ -617,8 +613,6 @@ class TableProvider(_Items):
         if at not in self.names:
             key = self.key(at, "key")
             said = key.GetSummary() or key.GetValue()
-            if said:
-                said = _without_length(key, said)
             self.names[at] = "[%s]" % said if said and len(said) <= 80 else "[entry %d]" % at
         return self.names[at]
 
@@ -678,6 +672,24 @@ def char_command(debugger, command, result, internal_dict):
     result.AppendMessage("%s U+%04X" % (_char(code), code) if _char(code) != INVALID else "%s: %d is no character of Unicode" % (INVALID, code))
 
 
+def locals_command(debugger, command, result, internal_dict):
+    """sg-locals: the parameters and the variables of the frame, without what the C computes
+    on the way (`sg_t4`, `sg_t5`). In an `async` function they lie in its frame, `sg_f`."""
+    frame = debugger.GetSelectedTarget().GetProcess().GetSelectedThread().GetSelectedFrame()
+    if not frame.IsValid():
+        result.SetError("sg-locals: no frame is selected")
+        return
+    # Those in scope where the frame is, as `frame variable` lists them: a pattern given to
+    # `frame variable` would list those of the other blocks of the function too.
+    names = []
+    for value in frame.GetVariables(True, True, False, True):
+        name = value.GetName() or ""
+        if (name.startswith("v_") or name == "sg_f") and name not in names:
+            names.append(name)
+    if names:
+        debugger.GetCommandInterpreter().HandleCommand("frame variable " + " ".join(names), result)
+
+
 def __lldb_init_module(debugger, internal_dict):
     module = __name__
     run = debugger.HandleCommand
@@ -711,3 +723,4 @@ def __lldb_init_module(debugger, internal_dict):
     run("type category enable sg")
     run("command script add -o -f %s.rc_command sg-rc" % module)
     run("command script add -o -f %s.char_command sg-char" % module)
+    run("command script add -o -f %s.locals_command sg-locals" % module)

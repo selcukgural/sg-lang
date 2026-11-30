@@ -3,8 +3,9 @@
   How the debuggers that read natvis (Visual Studio, and VS Code's cppvsdbg) show the values of
   a program compiled by sg.
 
-  Not tested: it was written against the documentation of natvis and the types sg writes, on a
-  machine with neither debugger. sg_lldb.py and sg_gdb.py beside it are tested.
+  It has not been tried in a debugger yet: it was written against the documentation of natvis
+  and the types sg writes, on a machine with neither debugger. sg_lldb.py and sg_gdb.py beside
+  it are tested.
 
   natvis finds a type by its whole name: a `*` stands only for an argument of a C++ template,
   and the C types sg writes are not templates (`sg_L_int`, `sg_L_S_Point`, `E_Shape`), so one
@@ -26,7 +27,7 @@
   <!-- `string`: `ptr`, `len`, `cap`; UTF-8, with no 0 after it. A constant has `cap` 0. -->
   <Type Name="sg_string">
     <DisplayString Condition="len &lt; 0 || cap &lt; 0 || (cap &gt; 0 &amp;&amp; len &gt; cap)">&lt;invalid&gt;</DisplayString>
-    <DisplayString>{ptr,[len]s8} len={len}</DisplayString>
+    <DisplayString>{ptr,[len]s8}</DisplayString>
     <StringView>ptr,[len]s8</StringView>
   </Type>
 
@@ -34,7 +35,7 @@
   <Type Name="sg_str">
     <DisplayString Condition="len == -1">null</DisplayString>
     <DisplayString Condition="len &lt; 0">&lt;invalid&gt;</DisplayString>
-    <DisplayString>{ptr,[len]s8} len={len}</DisplayString>
+    <DisplayString>{ptr,[len]s8}</DisplayString>
     <StringView>ptr,[len]s8</StringView>
   </Type>
 

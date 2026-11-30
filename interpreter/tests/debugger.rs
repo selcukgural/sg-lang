@@ -569,6 +569,7 @@ fn c_name(code: &str, function: &str, name: &str) -> String {
 
 /// What the debugger wrote of the variable or parameter `name`, on one line: lldb writes the
 /// children of a value on the lines after it, which are joined here with one space between.
+/// A text is shown without its length, which is said only of one that is cut (choice 2488).
 #[cfg(not(windows))]
 fn value_of(said: &str, name: &str) -> String {
     let named = |line: &str| {
@@ -661,27 +662,27 @@ fn the_formatters_show_the_values_of_sg() {
     let mut commands = all.clone();
     commands.extend([lent.as_str(), "continue", stop.as_str()]);
     commands.extend(all.iter().copied());
-    let (counts, character, as_c, end) = (mark("counts"), mark("character"), mark("as the C has it"), mark("end"));
-    commands.extend([counts.as_str(), rc.as_str(), character.as_str(), as_char.as_str(), as_c.as_str(), raw.as_str(), end.as_str()]);
+    let (filtered, counts, character, as_c, end) = (mark("filtered"), mark("counts"), mark("character"), mark("as the C has it"), mark("end"));
+    commands.extend([filtered.as_str(), "sg-locals", counts.as_str(), rc.as_str(), character.as_str(), as_char.as_str(), as_c.as_str(), raw.as_str(), end.as_str()]);
     let said = session(&program, true, true, &[place("main.sg", in_measure), place("main.sg", in_main)], &commands);
     none_failed(&said);
 
     // In `measure`: what is lent. A text is lent as a look at it, a list as a pointer to it,
     // which lldb writes before what it points at; a text that may be missing, and is, is `null`.
     let lent = &said[..said.find("\nlent\n").unwrap_or_else(|| panic!("the first stop was not met:\n{said}"))];
-    shown_as(lent, "text", "\"merhaba dünya\" len=14", "\"merhaba dünya\" len=14");
+    shown_as(lent, "text", "\"merhaba dünya\"", "\"merhaba dünya\"");
     shown_as(lent, "missing", "null", "null");
     shown_as(lent, "window", "len=3 { [0] = 2 [1] = 4 [2] = 6 }", "len=3 = {2, 4, 6}");
     let items = value_of(lent, "items");
     assert!(items.contains("len=1000 cap=1024"), "the list that is lent:\n{items}");
 
     // In `main`: a variable of every type.
-    let main = between(&said, "main", "counts");
+    let main = between(&said, "main", "filtered");
     // Text: empty, not ASCII, with what a text of SG escapes, and grown at run time.
-    shown_as(main, "empty", "\"\" len=0", "\"\" len=0");
-    shown_as(main, "word", "\"merhaba dünya\" len=14", "\"merhaba dünya\" len=14");
-    shown_as(main, "quotes", r#""a \"b\"\n\tc\\" len=9"#, r#""a \"b\"\n\tc\\" len=9"#);
-    shown_as(main, "grown", "\"abc\" len=3", "\"abc\" len=3");
+    shown_as(main, "empty", "\"\"", "\"\"");
+    shown_as(main, "word", "\"merhaba dünya\"", "\"merhaba dünya\"");
+    shown_as(main, "quotes", r#""a \"b\"\n\tc\\""#, r#""a \"b\"\n\tc\\""#);
+    shown_as(main, "grown", "\"abc\"", "\"abc\"");
     // Lists: empty, of one item, of a thousand (each debugger writes as many as its own limit
     // says), of lists of text, of characters.
     shown_as(main, "none", if lldb { "len=0 cap=0 {}" } else { "len=0 cap=0" }, "len=0 cap=0");
@@ -692,8 +693,8 @@ fn the_formatters_show_the_values_of_sg() {
     shown_as(
         main,
         "nested",
-        "len=2 cap=4 { [0] = len=2 cap=4 { [0] = \"a\" len=1 [1] = \"bç\" len=3 } [1] = len=0 cap=0 {} }",
-        "len=2 cap=4 = {len=2 cap=4 = {\"a\" len=1, \"bç\" len=3}, len=0 cap=0}",
+        "len=2 cap=4 { [0] = len=2 cap=4 { [0] = \"a\" [1] = \"bç\" } [1] = len=0 cap=0 {} }",
+        "len=2 cap=4 = {len=2 cap=4 = {\"a\", \"bç\"}, len=0 cap=0}",
     );
     shown_as(main, "letters", "len=2 cap=4 { [0] = U+0061 U'a' [1] = U+015F U'ş' }", "len=2 cap=4 = {97 U'a', 351 U'ş'}");
     shown_as(main, "array", "len=3 { [0] = 10 [1] = 20 [2] = 30 }", "len=3 = {10, 20, 30}");
@@ -702,7 +703,7 @@ fn the_formatters_show_the_values_of_sg() {
         main,
         "ages",
         "len=2 { [\"ada\"] = len=2 cap=4 { [0] = 1 [1] = 2 } [\"grace\"] = len=0 cap=0 {} }",
-        "len=2 = {[\"ada\" len=3] = len=2 cap=4 = {1, 2}, [\"grace\" len=5] = len=0 cap=0}",
+        "len=2 = {[\"ada\"] = len=2 cap=4 = {1, 2}, [\"grace\"] = len=0 cap=0}",
     );
     shown_as(main, "noAges", if lldb { "len=0 {}" } else { "len=0" }, "len=0");
     shown_as(main, "seen", "len=3 { [0] = 3 [1] = 1 [2] = 2 }", "len=3 = {3, 1, 2}");
@@ -712,17 +713,17 @@ fn the_formatters_show_the_values_of_sg() {
     shown_as(main, "initial", "'ç'", "'ç'");
     shown_as(main, "spot", "{ x = 1 y = 2 }", "{x = 1, y = 2}");
     shown_as(main, "nowhere", "null", "null");
-    shown_as(main, "maybe", "\"yes\" len=3", "\"yes\" len=3");
+    shown_as(main, "maybe", "\"yes\"", "\"yes\"");
     // A struct: its fields by the names SG gives them.
     shown_as(
         main,
         "team",
-        "{ name = \"core\" len=4 members = len=1 cap=4 { [0] = \"ada\" len=3 } }",
-        "{name = \"core\" len=4, members = len=1 cap=4 = {\"ada\" len=3}}",
+        "{ name = \"core\" members = len=1 cap=4 { [0] = \"ada\" } }",
+        "{name = \"core\", members = len=1 cap=4 = {\"ada\"}}",
     );
     // An enum: the number of its variant and what that variant carries; `moved` where its
     // value was taken.
-    shown_as(main, "shape", "tag 2 { text = \"hi\" len=2 at = (x = 3, y = 4) }", "tag 2 = {text = \"hi\" len=2, at = {x = 3, y = 4}}");
+    shown_as(main, "shape", "tag 2 { text = \"hi\" at = (x = 3, y = 4) }", "tag 2 = {text = \"hi\", at = {x = 3, y = 4}}");
     shown_as(main, "circle", "tag 1 { radius = 9 }", "tag 1 = {radius = 9}");
     shown_as(main, "blank", "tag 0", "tag 0");
     shown_as(main, "gone", "moved", "moved");
@@ -733,7 +734,18 @@ fn the_formatters_show_the_values_of_sg() {
     // A `char` by itself is a number, as a `uint` is: the C gives both one type.
     shown_as(main, "letter", "351", "351");
 
-    // The two commands, and a value as the C has it.
+    // `sg-locals`: the parameter and the variables, each as it was shown above, without what
+    // the C computes on the way, which the debugger's own command lists among them.
+    let filtered = between(&said, "filtered", "counts");
+    assert!(main.contains("sg_t"), "the debugger's own command shows no temporary, so the filter is not tried:\n{main}");
+    assert!(!filtered.contains("sg_t"), "`sg-locals` shows a temporary:\n{filtered}");
+    // The `i` of the loop above is of a block the program has left.
+    assert!(!filtered.contains("v_i_") && !filtered.contains("out of scope"), "`sg-locals` shows a variable of another block:\n{filtered}");
+    for variable in ["args", "word", "many", "ages", "shape", "size"] {
+        assert_eq!(value_of(filtered, variable), value_of(main, variable), "`{variable}` under `sg-locals`");
+    }
+
+    // The two other commands, and a value as the C has it.
     assert_eq!(between(&said, "counts", "character").lines().last(), Some("owners=2 weak=0"), "{said}");
     assert_eq!(between(&said, "character", "as the C has it").lines().last(), Some("'ş' U+015F"), "{said}");
     let as_c = between(&said, "as the C has it", "end");
@@ -744,7 +756,7 @@ fn the_formatters_show_the_values_of_sg() {
         let word = c_name(&code, "main", "word");
         let said = session(&program, true, false, &[place("main.sg", in_main)], &[&show_one(&word)]);
         none_failed(&said);
-        assert!(said.contains(r#" = "merhaba d\u{fc}nya" len=14"#), "the text in a terminal of ASCII:\n{said}");
+        assert!(said.contains(r#" = "merhaba d\u{fc}nya""#), "the text in a terminal of ASCII:\n{said}");
     }
 }
 

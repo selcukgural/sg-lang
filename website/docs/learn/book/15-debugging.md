@@ -171,7 +171,7 @@ Stopped on the line of `print(word)`, gdb by itself says of the variables:
 (gdb) info locals
 v_word_1 = {ptr = 0xaaaaaaaae9a0 "dünya", len = 6, cap = 0}
 v_xs_3 = {ptr = 0xffffb0000c70, len = 2, cap = 4}
-v_ages_5 = {entries = 0xffffb0000c90, ctrl = 0xffffb0000d20 "\377\377L\377\377\377\377\377\377\377L\377\377\377\377\377", index = 0xffffb0000c40, len = 1, cap = 4, mask = 7, room = 6}
+v_ages_5 = {entries = 0xffffb0000c90, ctrl = 0xffffb0000d20 "\377\377\377\377\377,\377\377\377\377\377\377\377,\377\377", index = 0xffffb0000c40, len = 1, cap = 4, mask = 7, room = 6}
 v_missing_6 = {has = false, value = 0}
 v_spot_7 = {has = true, value = {m_x = 1, m_y = 2}}
 v_shape_8 = {tag = 2 '\002', u = {v1 = {m_radius = -1431639664}, v2 = {m_text = {ptr = 0xaaaaaaaae990 "hi", len = 2, cap = 0}, m_at = {m_x = 3, m_y = 4}}}}
@@ -191,30 +191,44 @@ Breakpoint 1 at 0xd2b8: file /home/me/shapes/main.sg, line 28.
 Thread 2 "main" hit Breakpoint 1, f_main () at /home/me/shapes/main.sg:28
 28	    print(word)
 (gdb) info locals
-v_word_1 = "dünya" len=6
+v_word_1 = "dünya"
 v_xs_3 = len=2 cap=4 = {3, 4}
-v_ages_5 = len=1 = {["ada" len=3] = 36}
+v_ages_5 = len=1 = {["ada"] = 36}
 v_missing_6 = null
 v_spot_7 = {x = 1, y = 2}
-v_shape_8 = tag 2 = {text = "hi" len=2, at = {x = 3, y = 4}}
+v_shape_8 = tag 2 = {text = "hi", at = {x = 3, y = 4}}
 v_odd_9 = Error("odd")
-sg_t10 = "" len=0
+sg_t10 = ""
 sg_t16 = 0
 sg_t15 = {x = 0, y = 0}
 ```
 
 | The line | What it says |
 |---|---|
-| `v_word_1 = "dünya" len=6` | A text, and its length in bytes: `ü` is two bytes of UTF-8. Of a text longer than 200 bytes the first 200 are shown, with `...` after them |
+| `v_word_1 = "dünya"` | A text. Of a text longer than 200 bytes the first 200 are shown, and then its length in bytes: `"..."... len=104857600` |
 | `v_xs_3 = len=2 cap=4 = {3, 4}` | A list: the items it has, the items it has room for, and the items |
-| `v_ages_5 = len=1 = {["ada" len=3] = 36}` | A map: each value under its key, in the order the entries were added. A set is shown as its keys |
+| `v_ages_5 = len=1 = {["ada"] = 36}` | A map: each value under its key, in the order the entries were added. A set is shown as its keys |
 | `v_missing_6 = null` | A `T?` that holds nothing |
 | `v_spot_7 = {x = 1, y = 2}` | A `T?` that holds a value is shown as the value; a struct, with its fields by the names SG gives them |
 | `v_shape_8 = tag 2 = {text = ...}` | An enum: the number of its variant, counted from 0 in the order they are written (`Label` is the third), and what that variant carries. The names of the variants are not in what the debugger reads |
 | `v_odd_9 = Error("odd")` | A `Result`: `Ok(...)` or `Error(...)` |
 | `sg_t10`, `sg_t16`, `sg_t15` | What the lines below compute on the way, before they have a value: they show what their memory happens to hold |
 
-lldb shows the same, the items of a value on lines of their own, and a value of a map named by its key:
+`sg-locals` lists the parameters and the variables without those last three:
+
+```text
+(gdb) sg-locals
+v_word_1 = "dünya"
+v_xs_3 = len=2 cap=4 = {3, 4}
+v_ages_5 = len=1 = {["ada"] = 36}
+v_missing_6 = null
+v_spot_7 = {x = 1, y = 2}
+v_shape_8 = tag 2 = {text = "hi", at = {x = 3, y = 4}}
+v_odd_9 = Error("odd")
+```
+
+lldb shows the same, the items of a value on lines of their own, and a value of a map named by its key;
+`sg-locals` is there too:
 
 ```text
 (lldb) command script import sg_lldb.py
@@ -225,7 +239,7 @@ lldb shows the same, the items of a value on lines of their own, and a value of 
   ["ada"] = 36
 }
 (E_Shape) v_shape_8 = tag 2 {
-  text = "hi" len=2
+  text = "hi"
   at = (x = 3, y = 4)
 }
 ```
@@ -244,16 +258,18 @@ What the C does not say, the files cannot show by themselves:
   the counts in front of the value.
 - **A value that was moved out** is told of an enum and of a `Result`, which say `moved`. A text that was moved
   still shows its text, and a list or a map that was moved shows as empty.
+- **In an `async` function** the variables lie in its frame, which the debugger has as `sg_f`: `print *sg_f`.
 - **The limits** are 200 bytes of a text and 1000 items of a list, an array, a slice, a map or a set; the lengths
   shown are the real ones. In gdb `set sg-max-text 4096` and `set sg-max-children 100000` change them, in lldb
   `script sg_lldb.MAX_TEXT = 4096` and `script sg_lldb.MAX_CHILDREN = 100000`. The debugger's own limit
   comes first (`set print elements` in gdb, `settings set target.max-children-count` in lldb). An item
   beyond them is read through the pointer: `print v_xs_3.ptr[5000]`.
 - **As the C has it**: `print /r v_xs_3` in gdb, `frame variable --raw v_xs_3` in lldb.
-- **`sg.natvis`** has not been run in a debugger. It finds a type by its whole name, so it shows only what
-  has a name known beforehand: a text, and a list, a slice, an optional value and a set of the language's own
-  types (`List<int>`, `string?`), and a few maps of them. A list of a struct of the program, an enum and a
-  `Result` are shown as the C has them.
+
+`sg.natvis` has not been tried in a debugger yet, and covers only the language's own item types. natvis finds a
+type by its whole name, so the file shows what has a name known beforehand: a text, and a list, a slice, an
+optional value and a set of `int`, `string` and the other types of the language (`List<int>`, `string?`), and a
+few maps of them. A list of a struct of the program, an enum and a `Result` are shown as the C has them.
 
 ## An optimised build
 
