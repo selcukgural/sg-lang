@@ -1005,9 +1005,32 @@ fn func_sig(func: &Func, names: &Names, owner: Option<&str>) -> Res<FuncSig> {
     Ok(FuncSig { public: func.public, is_async: func.is_async, this: func.this, holder, params, param_names, defaults, ret, sources, foreign: func.foreign.is_some(), export: func.export, variadic: func.variadic })
 }
 
+/// What the declarations of a program say, found before any body is checked: the names, what
+/// each type holds and promises after `:`, the signatures, and the consts with what they hold.
+struct Decls {
+    names: Names,
+    copyable: HashSet<String>,
+    formattable: HashSet<String>,
+    equatable: HashSet<String>,
+    comparable: HashSet<String>,
+    structs: HashMap<String, StructInfo>,
+    enums: HashMap<String, EnumInfo>,
+    sigs: HashMap<String, FuncSig>,
+    consts: ConstTable,
+}
+
 /// With `tests` the `test` blocks are checked too and `main` may be missing: that is what the
 /// test command compiles. A normal run leaves the tests out.
 pub fn check(prog: &mut Program, src: &str, tests: bool) -> Res<()> {
+    let decls = declare(prog, src, tests)?;
+    bodies(prog, &decls, src, tests)
+}
+
+/// The declarations, in the order the rules are told: the names of the modules, of the functions,
+/// consts, statics and types, what the types hold, the signatures, and the consts, whose values
+/// are found here. No body is read but what a const is given. What is found on the way and kept
+/// beside the tables (the counts of arrays, the names used) starts empty here.
+fn declare(prog: &mut Program, src: &str, tests: bool) -> Res<Decls> {
     SIZES.with(|found| found.borrow_mut().clear());
     USED.with(|found| found.borrow_mut().clear());
     LOCKED.with(|found| found.borrow_mut().clear());
@@ -1832,23 +1855,31 @@ pub fn check(prog: &mut Program, src: &str, tests: bool) -> Res<()> {
     }
     prog.const_values = const_table.values.clone();
     variant_numbers_hold(prog)?;
+    Ok(Decls { names, copyable, formattable, equatable, comparable, structs, enums, sigs, consts: const_table })
+}
 
+/// The bodies, once the declarations are known: every function and method, the `const assert`s,
+/// the tests when `tests` is set, and then the rules that need every body checked (the waits,
+/// the statics, a program without an operating system, the values never read).
+fn bodies(prog: &mut Program, decls: &Decls, src: &str, tests: bool) -> Res<()> {
+    let Decls { names, copyable, formattable, equatable, comparable, structs, enums, sigs, consts: const_table } = decls;
+    let sets = Promised { copyable, formattable, equatable, keys: &names.keys, comparable, clonable: &names.clonable };
     // What gives the value of a static of a block sees the consts and statics of the blocks
     // around it.
     let sees: HashMap<String, Scope> = prog.statics.iter().map(|decl| (decl.init.clone(), Scope { consts: decl.consts.clone(), statics: decl.statics.clone(), ..Scope::default() })).collect();
     let body = |func: &mut Func, sig: &FuncSig, owner: Option<&str>, const_table: &ConstTable| -> Res<crate::unread::Seen> {
         let first = sees.get(&func.name).map_or_else(Scope::default, |scope| Scope { consts: scope.consts.clone(), statics: scope.statics.clone(), ..Scope::default() });
         let mut checker = Checker {
-            names: &names,
+            names,
             consts: const_table,
             in_const: false,
-            copyable: &copyable,
-            formattable: &formattable,
-            equatable: &equatable,
-            comparable: &comparable,
-            structs: &structs,
-            enums: &enums,
-            sigs: &sigs,
+            copyable,
+            formattable,
+            equatable,
+            comparable,
+            structs,
+            enums,
+            sigs,
             scopes: vec![first],
             locks: Vec::new(),
             lock_blocks: Vec::new(),
@@ -1922,7 +1953,7 @@ pub fn check(prog: &mut Program, src: &str, tests: bool) -> Res<()> {
             checker.unclosed(0, None)?;
         }
         checker.borrow_conflicts()?;
-        crate::opening::open(&mut func.body, &|ty: &Ty| lends(ty, &names), src)?;
+        crate::opening::open(&mut func.body, &|ty: &Ty| lends(ty, names), src)?;
         if sig.ret != Ty::Void && !leaves(&func.body, false) {
             let diag = Diag::error(
                 func.name_span,
@@ -1957,18 +1988,18 @@ pub fn check(prog: &mut Program, src: &str, tests: bool) -> Res<()> {
     // are never read: it comes last, after every other error.
     let mut seen: Vec<crate::unread::Seen> = Vec::new();
     for (index, place) in places.into_iter().enumerate() {
-        seen.push(body(place.func_mut(prog), place_sigs[index], owners[index].as_deref(), &const_table)?);
+        seen.push(body(place.func_mut(prog), place_sigs[index], owners[index].as_deref(), const_table)?);
     }
-    const_asserts(prog, &const_table, &structs, src)?;
+    const_asserts(prog, const_table, structs, src)?;
     if tests {
-        seen.extend(check_tests(prog, &names, &const_table, &sets, &structs, &enums, &sigs, src)?);
+        seen.extend(check_tests(prog, names, const_table, &sets, structs, enums, sigs, src)?);
     }
-    thread_rule_of_locked(&structs, &enums, &names)?;
-    raw_rule(&structs)?;
+    thread_rule_of_locked(structs, enums, names)?;
+    raw_rule(structs)?;
     // What lies in raw memory is laid out from the types of the fields.
-    prog.plain = plain_types(&structs);
+    prog.plain = plain_types(structs);
     crate::waits::check(prog)?;
-    statics_found(prog, src, &structs, &enums)?;
+    statics_found(prog, src, structs, enums)?;
     // A program without an operating system is held to the rule of its own.
     if prog.freestanding {
         // The types the program writes in its signatures and its fields.
@@ -2003,7 +2034,7 @@ pub fn check(prog: &mut Program, src: &str, tests: bool) -> Res<()> {
     let methods = prog.structs.iter().flat_map(|decl| &decl.methods).chain(prog.enums.iter().flat_map(|decl| &decl.methods)).map(|method| &method.body);
     let tested = prog.tests.iter().map(|test| &test.body).take(if tests { usize::MAX } else { 0 });
     for (body, seen) in bodies.chain(methods).chain(tested).zip(&seen) {
-        crate::unread::check(body, seen, &|ty: &Ty| disposes(ty, &structs), src)?;
+        crate::unread::check(body, seen, &|ty: &Ty| disposes(ty, structs), src)?;
     }
     // A count of an array found from the text of a const agrees with what the const holds.
     for (at, (count, full)) in SIZES.with(|sizes| sizes.borrow().clone()) {
