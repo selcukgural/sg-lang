@@ -20,17 +20,18 @@ the ground as drawn, `favicon.png` and `apple-touch-icon.png`, in `website/plain
 card shown when a link is shared (`social-card.png`, 1200 x 630): the logo on the ground, the tagline under it
 in Outfit, and the address. The README of the repository shows the light and the dark logo of the site, and
 GitHub's preview of the repository is that card (uploaded by hand: Settings, Social preview; GitHub has no API
-for it). The wildcat does not read at 16 pixels, and it has no one-colour or vector form: the small mark of
-the brand, beside a file's name in an editor, is the letters (the file icon, below). The S-cat further below is
-no longer shown anywhere; its files stay here.
+for it). And it makes the icon the editor extension has in a store (the store icon, below). The wildcat does
+not read at 16 pixels, and it has no one-colour or vector form: the small mark of the brand, beside a file's
+name in an editor, is the letters (the file icon, below). The S-cat further below is no longer shown anywhere;
+its files stay here.
 
 ## The file icon
 
 An editor shows an icon of 16 pixels beside the name of a file. The icon of `.sg` files is the letters **sg**:
 lowercase, as the extension and the name are written, in Outfit, in one colour, teal `#009999`, which reads on
 light and on dark grounds alike (choice 2496). It is for file trees and tabs, at 16 to 32 pixels. It is not the
-logo: where there is room for a picture (the site, a card), the wildcat is used. The icon the extension
-itself has in a store is not chosen yet.
+logo: where there is room for a picture (the site, a card, the icon of the extension in a store), the wildcat
+is used.
 
 | File | Use |
 |---|---|
@@ -45,6 +46,28 @@ itself has in a store is not chosen yet.
 is at its top. The small cut is weight 600, 12 units wide with about 2 units of margin at the sides, as the
 icons of editors have; the bowl of the g is 3 units high, lies on whole pixels and is made 8 % larger than the
 font draws it, so that it stays open at 16 px. The bold cut is weight 700, 14 units wide, as the font draws it.
+
+## The store icon
+
+A store of extensions shows one picture for an extension and one for its publisher, on pages that are light or
+dark as the reader's theme is. It cannot show one of two files as the site does, so the store icon is the logo
+whole on its own ground (choice 2501): the mark with its glow, nothing of it cut, with air round it, on a
+square of the ground it is drawn on (`#00040c`, made flat), with round corners (a radius of 56 in the 256
+pixels) and nothing outside them. It is the logo as drawn on every ground, since it brings its ground with it.
+
+| File | Use |
+|---|---|
+| `editors/vscode/icon.png` | The store icon, 256 px: the `icon` of the VS Code extension, shown by a store and by the list of extensions in the editor, and the logo of the publisher `sg-lang` on the Marketplace (uploaded there by hand from this file) |
+
+- It is for the places where a store or a list shows the extension or its publisher, at 128 to 256 px and down
+  to about 32 px. It is not the file icon, which stays the letters.
+- Where the ground of a page is known, the logo is shown without a ground, as the site shows it; the store icon
+  is for where it is not.
+- Do not cut it closer, put it on another tile, or square its corners.
+
+`wildcat/make.py` makes it with the pictures of the site: the mark is 468 of 512 pixels wide and stands 4 below
+the middle, the corners are cut, and the picture is halved to 256. No larger one is kept: the script makes it
+from `wildcat/source.png`. It is a cut of that raster; the wildcat still has no vector form.
 
 ## Files
 

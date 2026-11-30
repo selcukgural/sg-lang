@@ -1,6 +1,6 @@
 # What a package of the extension leaves out. It holds the program, the grammars, the snippets,
-# the two language configurations, the icon of `.sg` files (icons/sg-file.svg), the README, the
-# licence, and of each package in node_modules
+# the two language configurations, the icon of `.sg` files (icons/sg-file.svg), the extension's
+# own icon for a store (icon.png), the README, the licence, and of each package in node_modules
 # the CommonJS files Node loads, its package.json and its licence. `node test/package.mjs` checks
 # the package against this: nothing it needs is missing, and nothing else is in it.
 

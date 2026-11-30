@@ -5,6 +5,7 @@
   "version": "0.0.1",
   "publisher": "sg-lang",
   "license": "(MIT OR Apache-2.0)",
+  "icon": "icon.png",
   "repository": {
     "type": "git",
     "url": "https://github.com/sg-language/sg-lang",
