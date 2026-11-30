@@ -1,0 +1,13 @@
+// `sortBy` changes the order of the items, which a `read` borrow does not let it.
+int down(int a, int b) {
+    return b.compare(a)
+}
+
+void show(read List<int> xs) {
+    xs.sortBy(down)
+}
+
+void main() {
+    var xs = List<int> { 1, 2 }
+    show(xs)
+}

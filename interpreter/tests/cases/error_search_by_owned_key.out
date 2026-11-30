@@ -1,0 +1,5 @@
+error: `binarySearchBy` gives the key to the function at each step, and a `string` would be given away at the first
+  --> error_search_by_owned_key.sg:13:44
+ 13 |     print(ps.binarySearchBy("Ada".clone(), nameVs) ?? -1)
+    |                                            ^^^^^^
+  hint: take it as `read string`: `int name(read P item, read string key)`

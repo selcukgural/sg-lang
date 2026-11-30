@@ -1,0 +1,13 @@
+// An order by a key, as Rust writes it: here the function compares two items.
+struct P {
+    int age
+}
+
+int age(read P p) {
+    return p.age
+}
+
+void main() {
+    var ps = List<P>()
+    ps.sort_by_key(age)
+}

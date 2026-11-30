@@ -1,0 +1,6 @@
+error: `sortBy` puts the items in order with a `Func<read P, read P, int>`, and this is a `Func<P, P, int>`
+  below zero when `a` comes first, zero when the two are equal, above zero when `b` does
+  --> error_sort_by_wrong_function.sg:14:15
+ 14 |     ps.sortBy(byAge)
+    |               ^^^^^
+  hint: a function of the program, written `int name(read P a, read P b)`, for the items of a `List<P>`

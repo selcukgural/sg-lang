@@ -95,6 +95,9 @@ For the same reason a collection that a `for` goes over by borrowing cannot be c
 | `void copyFrom(ref this, read T[] items)` | Copies `Copyable` items over as many; a panic if the lengths differ. The two may look at one place, as `memmove` |
 | `nint? binarySearch(read this, read T item)` | On items in order: the place of the first equal one, or `null`, found by halving |
 | `nint lowerBound(read this, read T item)`, `nint upperBound(read this, read T item)` | On items in order: the first place whose item is not less than `item`, or is greater than it |
+| `void sortBy(ref this, Func<read T, read T, int> f)` | Puts any items in the order of a named function: `f(a, b)` is below zero when `a` comes first, zero when the two are equal, above zero when `b` does. Equal items keep their order. A `Copyable` item is given as it is: `Func<int, int, int>` for a `List<int>` |
+| `nint? binarySearchBy(read this, K key, Func<read T, K, int> f)` | On items in the order of `f`: the place of the first one for which `f(item, key)` is zero, or `null`. The key may be of any type, copied or `read` |
+| `nint lowerBoundBy(read this, K key, Func<read T, K, int> f)`, `nint upperBoundBy(...)` | The first place where `f(item, key)` is not below zero, or is above it |
 
 `upperBound(b) - lowerBound(a)` counts the items from `a` up to `b`.
 
@@ -139,6 +142,67 @@ It prints:
 ```
 
 `addAll` on text is refused, since a `string` is not copied silently; the hint is `more.add(item.clone())`.
+
+### An order of your own
+
+`sort` takes the order of the items' own `compare`. Any other order is a function of the program: there are no
+lambdas, so it has a name, and one type can have as many orders as it has functions.
+
+```sg
+struct Person {
+    string name
+    int age
+}
+
+// Younger first.
+int byAge(read Person a, read Person b) {
+    return a.age.compare(b.age)
+}
+
+// Longer names first.
+int longerName(read Person a, read Person b) {
+    return b.name.length().compare(a.name.length())
+}
+
+// An item against an age, in the order of `byAge`.
+int ageVs(read Person p, int age) {
+    return p.age.compare(age)
+}
+
+void main() {
+    var people = List<Person> {
+        Person { name = "Grace", age = 45 },
+        Person { name = "Ada", age = 36 },
+        Person { name = "Edsger", age = 45 },
+        Person { name = "Linus", age = 21 },
+    }
+    people.sortBy(byAge)
+    for p in read people {
+        print($"{p.name} {p.age}")
+    }
+    print(people.binarySearchBy(45, ageVs) ?? -1)
+    print(people.upperBoundBy(36, ageVs) - people.lowerBoundBy(30, ageVs))
+    people.sortBy(longerName)
+    print(people[0].name)
+}
+```
+
+It prints:
+
+```text
+Linus 21
+Ada 36
+Grace 45
+Edsger 45
+2
+1
+Edsger
+```
+
+Grace and Edsger are both 45 and keep the order they had. The search finds the first of them; between 30 and 36
+there is one person. A function that takes the items by value, `int byAge(Person a, Person b)`, is refused with
+the form it needs, and so is a key that the search would give away at its first step: a `string` key is taken as
+`read string`.
 
 ### A list of borrows
 
@@ -206,7 +270,7 @@ An array has its length in its type and lies where it is kept: in a variable, or
 | `byte[16](255)` | One value in every item |
 | `byte[16]` | Zeros: 0, `false` or `null` in every item; a type with no zero value (text) needs the items written |
 | `xs[i]`, `xs[i] = v` | Reads or writes one item; `xs[^1]` is the last |
-| `length`, `get`, `indexOf`, `contains`, `binarySearch`, `lowerBound`, `upperBound`, `sort`, `reverse`, `copyFrom` | As on a `List` |
+| `length`, `get`, `indexOf`, `contains`, `binarySearch`, `lowerBound`, `upperBound`, `sort`, `sortBy`, `binarySearchBy`, `lowerBoundBy`, `upperBoundBy`, `reverse`, `copyFrom` | As on a `List` |
 | `int[2][3] { {1, 2, 3}, {4, 5, 6} }` | An array of arrays: two rows, each an `int[3]`, every row in braces |
 | `int[2][3](7)`, `int[2][3]` | 7 in every item of every row; zeros |
 | `m[i][j]`, `m[i]` | An item; a row, an `int[3]` |
@@ -255,8 +319,8 @@ one declared with it: a window taken from that window is not told apart from the
 | Signature | What it does |
 |---|---|
 | `s[i]`, `s.length()`, `s.get(i)`, `for x in s` | As on a list; a slice lends its items |
-| `indexOf`, `contains`, `binarySearch`, `lowerBound`, `upperBound` | As on a list, the places counted from the start of the slice |
-| `sort`, `reverse`, `copyFrom`, `s[i] = v` | Only through a `ref T[]`; `xs[2..5].sort()` sorts those items where they are, `buf[0..n].copyFrom(buf[k..k + n])` copies inside one list |
+| `indexOf`, `contains`, `binarySearch`, `lowerBound`, `upperBound`, `binarySearchBy`, `lowerBoundBy`, `upperBoundBy` | As on a list, the places counted from the start of the slice |
+| `sort`, `sortBy`, `reverse`, `copyFrom`, `s[i] = v` | Only through a `ref T[]`; `xs[2..5].sort()` sorts those items where they are, `buf[0..n].copyFrom(buf[k..k + n])` copies inside one list |
 
 ```sg
 int sum(read int[] items) {

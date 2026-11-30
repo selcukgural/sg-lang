@@ -1,0 +1,5 @@
+error: `sortBy` changes the list, but it is reached through a `read` borrow
+  --> error_sort_by_through_read.sg:7:5
+ 7 |     xs.sortBy(down)
+   |     ^^
+  hint: take the value as `ref` instead of `read`

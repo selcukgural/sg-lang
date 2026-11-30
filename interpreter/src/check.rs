@@ -561,12 +561,32 @@ const FLOAT_METHODS: &[&str] = &[
     "atan2", "min", "max", "hypot", "copySign", "ieeeRemainder", "fusedMultiplyAdd", "isNaN", "isInfinite", "toString",
 ];
 
-/// The searches in items that are in order, by the names other languages give them.
+/// The sorts and the searches in items that are in order, by the names other languages give them.
 fn search_name(name: &str) -> Option<&'static str> {
     match name {
         "binary_search" | "BinarySearch" | "bsearch" | "search" => Some("binarySearch"),
         "lower_bound" | "partition_point" | "partitionPoint" | "bisect_left" | "bisectLeft" => Some("lowerBound"),
         "upper_bound" | "bisect_right" | "bisectRight" | "bisect" => Some("upperBound"),
+        "sort_by" | "sort_unstable_by" | "sortWith" | "sortFunc" | "SortFunc" | "sortUsing" => Some("sortBy"),
+        "binary_search_by" | "binarySearchFunc" | "BinarySearchFunc" => Some("binarySearchBy"),
+        _ => None,
+    }
+}
+
+/// The methods of an array and a slice: those of a list that only look, the ones that change
+/// the order of the items, and the one that copies over them.
+const ITEM_METHODS: &[&str] = &[
+    "length", "get", "indexOf", "contains", "binarySearch", "lowerBound", "upperBound", "sort", "binarySearchBy", "lowerBoundBy", "upperBoundBy", "sortBy",
+    "reverse", "copyFrom",
+];
+
+/// An order by a key, as other languages write it: here a function compares two items.
+fn by_key_hint(name: &str) -> Option<&'static str> {
+    match name {
+        "sort_by_key" | "sort_by_cached_key" | "sortByKey" | "sortOn" | "orderBy" | "OrderBy" => {
+            Some("`sortBy` with a function that compares two items by the key: `return a.key.compare(b.key)`")
+        }
+        "binary_search_by_key" | "binarySearchByKey" => Some("`binarySearchBy(key, f)`, with `int f(read T item, K key)` comparing the item's key with `key`"),
         _ => None,
     }
 }
@@ -9688,6 +9708,40 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// The function `sortBy` puts the items in order with, or the one a search by a function
+    /// compares an item and a key with (2438, 2439): `int f(T a, T b)`, `int f(T item, K key)`,
+    /// with each item taken as `key_param` takes it. Gives the type of the key.
+    fn order_func(&mut self, arg: &mut Expr, item: &Ty, name: &str, shown: &Ty, keyed: bool) -> Res<Ty> {
+        let param = self.key_param(item);
+        let found = self.expr(arg, None)?;
+        if let Ty::Func(params, ret) = found.strip_borrow() {
+            if params.len() == 2 && params[0] == param && **ret == Ty::Int(IntTy::Int) && (keyed || params[1] == param) {
+                let func = found.strip_borrow().clone();
+                let key = params[1].clone();
+                // The key is given at each step of the search, so it is lent or copied, never
+                // given away.
+                if !key.is_copyable(self.copyable) {
+                    return Err(Diag::error(arg.span, format!("`{name}` gives the key to the function at each step, and a `{key}` would be given away at the first"))
+                        .hint(format!("take it as `read {}`: `int name({param} item, read {} key)`", key.strip_borrow(), key.strip_borrow())));
+                }
+                self.coerce(arg, found, &func)?;
+                return Ok(key);
+            }
+        }
+        let (given, wanted) = match keyed {
+            false => (format!("{param} b"), format!("Func<{param}, {param}, int>")),
+            true => ("K key".to_string(), format!("Func<{param}, K, int>")),
+        };
+        let what = if keyed { "compares an item with the key" } else { "puts the items in order" };
+        let diag = Diag::error(arg.span, format!("`{name}` {what} with a `{wanted}`, and this is a `{found}`"));
+        let diag = match keyed {
+            false => diag.note("below zero when `a` comes first, zero when the two are equal, above zero when `b` does"),
+            true => diag.note("below zero when the item comes before the key, zero when it is equal, above zero when it comes after; the key is the first argument"),
+        };
+        let first = if keyed { "item" } else { "a" };
+        Err(diag.hint(format!("a function of the program, written `int name({param} {first}, {given})`, for the items of a `{shown}`")))
+    }
+
     /// How a table takes a key it only looks up: as `key_param`, and a list as a slice of what it
     /// holds, as text is a `read string`, so a part of a buffer finds its key without being
     /// copied into a list (choice 1853). A list's own search of an item is not this: an item
@@ -16144,7 +16198,7 @@ impl<'a> Checker<'a> {
 
         // `xs[a..b].sort()`: a range in front of a method that changes the items is lent as
         // the method needs, as a variable in front of it is; the range is then `ref xs[a..b]`.
-        if matches!(name, "sort" | "reverse" | "copyFrom") {
+        if matches!(name, "sort" | "sortBy" | "reverse" | "copyFrom") {
             if let ExprKind::Slice { recv: inner, from, to } = &mut recv.kind {
                 let (window, writable) = self.range(inner, from, to)?;
                 let Ty::Read(behind) = window else { unreachable!("a range is a `read` window") };
@@ -16166,7 +16220,7 @@ impl<'a> Checker<'a> {
         // Asked before the receiver is checked, since a const text then becomes the text itself.
         let constant = self.const_root(recv).is_some();
         let (recv_ty, mut writable, is_place) = match &recv.kind {
-            ExprKind::Slice { .. } if matches!(name, "sort" | "reverse" | "copyFrom") => (recv.ty.clone(), true, false),
+            ExprKind::Slice { .. } if matches!(name, "sort" | "sortBy" | "reverse" | "copyFrom") => (recv.ty.clone(), true, false),
             _ if when => {
                 self.awaiting = true;
                 let ty = self.expr(recv, None);
@@ -16187,7 +16241,7 @@ impl<'a> Checker<'a> {
         }
         if is_place && matches!(recv_ty.strip_borrow(), Ty::Struct(_) | Ty::Array(..)) {
             // An array is changed only by these; `length` and the others only read (#42).
-            let writes = !matches!(recv_ty.strip_borrow(), Ty::Array(..)) || matches!(name, "sort" | "reverse" | "copyFrom");
+            let writes = !matches!(recv_ty.strip_borrow(), Ty::Array(..)) || matches!(name, "sort" | "sortBy" | "reverse" | "copyFrom");
             if let Some(diag) = not_lent(recv, self.structs, self.src, writes) {
                 return Err(diag.note("a method is lent the value it is called on"));
             }
@@ -16570,15 +16624,18 @@ impl<'a> Checker<'a> {
         // change the order of the items, and the one that copies over them, none changing how
         // many there are.
         if let Ty::Array(item, _) | Ty::Slice(item) = target {
-            if !matches!(name, "length" | "get" | "indexOf" | "contains" | "binarySearch" | "lowerBound" | "upperBound" | "sort" | "reverse" | "copyFrom") {
+            if !ITEM_METHODS.contains(&name) {
                 let diag = Diag::error(name_span, format!("`{target}` has no method `{name}`"));
+                if let Some(hint) = by_key_hint(name) {
+                    return Err(diag.hint(hint));
+                }
                 return Err(match name {
                     "add" | "addAll" | "removeLast" | "clear" => diag.note(format!("`{target}` has a fixed number of items; a `List<{item}>` grows and shrinks")),
                     "copyFromSlice" | "copy_from_slice" => diag.hint("`copyFrom`"),
                     "reversed" => diag.hint(reversed_hint(&self.src[recv.span.start..recv.span.end])),
-                    _ => match search_name(name).or_else(|| nearest(name, ["length", "get", "indexOf", "contains", "binarySearch", "lowerBound", "upperBound", "sort", "reverse", "copyFrom"].into_iter())) {
+                    _ => match search_name(name).or_else(|| nearest(name, ITEM_METHODS.iter().copied())) {
                         Some(close) => diag.hint(format!("`{close}`")),
-                        None => diag.note("methods for now: length, get, indexOf, contains, binarySearch, lowerBound, upperBound, sort, reverse, copyFrom"),
+                        None => diag.note(format!("methods for now: {}", ITEM_METHODS.join(", "))),
                     },
                 });
             }
@@ -17223,7 +17280,7 @@ impl<'a> Checker<'a> {
             Ty::Slice(_) => "slice",
             _ => "set",
         };
-        let changing = matches!(name, "add" | "addAll" | "clear" | "removeLast" | "reverse" | "remove" | "getOrAdd" | "sort" | "copyFrom");
+        let changing = matches!(name, "add" | "addAll" | "clear" | "removeLast" | "reverse" | "remove" | "getOrAdd" | "sort" | "sortBy" | "copyFrom");
         if changing && writable {
             self.not_locked(recv, Access::Write)?;
         }
@@ -17385,6 +17442,25 @@ impl<'a> Checker<'a> {
                 compares(item, "Comparable")?;
                 Ok(Ty::Void)
             }
+            // The order is a named function's, which compares two items (2438): any item, and
+            // as many orders for one type as there are functions.
+            (Ty::List(item), "sortBy") => {
+                arity(1)?;
+                changes()?;
+                self.order_func(&mut args[0], item, name, shown, false)?;
+                Ok(Ty::Void)
+            }
+            // The function compares an item with a key of the type it takes (2439, 2440): a list
+            // in the order of one field is searched with a value of that field.
+            (Ty::List(item), "binarySearchBy" | "lowerBoundBy" | "upperBoundBy") => {
+                arity(2)?;
+                let key = self.order_func(&mut args[1], item, name, shown, true)?;
+                self.typed(&mut args[0], &key)?;
+                Ok(match name {
+                    "binarySearchBy" => nullable(&Ty::Int(IntTy::Nint)),
+                    _ => Ty::Int(IntTy::Nint),
+                })
+            }
             // `true` if the item was not there before.
             (Ty::Set(item), "add") => {
                 arity(1)?;
@@ -17451,7 +17527,7 @@ impl<'a> Checker<'a> {
             }
             _ => {
                 let known: &[&str] = match target {
-                    Ty::List(_) => &["add", "addAll", "get", "length", "indexOf", "contains", "binarySearch", "lowerBound", "upperBound", "sort", "removeLast", "reverse", "clear", "copyFrom"],
+                    Ty::List(_) => &["add", "addAll", "get", "length", "indexOf", "contains", "binarySearch", "lowerBound", "upperBound", "sort", "sortBy", "binarySearchBy", "lowerBoundBy", "upperBoundBy", "removeLast", "reverse", "clear", "copyFrom"],
                     Ty::Map(..) => &["add", "get", "getOrAdd", "contains", "remove", "length", "clear"],
                     _ => &["add", "contains", "remove", "length", "clear"],
                 };
@@ -17478,6 +17554,9 @@ impl<'a> Checker<'a> {
                 }
                 if let (Ty::List(_), "reversed") = (target, name) {
                     return Err(diag.hint(reversed_hint(&self.src[recv.span.start..recv.span.end])));
+                }
+                if let (Ty::List(_), Some(hint)) = (target, by_key_hint(name)) {
+                    return Err(diag.hint(hint));
                 }
                 Err(match other_name.or_else(|| nearest(name, known.iter().copied())) {
                     Some(close) => diag.hint(format!("`{close}`")),

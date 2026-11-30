@@ -1,0 +1,6 @@
+error: `lowerBoundBy` compares an item with the key with a `Func<int, K, int>`, and this is an `int`
+  below zero when the item comes before the key, zero when it is equal, above zero when it comes after; the key is the first argument
+  --> error_search_by_key_last.sg:8:34
+ 8 |     print(xs.lowerBoundBy(ageVs, 2))
+   |                                  ^
+  hint: a function of the program, written `int name(int item, K key)`, for the items of a `List<int>`

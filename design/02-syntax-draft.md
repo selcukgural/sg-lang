@@ -1749,6 +1749,10 @@ var from = sorted.lowerBound(10)                 // nint: the first place whose 
 var count = sorted.upperBound(20) - from         // upperBound: greater than 20; so the items from 10 to 20
 var inner = sorted[4..].binarySearch(42)         // on a list, an array, a slice and a range: from its start
 sorted.binary_search(42)                         // error. Hint: `binarySearch`
+people.sortBy(byAge)                             // the order of a named function: int byAge(read Person a,
+                                                 // read Person b), below zero when a comes first; stable
+var at30 = people.binarySearchBy(30, ageVs)      // nint?: int ageVs(read Person p, int age) compares an item
+                                                 // with the key; lowerBoundBy and upperBoundBy the same way
 
 var width = ushort.fromLittleEndian(data[6..8])  // a number out of exactly as many bytes as its type takes,
                                                  // the lowest first. Rust: u16::from_le_bytes, Go: binary.LittleEndian

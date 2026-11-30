@@ -243,6 +243,9 @@ there. `removeLast()` takes the last item out and gives a `T?`, `null` for an em
 that are `Comparable` (numbers and texts are), and `indexOf` and `contains` items that are `Equatable`.
 `binarySearch(v)` looks for a value in a sorted list by halving it, and gives its place or `null`. There are
 also `reverse()`, `clear()`, `addAll(...)`, and `lowerBound` and `upperBound` for ranges of sorted values.
+`sortBy(f)` puts the items in the order of a function you name, `int f(read T a, read T b)`, which gives below
+zero when `a` comes first: `int byLength(read string a, read string b) { return a.length().compare(b.length()) }`
+sorts texts by their length. `binarySearchBy(key, f)`, `lowerBoundBy` and `upperBoundBy` search in such an order.
 
 ## `HashMap<K, V>`
 

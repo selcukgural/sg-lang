@@ -1,0 +1,14 @@
+// The key is given to the function at each step of the search: one that takes it as its own
+// would be given it once.
+struct P {
+    string name
+}
+
+int nameVs(read P p, string name) {
+    return p.name.compare(name)
+}
+
+void main() {
+    var ps = List<P>()
+    print(ps.binarySearchBy("Ada".clone(), nameVs) ?? -1)
+}

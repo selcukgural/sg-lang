@@ -1,0 +1,251 @@
+// `sortBy` and the searches by a function (2438-2442): a named function gives the order, as
+// many orders for one type as there are functions, on a list, an array and a range; every kind
+// of item is given to it as a list lends it. A function that is no order ends with every item
+// in some place, the same in the interpreter and in compiled code.
+struct Person {
+    string name
+    int age
+}
+
+int byAge(read Person a, read Person b) {
+    return a.age.compare(b.age)
+}
+
+int byNameDown(read Person a, read Person b) {
+    return b.name.compare(a.name)
+}
+
+int ageVs(read Person p, int age) {
+    return p.age.compare(age)
+}
+
+// The order of `byNameDown`: an item comes before a name that is smaller.
+int nameDownVs(read Person p, read string name) {
+    return name.compare(p.name)
+}
+
+int down(int a, int b) {
+    return b.compare(a)
+}
+
+enum Suit : Formattable {
+    Clubs
+    Hearts(int rank)
+    Spades(string name)
+}
+
+struct Item {
+    string name
+    List<int> tags
+}
+
+int byLength(read string a, read string b) {
+    return a.length().compare(b.length())
+}
+
+int lengthVs(read string s, nint n) {
+    return s.length().compare(n)
+}
+
+int maybeDown(read string? a, read string? b) {
+    if a is null {
+        return b is null ? 0 : 1
+    }
+    if b is null {
+        return -1
+    }
+    return b.compare(a)
+}
+
+int viewOrder(read string a, read string b) {
+    return a.compare(b)
+}
+
+int boxDown(read int* a, read int* b) {
+    if a < b {
+        return 1
+    }
+    return b < a ? -1 : 0
+}
+
+int suitRank(read Suit a, read Suit b) {
+    return rankOf(a).compare(rankOf(b))
+}
+
+int rankOf(read Suit s) {
+    return match s {
+        Clubs => 0
+        Hearts(r) => r
+        Spades(n) => (int)n.length() + 100
+    }
+}
+
+int byTagCount(read Item a, read Item b) {
+    return a.tags.length().compare(b.tags.length())
+}
+
+int tagsVs(read Item a, int n) {
+    return ((int)a.tags.length()).compare(n)
+}
+
+int listSum(read List<int> a, read List<int> b) {
+    return sum(a).compare(sum(b))
+}
+
+int sum(read List<int> xs) {
+    int total = 0
+    for x in xs {
+        total += x
+    }
+    return total
+}
+
+int floatDown(double a, double b) {
+    if a < b {
+        return 1
+    }
+    return b < a ? -1 : 0
+}
+
+// Not an order: says "less" every time.
+int liar(int a, int b) {
+    return -1
+}
+
+int coin(int a, int b) {
+    return (a * 7 + b * 13) % 3 - 1
+}
+
+int up(int a, int b) {
+    return a.compare(b)
+}
+
+void main() {
+    var people = List<Person>()
+    people.add(Person { name = "Ada", age = 36 })
+    people.add(Person { name = "Linus", age = 21 })
+    people.add(Person { name = "Grace", age = 36 })
+    people.add(Person { name = "Ken", age = 21 })
+    people.add(Person { name = "Bjarne", age = 50 })
+    people.sortBy(byAge)
+    for p in read people {
+        print($"{p.name} {p.age}")
+    }
+    print(people.binarySearchBy(36, ageVs) ?? -1)
+    print(people.binarySearchBy(40, ageVs) ?? -1)
+    print(people.lowerBoundBy(36, ageVs))
+    print(people.upperBoundBy(36, ageVs))
+    people.sortBy(byNameDown)
+    print(people.binarySearchBy("Ada", nameDownVs) ?? -1)
+    for p in read people {
+        print(p.name)
+    }
+    var xs = int[6] { 3, 1, 4, 1, 5, 9 }
+    xs.sortBy(down)
+    print(xs)
+    xs[1..5].sortBy(down)
+    var ns = List<int>()
+    ns.add(5)
+    ns.add(2)
+    ns.add(8)
+    Func<int, int, int> order = down
+    ns.sortBy(order)
+    print(ns)
+    print(xs[0..3].lowerBoundBy(5, down))
+
+    var words = List<string>()
+    for w in "the quick brown fox jumps over a lazy dog again".split(' ') {
+        words.add(w.clone())
+    }
+    words.sortBy(byLength)
+    print(words)
+    print(words.lowerBoundBy(4, lengthVs))
+    print(words.upperBoundBy(4, lengthVs))
+    print(words.binarySearchBy(9, lengthVs) ?? -1)
+
+    var maybe = List<string?>()
+    maybe.add("b".clone())
+    maybe.add(null)
+    maybe.add("c".clone())
+    maybe.add("a".clone())
+    maybe.sortBy(maybeDown)
+    print(maybe)
+
+    var text = "pear apple fig banana"
+    var views = List<read string>()
+    for w in text.split(' ') {
+        views.add(w)
+    }
+    views.sortBy(viewOrder)
+    print(views)
+
+    var boxes = List<int*>()
+    boxes.add(new 3)
+    boxes.add(new 9)
+    boxes.add(new 1)
+    boxes.sortBy(boxDown)
+    for b in read boxes {
+        print(b)
+    }
+
+    var suits = List<Suit>()
+    suits.add(Suit.Spades("ace"))
+    suits.add(Suit.Hearts(5))
+    suits.add(Suit.Clubs)
+    suits.add(Suit.Hearts(2))
+    suits.sortBy(suitRank)
+    print(suits)
+
+    var items = List<Item>()
+    for i in 0..5 {
+        var tags = List<int>()
+        for j in 0..((i * 3) % 5) {
+            tags.add(j)
+        }
+        items.add(Item { name = $"i{i}".toString(), tags = tags })
+    }
+    items.sortBy(byTagCount)
+    for it in read items {
+        print($"{it.name} {it.tags.length()}")
+    }
+    print(items.binarySearchBy(3, tagsVs) ?? -1)
+
+    var lists = List<List<int>>()
+    for i in 0..4 {
+        var l = List<int>()
+        l.add(10 - i * 3)
+        l.add(i)
+        lists.add(l)
+    }
+    lists.sortBy(listSum)
+    print(lists)
+
+    var fs = double[4] { 1.5, -2.0, 9.25, 0.0 }
+    fs.sortBy(floatDown)
+    print(fs)
+
+    Func<int, int, int> rule = liar
+    var r = Random.fromSeed(7)
+    var big = List<int>()
+    for _ in 0..5000 {
+        big.add(r.nextInt(0, 100))
+    }
+    big.sortBy(rule)
+    rule = coin
+    big.sortBy(rule)
+    big.sortBy(coin)
+    print(big.length())
+    big.sortBy(up)
+    var ok = true
+    for i in 1..big.length() {
+        if big[i - 1] > big[i] {
+            ok = false
+        }
+    }
+    print(ok)
+    big[100..200].sortBy(liar)
+    print(big.lowerBoundBy(50, up) <= big.length())
+    var empty = List<int>()
+    empty.sortBy(up)
+    print(empty.binarySearchBy(1, up) ?? -1)
+}

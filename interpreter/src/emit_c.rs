@@ -4206,9 +4206,10 @@ SG_COLD static _Noreturn void sg_assert_fail_t(const char* text, sg_str l, sg_st
    strictly the reverse order is turned round (no two of its items are equal, so none changes
    places with its equal), and a short one is made 32 long by putting each next item in its place;
    then the runs are merged two by two, and two that are already in order are only copied. Items in
-   order, or in the reverse order, are read once. */
+   order, or in the reverse order, are read once. `by` is given to `compare` as it is: the
+   function of `sortBy` when it is a value, NULL otherwise. */
 #define SG_SORT_RUN 32
-static void sg_sort(void* items, int64_t count, size_t size, int (*compare)(const void*, const void*)) {
+static void sg_sort(void* items, int64_t count, size_t size, int (*compare)(const void*, const void*, const void*), const void* by) {
     if (count < 2) return;
     uint8_t* from = items;
     /* The size of an item is a multiple of its alignment. */
@@ -4222,20 +4223,20 @@ static void sg_sort(void* items, int64_t count, size_t size, int (*compare)(cons
     int64_t runs = 0;
     for (int64_t start = 0; start < count;) {
         int64_t end = start + 1;
-        if (end < count && compare(from + end * size, from + start * size) < 0) {
-            while (end < count && compare(from + end * size, from + (end - 1) * size) < 0) end++;
+        if (end < count && compare(from + end * size, from + start * size, by) < 0) {
+            while (end < count && compare(from + end * size, from + (end - 1) * size, by) < 0) end++;
             for (int64_t i = start, j = end - 1; i < j; i++, j--) {
                 memcpy(held, from + i * size, size);
                 memcpy(from + i * size, from + j * size, size);
                 memcpy(from + j * size, held, size);
             }
         } else {
-            while (end < count && compare(from + end * size, from + (end - 1) * size) >= 0) end++;
+            while (end < count && compare(from + end * size, from + (end - 1) * size, by) >= 0) end++;
         }
         int64_t want = start + SG_SORT_RUN < count ? start + SG_SORT_RUN : count;
         for (; end < want; end++) {
             int64_t place = end;
-            while (place > start && compare(from + end * size, from + (place - 1) * size) < 0) place--;
+            while (place > start && compare(from + end * size, from + (place - 1) * size, by) < 0) place--;
             if (place == end) continue;
             memcpy(held, from + end * size, size);
             memmove(from + (place + 1) * size, from + place * size, (size_t)(end - place) * size);
@@ -4250,13 +4251,13 @@ static void sg_sort(void* items, int64_t count, size_t size, int (*compare)(cons
         for (int64_t r = 0; r < runs; r += 2) {
             int64_t low = bounds[r], middle = bounds[r + 1 < runs ? r + 1 : runs], high = bounds[r + 2 < runs ? r + 2 : runs];
             bounds[merged++] = low;
-            if (middle == high || compare(from + middle * size, from + (middle - 1) * size) >= 0) {
+            if (middle == high || compare(from + middle * size, from + (middle - 1) * size, by) >= 0) {
                 memcpy(to + low * size, from + low * size, (size_t)(high - low) * size);
                 continue;
             }
             int64_t i = low, j = middle, k = low;
             while (i < middle && j < high) {
-                if (compare(from + j * size, from + i * size) < 0) { memcpy(to + k * size, from + j * size, size); j++; }
+                if (compare(from + j * size, from + i * size, by) < 0) { memcpy(to + k * size, from + j * size, size); j++; }
                 else { memcpy(to + k * size, from + i * size, size); i++; }
                 k++;
             }
@@ -21611,7 +21612,7 @@ impl<'a> Emitter<'a> {
             // looks at; the same merge sort as a list's.
             "sort" => {
                 let compare = self.item_compare(item, slice, span)?;
-                let _ = writeln!(self.glue, "static void {helper}({window} v) {{ sg_sort(v.ptr, v.len, sizeof({held}), {compare}); }}");
+                let _ = writeln!(self.glue, "static void {helper}({window} v) {{ sg_sort(v.ptr, v.len, sizeof({held}), {compare}, NULL); }}");
                 self.sigs.insert(helper.clone(), Vec::new());
             }
             "reverse" => {
@@ -21640,8 +21641,8 @@ impl<'a> Emitter<'a> {
                     Ty::Int(_) | Ty::Char => (held.clone(), "((v.ptr[i] > item) - (v.ptr[i] < item))".to_string()),
                     Ty::Float(_) => (held.clone(), "sg_fcmp(v.ptr[i], item)".to_string()),
                     Ty::Str => ("sg_str".to_string(), "sg_cmp(sg_view(&v.ptr[i]), item)".to_string()),
-                    Ty::Read(_) => (held.clone(), format!("{}(&v.ptr[i], &item)", self.item_compare(item, slice, span)?)),
-                    _ => (format!("{held} const*"), format!("{}(&v.ptr[i], item)", self.item_compare(item, slice, span)?)),
+                    Ty::Read(_) => (held.clone(), format!("{}(&v.ptr[i], &item, NULL)", self.item_compare(item, slice, span)?)),
+                    _ => (format!("{held} const*"), format!("{}(&v.ptr[i], item, NULL)", self.item_compare(item, slice, span)?)),
                 };
                 let _ = writeln!(
                     self.glue,
@@ -21968,7 +21969,7 @@ impl<'a> Emitter<'a> {
                 let compare = self.item_compare(item, list, span)?;
                 let _ = writeln!(
                     self.glue,
-                    "static void {helper}({list_c}* v) {{ sg_sort(v->ptr, v->len, sizeof({held}), {compare}); }}"
+                    "static void {helper}({list_c}* v) {{ sg_sort(v->ptr, v->len, sizeof({held}), {compare}, NULL); }}"
                 );
                 self.sigs.insert(helper.clone(), Vec::new());
             }
@@ -22007,10 +22008,99 @@ impl<'a> Emitter<'a> {
             Ty::Struct(owner) | Ty::Enum(owner) if self.own_method(owner, "compare") => format!("return f_{}_compare(({held}*)a, ({held}*)b);", cname(owner)),
             // A list of borrows (1732) is put in the order of what its items point at.
             _ if is_text_view(item) => "return sg_cmp(*(const sg_str*)a, *(const sg_str*)b);".to_string(),
-            Ty::Read(inner) => format!("return {}(*(const void* const*)a, *(const void* const*)b);", self.item_compare(inner, holder, span)?),
+            Ty::Read(inner) => format!("return {}(*(const void* const*)a, *(const void* const*)b, NULL);", self.item_compare(inner, holder, span)?),
             _ => return Err(not_yet(span, &format!("putting the items of a `{holder}` in order"))),
         };
-        let _ = writeln!(self.glue, "static int {helper}(const void* a, const void* b) {{ {compare} }}");
+        let _ = writeln!(self.glue, "static int {helper}(const void* a, const void* b, const void* by) {{ (void)by; {compare} }}");
+        Ok(helper)
+    }
+
+    /// An item of a list, an array or a window, at the pointer `at`, as the function of `sortBy`
+    /// or of a search by a function takes it (`param`): copied when it can be, lent otherwise.
+    fn item_given(&mut self, item: &Ty, param: &Ty, at: &str, span: Span) -> Res<String> {
+        let held = self.ctype(item, span)?;
+        if param == item {
+            return Ok(format!("(*(const {held}*)({at}))"));
+        }
+        if *item == Ty::Str {
+            return Ok(format!("sg_view((const sg_string*)({at}))"));
+        }
+        if is_option(item) {
+            return self.lend(&format!("(({held}*)({at}))"), item, span);
+        }
+        Ok(format!("(({held}*)({at}))"))
+    }
+
+    /// The function `sg_sort` compares two items with for `sortBy` (2438): the function of the
+    /// program itself when it is named there, so that the C compiler can put it in place as it
+    /// puts a `compare`; a function value is reached through `by`, a pointer to it.
+    fn by_compare(&mut self, item: &Ty, holder: &Ty, func: &Ty, named: Option<&str>, span: Span) -> Res<String> {
+        let missing = || not_yet(span, &format!("putting the items of a `{holder}` in order"));
+        let Ty::Func(params, _) = func else { unreachable!("the checker gives `sortBy` a function") };
+        let item_name = mangle(item).ok_or_else(missing)?;
+        let (helper, callee) = match named {
+            Some(name) => (format!("sg_by_{}_{item_name}", cname(name)), format!("f_{}", cname(name))),
+            None => {
+                let func_c = self.ctype(func, span)?;
+                (format!("sg_byv_{}_{item_name}", mangle(func).ok_or_else(missing)?), format!("(*(const {func_c}*)by)"))
+            }
+        };
+        if !self.made.insert(helper.clone()) {
+            return Ok(helper);
+        }
+        let (a, b) = (self.item_given(item, &params[0], "a", span)?, self.item_given(item, &params[1], "b", span)?);
+        let _ = writeln!(self.glue, "static int {helper}(const void* a, const void* b, const void* by) {{ (void)by; return {callee}({a}, {b}); }}");
+        Ok(helper)
+    }
+
+    /// `sortBy(f)` on a window: the items in order where they are, by `f` (2438).
+    fn sort_by_helper(&mut self, slice: &Ty, func: &Ty, named: Option<&str>, span: Span) -> Res<String> {
+        let Ty::Slice(item) = slice else { unreachable!("only called for a slice") };
+        let missing = || not_yet(span, &format!("`sortBy` on a `{slice}`"));
+        let window_name = mangle(slice).ok_or_else(missing)?;
+        let compare = self.by_compare(item, slice, func, named, span)?;
+        let helper = format!("sg_sortby_{window_name}_{compare}");
+        let (window, held, func_c) = (self.ctype(slice, span)?, self.ctype(item, span)?, self.ctype(func, span)?);
+        if self.made.insert(helper.clone()) {
+            match named {
+                Some(_) => {
+                    let _ = writeln!(self.glue, "static void {helper}({window} v) {{ sg_sort(v.ptr, v.len, sizeof({held}), {compare}, NULL); }}");
+                }
+                None => {
+                    let _ = writeln!(self.glue, "static void {helper}({window} v, {func_c} f) {{ sg_sort(v.ptr, v.len, sizeof({held}), {compare}, &f); }}");
+                }
+            }
+        }
+        self.sigs.insert(helper.clone(), if named.is_some() { Vec::new() } else { vec![func.clone()] });
+        Ok(helper)
+    }
+
+    /// `binarySearchBy`, `lowerBoundBy` and `upperBoundBy` of `(key, f)` on a window (2439,
+    /// 2440): the steps of `binarySearch` and the others, each comparison `f(item, key)`. The
+    /// helper is `inline`, so a function named at the call is called as itself.
+    fn bound_by_helper(&mut self, slice: &Ty, func: &Ty, what: &str, span: Span) -> Res<String> {
+        let Ty::Slice(item) = slice else { unreachable!("only called for a slice") };
+        let Ty::Func(params, _) = func else { unreachable!("the checker gives the search a function") };
+        let missing = || not_yet(span, &format!("`{what}` on a `{slice}`"));
+        let base = format!("{}_{}", mangle(slice).ok_or_else(missing)?, mangle(func).ok_or_else(missing)?);
+        let (window, func_c, key_c) = (self.ctype(slice, span)?, self.ctype(func, span)?, self.ctype(&params[1], span)?);
+        let bound = format!("sg_boundby_{base}");
+        if self.made.insert(bound.clone()) {
+            let at = self.item_given(item, &params[0], "&v.ptr[i]", span)?;
+            let _ = writeln!(
+                self.glue,
+                "static inline int64_t {bound}({window} v, {key_c} key, {func_c} f, bool upper, bool equal) {{ int64_t low = 0, count = v.len; \
+                 while (count > 0) {{ int64_t half = count / 2, i = low + half; int c = f({at}, key); \
+                 if (upper ? c <= 0 : c < 0) {{ low = i + 1; count -= half + 1; }} else count = half; }} \
+                 if (!equal) return low; if (low == v.len) return -1; int64_t i = low; return f({at}, key) == 0 ? low : -1; }}"
+            );
+        }
+        let helper = format!("sg_{what}_{base}");
+        if self.made.insert(helper.clone()) {
+            let (upper, equal) = (what == "upperBoundBy", what == "binarySearchBy");
+            let _ = writeln!(self.glue, "static inline int64_t {helper}({window} v, {key_c} key, {func_c} f) {{ return {bound}(v, key, f, {upper}, {equal}); }}");
+        }
+        self.sigs.insert(helper.clone(), vec![params[1].clone(), func.clone()]);
         Ok(helper)
     }
 
@@ -25294,8 +25384,10 @@ impl<'a> Emitter<'a> {
                     // The built-in methods of numbers and text compute a value and nothing else.
                     // A list is only read by these.
                     Callee::Plain if list_behind(&recv.ty).is_some() && matches!(name.as_str(), "length" | "get" | "indexOf" | "contains" | "binarySearch" | "lowerBound" | "upperBound") => Effect::Reads,
+                    // A search by a function calls it, which only reads what it is lent.
+                    Callee::Plain if (list_behind(&recv.ty).is_some() || items_behind(&recv.ty).is_some()) && matches!(name.as_str(), "binarySearchBy" | "lowerBoundBy" | "upperBoundBy") => Effect::Acts,
                     Callee::Plain if list_behind(&recv.ty).is_some() => Effect::Changes,
-                    Callee::Plain if items_behind(&recv.ty).is_some() && matches!(name.as_str(), "sort" | "reverse" | "copyFrom") => Effect::Changes,
+                    Callee::Plain if items_behind(&recv.ty).is_some() && matches!(name.as_str(), "sort" | "sortBy" | "reverse" | "copyFrom") => Effect::Changes,
                     Callee::Plain if table_behind(&recv.ty).is_some() && matches!(name.as_str(), "length" | "get" | "contains") => Effect::Reads,
                     Callee::Plain if matches!(recv.ty.strip_borrow(), Ty::Map(..) | Ty::Set(_) | Ty::Formatter) => Effect::Changes,
                     Callee::Plain if matches!(name.as_str(), "write" | "clear") && (is_text(&recv.ty) || is_text_behind_pointer(&recv.ty)) => Effect::Changes,
@@ -29897,6 +29989,43 @@ impl<'a> Emitter<'a> {
                     let window = self.window(recv)?;
                     let receiver = self.part(recv, &Ty::Ref(Box::new(slice.clone())), window, before);
                     self.call_with(helper, vec![at, receiver], args, false, &Ty::Void)
+                }
+                // The order of a named function (2438-2440), on a list, an array or a window,
+                // each through the window of its items.
+                Callee::Plain if matches!(name.as_str(), "sortBy" | "binarySearchBy" | "lowerBoundBy" | "upperBoundBy") && (list_behind(&recv.ty).is_some() || items_behind(&recv.ty).is_some()) => {
+                    let item = match list_behind(&recv.ty) {
+                        Some((Ty::List(item), _)) => item.clone(),
+                        _ => match items_behind(&recv.ty) {
+                            Some(Ty::Array(item, _) | Ty::Slice(item)) => item.clone(),
+                            _ => unreachable!("just tested"),
+                        },
+                    };
+                    let slice = Ty::Slice(item);
+                    self.ctype(&slice, expr.span)?;
+                    let func = &args[args.len() - 1];
+                    let func_ty = func.ty.strip_borrow().clone();
+                    let before = self.mark();
+                    let window = self.window(recv)?;
+                    if name == "sortBy" {
+                        let named = match &func.kind {
+                            ExprKind::FuncRef(named) => Some(named.as_str()),
+                            _ => None,
+                        };
+                        let helper = self.sort_by_helper(&slice, &func_ty, named, expr.span)?;
+                        let receiver = self.part(recv, &Ty::Ref(Box::new(slice.clone())), window, before);
+                        let given: &'a [Expr] = if named.is_some() { &[] } else { args };
+                        return self.call(helper, Some(receiver), given, false, &Ty::Void);
+                    }
+                    let helper = self.bound_by_helper(&slice, &func_ty, name, expr.span)?;
+                    let receiver = self.part(recv, &Ty::Read(Box::new(slice.clone())), window, before);
+                    let called = self.call(helper, Some(receiver), args, false, &Ty::Int(IntTy::Nint))?;
+                    match name.as_str() {
+                        "binarySearchBy" => {
+                            let (ctype, temp) = (self.ctype(&expr.ty, expr.span)?, self.temp());
+                            Ok(format!("({{ int64_t {temp} = {called}; (({ctype}){{ {temp} >= 0, {temp} }}); }})"))
+                        }
+                        _ => Ok(called),
+                    }
                 }
                 // The searches in items that are in order, on a list, an array or a window,
                 // each through the window of its items.
