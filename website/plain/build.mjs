@@ -118,14 +118,20 @@ const ordered = (folder) =>
     .sort((a, b) => (a.src.endsWith('index.md') ? -1 : b.src.endsWith('index.md') ? 1 : a.position - b.position || a.src.localeCompare(b.src)))
     .map((page) => page.src);
 
+// `title` is the section in the menu and beside its pages; `work` is its name in the tab of a browser, where
+// nothing around it says that it is SG's (see tabTitle).
 const SECTIONS = [
-  { id: 'learn', title: 'Learn', description: 'Install SG, take the tour, and read the book.' },
-  { id: 'reference', title: 'Reference', description: 'Every word, type and sign of the language, each with its own page.' },
-  { id: 'library', title: 'Library', description: 'The types that come with SG, each with its methods.' },
-  { id: 'manual', title: 'Manual', description: 'The manual pages, as man shows them in a terminal.' },
-  { id: 'benchmarks', title: 'Benchmarks', description: 'How fast SG is, and how it is measured.' },
-  { id: 'about', title: 'About', description: 'Why SG, and where to talk about it.' },
+  { id: 'learn', title: 'Learn', work: 'Learn SG', description: 'Install SG, take the tour, and read the book.' },
+  { id: 'reference', title: 'Reference', work: 'SG Reference', description: 'Every word, type and sign of the language, each with its own page.' },
+  { id: 'library', title: 'Library', work: 'SG Library', description: 'The types that come with SG, each with its methods.' },
+  { id: 'manual', title: 'Manual', work: 'SG Manual', description: 'The manual pages, as man shows them in a terminal.' },
+  { id: 'benchmarks', title: 'Benchmarks', work: 'SG Benchmarks', description: 'How fast SG is, and how it is measured.' },
+  { id: 'about', title: 'About', work: 'About SG', description: 'Why SG, and where to talk about it.' },
 ];
+// The site in a tab: the front page, and the pages that are in no section (Status, the page for no page).
+const SITE = 'SG Programming Language';
+// The book in a tab. It is a group of Learn, and a work of its own there, as the reference and the manual are.
+const BOOK = 'The SG Book';
 const sectionOf = Object.fromEntries(SECTIONS.map((s) => [s.id, s]));
 /** The pages of each section, in the order of its list; a group is { group, pages }. */
 const sectionPages = Object.fromEntries(SECTIONS.map((s) => [s.id, []]));
@@ -133,7 +139,7 @@ const sectionPages = Object.fromEntries(SECTIONS.map((s) => [s.id, []]));
 // Learn: install, the tour, the book, and SG for Rust programmers.
 sectionPages.learn.push(addDoc(join(docs, 'learn/install.md'), 'learn'));
 sectionPages.learn.push(addDoc(join(docs, 'learn/tour.md'), 'learn'));
-sectionPages.learn.push({ group: 'The SG book', pages: ordered(join(docs, 'learn/book')).map((src) => addDoc(src, 'learn')) });
+sectionPages.learn.push({ group: 'The SG book', pages: ordered(join(docs, 'learn/book')).map((src) => addDoc(src, 'learn', { work: BOOK })) });
 if (existsSync(join(docs, 'learn/for-rust.md'))) sectionPages.learn.push(addDoc(join(docs, 'learn/for-rust.md'), 'learn'));
 for (const id of ['library', 'benchmarks', 'about']) {
   const folder = join(docs, id);
@@ -393,7 +399,16 @@ const NAV = [
   ['About', 'about/index.html', 'about'],
 ];
 
-function frame({ url, title, description, section, main, wide = false, side = '', onPage = '' }) {
+// The text of a page's tab (choice 2502): the page, then the part of the site it is in, named as a work of SG,
+// `match - SG Reference`. The first page of a part has the part's name alone (`SG Manual`), and so has the front
+// page, whose part is the site (`SG Programming Language`). The page comes first, since a narrow tab cuts the end.
+function tabTitle({ url, title, section, work }) {
+  const part = work ?? sectionOf[section]?.work ?? SITE;
+  const first = url === (sectionOf[section] ? `${section}/index.html` : 'index.html');
+  return first ? part : `${title} - ${part}`;
+}
+
+function frame({ url, title, description, section, work, main, wide = false, side = '', onPage = '' }) {
   const root = posix.relative(posix.dirname(url), '.') || '.';
   const to = (target) => link(url, target);
   const nav = NAV.map(
@@ -405,7 +420,7 @@ function frame({ url, title, description, section, main, wide = false, side = ''
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escape(title === 'SG' ? 'SG' : `${title} · SG`)}</title>
+<title>${escape(tabTitle({ url, title, section, work }))}</title>
 <meta name="description" content="${escape(description || '')}">
 <meta name="sg-root" content="${root}/">
 <meta property="og:type" content="website">
@@ -668,6 +683,7 @@ for (const page of pages.filter((p) => p.kind === 'doc')) {
       title: page.title,
       description: page.description,
       section: page.section ?? (page === statusPage ? 'status' : null),
+      work: page.work,
       main: trail + html + prevNext(page),
       side: sideNav(page),
       onPage: onPageNav(headings),

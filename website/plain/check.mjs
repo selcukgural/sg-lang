@@ -6,7 +6,8 @@
 // shown, and a program in <pre class="sg error"> must be refused with it.
 // A program of several files (modules, a package) or one that fails on purpose is written as files with a
 // title, ```sg file title="bank/main.sg", and a terminal, ```text that starts with `$ `: see terminal() below.
-// Then every manual page in build/man is read by mandoc's lint, where mandoc is installed.
+// Then every manual page in build/man is read by mandoc's lint, where mandoc is installed, and the title of
+// every page in build/ (what a browser writes on its tab) is held to its rule: see titles below.
 // `SG` names the sg program (../../interpreter/target/release/sg by default).
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -176,7 +177,52 @@ if (!existsSync(join(manRoot, 'man7'))) {
   }
 }
 
-console.log(`${programs} programs of SG on the pages of the words and the front page, ${manuals} manual pages read by mandoc${mandoc ? '' : ' (no mandoc here)'}, ${failures} wrong`);
+// The titles of the pages, as a tab shows them (choice 2502): the page, then the part of the site it is in,
+// `match - SG Reference`; the first page of a part has the part's name alone, and the front page the site's.
+// The page's own name is the one its `og:title` has, so the two cannot part. No two pages have one title:
+// two tabs that read the same cannot be told apart.
+const SITE = 'SG Programming Language';
+const BOOK = 'The SG Book';
+const PARTS = { learn: 'Learn SG', reference: 'SG Reference', library: 'SG Library', manual: 'SG Manual', benchmarks: 'SG Benchmarks', about: 'About SG' };
+const built = join(plain, 'build');
+const htmlFiles = (folder) =>
+  readdirSync(folder, { withFileTypes: true }).flatMap((entry) =>
+    entry.isDirectory() ? htmlFiles(join(folder, entry.name)) : entry.name.endsWith('.html') ? [join(folder, entry.name)] : [],
+  );
+let titles = 0;
+const titled = new Map(); // a title -> the first page that has it
+for (const path of existsSync(built) ? htmlFiles(built).sort() : []) {
+  const url = relative(built, path).split('\\').join('/');
+  const html = readFileSync(path, 'utf8');
+  const fail = (why) => {
+    failures += 1;
+    console.error(`${url}: ${why}`);
+  };
+  titles += 1;
+  const found = [...html.matchAll(/<title>([^<]*)<\/title>/g)];
+  if (found.length !== 1 || !found[0][1].trim()) {
+    fail(found.length === 1 ? 'an empty title' : `${found.length} titles, where a page has one`);
+    continue;
+  }
+  const title = found[0][1];
+  if (titled.has(title)) fail(`the title \`${title}\` is also that of ${titled.get(title)}`);
+  else titled.set(title, url);
+  const folder = url.includes('/') ? url.slice(0, url.indexOf('/')) : null;
+  if (folder !== null && !PARTS[folder]) {
+    fail(`the folder \`${folder}\` has no name for a title: give it one here and in build.mjs`);
+    continue;
+  }
+  const part = url.startsWith('learn/book/') ? BOOK : folder === null ? SITE : PARTS[folder];
+  if (url === (folder === null ? 'index.html' : `${folder}/index.html`)) {
+    if (title !== part) fail(`the title is \`${title}\`, where this page has the name of its part alone, \`${part}\``);
+    continue;
+  }
+  const own = (html.match(/<meta property="og:title" content="([^"]*)">/) || [])[1];
+  if (!own) fail('no og:title');
+  else if (title !== `${own} - ${part}`) fail(`the title is \`${title}\`, where the rule gives \`${own} - ${part}\``);
+}
+
+console.log(`${programs} programs of SG on the pages of the words and the front page, ${manuals} manual pages read by mandoc${mandoc ? '' : ' (no mandoc here)'}, ${titles} titles of pages, ${failures} wrong`);
 process.exit(failures === 0 ? 0 : 1);/** Whether a package writes `unsafe` (`netoptions` does), which its `require` line then allows. */
 function writesUnsafe(name) {
   const folder = join(packages, name);
