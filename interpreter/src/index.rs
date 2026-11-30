@@ -37,9 +37,10 @@ pub enum SymbolKind {
 }
 
 /// Whose code a file is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Origin {
     /// The program's own.
+    #[default]
     Program,
     /// A package a `local` line of `sg.project` gives a folder for.
     LocalPackage,
@@ -75,6 +76,9 @@ pub struct Symbol {
     pub doc: String,
     pub public: bool,
     pub origin: Origin,
+    /// Its name is C's, and C calls it or is called by it: a function or a variable of an
+    /// `extern` block, a type of C written there, a function written with `export`.
+    pub c_name: bool,
 }
 
 /// What a name means.
@@ -107,6 +111,8 @@ pub struct FileIndex {
     pub types: Vec<(Span, Ty)>,
     /// What the file declares outside every body, in the order it is written.
     pub outline: Vec<usize>,
+    /// Whose code the file is.
+    pub origin: Origin,
 }
 
 #[derive(Default)]
@@ -155,6 +161,8 @@ struct Builder<'a> {
     locals: HashMap<usize, usize>,
     /// Where the names of parameters start.
     params: HashSet<usize>,
+    /// Where the name of each symbol starts.
+    declared: HashSet<usize>,
 }
 
 /// The name a const or a static of a block is written by: its full name ends in `#` and where
@@ -205,7 +213,8 @@ impl<'a> Builder<'a> {
             _ => doc_above(text, range.start),
         };
         let id = self.index.symbols.len();
-        self.index.symbols.push(Symbol { kind, name: name.to_string(), full: full.to_string(), container, file, name_span: span, range, shown: plain(shown), ty, doc, public, origin: self.origin(file) });
+        self.declared.insert(name_span.start);
+        self.index.symbols.push(Symbol { kind, name: name.to_string(), full: full.to_string(), container, file, name_span: span, range, shown: plain(shown), ty, doc, public, origin: self.origin(file), c_name: false });
         self.index.files[file].refs.push(Ref { span, target: Target::Symbol(id), declares: true });
         Some(id)
     }
@@ -233,6 +242,7 @@ impl<'a> Builder<'a> {
             None => func.name.clone(),
         };
         let Some(id) = self.symbol(kind, &full, name, func.name_span, owner.map(|(_, id)| id), shown, ret, func.public) else { return };
+        self.index.symbols[id].c_name = func.foreign.is_some() || func.export;
         match owner {
             Some((owner, _)) => {
                 self.members.insert((owner.to_string(), name.to_string()), id);
@@ -260,9 +270,11 @@ impl<'a> Builder<'a> {
         }
         for item in &func.from {
             let Some(target) = named.get(item.name.as_str()) else { continue };
-            // The name is the last word of `from name` or `from source: name`.
+            // The name is the last word of `from name` or `from source: name`, and the first of
+            // `from name.source`.
             let Some(text) = self.text(item.span) else { continue };
-            let Some(at) = text.rfind(item.name.as_str()).filter(|at| at + item.name.len() == text.trim_end().len()) else { continue };
+            let first = (item.source.is_some() && text.strip_prefix(item.name.as_str()).is_some_and(|rest| rest.trim_start().starts_with('.'))).then_some(0);
+            let Some(at) = first.or_else(|| text.rfind(item.name.as_str()).filter(|at| at + item.name.len() == text.trim_end().len())) else { continue };
             let (file, span) = self.in_file(Span::new(item.span.start + at, item.span.start + at + item.name.len()));
             self.index.files[file].refs.push(Ref { span, target: Target::Symbol(*target), declares: false });
         }
@@ -277,6 +289,7 @@ impl<'a> Builder<'a> {
             let name = short_name(&decl.name);
             let words = if decl.public { "public " } else { "" };
             let Some(id) = self.symbol(SymbolKind::Struct, &decl.name, name, decl.name_span, None, format!("{words}struct {name}"), Some(Ty::Struct(decl.name.clone())), decl.public) else { continue };
+            self.index.symbols[id].c_name = decl.opaque;
             self.index.globals.insert(decl.name.clone(), id);
             outlined(self, id);
             for field in &decl.fields {
@@ -342,6 +355,11 @@ impl<'a> Builder<'a> {
             (shown, ty)
         };
         for decl in &prog.consts {
+            // A `const assert` has no name, and the const the tool makes of the value a parameter,
+            // a field or a variant is given is noted at the name of that one, whose it is.
+            if decl.assert.is_some() || self.declared.contains(&decl.name_span.start) {
+                continue;
+            }
             let name = written(&decl.name);
             let (shown, ty) = valued(self, "const", &decl.name, name);
             if let Some(id) = self.symbol(SymbolKind::Const, &decl.name, name, decl.name_span, None, shown, ty, decl.public) {
@@ -369,6 +387,7 @@ impl<'a> Builder<'a> {
                 None => name.to_string(),
             };
             if let Some(id) = self.symbol(SymbolKind::CVariable, &decl.name, name, decl.name_span, None, shown, ty, decl.public) {
+                self.index.symbols[id].c_name = true;
                 self.index.globals.insert(decl.name.clone(), id);
                 outlined(self, id);
             }
@@ -394,7 +413,7 @@ impl<'a> Builder<'a> {
             if name == "this" {
                 let (file, at) = self.in_file(span);
                 let id = self.index.symbols.len();
-                self.index.symbols.push(Symbol { kind: SymbolKind::Parameter, name, full: "this".to_string(), container: None, file, name_span: at, range: at, shown: plain(format!("{ty} this")), ty: Some(ty), doc: String::new(), public: false, origin: self.origin(file) });
+                self.index.symbols.push(Symbol { kind: SymbolKind::Parameter, name, full: "this".to_string(), container: None, file, name_span: at, range: at, shown: plain(format!("{ty} this")), ty: Some(ty), doc: String::new(), public: false, origin: self.origin(file), c_name: false });
                 self.locals.insert(span.start, id);
                 continue;
             }
@@ -494,7 +513,10 @@ impl Index {
     /// of the cache of packages, to tell whose code a file is.
     pub fn build(prog: &Program, decls: &Decls, sources: &Sources, cache: &[PathBuf]) -> Index {
         let index = Index { files: sources.files.iter().map(|_| FileIndex::default()).collect(), ..Index::default() };
-        let mut builder = Builder { sources, decls, cache, extents: &prog.extents, index, members: HashMap::new(), locals: HashMap::new(), params: HashSet::new() };
+        let mut builder = Builder { sources, decls, cache, extents: &prog.extents, index, members: HashMap::new(), locals: HashMap::new(), params: HashSet::new(), declared: HashSet::new() };
+        for file in 0..sources.files.len() {
+            builder.index.files[file].origin = builder.origin(file);
+        }
         builder.declarations(prog);
         builder.noted(prog);
         builder.ordered();

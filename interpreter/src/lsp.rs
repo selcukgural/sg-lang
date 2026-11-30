@@ -37,8 +37,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::diag::{Diag, Span};
-use crate::index::{Index, Symbol, SymbolKind, Target};
+use crate::index::{Index, Origin, Ref, Symbol, SymbolKind, Target};
 use crate::json::{self, Json};
+use crate::rename::{self, Edits};
 use crate::source::Sources;
 use crate::text::{Lines, Shift};
 
@@ -164,6 +165,9 @@ struct State {
     /// (choice 2479): `None` until a request first needs them, then the folder, or `None` in it
     /// when they could not be written.
     std_folder: Option<Option<PathBuf>>,
+    /// Whether the editor asks for the edit of a code action only when one is chosen
+    /// (`codeAction/resolve`): the renames by the naming rule are then made only then.
+    resolves_edits: bool,
 }
 
 impl State {
@@ -258,7 +262,11 @@ pub fn serve(mut input: impl BufRead, output: impl Write + Send + 'static) -> i3
             _ => 0,
         };
         match method.as_str() {
-            "initialize" => send(&out, &reply(id, capabilities())),
+            "initialize" => {
+                let properties = params.get("capabilities").get("textDocument").get("codeAction").get("resolveSupport").get("properties");
+                lock(&state).resolves_edits = properties.as_array().iter().any(|property| property.as_str() == Some("edit"));
+                send(&out, &reply(id, capabilities()));
+            }
             "shutdown" => {
                 shut_down = true;
                 send(&out, &reply(id, Json::Null));
@@ -316,7 +324,7 @@ pub fn serve(mut input: impl BufRead, output: impl Write + Send + 'static) -> i3
             }
             // What is answered from a check goes to the worker, which checks first if a change
             // waits: the fixes are those of the text the editor has now.
-            "textDocument/codeAction" | "textDocument/hover" | "textDocument/definition" | "textDocument/typeDefinition" | "textDocument/documentSymbol" if is_request => {
+            "textDocument/codeAction" | "codeAction/resolve" | "textDocument/hover" | "textDocument/definition" | "textDocument/typeDefinition" | "textDocument/documentSymbol" | "textDocument/references" | "textDocument/documentHighlight" | "textDocument/prepareRename" | "textDocument/rename" if is_request => {
                 let about = params.get("textDocument").get("uri").as_str().and_then(uri_to_path);
                 let mut locked = lock(&state);
                 let about = about.map(|path| {
@@ -403,7 +411,27 @@ fn answer(state: &Arc<Mutex<State>>, out: &Out, ask: Ask) {
     let message = match (cancelled, modified, ask.method.as_str()) {
         (true, _, _) => error_reply(ask.id, -32800, "the request was taken back"),
         (false, true, _) => error_reply(ask.id, -32801, "the text has changed since this was asked"),
-        (false, false, "textDocument/codeAction") => reply(ask.id, code_actions(state, &ask.params)),
+        (false, false, "textDocument/codeAction") => {
+            let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| code_actions(state, &ask.params)));
+            reply(ask.id, found.unwrap_or(Json::Arr(Vec::new())))
+        }
+        (false, false, "textDocument/references" | "textDocument/documentHighlight") => {
+            let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| references(state, &ask.params, ask.method == "textDocument/documentHighlight")));
+            reply(ask.id, found.ok().flatten().unwrap_or(Json::Null))
+        }
+        // An edit that cannot be made is refused with why, which the editor shows.
+        (false, false, method @ ("textDocument/prepareRename" | "textDocument/rename" | "codeAction/resolve")) => {
+            let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match method {
+                "textDocument/prepareRename" => prepare_rename(state, &ask.params),
+                "textDocument/rename" => rename_at(state, &ask.params),
+                _ => resolve_action(state, &ask.params),
+            }));
+            match found {
+                Ok(Ok(found)) => reply(ask.id, found),
+                Ok(Err(why)) => error_reply(ask.id, -32803, &why),
+                Err(_) => error_reply(ask.id, -32803, "the rename stopped: this is a mistake in sg"),
+            }
+        }
         // A mistake in what answers must not end the worker: such a request has no answer.
         (false, false, "textDocument/hover" | "textDocument/definition" | "textDocument/typeDefinition") => {
             let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| at_cursor(state, &ask.method, &ask.params)));
@@ -438,13 +466,16 @@ fn capabilities() -> Json {
                 // The one way a column is counted here (choice 2486): the protocol's own.
                 ("positionEncoding", Json::str("utf-16")),
                 ("textDocumentSync", Json::obj(vec![("openClose", Json::Bool(true)), ("change", Json::num(1)), ("save", Json::Bool(true))])),
-                ("codeActionProvider", Json::obj(vec![("codeActionKinds", Json::Arr(vec![Json::str("quickfix")]))])),
+                ("codeActionProvider", Json::obj(vec![("codeActionKinds", Json::Arr(vec![Json::str("quickfix")])), ("resolveProvider", Json::Bool(true))])),
                 ("documentFormattingProvider", Json::Bool(true)),
                 ("documentRangeFormattingProvider", Json::Bool(true)),
                 ("hoverProvider", Json::Bool(true)),
                 ("definitionProvider", Json::Bool(true)),
                 ("typeDefinitionProvider", Json::Bool(true)),
                 ("documentSymbolProvider", Json::Bool(true)),
+                ("referencesProvider", Json::Bool(true)),
+                ("documentHighlightProvider", Json::Bool(true)),
+                ("renameProvider", Json::obj(vec![("prepareProvider", Json::Bool(true))])),
             ]),
         ),
         ("serverInfo", Json::obj(vec![("name", Json::str("sg")), ("version", Json::str(env!("CARGO_PKG_VERSION")))])),
@@ -746,8 +777,7 @@ fn publish(state: &Arc<Mutex<State>>, out: &Out, open: &Opened, analyses: Vec<An
         let Ok(Ok(names)) = std::panic::catch_unwind(|| crate::fmt::misnamed(text)) else { continue };
         let lines = Lines::of(text);
         for name in names {
-            let diagnostic = Json::obj(vec![("range", range_json(lines.range(text, name.span))), ("severity", Json::num(2)), ("source", Json::str("sg fmt")), ("message", Json::str(name.message()))]);
-            found.entry(uri_of(path)).or_default().push((diagnostic, None));
+            found.entry(uri_of(path)).or_default().push((naming_warning(&lines, text, &name), None));
         }
     }
     let mut state = lock(state);
@@ -787,6 +817,11 @@ fn publish(state: &Arc<Mutex<State>>, out: &Out, open: &Opened, analyses: Vec<An
         let params = Json::obj(vec![("uri", Json::str(uri)), ("diagnostics", Json::Arr(diagnostics))]);
         send(out, &Json::obj(vec![("jsonrpc", Json::str("2.0")), ("method", Json::str("textDocument/publishDiagnostics")), ("params", params)]));
     }
+}
+
+/// A name against the naming rule, shown as a warning.
+fn naming_warning(lines: &Lines, text: &str, name: &crate::fmt::Misnamed) -> Json {
+    Json::obj(vec![("range", range_json(lines.range(text, name.span))), ("severity", Json::num(2)), ("source", Json::str("sg fmt")), ("message", Json::str(name.message()))])
 }
 
 /// The lines and columns of the start and of the end of a span, as the protocol writes them.
@@ -1118,14 +1153,204 @@ fn defined(state: &State, seen: &Seen, symbol: &Symbol) -> Option<Json> {
     seen.location(state, symbol.file, symbol.name_span)
 }
 
-/// The fixes of the file whose diagnostics lie on the lines the editor asks about.
+/// The name under the cursor of a request, in the newest check with an index that read its file.
+struct NameAt {
+    path: PathBuf,
+    analysis: Arc<Analysis>,
+    /// The file, by its number in the check.
+    file: usize,
+    /// How the places of the file as it was checked lie in the text the editor has now.
+    shift: Shift,
+    /// Where the name is, in the file as it was checked.
+    span: Span,
+    target: Target,
+}
+
+/// The name under the cursor, when one is there and neither it nor a byte beside it has
+/// changed since the check.
+fn name_at(state: &State, params: &Json) -> Option<NameAt> {
+    let path = params.get("textDocument").get("uri").as_str().and_then(uri_to_path)?;
+    let position = params.get("position");
+    let (line, column) = (position.get("line").as_u64()?, position.get("character").as_u64()?);
+    let (analysis, file) = newest_index(state, &path)?;
+    let (index, sources) = (analysis.index.as_ref()?, analysis.sources.as_ref()?);
+    let indexed = &sources.text[sources.files[file].start..sources.files[file].end];
+    let now = state.docs.get(&path).map_or(indexed, |doc| doc.text.as_str());
+    let shift = Shift::between(indexed, now);
+    let at = shift.to_old(Lines::of(now).offset(now, line, column))?;
+    let named = index.ref_at(file, at).filter(|named| shift.span_to_new(named.span).is_some())?;
+    let (span, target) = (named.span, named.target.clone());
+    Some(NameAt { path, analysis, file, shift, span, target })
+}
+
+/// Every place the name under the cursor is written with the meaning it has there
+/// (`textDocument/references`), across the files of the program and of what it uses; or, for
+/// `highlight`, the places in its own file (`textDocument/documentHighlight`). Placed in the
+/// texts the editor has now: a place that has changed since the check is left out.
+fn references(state: &Arc<Mutex<State>>, params: &Json, highlight: bool) -> Option<Json> {
+    let mut state = lock(state);
+    let found = name_at(&state, params)?;
+    let (index, sources) = (found.analysis.index.as_ref()?, found.analysis.sources.as_ref()?);
+    let target = &found.target;
+    // A place may lie in the language's own module, whose files are then written for the editor.
+    let in_std = |(file, known): (usize, &crate::index::FileIndex)| known.origin == Origin::Std && known.refs.iter().any(|each| each.target == *target) && sources.files[file].path.starts_with("<built-in>");
+    let std_folder = if !highlight && index.files.iter().enumerate().any(in_std) { std_folder(&mut state) } else { None };
+    if highlight {
+        let indexed = &sources.text[sources.files[found.file].start..sources.files[found.file].end];
+        let now = state.docs.get(&found.path).map_or(indexed, |doc| doc.text.as_str());
+        let lines = Lines::of(now);
+        let places = index.files[found.file].refs.iter().filter(|each| each.target == *target).filter_map(|each| found.shift.span_to_new(each.span));
+        return Some(Json::Arr(places.map(|span| Json::obj(vec![("range", range_json(lines.range(now, span)))])).collect()));
+    }
+    let with_declaration = !matches!(params.get("context").get("includeDeclaration"), Json::Bool(false));
+    let declares = |file: usize, each: &Ref| each.declares || index.symbol(target).is_some_and(|symbol| symbol.file == file && symbol.name_span == each.span);
+    let indexed = &sources.text[sources.files[found.file].start..sources.files[found.file].end];
+    let seen = Seen { sources, indexed, shift: found.shift, std_folder };
+    let mut places = Vec::new();
+    for (file, known) in index.files.iter().enumerate() {
+        for each in known.refs.iter().filter(|each| each.target == *target) {
+            if with_declaration || !declares(file, each) {
+                places.extend(seen.location(&state, file, each.span));
+            }
+        }
+    }
+    Some(Json::Arr(places))
+}
+
+/// Whether what a check found may be edited from: it is the newest check of its program, the
+/// program checks, and no text it read has changed since (choice 2484).
+fn fresh(state: &State, analysis: &Arc<Analysis>) -> Result<(), String> {
+    let newest = state.latest.get(&analysis.root);
+    if newest.is_some_and(|newest| !newest.wrong.is_empty()) || !analysis.wrong.is_empty() {
+        return Err("the program has a mistake: a name is renamed only in a program that checks".to_string());
+    }
+    let sources = analysis.sources.as_ref().ok_or("the program could not be read")?;
+    let same = sources.files.iter().all(|read| state.docs.get(Path::new(&read.path)).is_none_or(|doc| doc.text == sources.text[read.start..read.end]));
+    if !newest.is_some_and(|newest| Arc::ptr_eq(newest, analysis)) || !same {
+        return Err("the program has changed since it was checked: try again in a moment".to_string());
+    }
+    Ok(())
+}
+
+/// What a rename asked at the cursor is of: the check, the symbol, and where its name is under
+/// the cursor, in the file as it was checked; or why it is not renamed.
+fn to_rename(state: &State, params: &Json) -> Result<(Arc<Analysis>, usize, usize, Span), String> {
+    let found = name_at(state, params).ok_or("there is no name here that can be renamed")?;
+    let index = found.analysis.index.as_ref().ok_or("the program has not been checked")?;
+    let id = match &found.target {
+        Target::Symbol(id) => *id,
+        Target::Module(module) => return Err(format!("`{module}` is a module, named by its folder: it is not renamed here")),
+        Target::Language(full) => return Err(format!("`{}` is of the language", full.rsplit('.').next().unwrap_or(full))),
+    };
+    if let Some(why) = rename::refused(index, id) {
+        return Err(why);
+    }
+    fresh(state, &found.analysis)?;
+    Ok((found.analysis, id, found.file, found.span))
+}
+
+/// Whether the name under the cursor can be renamed (`textDocument/prepareRename`): where it is
+/// and how it is written, or why not.
+fn prepare_rename(state: &Arc<Mutex<State>>, params: &Json) -> Result<Json, String> {
+    let state = lock(state);
+    let (analysis, id, file, span) = to_rename(&state, params)?;
+    let (index, sources) = (analysis.index.as_ref().ok_or("no index")?, analysis.sources.as_ref().ok_or("no sources")?);
+    let text = &sources.text[sources.files[file].start..sources.files[file].end];
+    Ok(Json::obj(vec![("range", range_json(Lines::of(text).range(text, span))), ("placeholder", Json::str(index.symbols[id].name.clone()))]))
+}
+
+/// The texts the editor holds and the names it gives their files, taken so that a rename is
+/// checked without holding up what the editor says meanwhile.
+struct Held {
+    texts: HashMap<PathBuf, String>,
+    uris: HashMap<PathBuf, String>,
+}
+
+impl Held {
+    fn of(state: &State) -> Held {
+        Held { texts: state.docs.iter().map(|(path, doc)| (path.clone(), doc.text.clone())).collect(), uris: state.docs.iter().map(|(path, doc)| (path.clone(), doc.uri.clone())).collect() }
+    }
+}
+
+/// Renames the name under the cursor everywhere the program writes it (`textDocument/rename`,
+/// choice 2482): the edits, or why it is not renamed.
+fn rename_at(state: &Arc<Mutex<State>>, params: &Json) -> Result<Json, String> {
+    let to = params.get("newName").as_str().unwrap_or("").to_string();
+    let locked = lock(state);
+    let (analysis, id, _, _) = to_rename(&locked, params)?;
+    let index = analysis.index.as_ref().ok_or("no index")?;
+    if let Some(why) = rename::refused_as(index, id, &to) {
+        return Err(why);
+    }
+    let held = Held::of(&locked);
+    drop(locked);
+    if index.symbols[id].name == to {
+        return Ok(Json::obj(vec![("changes", Json::Obj(Vec::new()))]));
+    }
+    let edits = rename::edits(index, &[(id, to)])?;
+    verified(&held, &analysis, &edits)?;
+    Ok(workspace_edit(&held, &analysis, &edits))
+}
+
+/// Whether the edits leave a program that checks and whose every name means what it meant
+/// (choice 2482): the program is read again with them made, and checked.
+fn verified(held: &Held, analysis: &Analysis, edits: &Edits) -> Result<(), String> {
+    let (sources, index) = (analysis.sources.as_ref().ok_or("no sources")?, analysis.index.as_ref().ok_or("no index")?);
+    if crate::source::is_std_source_folder(&analysis.root) {
+        return Err("the language's own module is not renamed here".to_string());
+    }
+    let mut texts = held.texts.clone();
+    for (file, list) in edits {
+        let read = &sources.files[*file];
+        texts.insert(PathBuf::from(&read.path), rename::applied(&sources.text[read.start..read.end], list));
+    }
+    let cache = cache_folders();
+    let stopped = || "the check of the renamed program stopped: this is a mistake in sg".to_string();
+    let read = std::panic::catch_unwind(|| crate::load_over(&analysis.root, reads_every_module(&analysis.root), &texts)).map_err(|_| stopped())??;
+    let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::examine(&read, |prog, decls| Index::build(prog, decls, &read, &cache)))).map_err(|_| stopped())?;
+    if let Some(first) = found.wrong.first() {
+        let file = read.file_at(first.span.start);
+        let text = &read.text[file.start..file.end];
+        let at = first.span.start.clamp(file.start, file.end) - file.start;
+        let line = text[..at].matches('\n').count() + 1;
+        return Err(format!("after the rename the program would not check: {} ({}:{line})", first.shown_msg(), file.path));
+    }
+    let renamed = found.seen.ok_or_else(stopped)?;
+    rename::same_meaning((sources, index), edits, (&read, &renamed))
+}
+
+/// The edits as the protocol writes them: by the file each is in, placed in the text that was
+/// checked, which is the one the editor holds.
+fn workspace_edit(held: &Held, analysis: &Analysis, edits: &Edits) -> Json {
+    let Some(sources) = analysis.sources.as_ref() else { return Json::Null };
+    let mut files: Vec<(&usize, &Vec<(Span, String)>)> = edits.iter().collect();
+    files.sort_by_key(|(file, _)| **file);
+    let changes = files
+        .into_iter()
+        .map(|(file, list)| {
+            let read = &sources.files[*file];
+            let path = PathBuf::from(&read.path);
+            let text = &sources.text[read.start..read.end];
+            let lines = Lines::of(text);
+            let uri = held.uris.get(&path).cloned().unwrap_or_else(|| path_to_uri(&path));
+            let list = list.iter().map(|(span, to)| Json::obj(vec![("range", range_json(lines.range(text, *span))), ("newText", Json::str(to.clone()))])).collect();
+            (uri, Json::Arr(list))
+        })
+        .collect();
+    Json::obj(vec![("changes", Json::Obj(changes))])
+}
+
+/// The fixes of the file whose diagnostics lie on the lines the editor asks about, and the
+/// renames by the naming rule there (choice 2485). An editor that asks for the edit of an action
+/// only when it is chosen gets the renames without it; another gets each made at once, and not
+/// one that cannot be made.
 fn code_actions(state: &Arc<Mutex<State>>, params: &Json) -> Json {
     let uri = params.get("textDocument").get("uri").as_str().unwrap_or("");
     let range = params.get("range");
     let line = |at: &Json| at.get("line").as_u64().unwrap_or(0);
     let (first, last) = (line(range.get("start")), line(range.get("end")));
-    let state = lock(state);
-    let actions = state.fixes.get(uri).map_or(Vec::new(), |fixes| {
+    let locked = lock(state);
+    let mut actions: Vec<Json> = locked.fixes.get(uri).map_or(Vec::new(), |fixes| {
         fixes
             .iter()
             .filter(|fix| fix.range.0 <= last && first <= fix.range.2)
@@ -1140,7 +1365,146 @@ fn code_actions(state: &Arc<Mutex<State>>, params: &Json) -> Json {
             })
             .collect()
     });
+    let renames = naming_actions(&locked, uri, first, last);
+    let resolves = locked.resolves_edits;
+    drop(locked);
+    match resolves {
+        true => actions.extend(renames),
+        false => actions.extend(renames.into_iter().filter_map(|action| resolve_action(state, &action).ok())),
+    }
     Json::Arr(actions)
+}
+
+/// The names against the naming rule a file writes, when it is open and the newest check of its
+/// program checks: the file's text and what is found in it.
+fn misnamed_in(state: &State, path: &Path) -> Option<(String, Vec<crate::fmt::Misnamed>)> {
+    let text = state.docs.get(path)?.text.clone();
+    let names = std::panic::catch_unwind(|| crate::fmt::misnamed(&text)).ok()?.ok()?;
+    Some((text, names))
+}
+
+/// The actions that name a name as the naming rule writes it (choice 2485), for the names
+/// against it on the lines asked about: one for each, and one for every such name of the file
+/// and of the program when there are more. Only of a program that checks, as it was checked.
+fn naming_actions(state: &State, uri: &str, first: u64, last: u64) -> Vec<Json> {
+    let Some(path) = uri_to_path(uri) else { return Vec::new() };
+    let Some((text, names)) = misnamed_in(state, &path) else { return Vec::new() };
+    let lines = Lines::of(&text);
+    let here: Vec<&crate::fmt::Misnamed> = names.iter().filter(|name| !name.wanted.is_empty()).filter(|name| {
+        let (start, _, end, _) = lines.range(&text, name.span);
+        start <= last && first <= end
+    }).collect();
+    if here.is_empty() {
+        return Vec::new();
+    }
+    let Some((analysis, _)) = newest_index(state, &path) else { return Vec::new() };
+    if fresh(state, &analysis).is_err() {
+        return Vec::new();
+    }
+    let data = |what: &str, more: Vec<(&str, Json)>| {
+        let mut members = vec![("sg", Json::str(what)), ("uri", Json::str(uri))];
+        members.extend(more);
+        Json::obj(members)
+    };
+    let mut actions: Vec<Json> = here
+        .iter()
+        .map(|name| {
+            Json::obj(vec![
+                ("title", Json::str(format!("sg: rename `{}` to `{}`", name.written, name.wanted))),
+                ("kind", Json::str("quickfix")),
+                ("diagnostics", Json::Arr(vec![naming_warning(&lines, &text, name)])),
+                ("isPreferred", Json::Bool(true)),
+                ("data", data("name", vec![("at", Json::num(name.span.start as f64)), ("written", Json::str(name.written.clone()))])),
+            ])
+        })
+        .collect();
+    let of_file = names.iter().filter(|name| !name.wanted.is_empty()).count();
+    if of_file > 1 {
+        actions.push(Json::obj(vec![("title", Json::str("sg: rename every name of this file against the naming rule")), ("kind", Json::str("quickfix")), ("data", data("file", Vec::new()))]));
+    }
+    let of_program: usize = editable_files(&analysis).map(|(_, text)| crate::fmt::misnamed(text).map_or(0, |names| names.iter().filter(|name| !name.wanted.is_empty()).count())).sum();
+    if of_program > of_file {
+        actions.push(Json::obj(vec![("title", Json::str("sg: rename every name of the program against the naming rule")), ("kind", Json::str("quickfix")), ("data", data("program", Vec::new()))]));
+    }
+    actions
+}
+
+/// The files of a check a rename may edit (choice 2482): the program's own and those of its
+/// `local` packages, each by its number and with its text as it was checked.
+fn editable_files(analysis: &Analysis) -> impl Iterator<Item = (usize, &str)> {
+    let (sources, index) = (analysis.sources.as_ref(), analysis.index.as_ref());
+    sources.into_iter().zip(index).flat_map(|(sources, index)| {
+        sources.files.iter().enumerate().filter(|(file, _)| matches!(index.files[*file].origin, Origin::Program | Origin::LocalPackage)).map(|(file, read)| (file, &sources.text[read.start..read.end]))
+    })
+}
+
+/// The edit of a rename by the naming rule, made when the editor chooses the action
+/// (`codeAction/resolve`): of one name, or of every name of the file or of the program that can
+/// be renamed. Several are renamed together when they can be; otherwise one at a time, and one
+/// that would not check or would change what a name means is left as it is (choice 2485).
+fn resolve_action(state: &Arc<Mutex<State>>, action: &Json) -> Result<Json, String> {
+    let data = action.get("data");
+    let what = data.get("sg").as_str().ok_or("this action is not one of sg's")?;
+    let path = data.get("uri").as_str().and_then(uri_to_path).ok_or("the action names no file")?;
+    let locked = lock(state);
+    let (analysis, file) = newest_index(&locked, &path).ok_or("the program of this file has not been checked")?;
+    fresh(&locked, &analysis)?;
+    let index = analysis.index.as_ref().ok_or("no index")?;
+    let wanted = |file: usize, text: &str| -> Vec<(usize, String, String)> {
+        let names = crate::fmt::misnamed(text).unwrap_or_default();
+        names.into_iter().filter(|name| !name.wanted.is_empty()).filter_map(|name| index.symbols.iter().position(|symbol| symbol.file == file && symbol.name_span == name.span).map(|id| (id, name.written, name.wanted))).collect()
+    };
+    let text_of = |file: usize| analysis.sources.as_ref().map_or("", |sources| &sources.text[sources.files[file].start..sources.files[file].end]);
+    let held = Held::of(&locked);
+    drop(locked);
+    let edits = match what {
+        "name" => {
+            let at = data.get("at").as_u64().ok_or("the action names no place")? as usize;
+            let written = data.get("written").as_str().unwrap_or("");
+            let names = crate::fmt::misnamed(text_of(file)).unwrap_or_default();
+            let name = names.iter().find(|name| name.span.start == at && name.written == written).ok_or("the name is no longer there")?;
+            let id = index.symbols.iter().position(|symbol| symbol.file == file && symbol.name_span == name.span).ok_or("the name is not known to the check")?;
+            if let Some(why) = rename::refused_as(index, id, &name.wanted) {
+                return Err(why);
+            }
+            let edits = rename::edits(index, &[(id, name.wanted.clone())])?;
+            verified(&held, &analysis, &edits)?;
+            edits
+        }
+        "file" => renamed_together(&held, &analysis, wanted(file, text_of(file)))?,
+        "program" => {
+            let files: Vec<usize> = editable_files(&analysis).map(|(file, _)| file).collect();
+            renamed_together(&held, &analysis, files.into_iter().flat_map(|file| wanted(file, text_of(file))).collect())?
+        }
+        _ => return Err(format!("`{what}` is not an action of sg")),
+    };
+    let Json::Obj(mut members) = action.clone() else { return Err("the action is not an object".to_string()) };
+    members.retain(|(key, _)| key != "edit");
+    members.push(("edit".to_string(), workspace_edit(&held, &analysis, &edits)));
+    Ok(Json::Obj(members))
+}
+
+/// The renames of `names` (each symbol, as written, and as the rule writes it) that can be made
+/// together: all, when they check together; otherwise each in turn that checks with those
+/// before it.
+fn renamed_together(held: &Held, analysis: &Analysis, names: Vec<(usize, String, String)>) -> Result<Edits, String> {
+    let index = analysis.index.as_ref().ok_or("no index")?;
+    let names: Vec<(usize, String)> = names.into_iter().filter(|(id, _, to)| rename::refused_as(index, *id, to).is_none()).map(|(id, _, to)| (id, to)).collect();
+    let all = rename::edits(index, &names).and_then(|edits| verified(held, analysis, &edits).map(|_| edits));
+    if let Ok(edits) = all {
+        return Ok(edits);
+    }
+    let mut taken: Vec<(usize, String)> = Vec::new();
+    for name in names {
+        taken.push(name);
+        if rename::edits(index, &taken).and_then(|edits| verified(held, analysis, &edits)).is_err() {
+            taken.pop();
+        }
+    }
+    match taken.is_empty() {
+        true => Err("no name can be renamed: each would leave a program that does not check, or change what a name means".to_string()),
+        false => rename::edits(index, &taken),
+    }
 }
 
 /// The path of a `file:` URI: `file:///home/a%20b/x.sg`, `file:///c%3A/x.sg` on Windows.
