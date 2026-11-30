@@ -5,6 +5,10 @@
 //! Windows, where the CI has no debugger that runs without a window, the `.pdb` beside the
 //! program is read for the files of SG it names.
 //!
+//! The formatters of `src/debug` (`sg_lldb.py`, `sg_gdb.py`) are loaded into the same debuggers,
+//! and the values of a program are read as they show them: a text as its text, a list as its
+//! items, a map as its keys and values. `sg.natvis` is not run: no debugger here reads it.
+//!
 //! The program lies in a folder whose name has a space and letters that are not ASCII, and the
 //! debugger runs in another folder, so that only the absolute path the C gives finds its source.
 
@@ -87,12 +91,19 @@ fn text(out: &Output) -> String {
 /// open a file under `~/Documents` or `~/Desktop`, where a repository often lies, and would wait
 /// for ever.
 fn written(name: &str) -> PathBuf {
+    let dir = written_as(name, MAIN);
+    std::fs::create_dir_all(dir.join("shapes")).unwrap();
+    std::fs::write(dir.join("shapes").join("area.sg"), AREA).unwrap();
+    dir
+}
+
+/// A program of one file, written as `written` writes its own.
+fn written_as(name: &str, main: &str) -> PathBuf {
     let top = std::env::temp_dir().join("sg-debugger-tests").join(name);
     let _ = std::fs::remove_dir_all(&top);
     let dir = top.join("çalışma klasörü");
-    std::fs::create_dir_all(dir.join("shapes")).unwrap();
-    std::fs::write(dir.join("main.sg"), MAIN).unwrap();
-    std::fs::write(dir.join("shapes").join("area.sg"), AREA).unwrap();
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("main.sg"), main).unwrap();
     dir
 }
 
@@ -106,11 +117,26 @@ fn built(dir: &Path, stem: &str, words: &[&str]) -> PathBuf {
 /// The debugger of this system, run in the folder above the program's with these commands, each
 /// after a breakpoint is met; what it wrote.
 fn debugged(program: &Path, breaks: &[String], commands: &[&str]) -> String {
+    session(program, false, true, breaks, commands)
+}
+
+/// The same, with the formatters of `src/debug` loaded first when `formatted`: the file of
+/// this system's debugger is copied into the folder the debugger runs in, which has no space in
+/// its path, and loaded from there by its name. gdb writes letters that are not ASCII as they
+/// are only where the terminal is said to take them (`utf8`); lldb always does.
+fn session(program: &Path, formatted: bool, utf8: bool, breaks: &[String], commands: &[&str]) -> String {
     let above = program.parent().and_then(Path::parent).unwrap();
+    let file = if cfg!(target_os = "macos") { "sg_lldb.py" } else { "sg_gdb.py" };
+    if formatted {
+        std::fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join("debug").join(file), above.join(file)).unwrap();
+    }
     let mut command;
     if cfg!(target_os = "macos") {
         command = Command::new("lldb");
         command.arg("--batch").arg("--no-lldbinit");
+        if formatted {
+            command.arg("-o").arg(format!("command script import {file}"));
+        }
         for at in breaks {
             command.arg("-o").arg(format!("breakpoint set --file {at}"));
         }
@@ -121,6 +147,10 @@ fn debugged(program: &Path, breaks: &[String], commands: &[&str]) -> String {
         command.arg("-o").arg("kill").arg("--").arg(program);
     } else {
         command = Command::new("gdb");
+        if formatted {
+            command.env("LC_ALL", if utf8 { "C.UTF-8" } else { "C" });
+            command.arg("-iex").arg(format!("source {file}"));
+        }
         command.args(["-batch", "-nx", "-ex", "set pagination off", "-ex", "set breakpoint pending on"]);
         for at in breaks {
             command.arg("-ex").arg(format!("break {at}"));
@@ -265,4 +295,553 @@ fn decoded(literal: &str) -> String {
         at += 1;
     }
     String::from_utf8(out).unwrap()
+}
+
+// ---- the formatters of `src/debug` ----
+// None of it is used on Windows, where no debugger is run.
+
+/// A program that holds a value of every type the formatters show, each in a variable of
+/// `main`: empty, of one item and of a thousand, text that is not ASCII, a list of lists, a map
+/// of lists, an optional struct, an enum with what its variants carry, a `Result`, a value
+/// that was moved out, a `shared` value with two owners; and `measure`, which is lent a text, a
+/// list and a slice.
+#[cfg(not(windows))]
+const VALUES: &str = r#"struct Point : Copyable {
+    int x
+    int y
+}
+
+struct Team {
+    string name
+    List<string> members
+}
+
+enum Shape {
+    Empty
+    Circle(int radius)
+    Label(string text, Point at)
+}
+
+Result<int, string> half(int n) {
+    if n % 2 != 0 {
+        return Error("odd")
+    }
+    return Ok(n / 2)
+}
+
+Result<void, string> check(int n) {
+    if n < 0 {
+        return Error("below zero")
+    }
+    return Ok()
+}
+
+void spend(Result<void, string> given) {
+    match given {
+        Ok() => print("fine")
+        Error(cause) => print(cause)
+    }
+}
+
+void show(Shape shape) {
+    match shape {
+        Empty => print("empty")
+        Circle(radius) => print(radius)
+        Label(text, at) => print(text.length() + at.x)
+    }
+}
+
+int measure(read string text, read List<int> items, read string? missing, read int[] window) {
+    var size = (int)text.length() + (int)items.length() + (int)window.length()
+    if missing is null {
+        size += 1
+    }
+    return size
+}
+
+void main(List<string> args) {
+    var empty = ""
+    var word = "merhaba dünya"
+    var quotes = "a \"b\"\n\tc\\"
+    var grown = "a"
+    grown.write("bc")
+    var letter = 'ş'
+    var none = List<int>()
+    var one = List<int> { 7 }
+    var many = List<int>()
+    for i in 0..1000 {
+        many.add(i * 2)
+    }
+    var nested = List<List<string>> { List<string> { "a", "bç" }, List<string>() }
+    var letters = List<char> { 'a', 'ş' }
+    var array = int[3] { 10, 20, 30 }
+    var ages = HashMap<string, List<int>>()
+    ages.add("ada", List<int> { 1, 2 })
+    ages.add("grace", List<int>())
+    var noAges = HashMap<int, int>()
+    var seen = HashSet<int> { 3, 1, 2 }
+    int? missing = null
+    int? found = 5
+    char? initial = 'ç'
+    Point? spot = Point { x = 1, y = 2 }
+    Point? nowhere = null
+    string? maybe = "yes"
+    var team = Team { name = "core", members = List<string> { "ada" } }
+    var shape = Shape.Label("hi", Point { x = 3, y = 4 })
+    var circle = Shape.Circle(9)
+    var blank = Shape.Empty
+    var gone = Shape.Circle(1)
+    show(gone)
+    var good = half(8)
+    var bad = half(7)
+    var fine = check(1)
+    var owner = new shared Team { name = "shared", members = List<string>() }
+    var second = share owner
+    var size = measure(read word, read many, null, many[1..4])
+    print(size + (int)args.length())
+    print((good ?? 0) + (bad ?? 0))
+    spend(fine)
+    print(empty.length() + quotes.length() + grown.length() + none.length() + one.length() + nested.length() + letters.length())
+    print(letter)
+    print(array[0] + (int)ages.length() + (int)noAges.length() + (int)seen.length())
+    print((missing ?? 0) + (found ?? 0))
+    print(initial ?? 'x')
+    print((spot ?? Point { x = 0, y = 0 }).x + (nowhere ?? Point { x = 0, y = 0 }).x)
+    print(maybe ?? "no")
+    print(team.name.length() + team.members.length() + owner.name.length() + second.name.length())
+    show(shape)
+    show(circle)
+    show(blank)
+}
+"#;
+
+/// A program for what a formatter must stand: `later` is stopped on its first line, before
+/// any of its variables has a value, where `dirty` left bytes that mean nothing; `main` holds
+/// a text of 100 MB, and a list and a map of a million entries.
+#[cfg(not(windows))]
+const HARD: &str = r#"struct Point : Copyable {
+    int x
+    int y
+}
+
+enum Shape {
+    Empty
+    Circle(int radius)
+    Label(string text, Point at)
+}
+
+Result<void, string> check(int n) {
+    if n < 0 {
+        return Error("below zero")
+    }
+    return Ok()
+}
+
+void spend(Result<void, string> given) {
+    match given {
+        Ok() => print("fine")
+        Error(cause) => print(cause)
+    }
+}
+
+void show(Shape shape) {
+    match shape {
+        Empty => print("empty")
+        Circle(radius) => print(radius)
+        Label(text, at) => print(text.length() + at.x)
+    }
+}
+
+// Leaves bytes that mean nothing where the next call has its variables.
+int dirty(int seed) {
+    var noise = long[600]()
+    for i in 0..600 {
+        noise[i] = 0x7f7f7f7f7f7f7f7f - (long)i * (long)seed
+    }
+    var sum = 0
+    for i in 0..600 {
+        sum += (int)(noise[i] % 7)
+    }
+    return sum
+}
+
+int later(int seed) {
+    var early = seed
+    var text = "set"
+    var items = List<int> { 1, 2, 3 }
+    var names = HashMap<string, int>()
+    names.add("one", 1)
+    var shape = Shape.Label("late", Point { x = 1, y = 2 })
+    int? maybe = 4
+    var verdict = check(seed)
+    var array = long[4] { 1, 2, 3, 4 }
+    var window = items[0..2]
+    var count = (int)text.length() + (int)items.length() + (int)names.length() + (maybe ?? 0) + (int)array[0] + (int)window.length()
+    show(shape)
+    spend(verdict)
+    return early + count
+}
+
+int measure(read string text, read List<long> items, read long[] window) {
+    var size = (int)text.length() + (int)items.length() + (int)window.length()
+    return size
+}
+
+void main(List<string> args) {
+    print(dirty((int)args.length() + 3))
+    print(later((int)args.length() + 3))
+    var big = "ş".repeat(52428800)
+    var longs = List<long>()
+    var table = HashMap<int, int>()
+    for i in 0..1000000 {
+        longs.add((long)i)
+        table.add(i, i * 2)
+    }
+    var word = "merhaba dünya"
+    var letters = List<char> { 'a', 'ş', '\n' }
+    var marks = HashSet<string> { "x", "y" }
+    var shape = Shape.Circle(3)
+    var bad = check(-1)
+    var size = measure(read big, read longs, longs[10..20])
+    print(size + (int)table.length() + (int)letters.length() + (int)marks.length() + (int)word.length())
+    show(shape)
+    spend(bad)
+}
+"#;
+
+/// The number of the line of `source` that holds `text`.
+#[cfg(not(windows))]
+fn line_with(source: &str, text: &str) -> usize {
+    source.lines().position(|line| line.contains(text)).unwrap_or_else(|| panic!("no line holds `{text}`")) + 1
+}
+
+/// Whether this system's debugger is there, with the Python the formatters are written in;
+/// says why not when it is not.
+#[cfg(not(windows))]
+fn debugger_there() -> bool {
+    let mut command;
+    if cfg!(target_os = "macos") {
+        command = Command::new("lldb");
+        command.args(["--batch", "--no-lldbinit", "-o", "script print(6 * 7)"]);
+    } else {
+        command = Command::new("gdb");
+        command.args(["-batch", "-nx", "-ex", "python print(6 * 7)"]);
+    }
+    let name = command.get_program().to_string_lossy().into_owned();
+    match command.stdin(Stdio::null()).output() {
+        Ok(out) if text(&out).contains("42") => true,
+        Ok(out) => {
+            eprintln!("skipped: {name} has no Python, which the formatters need:\n{}", text(&out));
+            false
+        }
+        Err(error) => {
+            eprintln!("skipped: {name} is not installed ({error})");
+            false
+        }
+    }
+}
+
+/// The C of the program in `dir`, which holds the names its variables have in the debugger.
+#[cfg(not(windows))]
+fn emitted(dir: &Path) -> String {
+    let out = finished(Command::new(env!("CARGO_BIN_EXE_sg")).args(["emit-c", "main.sg"]).current_dir(dir));
+    assert!(out.status.success(), "{}", text(&out));
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+/// The name the C gives a variable of a function: `v_many_12` for `many`, the number being the
+/// compiler's. It is looked for from where the C defines the function.
+#[cfg(not(windows))]
+fn c_name(code: &str, function: &str, name: &str) -> String {
+    let head = format!(" f_{function}(");
+    let defined = |at: &usize| code[*at..].lines().next().is_some_and(|line| line.ends_with('{'));
+    let from = code.match_indices(&head).map(|(at, _)| at).find(defined).unwrap_or_else(|| panic!("the C has no function `{function}`"));
+    let code = &code[from..];
+    let start = format!("v_{name}_");
+    for (at, _) in code.match_indices(&start) {
+        let digits: String = code[at + start.len()..].chars().take_while(char::is_ascii_digit).collect();
+        if !digits.is_empty() {
+            return format!("{start}{digits}");
+        }
+    }
+    panic!("the C has no variable `{name}`")
+}
+
+/// What the debugger wrote of the variable or parameter `name`, on one line: lldb writes the
+/// children of a value on the lines after it, which are joined here with one space between.
+/// A text is shown without its length, which is said only of one that is cut (choice 2488).
+#[cfg(not(windows))]
+fn value_of(said: &str, name: &str) -> String {
+    let named = |line: &str| {
+        let rest = if cfg!(target_os = "macos") { line.strip_prefix('(').and_then(|line| line.split_once(") ")).map(|(_, rest)| rest) } else { Some(line) };
+        rest.and_then(|rest| rest.strip_prefix(&format!("v_{name}"))).is_some_and(|rest| {
+            let rest = rest.strip_prefix('_').map_or(rest, |rest| rest.trim_start_matches(|c: char| c.is_ascii_digit()));
+            rest.starts_with(" = ")
+        })
+    };
+    let mut lines = said.lines().skip_while(|line| !named(line));
+    let Some(first) = lines.next() else { panic!("the debugger did not show `{name}`:\n{said}") };
+    let mut shown = first.to_string();
+    if cfg!(target_os = "macos") {
+        for line in lines.take_while(|line| line.starts_with(' ') || *line == "}") {
+            shown.push(' ');
+            shown.push_str(line.trim());
+        }
+    }
+    shown
+}
+
+/// The variable `name` is shown as this debugger shows it: what lldb writes after the name,
+/// or what gdb does.
+#[cfg(not(windows))]
+#[track_caller]
+fn shown_as(said: &str, name: &str, lldb: &str, gdb: &str) {
+    let shown = value_of(said, name);
+    let expected = if cfg!(target_os = "macos") { lldb } else { gdb };
+    assert!(shown.ends_with(&format!(" = {expected}")), "`{name}` is not shown as `{expected}` but as:\n{shown}\nin:\n{said}");
+}
+
+/// The command that shows one variable by the name the C gives it.
+#[cfg(not(windows))]
+fn show_one(name: &str) -> String {
+    if cfg!(target_os = "macos") { format!("frame variable {name}") } else { format!("print {name}") }
+}
+
+/// The command that puts a value in a place of the program's memory.
+#[cfg(not(windows))]
+fn put(place: &str, value: &str) -> String {
+    if cfg!(target_os = "macos") { format!("expr {place} = {value}") } else { format!("set var {place} = {value}") }
+}
+
+/// The command that writes a line of its own, to tell the parts of a session apart.
+#[cfg(not(windows))]
+fn mark(text: &str) -> String {
+    if cfg!(target_os = "macos") { format!("script print(\"{text}\")") } else { format!("python print(\"{text}\")") }
+}
+
+/// What the debugger wrote between the line `from` and the line `to`, which `mark` wrote.
+#[cfg(not(windows))]
+fn between<'a>(said: &'a str, from: &str, to: &str) -> &'a str {
+    let start = said.find(&format!("\n{from}\n")).unwrap_or_else(|| panic!("no line `{from}`:\n{said}"));
+    let rest = &said[start + from.len() + 2..];
+    let end = rest.find(&format!("\n{to}\n")).unwrap_or_else(|| panic!("no line `{to}`:\n{said}"));
+    // lldb writes each command before what it answers: the last line is the command that wrote `to`.
+    let part = &rest[..end];
+    match part.rfind('\n') {
+        Some(last) if part[last + 1..].starts_with("(lldb) ") => &part[..last],
+        _ => part,
+    }
+}
+
+/// No formatter failed: neither debugger wrote what Python writes of an error.
+#[cfg(not(windows))]
+#[track_caller]
+fn none_failed(said: &str) {
+    for sign in ["Traceback", "Python Exception", "Error while executing Python"] {
+        assert!(!said.contains(sign), "a formatter failed ({sign}):\n{said}");
+    }
+}
+
+#[test]
+#[cfg(not(windows))]
+fn the_formatters_show_the_values_of_sg() {
+    if !debugger_there() {
+        return;
+    }
+    let dir = written_as("values", VALUES);
+    let program = built(&dir, "prog", &[]);
+    let code = emitted(&dir);
+    let lldb = cfg!(target_os = "macos");
+    let in_measure = line_with(VALUES, "if missing is null");
+    let in_main = line_with(VALUES, "print(size + (int)args.length())");
+    // gdb lists the parameters and the variables with two commands, lldb with one.
+    let all = if lldb { vec!["frame variable"] } else { vec!["info args", "info locals"] };
+    let (owner, letter, one) = (c_name(&code, "main", "owner"), c_name(&code, "main", "letter"), c_name(&code, "main", "one"));
+    let raw = if lldb { format!("frame variable --raw {one}") } else { format!("print /r {one}") };
+    let (rc, as_char, lent, stop) = (format!("sg-rc {owner}"), format!("sg-char {letter}"), mark("lent"), mark("main"));
+    let mut commands = all.clone();
+    commands.extend([lent.as_str(), "continue", stop.as_str()]);
+    commands.extend(all.iter().copied());
+    let (filtered, counts, character, as_c, end) = (mark("filtered"), mark("counts"), mark("character"), mark("as the C has it"), mark("end"));
+    commands.extend([filtered.as_str(), "sg-locals", counts.as_str(), rc.as_str(), character.as_str(), as_char.as_str(), as_c.as_str(), raw.as_str(), end.as_str()]);
+    let said = session(&program, true, true, &[place("main.sg", in_measure), place("main.sg", in_main)], &commands);
+    none_failed(&said);
+
+    // In `measure`: what is lent. A text is lent as a look at it, a list as a pointer to it,
+    // which lldb writes before what it points at; a text that may be missing, and is, is `null`.
+    let lent = &said[..said.find("\nlent\n").unwrap_or_else(|| panic!("the first stop was not met:\n{said}"))];
+    shown_as(lent, "text", "\"merhaba dünya\"", "\"merhaba dünya\"");
+    shown_as(lent, "missing", "null", "null");
+    shown_as(lent, "window", "len=3 { [0] = 2 [1] = 4 [2] = 6 }", "len=3 = {2, 4, 6}");
+    let items = value_of(lent, "items");
+    assert!(items.contains("len=1000 cap=1024"), "the list that is lent:\n{items}");
+
+    // In `main`: a variable of every type.
+    let main = between(&said, "main", "filtered");
+    // Text: empty, not ASCII, with what a text of SG escapes, and grown at run time.
+    shown_as(main, "empty", "\"\"", "\"\"");
+    shown_as(main, "word", "\"merhaba dünya\"", "\"merhaba dünya\"");
+    shown_as(main, "quotes", r#""a \"b\"\n\tc\\""#, r#""a \"b\"\n\tc\\""#);
+    shown_as(main, "grown", "\"abc\"", "\"abc\"");
+    // Lists: empty, of one item, of a thousand (each debugger writes as many as its own limit
+    // says), of lists of text, of characters.
+    shown_as(main, "none", if lldb { "len=0 cap=0 {}" } else { "len=0 cap=0" }, "len=0 cap=0");
+    shown_as(main, "one", "len=1 cap=4 { [0] = 7 }", "len=1 cap=4 = {7}");
+    let many = value_of(main, "many");
+    let first = if lldb { " = len=1000 cap=1024 { [0] = 0 [1] = 2 [2] = 4 " } else { " = len=1000 cap=1024 = {0, 2, 4, " };
+    assert!(many.contains(first), "the list of a thousand:\n{many}");
+    shown_as(
+        main,
+        "nested",
+        "len=2 cap=4 { [0] = len=2 cap=4 { [0] = \"a\" [1] = \"bç\" } [1] = len=0 cap=0 {} }",
+        "len=2 cap=4 = {len=2 cap=4 = {\"a\", \"bç\"}, len=0 cap=0}",
+    );
+    shown_as(main, "letters", "len=2 cap=4 { [0] = U+0061 U'a' [1] = U+015F U'ş' }", "len=2 cap=4 = {97 U'a', 351 U'ş'}");
+    shown_as(main, "array", "len=3 { [0] = 10 [1] = 20 [2] = 30 }", "len=3 = {10, 20, 30}");
+    // A map: each value under its key, in the order they were added. A set: its keys.
+    shown_as(
+        main,
+        "ages",
+        "len=2 { [\"ada\"] = len=2 cap=4 { [0] = 1 [1] = 2 } [\"grace\"] = len=0 cap=0 {} }",
+        "len=2 = {[\"ada\"] = len=2 cap=4 = {1, 2}, [\"grace\"] = len=0 cap=0}",
+    );
+    shown_as(main, "noAges", if lldb { "len=0 {}" } else { "len=0" }, "len=0");
+    shown_as(main, "seen", "len=3 { [0] = 3 [1] = 1 [2] = 2 }", "len=3 = {3, 1, 2}");
+    // Optional values: `null`, or the value as it is shown by itself.
+    shown_as(main, "missing", "null", "null");
+    shown_as(main, "found", "5", "5");
+    shown_as(main, "initial", "'ç'", "'ç'");
+    shown_as(main, "spot", "{ x = 1 y = 2 }", "{x = 1, y = 2}");
+    shown_as(main, "nowhere", "null", "null");
+    shown_as(main, "maybe", "\"yes\"", "\"yes\"");
+    // A struct: its fields by the names SG gives them.
+    shown_as(
+        main,
+        "team",
+        "{ name = \"core\" members = len=1 cap=4 { [0] = \"ada\" } }",
+        "{name = \"core\", members = len=1 cap=4 = {\"ada\"}}",
+    );
+    // An enum: the number of its variant and what that variant carries; `moved` where its
+    // value was taken.
+    shown_as(main, "shape", "tag 2 { text = \"hi\" at = (x = 3, y = 4) }", "tag 2 = {text = \"hi\", at = {x = 3, y = 4}}");
+    shown_as(main, "circle", "tag 1 { radius = 9 }", "tag 1 = {radius = 9}");
+    shown_as(main, "blank", "tag 0", "tag 0");
+    shown_as(main, "gone", "moved", "moved");
+    // A `Result`.
+    shown_as(main, "good", "Ok(4)", "Ok(4)");
+    shown_as(main, "bad", "Error(\"odd\")", "Error(\"odd\")");
+    shown_as(main, "fine", "Ok", "Ok");
+    // A `char` by itself is a number, as a `uint` is: the C gives both one type.
+    shown_as(main, "letter", "351", "351");
+
+    // `sg-locals`: the parameter and the variables, each as it was shown above, without what
+    // the C computes on the way, which the debugger's own command lists among them.
+    let filtered = between(&said, "filtered", "counts");
+    assert!(main.contains("sg_t"), "the debugger's own command shows no temporary, so the filter is not tried:\n{main}");
+    assert!(!filtered.contains("sg_t"), "`sg-locals` shows a temporary:\n{filtered}");
+    // The `i` of the loop above is of a block the program has left.
+    assert!(!filtered.contains("v_i_") && !filtered.contains("out of scope"), "`sg-locals` shows a variable of another block:\n{filtered}");
+    for variable in ["args", "word", "many", "ages", "shape", "size"] {
+        assert_eq!(value_of(filtered, variable), value_of(main, variable), "`{variable}` under `sg-locals`");
+    }
+
+    // The two other commands, and a value as the C has it.
+    assert_eq!(between(&said, "counts", "character").lines().last(), Some("owners=2 weak=0"), "{said}");
+    assert_eq!(between(&said, "character", "as the C has it").lines().last(), Some("'ş' U+015F"), "{said}");
+    let as_c = between(&said, "as the C has it", "end");
+    assert!(as_c.contains("ptr = 0x") && as_c.contains("len = 1") && as_c.contains("cap = 4"), "the list as the C has it:\n{as_c}");
+
+    // gdb in a terminal that takes only ASCII: the other letters are written as SG escapes them.
+    if !lldb {
+        let word = c_name(&code, "main", "word");
+        let said = session(&program, true, false, &[place("main.sg", in_main)], &[&show_one(&word)]);
+        none_failed(&said);
+        assert!(said.contains(r#" = "merhaba d\u{fc}nya""#), "the text in a terminal of ASCII:\n{said}");
+    }
+}
+
+#[test]
+#[cfg(not(windows))]
+fn the_formatters_stand_what_means_nothing() {
+    if !debugger_there() {
+        return;
+    }
+    let dir = written_as("hard", HARD);
+    let program = built(&dir, "prog", &[]);
+    let code = emitted(&dir);
+    let lldb = cfg!(target_os = "macos");
+    let all = if lldb { vec!["frame variable"] } else { vec!["info args", "info locals"] };
+    let name = |name: &str| c_name(&code, "main", name);
+    let (big, longs, table, word, letters, marks, shape, bad) = (name("big"), name("longs"), name("table"), name("word"), name("letters"), name("marks"), name("shape"), name("bad"));
+    let limit = |limit: &str, to: usize| if lldb { format!("script sg_lldb.MAX_{} = {to}", limit.to_uppercase()) } else { format!("set sg-max-{limit} {to}") };
+    // Each step: a line that names it, what is put into the program's memory, and the value shown.
+    let steps: Vec<(&str, String, &String)> = vec![
+        ("a length beyond memory", put(&format!("{longs}.len"), "1LL << 60"), &longs),
+        ("a length below zero", put(&format!("{longs}.len"), "-5"), &longs),
+        ("a text nowhere", put(&format!("{big}.ptr"), "(uint8_t*)8"), &big),
+        ("an enum moved out", put(&format!("{shape}.tag"), "255"), &shape),
+        ("a map without entries", put(&format!("{table}.entries"), "0"), &table),
+        ("a tag of no variant", put(&format!("{bad}.tag"), "9"), &bad),
+        ("a length beyond the room", put(&format!("{marks}.len"), "2000000000"), &marks),
+        ("two children", limit("children", 2), &letters),
+        ("ten bytes", limit("text", 10), &word),
+    ];
+    let mut commands: Vec<String> = all.iter().map(|each| each.to_string()).collect();
+    commands.extend([mark("unset"), "continue".to_string()]);
+    commands.extend(all.iter().map(|each| each.to_string()));
+    commands.extend([mark("lent"), put("v_items", "0"), show_one("v_items"), mark("null"), "continue".to_string(), mark("main")]);
+    commands.extend(all.iter().map(|each| each.to_string()));
+    for (step, change, shown) in &steps {
+        commands.extend([mark(step), change.clone(), show_one(shown)]);
+    }
+    commands.push(mark("end"));
+    let commands: Vec<&str> = commands.iter().map(String::as_str).collect();
+    let breaks = [place("main.sg", line_with(HARD, "var early = seed")), place("main.sg", line_with(HARD, "return size")), place("main.sg", line_with(HARD, "print(size + (int)table.length()"))];
+    let start = std::time::Instant::now();
+    let said = session(&program, true, true, &breaks, &commands);
+    let took = start.elapsed();
+    none_failed(&said);
+    // Every command was reached: nothing a variable held stopped the debugger or made it wait.
+    assert!(said.contains("\nend\n"), "the session did not reach its end:\n{said}");
+    assert!(took < std::time::Duration::from_secs(120), "the session took {took:?}");
+
+    // On the first line of `later` no variable has its value yet: each is shown, as what it
+    // happens to hold or as `<invalid>`.
+    let unset = &said[..said.find("\nunset\n").unwrap()];
+    for variable in ["text", "items", "names", "shape", "maybe", "verdict", "array", "window"] {
+        let shown = value_of(unset, variable);
+        assert!(shown.len() < 20_000, "`{variable}` before it has a value is shown in {} bytes", shown.len());
+    }
+
+    // In `measure`: a text of 100 MB is shown by its first bytes and its length, a list of a
+    // million items by as many as the debugger's own limit; a pointer to no list is `null`.
+    let lent = between(&said, "unset", "lent");
+    let text = value_of(lent, "text");
+    assert!(text.ends_with("\"... len=104857600") && text.contains("= \"şşşşşşşş") && text.len() < 1000, "the text of 100 MB:\n{text}");
+    assert!(value_of(lent, "items").contains("len=1000000 cap=1048576"), "the list of a million:\n{lent}");
+    let null = between(&said, "lent", "null");
+    assert!(null.trim_end().ends_with(if lldb { "v_items = NULL" } else { " = null" }), "a pointer to no list:\n{null}");
+
+    // In `main`: the same, and a map of a million entries.
+    let main = between(&said, "main", steps[0].0);
+    let shown = value_of(main, "big");
+    assert!(shown.ends_with("\"... len=104857600") && shown.len() < 1000, "the text of 100 MB:\n{shown}");
+    let shown = value_of(main, "longs");
+    assert!(shown.contains(" = len=1000000 cap=1048576 ") && shown.len() < 20_000, "the list of a million:\n{shown}");
+    let shown = value_of(main, "table");
+    assert!(shown.contains(" = len=1000000 ") && shown.contains(if lldb { "[0] = 0 [1] = 2 [2] = 4 " } else { "{[0] = 0, [1] = 2, [2] = 4, " }) && shown.len() < 20_000, "the map of a million:\n{shown}");
+
+    // What cannot be is said to be invalid, and what was moved out to be moved.
+    let after = |step: usize| between(&said, steps[step].0, steps.get(step + 1).map_or("end", |next| next.0)).trim_end().to_string();
+    for step in [0, 1, 2, 4, 5, 6] {
+        let shown = after(step);
+        let invalid = if lldb && step != 2 && step != 5 { " = <invalid> {}" } else { " = <invalid>" };
+        assert!(shown.ends_with(invalid), "{}:\n{shown}", steps[step].0);
+    }
+    assert!(after(3).ends_with(" = moved"), "an enum moved out:\n{}", after(3));
+    // The limits a session sets: two of three characters, and ten bytes of a text, which end
+    // in the middle of its `ü`, so nine are shown.
+    let two = after(7);
+    assert!(two.contains("U'a'") && two.contains("U'ş'") && !two.contains("U'\\n'"), "two children:\n{two}");
+    assert!(after(8).ends_with(" = \"merhaba d\"... len=14"), "ten bytes:\n{}", after(8));
 }
