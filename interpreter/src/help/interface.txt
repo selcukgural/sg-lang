@@ -30,7 +30,7 @@ SYNOPSIS
 
      Comparable
             <, >, sort, binarySearch; always your own int compare(read this,
-            read T other)
+            read T other); another order is a function given to sortBy
 
      Disposable
             your void dispose(ref this) runs where the last owner ends

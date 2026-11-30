@@ -1,0 +1,16 @@
+// `sortBy` lends the items to the function it is given: one that takes them by value is not
+// the function it calls.
+struct P {
+    string name
+    int age
+}
+
+int byAge(P a, P b) {
+    return a.age.compare(b.age)
+}
+
+void main() {
+    var ps = List<P>()
+    ps.sortBy(byAge)
+    print(ps.length())
+}

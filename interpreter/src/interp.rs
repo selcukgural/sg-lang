@@ -2518,6 +2518,25 @@ fn fresh(value: &Value) -> Value {
     }
 }
 
+/// The named function an order is taken from (2438-2440), and whether each of the two it is
+/// given is lent: an item that is not a borrow itself, a key it takes as `read`.
+struct By<'a> {
+    func: &'a Func,
+    lend: [bool; 2],
+}
+
+/// The type of the items of a list, an array or a slice, behind borrows and pointers.
+fn items_in(ty: &Ty) -> Option<&Ty> {
+    let mut ty = ty.strip_borrow();
+    loop {
+        match ty {
+            Ty::Ptr(inner) | Ty::Shared(inner, _) | Ty::Locked(inner) => ty = inner.strip_borrow(),
+            Ty::List(item) | Ty::Array(item, _) | Ty::Slice(item) => return Some(item),
+            _ => return None,
+        }
+    }
+}
+
 /// A list, an array or a slice as the cells of its items; text as its bytes, which a slice
 /// only reads.
 fn cells_of(value: &Value) -> Rc<Vec<Cell>> {
@@ -7086,7 +7105,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                 // `Data.length()` of a const array of 64 MB is not a copy of it first (#45).
                 let looks = matches!(name.as_str(), "length" | "get") && matches!(recv.ty.strip_borrow(), Ty::Array(..));
                 let recv_expr = recv;
-                let recv = match (recv.is_place() && (looks || matches!(name.as_str(), "sort" | "reverse" | "copyFrom"))) || (looks && matches!(recv.kind, ExprKind::Const(_))) {
+                let recv = match (recv.is_place() && (looks || matches!(name.as_str(), "sort" | "sortBy" | "reverse" | "copyFrom"))) || (looks && matches!(recv.kind, ExprKind::Const(_))) {
                     true => owned(self.place(recv, frame)?.borrow().clone()),
                     false => owned(self.expr(recv, frame)?),
                 };
@@ -7111,6 +7130,16 @@ impl<'a, 'e> Interp<'a, 'e> {
                     values.push(strip(self.expr(arg, frame)?));
                 }
                 self.change_reserved(mark..lent)?;
+                // The order of a named function (2438-2440), on a list, an array or a slice.
+                if matches!(name.as_str(), "sortBy" | "binarySearchBy" | "lowerBoundBy" | "upperBoundBy") {
+                    let func = &args[args.len() - 1];
+                    let (Ty::Func(params, _), Some(item)) = (func.ty.strip_borrow(), items_in(&recv_expr.ty)) else {
+                        unreachable!("the checker gives these a function and items")
+                    };
+                    let Value::Func(target) = &values[values.len() - 1] else { unreachable!("a function value") };
+                    let by = By { func: self.funcs[&**target], lend: [params[0] != *item, matches!(params[1], Ty::Read(_))] };
+                    return self.by_method(recv, name, values, &by, expr.span);
+                }
                 // The items given are read before any is written over, as C's `memmove`.
                 if name == "copyFrom" {
                     let into = cells_of(&recv);
@@ -8212,6 +8241,70 @@ impl<'a, 'e> Interp<'a, 'e> {
         }
     }
 
+    /// What the function of `sortBy` or of a search by a function (2438-2440) says of an item
+    /// and a second item or the key: each is lent where the function takes it as `read`.
+    fn by_order(&mut self, by: &By<'a>, item: &Value, other: &Value, span: Span) -> Res<std::cmp::Ordering> {
+        let given = |value: &Value, lend: bool| if lend { Value::Borrow(cell(value.clone())) } else { value.clone() };
+        let args = vec![given(item, by.lend[0]), given(other, by.lend[1])];
+        match strip(self.call(by.func, None, args, span)?) {
+            Value::Int(_, result) => Ok(result.cmp(&0)),
+            _ => unreachable!("the checker has the function give an `int`"),
+        }
+    }
+
+    /// `sortBy(f)` and `binarySearchBy`, `lowerBoundBy` and `upperBoundBy` of `(key, f)` on a
+    /// list, an array or a slice: the same steps as `sort` and the searches, each comparison the
+    /// function's.
+    fn by_method(&mut self, recv: Value, name: &str, values: Vec<Value>, by: &By<'a>, span: Span) -> Res<Value> {
+        if name == "sortBy" {
+            match &recv {
+                Value::List(items) => {
+                    let sorted = self.sorted_by(items.borrow().clone(), Some(by), span)?;
+                    *items.borrow_mut() = sorted;
+                }
+                // An array or a slice keeps its cells, which are those of its owner; the
+                // values move between them.
+                _ => {
+                    let cells = cells_of(&recv);
+                    let order = self.sorted_by((*cells).clone(), Some(by), span)?;
+                    let moved: Vec<Value> = order.iter().map(|item| item.borrow().clone()).collect();
+                    for (item, value) in cells.iter().zip(moved) {
+                        *item.borrow_mut() = value;
+                    }
+                }
+            }
+            return Ok(Value::Void);
+        }
+        let key = &values[0];
+        let items = cells_of(&recv);
+        let (mut low, mut count) = (0, items.len());
+        while count > 0 {
+            let half = count / 2;
+            let item = items[low + half].borrow().clone();
+            let ordering = self.by_order(by, &item, key, span)?;
+            let before = match name {
+                "upperBoundBy" => ordering.is_le(),
+                _ => ordering.is_lt(),
+            };
+            if before {
+                low += half + 1;
+                count -= half + 1;
+            } else {
+                count = half;
+            }
+        }
+        if name != "binarySearchBy" {
+            return Ok(Value::Int(IntTy::Nint, low as i128));
+        }
+        if let Some(item) = items.get(low) {
+            let item = item.borrow().clone();
+            if self.by_order(by, &item, key, span)?.is_eq() {
+                return Ok(Value::Int(IntTy::Nint, low as i128));
+            }
+        }
+        Ok(Value::Null)
+    }
+
     /// The cells of the items in order; equal items keep the order they had. The items are
     /// taken out while they are compared, so that a `compare` that fails leaves through here.
     ///
@@ -8221,6 +8314,11 @@ impl<'a, 'e> Interp<'a, 'e> {
     /// merged two by two, two already in order only copied. A `compare` that does not put the
     /// items in one order gives the same items in the same places in both, and nothing panics.
     fn sorted(&mut self, cells: Vec<Cell>, span: Span) -> Res<Vec<Cell>> {
+        self.sorted_by(cells, None, span)
+    }
+
+    /// The same, in the order of a named function (`sortBy`) where one is given.
+    fn sorted_by(&mut self, cells: Vec<Cell>, by: Option<&By<'a>>, span: Span) -> Res<Vec<Cell>> {
         const RUN: usize = 32;
         let count = cells.len();
         let mut from = cells;
@@ -8229,7 +8327,11 @@ impl<'a, 'e> Interp<'a, 'e> {
         }
         let less = |this: &mut Self, from: &[Cell], x: usize, y: usize| -> Res<bool> {
             let (a, b) = (from[x].borrow().clone(), from[y].borrow().clone());
-            Ok(this.compare(&a, &b, span)? == std::cmp::Ordering::Less)
+            let order = match by {
+                Some(by) => this.by_order(by, &a, &b, span)?,
+                None => this.compare(&a, &b, span)?,
+            };
+            Ok(order == std::cmp::Ordering::Less)
         };
         let mut bounds = Vec::new();
         let mut start = 0;

@@ -1,0 +1,6 @@
+error: `sortBy` puts the items in order with a `Func<int, int, int>`, and this is a `Func<int, int, bool>`
+  below zero when `a` comes first, zero when the two are equal, above zero when `b` does
+  --> error_sort_by_not_int.sg:8:15
+ 8 |     xs.sortBy(less)
+   |               ^^^^
+  hint: a function of the program, written `int name(int a, int b)`, for the items of an `int[3]`

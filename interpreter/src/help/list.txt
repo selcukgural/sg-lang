@@ -26,6 +26,9 @@ SYNOPSIS
      List<read T>
             a list of borrows, which copies nothing
 
+     xs.sort(), xs.sortBy(f)
+            puts the items in order: their own, or that of a function you name
+
 DESCRIPTION
      A List<T> owns its items, one after another in one block of memory, and
      takes a bigger block when it grows. When the list ends, its items end
@@ -101,6 +104,31 @@ EXAMPLES
          false
          8
          [1, 3, 5]
+
+   Sort in an order of your own
+         int byLength(read string a, read string b) {
+             return a.length().compare(b.length())
+         }
+
+         int down(int a, int b) {
+             return b.compare(a)
+         }
+
+         void main() {
+             var words = List<string> { "pear", "fig", "banana" }
+             words.sortBy(byLength)
+             print(words)
+             var xs = List<int> { 5, 3, 8, 1 }
+             xs.sortBy(down)
+             print(xs)
+         }
+
+         ["fig", "pear", "banana"]
+         [8, 5, 3, 1]
+
+     The function gives below zero when its first item comes first. An item
+     that is copied, like an int, is given as it is; any other is lent, read
+     string.
 
    A list of borrows
          struct Order {

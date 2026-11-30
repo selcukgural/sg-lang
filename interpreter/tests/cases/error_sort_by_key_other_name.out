@@ -1,0 +1,5 @@
+error: `List<P>` has no method `sort_by_key`
+  --> error_sort_by_key_other_name.sg:12:8
+ 12 |     ps.sort_by_key(age)
+    |        ^^^^^^^^^^^
+  hint: `sortBy` with a function that compares two items by the key: `return a.key.compare(b.key)`

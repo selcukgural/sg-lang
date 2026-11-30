@@ -17,7 +17,7 @@ learn: ../docs/learn/book/05-structs-and-enums.md#built-in-interfaces
 | `Formattable` | `print` and `$"{value}"` write it; your own `void format(read this, ref Formatter f)` |
 | `Equatable` | `==`, `!=`, `contains` and `indexOf`; your own `bool equals(read this, read T other)` |
 | `Hashable` | a key of a `HashMap`, an item of a `HashSet`; the type is `Equatable` too |
-| `Comparable` | `<`, `>`, `sort`, `binarySearch`; always your own `int compare(read this, read T other)` |
+| `Comparable` | `<`, `>`, `sort`, `binarySearch`; always your own `int compare(read this, read T other)`; another order is a function given to `sortBy` |
 | `Disposable` | your `void dispose(ref this)` runs where the last owner ends |
 | `Closable` | your `Result<void, E> close(this)` must be called before the value ends |
 | `unsafe Sendable` | the writer's promise that a struct with raw pointers may go to another task: see `unsafe` |

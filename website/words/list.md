@@ -20,6 +20,7 @@ library: ../docs/library/collections.md#listt
 | `for x in xs` | each item in turn |
 | `read T[]`, `ref T[]` | a function that takes any list or array |
 | `List<read T>` | a list of borrows, which copies nothing |
+| `xs.sort()`, `xs.sortBy(f)` | puts the items in order: their own, or that of a function you name |
 
 ## What it means
 
@@ -116,6 +117,35 @@ false
 8
 [1, 3, 5]
 ```
+
+### Sort in an order of your own
+
+```sg
+int byLength(read string a, read string b) {
+    return a.length().compare(b.length())
+}
+
+int down(int a, int b) {
+    return b.compare(a)
+}
+
+void main() {
+    var words = List<string> { "pear", "fig", "banana" }
+    words.sortBy(byLength)
+    print(words)
+    var xs = List<int> { 5, 3, 8, 1 }
+    xs.sortBy(down)
+    print(xs)
+}
+```
+
+```text
+["fig", "pear", "banana"]
+[8, 5, 3, 1]
+```
+
+The function gives below zero when its first item comes first. An item that is copied, like an `int`, is given
+as it is; any other is lent, `read string`.
 
 ### A list of borrows
 

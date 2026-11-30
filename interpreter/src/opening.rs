@@ -125,7 +125,7 @@ fn key_of(expr: &Expr) -> Option<String> {
 
 /// The methods of the built-in types that change their receiver.
 pub(crate) fn changes(name: &str) -> bool {
-    matches!(name, "add" | "addAll" | "clear" | "removeLast" | "reverse" | "remove" | "getOrAdd" | "sort" | "copyFrom" | "write" | "next")
+    matches!(name, "add" | "addAll" | "clear" | "removeLast" | "reverse" | "remove" | "getOrAdd" | "sort" | "sortBy" | "copyFrom" | "write" | "next")
 }
 
 /// Whether a pattern gives names.
@@ -562,7 +562,8 @@ impl Opener<'_> {
                     // `.clone()` of a `shared` value is one more owner: nothing is reached.
                     Callee::Plain if name == "clone" && matches!(recv.ty.strip_borrow(), Ty::Shared(..)) => (Use::Value, false),
                     Callee::Plain if changes(name) => {
-                        let simple = args.is_empty() || matches!(name.as_str(), "write" | "sort" | "reverse");
+                        // The function `sortBy` is given is a name, which lends nothing.
+                        let simple = args.is_empty() || matches!(name.as_str(), "write" | "sort" | "sortBy" | "reverse");
                         (if simple { Use::LendChange } else { Use::Reserve }, true)
                     }
                     Callee::Plain => (Use::Lend, true),
