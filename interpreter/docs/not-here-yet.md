@@ -47,8 +47,9 @@
   declared, since the parser and the reading of the declarations stop at the first (the bodies tell one each,
   2477); inside a body only its first mistake; a `lock` or an async function that waits, and a static that needs
   itself, told only once every body is right; what is shown over the `write` of a `Formatter`, a constant of
-  the language (`int.MaxValue`) and a member of a socket or of `Memory`, whose pages have no table of them; the
-  places a name is used and renaming; and completion as you
+  the language (`int.MaxValue`) and a member of a socket or of `Memory`, whose pages have no table of them; a
+  rename while the program has a mistake, and of a name the index does not know of (a loop's label, a borrow
+  source that is not a parameter), which the check after the edits refuses; and completion as you
   type, which needs a parser that goes on after an error (part 4). Four hints have a fix so far; the others are
   shown as text and get theirs one by one. Not published to the Marketplace or Open VSX: that comes with the
   preview. A panic of the checker is caught and shown as one error, but no program is known that makes one, so

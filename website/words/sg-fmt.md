@@ -104,7 +104,8 @@ capitals is written as a word, `IoError` and `fromUtf8`, and `NaN` alone keeps i
 the rule `sg fmt` does not look at, since names such as `pointXYZ` keep it.
 
 `sg fmt` never renames: a name is used in other files and other programs, so it says only what the name would
-be. `sg fmt` alone tells of the names and still lays the files out, and they do not change its exit code;
+be. In an editor, `sg lsp` offers a quick fix that renames such a name everywhere the program writes it, or every
+such name of the file or the program, and makes it only when the program still checks with the new names. `sg fmt` alone tells of the names and still lays the files out, and they do not change its exit code;
 `sg fmt --check` ends with 1 for them, so a check in CI holds a program to the rule. The rule cannot be turned
 off in `sg.format`. The names of an `extern` block, and the name of a function marked `export`, are C's and are
 not looked at; the parameters of an exported function are. The compiler does not look at names at all: a

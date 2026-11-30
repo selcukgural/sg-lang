@@ -51,6 +51,15 @@ fields, variants and methods inside it. A file of a package opened alone is chec
 other files of the package. The extension has no code for these: the server says it serves
 them, and VS Code asks.
 
+Find All References (Shift+F12) lists every place a name is used, and the places in the file are
+marked when the cursor is on it. Rename Symbol (F2) renames a name everywhere the program writes
+it, in files that are not open too: the server checks the program again with the new name, and
+VS Code gets the edits only when nothing is wrong and every name means what it meant; otherwise it
+shows why. A name of the language, of a package of the cache or one C knows, a module and a
+program with a mistake are not renamed. A name written against the naming rule has a quick fix
+(Ctrl+., Cmd+. on a Mac) that renames it as the rule writes it, and one that renames every such
+name of the file or of the program.
+
 ## Laying out a file
 
 The extension is the formatter of `.sg` files: Format Document (Shift+Alt+F, Shift+Option+F on a

@@ -1,7 +1,7 @@
 ---
 name: sg lsp
 kind: command
-summary: The language server an editor starts: the mistakes of a program as you type, fixes applied with one click, what the name under the cursor is and where it is declared, the outline of a file, and the file laid out as sg fmt lays it out.
+summary: The language server an editor starts: the mistakes of a program as you type, fixes applied with one click, what the name under the cursor is and where it is declared, the places it is used and renaming it, the outline of a file, and the file laid out as sg fmt lays it out.
 see: sg, sg help, sg fmt, sg emit-c, sg test, use
 learn: ../docs/learn/book/14-building.md#the-editor
 ---
@@ -71,12 +71,31 @@ The editor can ask for the outline of a file: what it declares outside every bod
 each from its first word to its last character, each type with its fields, variants and methods inside it.
 VS Code shows it as the Outline view and the breadcrumbs.
 
+The editor can ask for every place the name under the cursor is written with the meaning it has there: in each
+file of the program, open or not, of its modules and packages, and in the language's own module; the declaration
+is one of them unless the editor leaves it out. It can ask for those of the file alone, which it marks while the
+cursor is on the name.
+
+A name the program declares can be renamed: the server gives the edits of every place the program writes it, in
+the files of the program and of its `local` packages, open or not. It checks the program again with the edits
+made, and gives them only when nothing is wrong and every name of those files means what it meant; otherwise
+the editor is told why, and nothing changes. So a new name that another name already has where it is used is
+refused: `` `places` is already declared in this scope ``. A rename is made only from a check of the texts the
+editor has now that found nothing wrong. A name of the language's own module or of a package of the cache, a
+module, a word of the language, `this`, `_`, `main`, a name C knows (of an `extern` block, or a function written
+`export`) and a method the language calls by its name (`format`, `equals`, `hash`, `compare`, `clone`,
+`dispose`, `close`, `create`) are not renamed, and no method is renamed to one of those. A name written against
+the naming rule has a quick fix that renames it as the rule writes it, everywhere the program writes it; and
+when the file or the program has more such names, one that renames all of them, leaving out each whose new name
+is taken. An editor that asks for the edit of an action only once it is chosen (`codeAction/resolve`) gets it
+then; another gets each with the action, and no action whose rename cannot be made.
+
 These are answered from the last check, so they are there while a function has a mistake: each body is read as
 far as its first, and what stands before it is known. While the syntax or a declaration is wrong, the check
 tells of that and learns nothing more; a name is then answered from the last check that did, at the place it
 has now, where its text and the letter on each side of it are as they were, and not answered where it touches
-what has changed. There is no completion and no renaming yet: such a request gets the error `-32601` and its
-name.
+what has changed. The places of a name are answered so too; a rename is not. There is no completion yet: such a
+request gets the error `-32601` and its name.
 
 The editor can ask for a file to be laid out, the whole of it or the lines picked, and the server answers with
 what `sg fmt` would write, with the settings of the `sg.format` above the file: an edit for each run of lines
@@ -95,8 +114,9 @@ program's file, with the place in the package as a link.
 
 It says it counts the columns of a line in UTF-16, as the protocol does by default; that each change sends the
 whole text; that it wants to know when a file is opened, closed and saved; that it gives quick fixes; that
-it lays out a file and lines of one; and that it tells what a name is, where it is declared and where its type
-is. A
+it lays out a file and lines of one, and makes the edit of a quick fix when it is chosen; that it tells what a
+name is, where it is declared and where its type is; and that it finds the places of a name, marks them, and
+renames it, telling first what is renamed. A
 header line takes at most 8 KB and a message at most 64 MB; a `Content-Length` past that, or one too long for a
 number, is told as a message too large. The exit code is 0 when the editor asked to
 `shutdown` and then to `exit`, and 1 when the input ends before that or a message cannot be read, which is
@@ -169,8 +189,8 @@ done < "$1"
 $ cd talk
 $ sh frame.sh session.txt | sg lsp > replies.txt; echo $?
 0
-$ grep -o '"capabilities":{[^}]*{[^}]*}[^}]*{[^}]*}[^}]*}' replies.txt
-"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1,"save":true},"codeActionProvider":{"codeActionKinds":["quickfix"]},"documentFormattingProvider":true,"documentRangeFormattingProvider":true,"hoverProvider":true,"definitionProvider":true,"typeDefinitionProvider":true,"documentSymbolProvider":true}
+$ grep -o '"capabilities":{[^}]*{[^}]*}[^}]*{[^}]*}[^}]*{[^}]*}}' replies.txt
+"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1,"save":true},"codeActionProvider":{"codeActionKinds":["quickfix"],"resolveProvider":true},"documentFormattingProvider":true,"documentRangeFormattingProvider":true,"hoverProvider":true,"definitionProvider":true,"typeDefinitionProvider":true,"documentSymbolProvider":true,"referencesProvider":true,"documentHighlightProvider":true,"renameProvider":{"prepareProvider":true}}
 $ tr -d '\r' < replies.txt | sed 's/Content-Length: [0-9]*$//' | grep . | grep -v '"id":1,'
 {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///home/ada/seats/main.sg","diagnostics":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"severity":1,"source":"sg","message":"expected `int`, found `long`\nhint: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build"}]}}
 {"jsonrpc":"2.0","id":2,"result":[{"title":"sg: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build","kind":"quickfix","diagnostics":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"severity":1,"source":"sg","message":"expected `int`, found `long`\nhint: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build"}],"isPreferred":true,"edit":{"changes":{"file:///home/ada/seats/main.sg":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"newText":"(int)seats"}]}}}]}
@@ -226,11 +246,44 @@ the first line. At column 16 the cursor is on `seats`, a variable of `int`: the 
 where the type of `seats` is declared (`typeDefinition`), the server answers `null`: `int` is the language's
 own, and has no file to go to.
 
+### Renaming a name
+
+```text title="talk/rename.txt"
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg","languageId":"sg","version":1,"text":"int half(int value) {\n    return value / 2\n}\n\nvoid main() {\n    int seats = 120\n    int places = 3\n    print(half(seats) + places)\n}\n"}}}
+
+{"jsonrpc":"2.0","id":2,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"},"position":{"line":7,"character":16},"context":{"includeDeclaration":true}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"},"position":{"line":7,"character":16},"newName":"places"}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"},"position":{"line":7,"character":16},"newName":"guests"}}
+{"jsonrpc":"2.0","id":5,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"},"position":{"line":7,"character":4},"newName":"show"}}
+
+{"jsonrpc":"2.0","id":6,"method":"shutdown"}
+{"jsonrpc":"2.0","method":"exit"}
+```
+
+```text
+$ cd talk
+$ sh frame.sh rename.txt | sg lsp | tr -d '\r' | sed 's/Content-Length: [0-9]*$//' | grep . | grep -v '"id":1,'
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///home/ada/seats/main.sg","diagnostics":[]}}
+{"jsonrpc":"2.0","id":2,"result":[{"uri":"file:///home/ada/seats/main.sg","range":{"start":{"line":5,"character":8},"end":{"line":5,"character":13}}},{"uri":"file:///home/ada/seats/main.sg","range":{"start":{"line":7,"character":15},"end":{"line":7,"character":20}}}]}
+{"jsonrpc":"2.0","id":3,"error":{"code":-32803,"message":"after the rename the program would not check: `places` is already declared in this scope (/home/ada/seats/main.sg:7)"}}
+{"jsonrpc":"2.0","id":4,"result":{"changes":{"file:///home/ada/seats/main.sg":[{"range":{"start":{"line":5,"character":8},"end":{"line":5,"character":13}},"newText":"guests"},{"range":{"start":{"line":7,"character":15},"end":{"line":7,"character":20}},"newText":"guests"}]}}}
+{"jsonrpc":"2.0","id":5,"error":{"code":-32803,"message":"there is no name here that can be renamed"}}
+{"jsonrpc":"2.0","id":6,"result":null}
+```
+
+The program is right, so the first reply is an empty list of diagnostics. The cursor is on `seats` in the last
+line but one (line 7, counted from 0). Asked where the name is used (`references`), the server answers with its
+two places: where it is declared, on line 5, and where it is read. Asked to rename it to `places`, it refuses:
+checked with that name, the program declares `places` twice, and the error tells where. Renamed to `guests`, the
+answer is the edit of each place, which the editor makes. On `print` there is nothing to rename: it is the
+language's.
+
 ### What it does not serve
 
 ```text title="talk/ask.txt"
-{"jsonrpc":"2.0","id":1,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"},"position":{"line":6,"character":15},"newName":"places"}}
-{"jsonrpc":"2.0","id":2,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"},"position":{"line":6,"character":15}}}
+{"jsonrpc":"2.0","id":1,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"},"position":{"line":6,"character":15}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/signatureHelp","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"},"position":{"line":6,"character":15}}}
 {"jsonrpc":"2.0","method":"$/setTrace","params":{"value":"off"}}
 this is not JSON
 {"jsonrpc":"2.0","id":3,"method":"shutdown"}
@@ -240,8 +293,8 @@ this is not JSON
 ```text
 $ cd talk
 $ sh frame.sh ask.txt | sg lsp | tr -d '\r' | sed 's/Content-Length: [0-9]*$//' | grep .
-{"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"`textDocument/rename` is not served"}}
-{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"`textDocument/completion` is not served"}}
+{"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"`textDocument/completion` is not served"}}
+{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"`textDocument/signatureHelp` is not served"}}
 {"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"the message is not JSON"}}
 {"jsonrpc":"2.0","id":3,"result":null}
 ```
