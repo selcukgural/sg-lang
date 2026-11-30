@@ -39,6 +39,18 @@ const STD_FILES: &[(&str, &str, &[&str])] = &[
     ("unicode.sg", include_str!("std/unicode.sg"), &["UnicodeCategory"]),
 ];
 
+/// The files of the language's own module, a name and its text each, as they are written to the
+/// disk for an editor to open (choice 2479).
+pub fn std_files() -> Vec<(&'static str, &'static str)> {
+    STD_FILES.iter().map(|(name, text, _)| (*name, *text)).collect()
+}
+
+/// The path a file of the language's own module has in a program, `<built-in>/std/time.sg`:
+/// its name, when `path` is one.
+pub fn std_file_name(path: &str) -> Option<&str> {
+    path.strip_prefix("<built-in>/std/")
+}
+
 /// The official packages (choice 2266): once in the language's own module, now each a package of
 /// its own at `sg-lang.org/<name>`, with the types it gives. A program that names one of these types
 /// and has no such package is told which `require` line brings it (choice 2273).

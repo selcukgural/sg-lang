@@ -25,7 +25,9 @@
 //! newest check has none, its declarations being wrong), a place is carried over the change:
 //! what lies before or after the stretch that changed is answered as it was found, and a name
 //! that touches the stretch is not answered (choice 2484). A file of a package in the cache is no program, whoever opens it, and
-//! nothing is shown in it.
+//! nothing is shown in it. A name of the language's own module is gone to in its file, which is
+//! written into the cache the first time one is (`<cache>/std/<sha256>/`, choice 2479); opened
+//! there, the file is answered about as the one the check read, and shows nothing.
 
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Write};
@@ -35,7 +37,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::diag::{Diag, Span};
-use crate::index::{Index, Origin, Symbol, Target};
+use crate::index::{Index, Symbol, Target};
 use crate::json::{self, Json};
 use crate::source::Sources;
 use crate::text::{Lines, Shift};
@@ -158,6 +160,10 @@ struct State {
     /// The requests the worker has not answered yet, and those of them the editor took back.
     waiting: HashSet<String>,
     cancelled: HashSet<String>,
+    /// Where the files of the language's own module were written for the editor to open
+    /// (choice 2479): `None` until a request first needs them, then the folder, or `None` in it
+    /// when they could not be written.
+    std_folder: Option<Option<PathBuf>>,
 }
 
 impl State {
@@ -522,6 +528,26 @@ fn cache_folders() -> Vec<PathBuf> {
     std::iter::once(cache).chain(real).collect()
 }
 
+/// The folder the files of the language's own module are in for the editor (choice 2479),
+/// written into the cache the first time a request needs it.
+fn std_folder(state: &mut State) -> Option<PathBuf> {
+    if state.std_folder.is_none() {
+        state.std_folder = Some(crate::fetch::std_on_disk(&crate::source::std_files()).ok());
+    }
+    state.std_folder.clone().flatten()
+}
+
+/// The name a file has in a check. A file of the language's own module that the editor opened
+/// from the cache (`<cache>/std/<sha256>/time.sg`, choice 2479) is read as `<built-in>/std/time.sg`,
+/// of whichever version of `sg` wrote it: what differs from the text read is not answered.
+fn read_as(path: &Path, cache: &[PathBuf]) -> PathBuf {
+    let of_std = cache.iter().any(|folder| path.parent().and_then(Path::parent) == Some(folder.join("std").as_path()));
+    match (of_std, path.file_name().and_then(|name| name.to_str())) {
+        (true, Some(name)) => PathBuf::from(format!("<built-in>/std/{name}")),
+        _ => path.to_path_buf(),
+    }
+}
+
 /// Whether a file lies in the cache of packages.
 fn in_cache(path: &Path, cache: &[PathBuf]) -> bool {
     cache.iter().any(|folder| path.starts_with(folder)) || std::fs::canonicalize(path).is_ok_and(|real| cache.iter().any(|folder| real.starts_with(folder)))
@@ -813,6 +839,8 @@ struct Seen<'a> {
     /// How its places lie in the text the editor holds now (the same text, for a file that is
     /// not open or has not changed).
     shift: Shift,
+    /// Where the files of the language's own module are on the disk, when a request needs them.
+    std_folder: Option<PathBuf>,
 }
 
 impl<'a> Seen<'a> {
@@ -823,14 +851,17 @@ impl<'a> Seen<'a> {
     }
 
     /// Where a span of a file of the program is now, as the protocol tells a place: the URI of
-    /// the file and the range. `None` when the file has no place on the disk, or when the span
-    /// touches what has changed in it since.
+    /// the file and the range. A file of the language's own module is the one written into the
+    /// cache for the editor (choice 2479). `None` when the file has no place on the disk, or when
+    /// the span touches what has changed in it since.
     fn location(&self, state: &State, file: usize, span: Span) -> Option<Json> {
         let read = &self.sources.files[file];
-        if read.path.starts_with("<built-in>") {
-            return None;
-        }
-        let path = Path::new(&read.path);
+        let on_disk = match crate::source::std_file_name(&read.path) {
+            Some(name) => self.std_folder.as_ref()?.join(name),
+            None if read.path.starts_with("<built-in>") => return None,
+            None => PathBuf::from(&read.path),
+        };
+        let path = on_disk.as_path();
         let checked = self.text_of(file);
         let (uri, range) = match state.docs.get(path) {
             Some(doc) => {
@@ -851,14 +882,18 @@ fn at_cursor(state: &Arc<Mutex<State>>, method: &str, params: &Json) -> Option<J
     let path = params.get("textDocument").get("uri").as_str().and_then(uri_to_path)?;
     let position = params.get("position");
     let (line, column) = (position.get("line").as_u64()?, position.get("character").as_u64()?);
-    let state = lock(state);
-    // The newest check that has an index and read the file.
-    let analysis = state.indexed.values().filter(|analysis| analysis.sources.as_ref().is_some_and(|sources| sources.files.iter().any(|read| Path::new(&read.path) == path))).max_by_key(|analysis| analysis.generation)?.clone();
+    let mut state = lock(state);
+    // A going-to may land in the language's own module, whose files are then written for the
+    // editor; a hover never writes anything.
+    let std_folder = if method == "textDocument/hover" { None } else { std_folder(&mut state) };
+    // The name the file has in a check, and the newest check that has an index and read it.
+    let read = read_as(&path, &cache_folders());
+    let analysis = state.indexed.values().filter(|analysis| analysis.sources.as_ref().is_some_and(|sources| sources.files.iter().any(|file| Path::new(&file.path) == read))).max_by_key(|analysis| analysis.generation)?.clone();
     let (index, sources) = (analysis.index.as_ref()?, analysis.sources.as_ref()?);
-    let file = sources.files.iter().position(|read| Path::new(&read.path) == path)?;
+    let file = sources.files.iter().position(|file| Path::new(&file.path) == read)?;
     let indexed = &sources.text[sources.files[file].start..sources.files[file].end];
     let now = state.docs.get(&path).map_or(indexed, |doc| doc.text.as_str());
-    let seen = Seen { sources, indexed, shift: Shift::between(indexed, now) };
+    let seen = Seen { sources, indexed, shift: Shift::between(indexed, now), std_folder };
     let lines = Lines::of(now);
     // The place in the text the index was made of; none inside what has changed since.
     let at = seen.shift.to_old(lines.offset(now, line, column))?;
@@ -900,12 +935,9 @@ fn at_cursor(state: &Arc<Mutex<State>>, method: &str, params: &Json) -> Option<J
     }
 }
 
-/// Where a symbol is declared, for the editor to go to. The language's own module has no file
-/// on the disk to go to.
+/// Where a symbol is declared, for the editor to go to: in the language's own module, the file
+/// of it written into the cache (choice 2479).
 fn defined(state: &State, seen: &Seen, symbol: &Symbol) -> Option<Json> {
-    if symbol.origin == Origin::Std {
-        return None;
-    }
     seen.location(state, symbol.file, symbol.name_span)
 }
 

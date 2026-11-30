@@ -1075,3 +1075,79 @@ fn shows_nothing_in_a_file_of_the_cache() {
     assert_eq!(related[0].get("location").get("range").get("start").get("line").as_u64(), Some(3));
     assert_eq!(client.finish(), 0);
 }
+
+/// Every folder under `dir` made writable again, so that a run can clear what an earlier one
+/// left: the cache seals what it keeps.
+fn unsealed(dir: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut folders = vec![dir.to_path_buf()];
+        while let Some(folder) = folders.pop() {
+            let _ = std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755));
+            if let Ok(read) = std::fs::read_dir(&folder) {
+                folders.extend(read.flatten().filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir())).map(|entry| entry.path()));
+            }
+        }
+    }
+}
+
+/// A name of the language's own module is gone to in its file, which is written into the cache
+/// for the editor, read only, under the SHA-256 of the texts (choice 2479). Opened there, the
+/// file shows nothing and is answered about as the one the check read.
+#[test]
+fn goes_into_the_language_own_module() {
+    let earlier = Path::new(env!("CARGO_TARGET_TMPDIR")).join("lsp").join("std_on_disk");
+    unsealed(&earlier);
+    let dir = folder("std_on_disk");
+    let cache = dir.join("cache");
+    let main = dir.join("main.sg");
+    let text = "void main() {\n    print(Path.join(\"logs\", \"today.txt\"))\n}\n";
+    std::fs::write(&main, text).unwrap();
+    let uri = sg::lsp::path_to_uri(&main);
+    let mut client = Client::start_with(&[("SG_CACHE", &cache)]);
+    client.open(&uri, text);
+    assert!(client.diagnostics(&uri).is_empty());
+    // A hover writes nothing.
+    assert!(client.shown(&uri, text, "join", 0).is_some());
+    assert!(!cache.join("std").exists(), "a hover wrote the files");
+    let source = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join("std").join("path.sg")).unwrap();
+    let (line, column) = {
+        let at = source.find("public string join(").unwrap() + "public string ".len();
+        (source[..at].matches('\n').count() as u64, (at - source[..at].rfind('\n').map_or(0, |end| end + 1)) as u64)
+    };
+    // The method and the type, in the file of the module.
+    let found = client.goes("textDocument/definition", &uri, text, "join", 0).expect("the method of the module");
+    let path = sg::lsp::uri_to_path(&found.0).unwrap();
+    assert_eq!((found.1, found.2, found.3), (line, column, column + 4));
+    assert_eq!(path.file_name().and_then(|name| name.to_str()), Some("path.sg"));
+    let folder_of_std = path.parent().unwrap().to_path_buf();
+    assert_eq!(folder_of_std.parent(), Some(cache.join("std").as_path()));
+    assert!(folder_of_std.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.starts_with("sha256-") && name.len() == 7 + 64));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), source);
+    assert!(std::fs::metadata(&path).unwrap().permissions().readonly());
+    let struct_at = source.find("public struct Path").unwrap() + "public struct ".len();
+    let struct_line = source[..struct_at].matches('\n').count() as u64;
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "Path", 0).map(|found| (found.0, found.1)), Some((found.0.clone(), struct_line)));
+    // Every file of the module is there, and a second going-to writes nothing again.
+    let names: std::collections::HashSet<String> = std::fs::read_dir(&folder_of_std).unwrap().flatten().map(|entry| entry.file_name().to_string_lossy().into_owned()).collect();
+    assert!(["time.sg", "files.sg", "path.sg", "process.sg", "log.sg"].iter().all(|name| names.contains(*name)), "{names:?}");
+    assert_eq!(std::fs::read_dir(cache.join("std")).unwrap().count(), 1);
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "join", 0).map(|found| found.0), Some(found.0.clone()));
+    // Opened in the editor, the file of the module shows nothing, and is answered about.
+    let std_uri = found.0.clone();
+    client.open(&std_uri, &source);
+    client.change(&uri, &text.replace("today", "now"));
+    loop {
+        let message = client.read();
+        let about = message.get("params").get("uri").as_str().unwrap_or_default().to_string();
+        assert_ne!(about, std_uri, "nothing is shown in a file of the language's own module: {message:?}");
+        if about == uri {
+            break;
+        }
+    }
+    let shown = client.shown(&std_uri, &source, "join(read", 0).map(|shown| shown.0);
+    assert!(shown.as_deref().is_some_and(|line| line.contains("join(read string first, read string second)")), "{shown:?}");
+    assert_eq!(client.finish(), 0);
+    unsealed(&dir);
+}
