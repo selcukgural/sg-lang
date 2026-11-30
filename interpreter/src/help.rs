@@ -25,6 +25,37 @@ fn names() -> impl Iterator<Item = Name<'static>> {
     })
 }
 
+/// A member of a type of the language's own, as a row of a table of its page of the library
+/// gives it (choice 2480): what the language server shows over a call of it.
+pub struct Member {
+    /// The type, as the pages name it: `List`, `string`, `number`, `T[N]`.
+    pub owner: &'static str,
+    pub name: &'static str,
+    /// Called on the type (`File.readText`), not on a value.
+    pub is_static: bool,
+    /// As the row writes it: `void push(ref this, T item)`; a row of several names lists them.
+    pub signature: &'static str,
+    /// What it does, in a line.
+    pub summary: &'static str,
+    /// Where the page tells of it.
+    pub address: &'static str,
+}
+
+/// Every row of `members.tsv`, in the order of the pages.
+pub fn members() -> impl Iterator<Item = Member> {
+    MEMBERS.lines().filter(|line| !line.is_empty() && !line.starts_with('#')).map(|line| {
+        let mut fields = line.split('\t');
+        let mut next = || fields.next().unwrap_or("");
+        let (owner, name, kind) = (next(), next(), next());
+        Member { owner, name, is_static: kind == "static", signature: next(), summary: next(), address: next() }
+    })
+}
+
+/// The rows of a member: of one name, a row for each way it is written.
+pub fn member(owner: &str, name: &str) -> Vec<Member> {
+    members().filter(|member| member.owner == owner && member.name == name).collect()
+}
+
 fn page(file: &str) -> Option<&'static str> {
     PAGES.iter().find(|(name, _)| *name == file).map(|(_, text)| *text)
 }

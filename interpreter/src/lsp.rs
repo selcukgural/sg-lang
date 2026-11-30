@@ -903,15 +903,21 @@ fn at_cursor(state: &Arc<Mutex<State>>, method: &str, params: &Json) -> Option<J
     let named = index.ref_at(file, at).filter(|named| seen.shift.span_to_new(named.span).is_some());
     match method {
         "textDocument/hover" => {
-            let mut doc = "";
+            let mut doc = String::new();
             let (span, shown) = match named {
                 Some(named) => match &named.target {
                     Target::Symbol(id) => {
-                        doc = &index.symbols[*id].doc;
+                        doc = markdown_text(&index.symbols[*id].doc);
                         (named.span, index.symbols[*id].shown.clone())
                     }
                     Target::Module(module) => (named.span, format!("module {module}")),
-                    Target::Language(full) => (named.span, full.replace("std.", "")),
+                    Target::Language(full) => match language_member(full) {
+                        Some((signatures, told)) => {
+                            doc = told;
+                            (named.span, signatures)
+                        }
+                        None => (named.span, full.replace("std.", "")),
+                    },
                 },
                 // No name: the smallest expression the cursor is in, when it is on a letter of it.
                 None => {
@@ -923,7 +929,7 @@ fn at_cursor(state: &Arc<Mutex<State>>, method: &str, params: &Json) -> Option<J
             let mut value = format!("```sg\n{shown}\n```");
             if !doc.is_empty() {
                 value.push_str("\n\n");
-                value.push_str(&markdown_text(doc));
+                value.push_str(&doc);
             }
             let contents = Json::obj(vec![("kind", Json::str("markdown")), ("value", Json::str(value))]);
             Some(Json::obj(vec![("contents", contents), ("range", range_json(lines.range(now, span)))]))
@@ -944,6 +950,26 @@ fn at_cursor(state: &Arc<Mutex<State>>, method: &str, params: &Json) -> Option<J
         }
         _ => None,
     }
+}
+
+/// What is shown over a member of a type of the language's own (choice 2480), from the rows of
+/// its page: the signatures, one to a line, and as markdown what each does and where the page
+/// tells of it. `None` for a member no page has a row for.
+fn language_member(full: &str) -> Option<(String, String)> {
+    let (owner, name) = full.rsplit_once('.')?;
+    let rows = crate::help::member(owner, name);
+    let first = rows.first()?;
+    let mut signatures: Vec<&str> = Vec::new();
+    let mut told: Vec<String> = Vec::new();
+    for row in &rows {
+        if !signatures.contains(&row.signature) {
+            signatures.push(row.signature);
+            told.push(markdown_text(row.summary));
+        }
+    }
+    let shown_owner = markdown_text(&format!("`{owner}`"));
+    told.push(format!("[{shown_owner} in the library]({})", first.address));
+    Some((signatures.join("\n"), told.join("\n\n")))
 }
 
 /// The text of a comment as markdown that shows it as written: what is between backticks stays

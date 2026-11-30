@@ -846,6 +846,91 @@ nothing installs the manual pages. What it prints for <code>read</code>: <a href
   writeFileSync(join(dir, 'names.tsv'), `# Made by website/plain/build.mjs for \`sg help\`; change website/words/ and build the site.\n${rows.join('\n')}\n`);
 }
 
+// The members of the language's own types, for the language server to show over a call (choice 2480): every row
+// of a "Signature" table of a library page whose type is the language's, not one a file of its module declares
+// (those show their own comments). The type of a row is the one its signature names (`File.readText`), else the
+// types the heading above the table names in code (## `Channel<T>` and `Sender<T>`), else the page's own.
+{
+  const dir = join(plain, '..', '..', 'interpreter', 'src', 'help');
+  const stdDir = join(plain, '..', '..', 'interpreter', 'src', 'std');
+  const declared = new Set();
+  for (const file of readdirSync(stdDir).filter((f) => f.endsWith('.sg'))) {
+    for (const found of readFileSync(join(stdDir, file), 'utf8').matchAll(/^public (?:struct|enum) ([A-Za-z0-9]+)/gm)) declared.add(found[1]);
+  }
+  const NUMBERS = new Set(['T', 'byte', 'sbyte', 'short', 'ushort', 'int', 'uint', 'long', 'ulong', 'nint', 'nuint', 'float', 'double']);
+  // A type as the checker names it to the server: a number is `number`, `List<T>` is `List`.
+  const owner = (written) => {
+    const base = written.replace(/^(shared locked|atomic) /, '').replace(/<.*$/, '');
+    if (written === 'T[N]' || written === 'T[]') return written;
+    if (/^(shared locked|atomic) /.test(written)) return written.split(' ').slice(0, -1).join(' ');
+    return NUMBERS.has(base) ? 'number' : base;
+  };
+  const PAGE_OWNER = { string: 'string', numbers: 'number' };
+  const HEADING_OWNER = { Slices: 'T[]' };
+  const address = (url) => `https://sg-lang.org/${url.replace(/\.html/, '')}`;
+  const rows = [];
+  const seen = new Set();
+  for (const page of sectionPages.library) {
+    if (page.group || page.url === 'library/index.html') continue;
+    const slug = slugger();
+    const pageName = posix.basename(page.src, '.md');
+    let owners = PAGE_OWNER[pageName] ? [PAGE_OWNER[pageName]] : [];
+    let id = '';
+    let inTable = false;
+    for (const line of page.body.split('\n')) {
+      const heading = line.match(/^(#{2,3}) (.+)$/);
+      if (heading) {
+        id = slug(plainText(heading[2]));
+        const named = [...heading[2].matchAll(/`([^`]+)`/g)].map((m) => m[1]).filter((t) => /^((shared locked|atomic) )?([A-Z][A-Za-z0-9]*(<[^>]*>)?|T\[N\]|char|string)$/.test(t) || /^(shared locked|atomic) T$/.test(t));
+        // A heading of level 3 that names no type is a part of the type above it.
+        if (named.length) owners = named.map(owner);
+        else if (HEADING_OWNER[plainText(heading[2])]) owners = [HEADING_OWNER[plainText(heading[2])]];
+        else if (heading[1] === '##') owners = PAGE_OWNER[pageName] ? [PAGE_OWNER[pageName]] : [];
+        inTable = false;
+        continue;
+      }
+      if (/^\| Signature \|/.test(line)) {
+        inTable = true;
+        continue;
+      }
+      if (!inTable) continue;
+      if (!line.startsWith('|')) {
+        inTable = false;
+        continue;
+      }
+      if (/^\|[-| ]+\|$/.test(line)) continue;
+      const cells = line.slice(1, -1).split(/(?<!\\)\|/).map((cell) => cell.trim().replaceAll('\\|', '|'));
+      if (cells.length < 2) continue;
+      const signature = plainText(cells[0]);
+      const summary = plainText(cells[1]);
+      for (const [, code] of cells[0].matchAll(/`([^`]+)`/g)) {
+        // `Owner.name(`, `name(`, or a name alone after the first (`fetchOr`); a receiver written in small
+        // letters (`watcher.next()`) is an example, not a type.
+        const call = code.match(/(?:^|[\s>])((?:[A-Z][A-Za-z0-9]*|string|char|T|byte|sbyte|short|ushort|int|uint|long|ulong|nint|nuint|float|double)(?:<[^>]*>)?\.)?([a-z][A-Za-z0-9]*)\(/) ?? code.match(/^()([a-z][A-Za-z0-9]*)$/);
+        // A word of a type alone (`on a \`double\``) names no member.
+        if (!call || NUMBERS.has(call[2]) || ['string', 'char', 'bool', 'this', 'null', 'true', 'false'].includes(call[2])) continue;
+        const named = call[1] ? [owner(call[1].slice(0, -1))] : owners;
+        // `U wrappingToU()` stands for a method of each integer type: `wrappingToInt`, `wrappingToByte`.
+        const INTEGERS = ['byte', 'sbyte', 'short', 'ushort', 'int', 'uint', 'long', 'ulong', 'nint', 'nuint'];
+        const names = /To[U]$/.test(call[2]) ? INTEGERS.map((ty) => call[2].slice(0, -1) + ty[0].toUpperCase() + ty.slice(1)) : [call[2]];
+        for (const of of named) {
+          if (!of || declared.has(of)) continue;
+          const kind = call[1] ? 'static' : 'method';
+          for (const name of names) {
+            const fields = [of, name, kind, signature, summary, address(page.url) + (id ? `#${id}` : '')];
+            if (fields.some((f) => /[\t\n]/.test(f))) problems.push(`${pageName}: a tab or a line break in the row of \`${name}\` for the language server`);
+            const key = fields.join('\t');
+            if (seen.has(key)) continue;
+            seen.add(key);
+            rows.push(key);
+          }
+        }
+      }
+    }
+  }
+  writeFileSync(join(dir, 'members.tsv'), `# Made by website/plain/build.mjs for the language server; change website/docs/library/ and build the site.\n# type, name, method or static, signature, what it does, address\n${rows.join('\n')}\n`);
+}
+
 // The front page.
 {
   const url = 'index.html';

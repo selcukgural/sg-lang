@@ -977,6 +977,28 @@ fn shows_the_comment_above_a_declaration() {
     assert_eq!(client.finish(), 0);
 }
 
+/// The hover of a member of the language's own tells its row of the library (choice 2480): the
+/// signature, what it does, and the page that tells of it.
+#[test]
+fn shows_a_member_of_the_language() {
+    let dir = folder("shows_a_member_of_the_language");
+    let text = "void main() {\n    var items = List<int>()\n    items.add(1)\n    var parsed = int.parse(\"12\")\n    print(items.length() + (parsed is Ok(value) ? value : 0))\n}\n";
+    std::fs::write(dir.join("main.sg"), text).unwrap();
+    let uri = sg::lsp::path_to_uri(&dir.join("main.sg"));
+    let mut client = Client::start();
+    client.open(&uri, text);
+    assert!(client.diagnostics(&uri).is_empty());
+    let mut told = |word: &str| {
+        let found = client.asked_at("textDocument/hover", &uri, place(text, word, 0, 0));
+        found.get("contents").get("value").as_str().unwrap_or_else(|| panic!("nothing is shown for `{word}`")).to_string()
+    };
+    assert_eq!(told("add"), "```sg\nvoid add(ref this, T item)\n```\n\nAdds the item at the end\n\n[`List` in the library](https://sg-lang.org/library/collections#listt)");
+    assert_eq!(told("length"), "```sg\nnint length(read this)\n```\n\nThe number of items\n\n[`List` in the library](https://sg-lang.org/library/collections#listt)");
+    let parse = told("parse(");
+    assert!(parse.starts_with("```sg\nResult<T, NumberError> T.parse(read string text)\n```\n\nthe number the text writes"), "{parse}");
+    assert_eq!(client.finish(), 0);
+}
+
 /// The outline of a file, each symbol as `depth kind name: range | selection`, where `range` is
 /// the text the symbol reaches over with its line ends written `⏎`, and `selection` its name.
 fn outline(client: &mut Client, uri: &str, text: &str) -> Vec<String> {

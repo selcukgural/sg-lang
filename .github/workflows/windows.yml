@@ -9,14 +9,16 @@ on:
   push:
     branches: [main]
     # A push that changes only what describes the language (the site, the design notes, the
-    # measurements, the brand) runs nothing: no test reads it. Two files are read by tests and
-    # stay in: `benchmarks/library.md` and the pages of `website/words/`, which `src/help/` must
-    # match (`tests/cli.rs`). A later pattern takes back what an earlier `!` left out.
+    # measurements, the brand) runs nothing: no test reads it. What tests read stays in:
+    # `benchmarks/library.md`, and the pages of `website/words/` and of the library, which
+    # `src/help/` must match (`tests/cli.rs`, `tests/members.rs`). A later pattern takes back what
+    # an earlier `!` left out.
     paths:
       - '**'
       - '!design/**'
       - '!website/**'
       - 'website/words/**'
+      - 'website/docs/library/*.md'
       - '!benchmarks/**'
       - 'benchmarks/library.md'
       - '!brand/**'
