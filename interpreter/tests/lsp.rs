@@ -477,6 +477,29 @@ fn formats_a_file_with_edits_of_whole_lines() {
 }
 
 #[test]
+fn shows_a_name_against_the_rule_as_a_warning() {
+    // Choice 2471: a name written against the naming rule is a warning of `sg fmt` on the name,
+    // beside what the check finds; the program still runs.
+    let dir = folder("naming");
+    let main = dir.join("main.sg");
+    let text = "int read_line() {\n    return 1\n}\n\nvoid main() {\n    print(read_line())\n}\n";
+    std::fs::write(&main, text).unwrap();
+    let uri = sg::lsp::path_to_uri(&main);
+    let mut client = Client::start();
+    client.open(&uri, text);
+    let found = client.diagnostics(&uri);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].get("severity").as_u64(), Some(2));
+    assert_eq!(found[0].get("source").as_str(), Some("sg fmt"));
+    assert_eq!(found[0].get("message").as_str(), Some("the function `read_line` is named `readLine` (camelCase)"));
+    let range = found[0].get("range");
+    assert_eq!([range.get("start").get("line").as_u64(), range.get("start").get("character").as_u64(), range.get("end").get("character").as_u64()], [Some(0), Some(4), Some(13)]);
+    client.change(&uri, "int readLine() {\n    return 1\n}\n\nvoid main() {\n    print(readLine())\n}\n");
+    assert!(client.diagnostics(&uri).is_empty());
+    assert_eq!(client.finish(), 0);
+}
+
+#[test]
 fn shows_what_is_wrong_in_sg_format() {
     // Choice 2466: each line of an `sg.format` that is not taken is a warning on that line; the
     // file is no program, and nothing else is shown for it.

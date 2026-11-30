@@ -1,7 +1,8 @@
 NAME
      sg fmt - lays out the files of a program as the sg.format above them
      says: the space at the start of a line and between tokens, empty lines,
-     comments at the ends of lines, and the use lines
+     comments at the ends of lines, and the use lines; and tells of each name
+     written against the naming rule
 
 SYNOPSIS
      sg fmt lays out every .sg file in this folder and the folders inside it,
@@ -11,8 +12,8 @@ SYNOPSIS
             the same for these files and folders
 
      sg fmt --check [file.sg | folder]...
-            changes nothing: names each file it would change, and ends with 1
-            when there is one
+            changes nothing: names each file it would change, tells of each
+            name against the naming rule, and ends with 1 when there is either
 
      sg fmt -
             lays out what comes on the standard input and writes it to the
@@ -142,13 +143,39 @@ DESCRIPTION
      Folders are gone through with the folders inside them, but for those
      whose name starts with ., target, and links, which are not followed. The
      exit code is 0 when everything was laid out; 1 when a file could not be
-     read, parsed or written, or with --check when a file would change; and 2
-     for a word fmt does not take.
+     read, parsed or written, or with --check when a file would change or a
+     name is against the rule; and 2 for a word fmt does not take.
 
      The editor lays a file out through sg lsp, with the same settings: the
      whole file, or the lines picked. The extension for VS Code makes sg the
      formatter of .sg files, so formatting on save works once the editor's
      editor.formatOnSave is on.
+
+     sg fmt also tells of each name written against the naming rule of SG, on
+     the standard error, with its file, line and column and the name the rule
+     writes:
+
+     camelCase: readLine, count
+            functions, methods, parameters, variables, fields, and the names a
+            pattern binds
+
+     PascalCase: Point, MaxSize
+            structs, unions, enums, variants, aliases, consts and statics
+
+     _ is a name only alone, for a value let go; it is not written inside a
+     name or at its start. A word of capitals is written as a word, IoError
+     and fromUtf8, and NaN alone keeps its capitals; this one part of the rule
+     sg fmt does not look at, since names such as pointXYZ keep it.
+
+     sg fmt never renames: a name is used in other files and other programs,
+     so it says only what the name would be. sg fmt alone tells of the names
+     and still lays the files out, and they do not change its exit code; sg
+     fmt --check ends with 1 for them, so a check in CI holds a program to the
+     rule. The rule cannot be turned off in sg.format. The names of an extern
+     block, and the name of a function marked export, are C's and are not
+     looked at; the parameters of an exported function are. The compiler does
+     not look at names at all: a program is never refused for one. The editor
+     shows each such name as a warning on it.
 
 EXAMPLES
    A file laid out

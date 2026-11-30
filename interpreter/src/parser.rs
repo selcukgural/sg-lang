@@ -28,7 +28,7 @@ pub fn parse_files(src: &str, files: &[FileIn]) -> Res<Program> {
     let mut program = Program { structs: Vec::new(), enums: Vec::new(), funcs: Vec::new(), tests: Vec::new(), aliases: Vec::new(), files: Vec::new(), plain: Default::default(), foreign: Default::default(), cvars: Vec::new(), cvar_types: Default::default(), blocks: Vec::new(), exported: Default::default(), variadic: Default::default(), library: false, freestanding: false, other_machine: false, left_out: Default::default(), lib_dirs: Vec::new(), home: None, consts: Vec::new(), const_values: Default::default(), embeds: Vec::new(), sizes: Default::default(), statics: Vec::new(), value_layouts: Default::default(), windows: Default::default() };
     for (start, end, module, map) in files {
         let toks = lex(src, Span::new(*start, *end), false)?;
-        let mut parser = Parser { src, map: map.clone(), toks, i: 0, struct_literals: true, condition: false, visible: Vec::new(), embed_base: program.embeds.len(), embeds: Vec::new(), in_text: false, consts_found: Vec::new(), in_const: false, visible_statics: Vec::new(), statics_found: Vec::new(), depth: 0, declaring: None, roles: Vec::new() };
+        let mut parser = Parser { src, map: map.clone(), toks, i: 0, struct_literals: true, condition: false, visible: Vec::new(), embed_base: program.embeds.len(), embeds: Vec::new(), in_text: false, consts_found: Vec::new(), in_const: false, visible_statics: Vec::new(), statics_found: Vec::new(), depth: 0, declaring: None, roles: Vec::new(), names: Vec::new() };
         let (structs, enums, funcs, aliases) = (program.structs.len(), program.enums.len(), program.funcs.len(), program.aliases.len());
         let (cvars, blocks, consts, statics) = (program.cvars.len(), program.blocks.len(), program.consts.len(), program.statics.len());
         let uses = parser.file(&mut program)?;
@@ -98,6 +98,9 @@ struct Parser<'a> {
     /// What each token is to `sg fmt`, kept only when it asks (`roles`): empty otherwise, and
     /// then nothing is written to it.
     roles: Vec<Role>,
+    /// The names declared in the file and what each names, kept with `roles` for the naming rule
+    /// `sg fmt` checks (2471).
+    names: Vec<(Span, Named)>,
 }
 
 /// What a token is, beside its kind, for `sg fmt`: the signs of a type (`List<int>`, `int?`,
@@ -110,14 +113,64 @@ pub enum Role {
     Label,
 }
 
-/// The tokens of one file and the role of each, for `sg fmt`: the file must parse.
-pub fn roles(src: &str) -> Res<(Vec<Token>, Vec<Role>)> {
+/// What a declared name names, for the naming rule `sg fmt` checks (2470-2471).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Named {
+    Function,
+    Method,
+    Parameter,
+    Variable,
+    Field,
+    Struct,
+    Union,
+    Enum,
+    Variant,
+    Alias,
+    Const,
+    Static,
+}
+
+impl Named {
+    /// Whether the name starts with a capital letter (PascalCase) or not (camelCase).
+    pub fn pascal(self) -> bool {
+        matches!(self, Named::Struct | Named::Union | Named::Enum | Named::Variant | Named::Alias | Named::Const | Named::Static)
+    }
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Named::Function => "function",
+            Named::Method => "method",
+            Named::Parameter => "parameter",
+            Named::Variable => "variable",
+            Named::Field => "field",
+            Named::Struct => "struct",
+            Named::Union => "union",
+            Named::Enum => "enum",
+            Named::Variant => "variant",
+            Named::Alias => "alias",
+            Named::Const => "const",
+            Named::Static => "static",
+        }
+    }
+}
+
+/// What `roles` gives: the tokens, the role of each, and the names declared.
+pub struct Marked {
+    pub toks: Vec<Token>,
+    pub roles: Vec<Role>,
+    pub names: Vec<(Span, Named)>,
+}
+
+/// The tokens of one file and the role of each, for `sg fmt`, with the names the file declares
+/// but for those of `extern` blocks and of exported functions, which C gives (2473): the file
+/// must parse.
+pub fn roles(src: &str) -> Res<Marked> {
     let toks = lex(src, Span::new(0, src.len()), false)?;
     let roles = vec![Role::Plain; toks.len()];
-    let mut parser = Parser { src, map: Default::default(), toks, i: 0, struct_literals: true, condition: false, visible: Vec::new(), embed_base: 0, embeds: Vec::new(), in_text: false, consts_found: Vec::new(), in_const: false, visible_statics: Vec::new(), statics_found: Vec::new(), depth: 0, declaring: None, roles };
+    let mut parser = Parser { src, map: Default::default(), toks, i: 0, struct_literals: true, condition: false, visible: Vec::new(), embed_base: 0, embeds: Vec::new(), in_text: false, consts_found: Vec::new(), in_const: false, visible_statics: Vec::new(), statics_found: Vec::new(), depth: 0, declaring: None, roles, names: Vec::new() };
     let mut program = Program { structs: Vec::new(), enums: Vec::new(), funcs: Vec::new(), tests: Vec::new(), aliases: Vec::new(), files: Vec::new(), plain: Default::default(), foreign: Default::default(), cvars: Vec::new(), cvar_types: Default::default(), blocks: Vec::new(), exported: Default::default(), variadic: Default::default(), library: false, freestanding: false, other_machine: false, left_out: Default::default(), lib_dirs: Vec::new(), home: None, consts: Vec::new(), const_values: Default::default(), embeds: Vec::new(), sizes: Default::default(), statics: Vec::new(), value_layouts: Default::default(), windows: Default::default() };
     parser.file(&mut program)?;
-    Ok((parser.toks, parser.roles))
+    Ok(Marked { toks: parser.toks, roles: parser.roles, names: parser.names })
 }
 
 impl<'a> Parser<'a> {
@@ -182,6 +235,13 @@ impl<'a> Parser<'a> {
             true
         } else {
             false
+        }
+    }
+
+    /// The name at `span` is declared, as `named`: kept only for `sg fmt`.
+    fn declares(&mut self, span: Span, named: Named) {
+        if !self.roles.is_empty() {
+            self.names.push((span, named));
         }
     }
 
@@ -571,6 +631,7 @@ impl<'a> Parser<'a> {
             }
             _ => self.ident("the name of the const")?,
         };
+        self.declares(name_span, Named::Const);
         self.expect(Tok::Assign, "`=`").map_err(|d| d.hint(format!("a const is given its value where it is declared: `const {} {name} = ...`", &self.src[ty.span.start..ty.span.end])))?;
         let visible: Vec<(String, String)> = self.visible.iter().flatten().cloned().collect();
         self.in_const = true;
@@ -638,6 +699,7 @@ impl<'a> Parser<'a> {
             Tok::Assign => return Err(Diag::error(self.span(), "a static has a type and a name: `static int Seed = seed()`")),
             _ => self.ident("the name of the static")?,
         };
+        self.declares(name_span, Named::Static);
         let written = &self.src[ty.span.start..ty.span.end];
         let shown = if locked { format!("locked {written}") } else { written.to_string() };
         self.expect(Tok::Assign, "`=`").map_err(|d| d.hint(format!("a static is given its value where it is declared: `static {shown} {name} = ...`")))?;
@@ -681,6 +743,7 @@ impl<'a> Parser<'a> {
     fn alias_decl(&mut self, public: bool) -> Res<AliasDecl> {
         self.bump();
         let (name, name_span) = self.ident("the new name of the type")?;
+        self.declares(name_span, Named::Alias);
         if *self.peek() == Tok::Lt {
             return Err(Diag::error(self.span(), "an alias with type parameters is not in the language yet")
                 .note("generics of your own are deferred: `alias Link<T> = ...` comes with them"));
@@ -828,6 +891,10 @@ impl<'a> Parser<'a> {
                     false => d.hint("only `use` lines, structs, enums, aliases, consts, statics, functions, `extern` blocks and tests are written at the top level: `void main() { ... }`"),
                 })?;
                 let (name, name_span) = self.ident("a function name")?;
+                // C calls an exported function by this name (2473).
+                if !export {
+                    self.declares(name_span, Named::Function);
+                }
                 let mut func = self.func(ret, name, name_span, false)?;
                 func.public = public;
                 func.is_async = is_async;
@@ -1079,6 +1146,7 @@ impl<'a> Parser<'a> {
         }
         let what = if layout.union { "a union name" } else { "a struct name" };
         let (name, name_span) = self.ident(what)?;
+        self.declares(name_span, if layout.union { Named::Union } else { Named::Struct });
         let sources = self.sources()?;
         let interfaces = self.interfaces()?;
         self.open_brace()?;
@@ -1115,11 +1183,15 @@ impl<'a> Parser<'a> {
                 if let Some((_, span)) = align {
                     return Err(Diag::error(span, "`align` is written on a field, not on a function"));
                 }
+                self.declares(span, Named::Method);
                 let mut method = self.func(ty, member, span, true)?;
                 method.public = public;
                 method.is_async = is_async;
                 methods.push(method);
             } else {
+                if member != "_" {
+                    self.declares(span, Named::Field);
+                }
                 if is_async {
                     return Err(Diag::error(async_span, "`async` is written in front of a function, not of a field"));
                 }
@@ -1282,6 +1354,7 @@ impl<'a> Parser<'a> {
     fn enum_decl(&mut self) -> Res<EnumDecl> {
         self.bump();
         let (name, name_span) = self.ident("an enum name")?;
+        self.declares(name_span, Named::Enum);
         let sources = self.sources()?;
         // `enum Block : byte, Copyable`: the integer type of its numbers comes first.
         let mut numbers = None;
@@ -1321,6 +1394,7 @@ impl<'a> Parser<'a> {
                 let is_async = self.eat_async()?;
                 let ty = self.type_expr()?;
                 let (member, span) = self.ident("a method name")?;
+                self.declares(span, Named::Method);
                 if *self.peek() != Tok::LParen {
                     return Err(Diag::error(span, "an enum holds variants and functions, not fields")
                         .hint(format!("a value every variant carries is written in each variant: `Name({} {member})`", &self.src[ty.span.start..ty.span.end])));
@@ -1336,12 +1410,14 @@ impl<'a> Parser<'a> {
                 continue;
             }
             let (variant, span) = self.ident("a variant name")?;
+            self.declares(span, Named::Variant);
             let mut fields = Vec::new();
             if *self.peek() == Tok::LParen {
                 let open = self.bump().span;
                 while *self.peek() != Tok::RParen {
                     let ty = self.type_expr()?;
                     let (field, span) = self.ident("a field name")?;
+                    self.declares(span, Named::Field);
                     fields.push(FieldDecl { public: true, readonly: false, ty, name: field, span, bits: None, align: None, default: None });
                     if !self.eat(&Tok::Comma) {
                         break;
@@ -1454,6 +1530,7 @@ impl<'a> Parser<'a> {
                             .hint(format!("`{name_text}()`")));
                     }
                     let (name, span) = self.ident("a parameter name")?;
+                    self.declares(span, Named::Parameter);
                     let default = match *self.peek() == Tok::Assign {
                         true => Some(self.param_default(&name_text, &name, span, &ty)?),
                         false => None,
@@ -1786,6 +1863,7 @@ impl<'a> Parser<'a> {
             Tok::Var => {
                 self.bump();
                 let (name, name_span) = self.ident("a variable name")?;
+                self.declares(name_span, Named::Variable);
                 self.expect(Tok::Assign, "`=`")?;
                 let init = self.declared_value(&name)?;
                 StmtKind::Let { ty: None, name, name_span, init }
@@ -1800,6 +1878,7 @@ impl<'a> Parser<'a> {
             Tok::For => {
                 self.bump();
                 let (var, var_span) = self.ident("a loop variable")?;
+                self.declares(var_span, Named::Variable);
                 if *self.peek() == Tok::Comma {
                     return Err(self.two_loop_names(&var));
                 }
@@ -1838,6 +1917,7 @@ impl<'a> Parser<'a> {
                 let value = self.head_expr(false)?;
                 self.bump();
                 let (name, name_span) = self.ident("a name for what is opened")?;
+                self.declares(name_span, Named::Variable);
                 let body = self.block()?;
                 StmtKind::As { mutable, value, name, name_span, body }
             }
@@ -1970,6 +2050,7 @@ impl<'a> Parser<'a> {
             _ if self.at_declaration() && (tail == Tail::Never || self.at_initialized_declaration()) => {
                 let ty = self.type_expr()?;
                 let (name, name_span) = self.ident("a variable name")?;
+                self.declares(name_span, Named::Variable);
                 if *self.peek() != Tok::Assign {
                     let written = &self.src[ty.span.start..ty.span.end];
                     return Err(self
@@ -2189,6 +2270,7 @@ impl<'a> Parser<'a> {
             }
             self.bump();
             let (name, name_span) = self.ident("a name for what is locked")?;
+            self.declares(name_span, Named::Variable);
             items.push(LockItem { value, name, name_span });
             if !self.eat(&Tok::Comma) {
                 break;
@@ -2332,6 +2414,7 @@ impl<'a> Parser<'a> {
                         true => {
                             self.bump();
                             let (name, name_span) = self.ident("a name for the item received, or `_`")?;
+                            self.declares(name_span, Named::Variable);
                             SelectOp::Receive { call, name, name_span }
                         }
                         false => SelectOp::Send { call, kept: false },
@@ -2487,7 +2570,9 @@ impl<'a> Parser<'a> {
             }
             Tok::Var => {
                 self.bump();
-                PatternKind::Bind(self.ident("a variable name")?.0)
+                let (name, span) = self.ident("a variable name")?;
+                self.declares(span, Named::Variable);
+                PatternKind::Bind(name)
             }
             Tok::Ident(word) if word == "_" => {
                 self.bump();
@@ -2526,7 +2611,7 @@ impl<'a> Parser<'a> {
                     .note("to compare with a text that is built, use `==` in an `if` or a `when`"))
             }
             Tok::Ident(_) => {
-                let (name, _) = self.ident("a variant name")?;
+                let (name, name_span) = self.ident("a variant name")?;
                 // `int.MinValue..=0`: a constant is not an end of a range yet.
                 if let (Tok::Dot, Tok::Ident(constant), Tok::DotDot | Tok::DotDotEq) = (self.peek(), self.peek_at(1), self.peek_at(2)) {
                     let span = start.to(self.toks[self.i + 1].span);
@@ -2541,6 +2626,10 @@ impl<'a> Parser<'a> {
                     });
                 }
                 if inside && *self.peek() != Tok::LParen {
+                    // A name with a capital letter there is a variant or a const, not a binding.
+                    if !name.starts_with(char::is_uppercase) {
+                        self.declares(name_span, Named::Variable);
+                    }
                     PatternKind::Bind(name)
                 } else {
                     let mut args = None;
@@ -3527,7 +3616,7 @@ impl<'a> Parser<'a> {
                 Part::Text(text) => result.push(InterpPart::Text(text)),
                 Part::Code(range, spec) => {
                     let toks = lex(self.src, range, true)?;
-                    let mut inner = Parser { src: self.src, map: self.map.clone(), toks, i: 0, struct_literals: true, condition: false, visible: Vec::new(), embeds: Vec::new(), embed_base: 0, in_text: true, consts_found: Vec::new(), in_const: false, visible_statics: Vec::new(), statics_found: Vec::new(), depth: self.depth, declaring: None, roles: Vec::new() };
+                    let mut inner = Parser { src: self.src, map: self.map.clone(), toks, i: 0, struct_literals: true, condition: false, visible: Vec::new(), embeds: Vec::new(), embed_base: 0, in_text: true, consts_found: Vec::new(), in_const: false, visible_statics: Vec::new(), statics_found: Vec::new(), depth: self.depth, declaring: None, roles: Vec::new(), names: Vec::new() };
                     let expr = inner.expr()?;
                     if *inner.peek() != Tok::Eof {
                         let diag = inner.unexpected("`}`");

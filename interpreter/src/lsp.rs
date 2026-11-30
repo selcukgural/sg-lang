@@ -388,6 +388,18 @@ fn check_open(state: &Arc<Mutex<State>>, out: &Out) {
             found.entry(uri).or_default().push((diagnostic, fix));
         }
     }
+    // Each name an open file writes against the naming rule, as `sg fmt` tells of it (2471): a
+    // warning, never an error. A file that does not parse has its error shown above.
+    for (path, text) in open.iter().filter(|(path, _)| !is_settings(path)) {
+        let Ok(Ok(names)) = std::panic::catch_unwind(|| crate::fmt::misnamed(text)) else { continue };
+        for name in names {
+            let (line, character) = position(text, name.span.start);
+            let (end_line, end_character) = position(text, name.span.end);
+            let range = range_json((line, character, end_line, end_character));
+            let diagnostic = Json::obj(vec![("range", range), ("severity", Json::num(2)), ("source", Json::str("sg fmt")), ("message", Json::str(name.message()))]);
+            found.entry(uri_of(path)).or_default().push((diagnostic, None));
+        }
+    }
     let mut state = lock(state);
     let mut to_publish: Vec<String> = state.shown.iter().cloned().collect();
     to_publish.extend(checked);

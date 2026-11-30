@@ -8,12 +8,16 @@
 //! number or a comment is copied as it is. The text that comes out is read again, and it must
 //! give the same tokens, the same line ends and the same comments as the text that went in, or
 //! nothing is written.
+//!
+//! It also tells of each name written against the naming rule (2470-2475): camelCase for what
+//! holds or does something, PascalCase for a type, a variant, a const and a static. It never
+//! renames: the program is the author's, and a name is known in other files too.
 
 use std::path::{Path, PathBuf};
 
 use crate::diag::{Diag, Span};
 use crate::lexer::{lex, Tok, Token};
-use crate::parser::Role;
+use crate::parser::{Named, Role};
 
 /// The name of the file of settings.
 pub const FILE: &str = "sg.format";
@@ -520,7 +524,7 @@ fn width(text: &str) -> usize {
 /// bring nothing (2464), which go. The file must parse.
 pub fn pieces(src: &str, settings: &Settings, unused: &[Span]) -> Result<Vec<Piece>, Diag> {
     // A file nested deep is read as the checker reads it, on a stack large enough.
-    let (toks, roles) = crate::on_large_stack(|| crate::parser::roles(src))?;
+    let crate::parser::Marked { toks, roles, .. } = crate::on_large_stack(|| crate::parser::roles(src))?;
     let (toks, roles) = plain(toks, roles);
     let lines = lines_of(src);
     let rows = rows_of(src, &lines, &toks);
@@ -890,6 +894,94 @@ fn check_same(before: &str, after: &str, unused: &[Span]) -> Result<(), Diag> {
     Ok(())
 }
 
+/// A name the naming rule (2470) writes otherwise.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Misnamed {
+    pub span: Span,
+    pub named: Named,
+    pub written: String,
+    /// The name as the rule writes it; empty when nothing is left (`__`).
+    pub wanted: String,
+}
+
+impl Misnamed {
+    pub fn message(&self) -> String {
+        let (what, written) = (self.named.word(), &self.written);
+        match (self.wanted.is_empty(), self.named.pascal()) {
+            (true, _) => format!("the {what} `{written}`: `_` is a name only alone"),
+            (false, true) => format!("the {what} `{written}` is named `{}` (PascalCase)", self.wanted),
+            (false, false) => format!("the {what} `{written}` is named `{}` (camelCase)", self.wanted),
+        }
+    }
+}
+
+/// `name` as the naming rule writes a name in PascalCase or camelCase (2472): the words that
+/// `_` parts joined, each with a capital letter, a word in capitals as a word (`MAX_SIZE` is
+/// `MaxSize`), and in camelCase the capitals it starts with small (`IOError` is `ioError`).
+pub fn named_as(name: &str, pascal: bool) -> String {
+    let mut joined: Vec<char> = Vec::new();
+    for part in name.split('_').filter(|part| !part.is_empty()) {
+        let shouted = part.chars().any(char::is_alphabetic) && !part.chars().any(char::is_lowercase);
+        let mut chars = part.chars();
+        joined.extend(chars.next().into_iter().flat_map(char::to_uppercase));
+        match shouted {
+            true => joined.extend(chars.flat_map(char::to_lowercase)),
+            false => joined.extend(chars),
+        }
+    }
+    if !pascal {
+        // The capitals it starts with, but the last of them when a small letter follows it: the
+        // `E` of `IOError` starts a word.
+        let mut at = 0;
+        while at < joined.len() && joined[at].is_uppercase() && !(at > 0 && joined.get(at + 1).is_some_and(|next| next.is_lowercase())) {
+            at += 1;
+        }
+        let small: Vec<char> = joined[..at].iter().flat_map(|c| c.to_lowercase()).collect();
+        joined.splice(..at, small);
+    }
+    joined.into_iter().collect()
+}
+
+/// Whether `name`, of a kind named in PascalCase or not, keeps the naming rule: no `_` but alone,
+/// and a capital letter at the start or not (2470). How a word in capitals is written is not
+/// looked at (2474): `CULong` and `pointXYZ` keep it.
+pub fn keeps_rule(name: &str, pascal: bool) -> bool {
+    if name == "_" {
+        return true;
+    }
+    let first = name.chars().next().unwrap_or('a');
+    !name.contains('_') && (first.is_uppercase() == pascal || (!first.is_uppercase() && !first.is_lowercase()))
+}
+
+/// The names `src` declares against the naming rule, in the order they are written (2471): the
+/// names of `extern` blocks and of exported functions are C's and are not looked at (2473). The
+/// file must parse.
+pub fn misnamed(src: &str) -> Result<Vec<Misnamed>, Diag> {
+    let names = crate::on_large_stack(|| crate::parser::roles(src))?.names;
+    let mut found: Vec<Misnamed> = names
+        .into_iter()
+        .filter_map(|(span, named)| {
+            let written = &src[span.start..span.end];
+            if keeps_rule(written, named.pascal()) {
+                return None;
+            }
+            let wanted = named_as(written, named.pascal());
+            // A name in letters that have no capitals (`名前`) is written as it can be.
+            (wanted != written).then(|| Misnamed { span, named, written: written.to_string(), wanted })
+        })
+        .collect();
+    found.sort_by_key(|name| name.span.start);
+    found.dedup_by_key(|name| name.span.start);
+    Ok(found)
+}
+
+/// Where `offset` is in `src`: its line and column, each from 1, the column in characters.
+fn line_column(src: &str, offset: usize) -> (usize, usize) {
+    let before = &src[..offset];
+    let line_start = before.rfind('\n').map_or(0, |at| at + 1);
+    (before.matches('\n').count() + 1, before[line_start..].chars().count() + 1)
+}
+
 /// The spans, in the text of each file, of the `use` lines that bring nothing, for the files of
 /// the program at `root` (2464). Nothing when the program has an error: what a `use` brings is
 /// known only of a program that checks.
@@ -1127,6 +1219,8 @@ pub fn command(args: &[String]) -> u8 {
     }
     let mut failed = false;
     let mut changed = false;
+    // A name against the naming rule fails `--check` (2471); `sg fmt` alone tells of it.
+    let mut misnamed_found = false;
     // The `use` lines that bring nothing, found once for each program.
     let mut programs: std::collections::HashMap<PathBuf, Vec<(PathBuf, Span)>> = Default::default();
     for file in &files {
@@ -1165,6 +1259,15 @@ pub fn command(args: &[String]) -> u8 {
                 continue;
             }
         };
+        // The names as the file holds them after: the text written, or the text as it is.
+        let held = if check { &text } else { &new };
+        if let Ok(names) = misnamed(held) {
+            for name in &names {
+                let (line, column) = line_column(held, name.span.start);
+                eprintln!("{shown}:{line}:{column}: {}", name.message());
+            }
+            misnamed_found |= !names.is_empty();
+        }
         if new == text {
             continue;
         }
@@ -1177,7 +1280,7 @@ pub fn command(args: &[String]) -> u8 {
             }
         }
     }
-    u8::from(failed || (check && changed))
+    u8::from(failed || (check && (changed || misnamed_found)))
 }
 
 /// `sg fmt -`: the text of the input written to the output, laid out for the file it would be

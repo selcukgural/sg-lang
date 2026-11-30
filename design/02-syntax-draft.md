@@ -26,6 +26,12 @@
 | `mod stock;` + file | folder, no declaration |
 | `use stock::*` | `use stock` |
 
+Names (2470): camelCase for functions, methods, parameters, variables, fields and the names a pattern binds
+(`readLine`, `count`); PascalCase for structs, unions, enums, variants, aliases, consts and statics (`Point`,
+`MaxSize`). `_` is a name only alone. A word of capitals is written as a word (`IoError`, `fromUtf8`), `NaN`
+alone keeping its capitals. Rust's `snake_case` and `SCREAMING_CASE` have no place: `sg fmt` tells of such a
+name with the name it would be, and `--check` fails for it (2471-2475).
+
 ### Linked list
 
 ```
