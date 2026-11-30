@@ -35,6 +35,7 @@
 | `src/json.rs` | JSON read and written for the language server, so that `sg` keeps no dependencies |
 | `src/fmt.rs` | `sg fmt` (2452-2475): `sg.format` read with a warning for each line it cannot take, the rows of a file from its tokens and the roles the parser gives them (`parser::roles`), the indentation, spaces, empty lines, comments and `use` lines, the text read again and compared before it is written, the pieces of lines `sg lsp` turns into edits, and the names declared against the naming rule (from the names `parser::roles` keeps), with the name the rule writes |
 | `src/help.rs`, `src/help/` | `sg help`: the pages of the words and a line for every name of the index, made by `website/plain/build.mjs` (never changed by hand), listed by `build.rs` and carried in `sg` |
+| `src/debug/` | What a debugger loads to show the values of a compiled program as SG writes them: `sg_lldb.py` (summaries and synthetic children), `sg_gdb.py` (pretty-printers) and `sg.natvis`. They read the C types `emit_c.rs` writes by their names (`sg_string`, `sg_L_`, `sg_M`, `E_`, `S_`), so a change of a layout or of a name there is a change here, which `tests/debugger.rs` catches for lldb and gdb. Not compiled into `sg` |
 | `src/lib.rs`, `src/main.rs` | Library entry point and the command line |
 
 It is a library with a thin command line on top, so that the language server (`sg lsp`) uses the same parser

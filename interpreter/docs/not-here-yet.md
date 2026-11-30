@@ -160,8 +160,15 @@
   C's other types of a size that differs (`size_t` is `nuint` already, `wchar_t` is 16 bits on Windows)
   have no type of their own;
   the interpreter runs a function C calls only on a thread that is in a call of C (736).
-- **Of the debugger (1943-1949)**: the names of SG in place of those of the C (`total` for `v_total_1`), and
-  printers of `List`, `HashMap` and `string` for gdb and lldb, as `rust-gdb` has; the text of the language's own
+- **Of the debugger (1943-1949)**: the names of SG in place of those of the C (`total` for `v_total_1`,
+  `shapes.area` for `f_6shapes_area`); the formatters of `src/debug` loaded without a line typed by hand, and
+  carried by `sg`; in them the names of an enum's variants (the tag is shown as a number), a `char` and a
+  `shared` value shown as what they are without `sg-char` and `sg-rc` (the C gives them the types of a `uint`
+  and of a pointer), a task and a channel, and for the debuggers of Windows every type but text and the
+  collections of the language's own types (`sg.natvis`, which has not been run in a debugger); the variables
+  of an `async` function, which lie in its frame (`sg_f`, shown with `print *sg_f`); a stop on a panic, which
+  ends the program with `exit(1)` and has no one function for a breakpoint (`sg_panic_start` is a function
+  only in a program with tasks); the text of the language's own
   module, which lies inside `sg` and is named `<built-in>/std/...`; a path written shorter into the program
   (Rust's `--remap-path-prefix`); the columns of a line. In an optimised build given `-g` a line that only
   computes may have no place to stop on, its arithmetic inlined from helpers of the runtime that keep the lines

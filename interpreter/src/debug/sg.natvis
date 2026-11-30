@@ -1,0 +1,183 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  How the debuggers that read natvis (Visual Studio, and VS Code's cppvsdbg) show the values of
+  a program compiled by sg.
+
+  Not tested: it was written against the documentation of natvis and the types sg writes, on a
+  machine with neither debugger. sg_lldb.py and sg_gdb.py beside it are tested.
+
+  natvis finds a type by its whole name: a `*` stands only for an argument of a C++ template,
+  and the C types sg writes are not templates (`sg_L_int`, `sg_L_S_Point`, `E_Shape`), so one
+  entry cannot stand for every list or every enum as the patterns of the other two files do.
+  What is here is what has a name known beforehand:
+
+    - a text (`sg_string`) and a look at one (`sg_str`);
+    - a list, a slice, an optional value and a set of the language's own types
+      (`List<int>` is `sg_L_int`, `string?` is `sg_O_string`), and a few maps of them.
+
+  A list of a program's own struct, an enum, a `Result`, a struct with the names of its fields
+  are shown as the C has them: `ptr`, `len`, `cap`; `tag`, `u.v1`; `m_x`.
+
+  To use it: add the file to the Visual Studio project, or name it in `launch.json` for
+  cppvsdbg ("visualizerFile": "/path/to/sg.natvis").
+-->
+<AutoVisualizer xmlns="http://schemas.microsoft.com/vstudio/debugger/natvis/2010">
+
+  <!-- `string`: `ptr`, `len`, `cap`; UTF-8, with no 0 after it. A constant has `cap` 0. -->
+  <Type Name="sg_string">
+    <DisplayString Condition="len &lt; 0 || cap &lt; 0 || (cap &gt; 0 &amp;&amp; len &gt; cap)">&lt;invalid&gt;</DisplayString>
+    <DisplayString>{ptr,[len]s8} len={len}</DisplayString>
+    <StringView>ptr,[len]s8</StringView>
+  </Type>
+
+  <!-- A look at a text: `ptr`, `len`; a `len` of -1 is a text that may be missing, and is. -->
+  <Type Name="sg_str">
+    <DisplayString Condition="len == -1">null</DisplayString>
+    <DisplayString Condition="len &lt; 0">&lt;invalid&gt;</DisplayString>
+    <DisplayString>{ptr,[len]s8} len={len}</DisplayString>
+    <StringView>ptr,[len]s8</StringView>
+  </Type>
+
+  <!-- `List<T>` of the language's own types: `ptr`, `len`, `cap`. -->
+  <Type Name="sg_L_int">
+    <AlternativeType Name="sg_L_long" />
+    <AlternativeType Name="sg_L_byte" />
+    <AlternativeType Name="sg_L_bool" />
+    <AlternativeType Name="sg_L_string" />
+    <AlternativeType Name="sg_L_double" />
+    <AlternativeType Name="sg_L_float" />
+    <AlternativeType Name="sg_L_uint" />
+    <AlternativeType Name="sg_L_ulong" />
+    <AlternativeType Name="sg_L_short" />
+    <AlternativeType Name="sg_L_ushort" />
+    <AlternativeType Name="sg_L_sbyte" />
+    <AlternativeType Name="sg_L_nint" />
+    <AlternativeType Name="sg_L_nuint" />
+    <DisplayString Condition="len &lt; 0 || cap &lt; 0 || (cap &gt; 0 &amp;&amp; len &gt; cap)">&lt;invalid&gt;</DisplayString>
+    <DisplayString>len={len} cap={cap}</DisplayString>
+    <Expand>
+      <ArrayItems Condition="len &gt;= 0 &amp;&amp; cap &gt;= 0 &amp;&amp; (cap == 0 || len &lt;= cap)">
+        <Size>len</Size>
+        <ValuePointer>ptr</ValuePointer>
+      </ArrayItems>
+    </Expand>
+  </Type>
+
+  <!-- A `char` is a `uint32_t` in C: the items are shown as characters. -->
+  <Type Name="sg_L_char">
+    <DisplayString Condition="len &lt; 0 || cap &lt; 0 || (cap &gt; 0 &amp;&amp; len &gt; cap)">&lt;invalid&gt;</DisplayString>
+    <DisplayString>len={len} cap={cap}</DisplayString>
+    <Expand>
+      <ArrayItems Condition="len &gt;= 0 &amp;&amp; cap &gt;= 0 &amp;&amp; (cap == 0 || len &lt;= cap)">
+        <Size>len</Size>
+        <ValuePointer>(char32_t*)ptr</ValuePointer>
+      </ArrayItems>
+    </Expand>
+  </Type>
+
+  <!-- A slice of the language's own types: `ptr`, `len`; a `len` of -1 is a slice that may be
+       missing, and is. -->
+  <Type Name="sg_V_int">
+    <AlternativeType Name="sg_V_long" />
+    <AlternativeType Name="sg_V_byte" />
+    <AlternativeType Name="sg_V_bool" />
+    <AlternativeType Name="sg_V_string" />
+    <AlternativeType Name="sg_V_double" />
+    <AlternativeType Name="sg_V_float" />
+    <AlternativeType Name="sg_V_uint" />
+    <AlternativeType Name="sg_V_ulong" />
+    <AlternativeType Name="sg_V_short" />
+    <AlternativeType Name="sg_V_ushort" />
+    <AlternativeType Name="sg_V_sbyte" />
+    <AlternativeType Name="sg_V_nint" />
+    <AlternativeType Name="sg_V_nuint" />
+    <DisplayString Condition="len == -1">null</DisplayString>
+    <DisplayString Condition="len &lt; 0">&lt;invalid&gt;</DisplayString>
+    <DisplayString>len={len}</DisplayString>
+    <Expand>
+      <ArrayItems Condition="len &gt;= 0">
+        <Size>len</Size>
+        <ValuePointer>ptr</ValuePointer>
+      </ArrayItems>
+    </Expand>
+  </Type>
+
+  <!-- `T?` of the language's own types: `has`, `value`. -->
+  <Type Name="sg_O_int">
+    <AlternativeType Name="sg_O_long" />
+    <AlternativeType Name="sg_O_byte" />
+    <AlternativeType Name="sg_O_bool" />
+    <AlternativeType Name="sg_O_string" />
+    <AlternativeType Name="sg_O_double" />
+    <AlternativeType Name="sg_O_float" />
+    <AlternativeType Name="sg_O_uint" />
+    <AlternativeType Name="sg_O_ulong" />
+    <AlternativeType Name="sg_O_short" />
+    <AlternativeType Name="sg_O_ushort" />
+    <AlternativeType Name="sg_O_sbyte" />
+    <AlternativeType Name="sg_O_nint" />
+    <AlternativeType Name="sg_O_nuint" />
+    <DisplayString Condition="!has">null</DisplayString>
+    <DisplayString>{value}</DisplayString>
+    <Expand>
+      <ExpandedItem Condition="has">value</ExpandedItem>
+    </Expand>
+  </Type>
+
+  <Type Name="sg_O_char">
+    <DisplayString Condition="!has">null</DisplayString>
+    <DisplayString>{(char32_t)value}</DisplayString>
+  </Type>
+
+  <!-- `HashSet<K>` of the language's own types: the entries lie one after the other in
+       `entries`, `len` of them, in the order they were added. -->
+  <Type Name="sg_H_int">
+    <AlternativeType Name="sg_H_long" />
+    <AlternativeType Name="sg_H_byte" />
+    <AlternativeType Name="sg_H_bool" />
+    <AlternativeType Name="sg_H_string" />
+    <AlternativeType Name="sg_H_double" />
+    <AlternativeType Name="sg_H_float" />
+    <AlternativeType Name="sg_H_uint" />
+    <AlternativeType Name="sg_H_ulong" />
+    <AlternativeType Name="sg_H_short" />
+    <AlternativeType Name="sg_H_ushort" />
+    <AlternativeType Name="sg_H_sbyte" />
+    <AlternativeType Name="sg_H_nint" />
+    <AlternativeType Name="sg_H_nuint" />
+    <DisplayString Condition="len &lt; 0 || len &gt; cap">&lt;invalid&gt;</DisplayString>
+    <DisplayString>len={len}</DisplayString>
+    <Expand>
+      <IndexListItems Condition="len &gt;= 0 &amp;&amp; len &lt;= cap">
+        <Size>len</Size>
+        <ValueNode>entries[$i].m_key</ValueNode>
+      </IndexListItems>
+    </Expand>
+  </Type>
+
+  <!-- `HashMap<K, V>`, a few of them: each entry with its `m_key` and its `m_value`, in the
+       order they were added. The number in the name is the length of the key's name. -->
+  <Type Name="sg_M3_int_int">
+    <AlternativeType Name="sg_M3_int_long" />
+    <AlternativeType Name="sg_M3_int_bool" />
+    <AlternativeType Name="sg_M3_int_string" />
+    <AlternativeType Name="sg_M3_int_double" />
+    <AlternativeType Name="sg_M4_long_int" />
+    <AlternativeType Name="sg_M4_long_long" />
+    <AlternativeType Name="sg_M4_long_string" />
+    <AlternativeType Name="sg_M6_string_int" />
+    <AlternativeType Name="sg_M6_string_long" />
+    <AlternativeType Name="sg_M6_string_bool" />
+    <AlternativeType Name="sg_M6_string_string" />
+    <AlternativeType Name="sg_M6_string_double" />
+    <DisplayString Condition="len &lt; 0 || len &gt; cap">&lt;invalid&gt;</DisplayString>
+    <DisplayString>len={len}</DisplayString>
+    <Expand>
+      <IndexListItems Condition="len &gt;= 0 &amp;&amp; len &lt;= cap">
+        <Size>len</Size>
+        <ValueNode>entries[$i]</ValueNode>
+      </IndexListItems>
+    </Expand>
+  </Type>
+
+</AutoVisualizer>
