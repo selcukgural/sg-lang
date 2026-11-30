@@ -13,6 +13,7 @@ learn: ../docs/learn/book/14-building.md#the-editor
 | `sg lsp` | the language server, talking to the editor on its standard input and output |
 | `sg lsp --stdio` | the same: the word some clients add, such as VS Code's library of language clients |
 | `"sg.path": "/path/to/sg"` | the setting of the VS Code extension that names the `sg` it starts; empty, `sg` on the `PATH` |
+| `"lsp": {"sg": {"binary": {...}}}` | the setting of Zed that names the `sg` its extension starts, by its `path` and `"arguments": ["lsp"]`; without it, `sg` on the `PATH` |
 | `sg lsp --help` | prints this page |
 
 ## What it means
@@ -21,7 +22,8 @@ learn: ../docs/learn/book/14-building.md#the-editor
 which names the only way it talks, and talks to it in
 the Language Server Protocol: messages of JSON-RPC, each after a header `Content-Length: n` and an empty line,
 on the server's standard input and output. A person does not run it; the editor does, for the files that end
-in `.sg`. The extension for VS Code in the repository (`editors/vscode`) starts it, with the colours of SG;
+in `.sg`. The extension for VS Code in the repository (`editors/vscode`) starts it, with the colours of SG,
+and so does the one for Zed (`editors/zed`);
 any editor that speaks the protocol can start it the same way.
 
 As a file is written, the server shows what is wrong in the program the file belongs to, each error with its
@@ -86,6 +88,28 @@ The extension starts `sg lsp` from the `sg` on the `PATH`; `sg.path` names anoth
 repository. A folder that VS Code does not trust cannot set it, so a folder cannot choose the program the editor
 runs. How to install the extension is in [Install](../docs/learn/install.md#an-editor). Another editor is told
 the same three things: the command `sg lsp`, the files `*.sg`, and the language `sg`.
+
+### In Zed
+
+```json
+{
+    "lsp": {
+        "sg": {
+            "binary": {
+                "path": "/home/ada/sg-lang/interpreter/target/release/sg",
+                "arguments": ["lsp"]
+            }
+        }
+    },
+    "languages": {
+        "SG": { "format_on_save": "on" }
+    }
+}
+```
+
+The extension for Zed starts `sg lsp` from the `sg` on the `PATH` of the project too. With a `path` in its
+settings Zed starts that program itself, with the arguments written beside it and no other, so `lsp` is written
+there. Zed lays a file out through the server (`editor: format`); `format_on_save` does it on each save.
 
 ### A session, as an editor holds it
 

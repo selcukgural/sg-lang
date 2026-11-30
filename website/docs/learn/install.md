@@ -61,3 +61,17 @@ code --install-extension editors/vscode/dist/sg-lang-*.vsix
 ```
 
 Either way, set `sg.path` to the `sg` you built if it is not on the `PATH`.
+
+The extension for Zed is in the repository too (`editors/zed`): colours, the outline, brackets and indentation,
+the mistakes of the program as you type with their fixes, and a file laid out as `sg fmt` lays it out
+(`editor: format`, or on each save once `"format_on_save": "on"` is set for the language `SG`). It starts
+`sg lsp` as well. It is not in Zed's registry yet; until then, with Rust installed by
+[rustup](https://rustup.rs), which Zed needs to build it, open the command palette, run `zed: install dev
+extension` and pick the folder `editors/zed`. It starts the `sg` on the `PATH`; one you built is named in
+Zed's `settings.json`, with the word it is started with:
+
+```json
+"lsp": { "sg": { "binary": { "path": "/home/ada/sg-lang/interpreter/target/release/sg", "arguments": ["lsp"] } } }
+```
+
+It has no icon for `.sg` files and no snippets yet.
