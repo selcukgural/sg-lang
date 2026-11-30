@@ -27,8 +27,9 @@ What it makes, and from what:
   site: `SG Programming Language`, which is also the part of a page in no section
   (`Status - SG Programming Language`). The page comes first, because a narrow tab cuts the end. The names are in
   `build.mjs` (`work` in `SECTIONS`, `SITE`, `BOOK`, `tabTitle`); a new section needs one there and in
-  `check.mjs`, which fails on a page that breaks the rule and on two pages with one title. The menu, the
-  headings, the search and the title shown when a link is shared (`og:title`) keep the page's own name.
+  `check.mjs`, which fails on a page that breaks the rule. No two pages have one title: `build.mjs` fails on
+  that, naming both, and so does `check.mjs`. The menu, the headings, the search and the title shown when a
+  link is shared (`og:title`) keep the page's own name; the front page's `og:title` is its title.
 - **Words.** `../words/` holds one Markdown file for each word that has a page of its own (`read.md`,
   `atomic.md`, `list.md`): its forms, what it means, examples from the simplest to the hardest, and what the
   compiler refuses. `../words/index.txt` gives the line of every other name of the index. The types and modules

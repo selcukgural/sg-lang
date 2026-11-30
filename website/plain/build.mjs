@@ -130,7 +130,8 @@ const SECTIONS = [
 ];
 // The site in a tab: the front page, and the pages that are in no section (Status, the page for no page).
 const SITE = 'SG Programming Language';
-// The book in a tab. It is a group of Learn, and a work of its own there, as the reference and the manual are.
+// The book, in a tab and in the list of Learn. It is a group of Learn, and a work of its own in a tab, as the
+// reference and the manual are.
 const BOOK = 'The SG Book';
 const sectionOf = Object.fromEntries(SECTIONS.map((s) => [s.id, s]));
 /** The pages of each section, in the order of its list; a group is { group, pages }. */
@@ -139,7 +140,7 @@ const sectionPages = Object.fromEntries(SECTIONS.map((s) => [s.id, []]));
 // Learn: install, the tour, the book, and SG for Rust programmers.
 sectionPages.learn.push(addDoc(join(docs, 'learn/install.md'), 'learn'));
 sectionPages.learn.push(addDoc(join(docs, 'learn/tour.md'), 'learn'));
-sectionPages.learn.push({ group: 'The SG book', pages: ordered(join(docs, 'learn/book')).map((src) => addDoc(src, 'learn', { work: BOOK })) });
+sectionPages.learn.push({ group: BOOK, pages: ordered(join(docs, 'learn/book')).map((src) => addDoc(src, 'learn', { work: BOOK })) });
 if (existsSync(join(docs, 'learn/for-rust.md'))) sectionPages.learn.push(addDoc(join(docs, 'learn/for-rust.md'), 'learn'));
 for (const id of ['library', 'benchmarks', 'about']) {
   const folder = join(docs, id);
@@ -855,7 +856,8 @@ nothing installs the manual pages. What it prints for <code>read</code>: <a href
       return `<pre class="sg${error ? ' error" data-label="Refused' : ''}"><code>${colour(text.replace(/^\n/, ''), url)}</code></pre>`;
     })
     .replaceAll('{{logo}}', LOGO('big', (target) => link(url, target)));
-  write(url, frame({ url, title: 'SG', description: 'SG, a small systems language that makes fast software safe by construction.', section: null, main: home, wide: true }));
+  // Its name is the site's, in its tab and where a link to it is shared (`og:title`).
+  write(url, frame({ url, title: SITE, description: 'SG, a small systems language that makes fast software safe by construction.', section: null, main: home, wide: true }));
 }
 
 // The page for an address with no page. Cloudflare Pages serves it, with status 404, at whatever depth the
@@ -894,8 +896,15 @@ changed with it.</p>
 for (const name of ['style.css', 'site.js', 'theme.js', 'logo-light.webp', 'logo-dark.webp', 'logo-small-light.webp', 'logo-small-dark.webp', 'favicon.png', 'apple-touch-icon.png', 'social-card.png', '_headers', '_redirects']) copyFileSync(join(plain, 'assets', name), join(out, name));
 
 // ---------------------------------------------------------------------------------------------------------
-// Checks: every link leads somewhere, and no page carries a script or a style of its own.
+// Checks: every link leads somewhere, no page carries a script or a style of its own, and no two pages have
+// one title (choice 2502): two tabs that read the same cannot be told apart.
 
+const titled = new Map(); // a title -> the first page that has it
+for (const [url, html] of written) {
+  const title = html.match(/<title>([^<]*)<\/title>/)[1];
+  if (titled.has(title)) problems.push(`${url} and ${titled.get(title)}: two pages with one title, \`${title}\``);
+  else titled.set(title, url);
+}
 const ids = new Map();
 for (const [url, html] of written) ids.set(url, new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])));
 for (const [url, html] of written) {
