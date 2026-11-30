@@ -11925,13 +11925,17 @@ impl<'a> Checker<'a> {
     /// the library name it: a type written in front of the dot (`File`, `string`; a number is
     /// `number`), or the type of the value.
     fn language_owner(&mut self, recv: &Expr) -> Option<String> {
+        // A value was read in front of the dot, a variable or a static of any name: its type.
+        if !matches!(recv.ty, Ty::Void) {
+            return language_type(&recv.ty);
+        }
         match &recv.kind {
             ExprKind::Var(name) if self.find(name).is_none() => Some(match Ty::from_name(name) {
                 Some(ty) if ty.is_number() => "number".to_string(),
                 _ => name.clone(),
             }),
             ExprKind::Collection { ty, items: None, .. } if recv.span.end == ty.span.end => language_type(&resolve_type(ty, self.names, false).ok()?),
-            _ => language_type(&recv.ty),
+            _ => None,
         }
     }
 

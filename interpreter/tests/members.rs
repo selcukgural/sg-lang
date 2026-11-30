@@ -127,7 +127,7 @@ fn every_row_is_a_member_the_checker_knows() {
 /// type its row is written under.
 #[test]
 fn a_call_of_the_language_is_shown_with_its_row() {
-    let text = "void main() {\n    var items = List<int>()\n    items.add(1)\n    var text = \"abc\"\n    print(text.length())\n    var counts = HashMap<string, int>()\n    counts.add(\"a\", 1)\n    var parsed = int.parse(\"12\")\n    print(parsed is Ok(value) ? value : 0)\n    var more = List<int>.withCapacity(4)\n    more.add(2)\n}\n";
+    let text = "static List<int> kept = List<int>()\n\nvoid main() {\n    print(kept.length())\n    var items = List<int>()\n    items.add(1)\n    var text = \"abc\"\n    print(text.length())\n    var counts = HashMap<string, int>()\n    counts.add(\"a\", 1)\n    var parsed = int.parse(\"12\")\n    print(parsed is Ok(value) ? value : 0)\n    var more = List<int>.withCapacity(4)\n    more.add(2)\n}\n";
     let dir = folder("calls");
     std::fs::write(dir.join("main.sg"), text).unwrap();
     let sources = sg::load_over(&dir.join("main.sg"), true, &HashMap::new()).unwrap();
@@ -139,7 +139,7 @@ fn a_call_of_the_language_is_shown_with_its_row() {
         let at = text.find(word).unwrap_or_else(|| panic!("`{word}` is not written")) + word.find('.').map_or(0, |dot| dot + 1);
         index.ref_at(file, at).map(|named| named.target.clone())
     };
-    for (word, full) in [("items.add", "List.add"), ("text.length", "string.length"), ("counts.add", "HashMap.add"), ("int.parse", "number.parse"), ("List<int>.withCapacity", "List.withCapacity")] {
+    for (word, full) in [("kept.length", "List.length"), ("items.add", "List.add"), ("text.length", "string.length"), ("counts.add", "HashMap.add"), ("int.parse", "number.parse"), ("List<int>.withCapacity", "List.withCapacity")] {
         assert_eq!(target(word), Some(Target::Language(full.to_string())), "{word}");
         let (owner, name) = full.split_once('.').unwrap();
         assert!(!sg::help::member(owner, name).is_empty(), "no row for {full}");
