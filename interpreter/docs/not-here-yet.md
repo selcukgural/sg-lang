@@ -160,8 +160,8 @@
   C's other types of a size that differs (`size_t` is `nuint` already, `wchar_t` is 16 bits on Windows)
   have no type of their own;
   the interpreter runs a function C calls only on a thread that is in a call of C (736).
-- **Of the debugger (1943-1949, 2487-2495)**: the names of SG in place of those of the C (`total` for `v_total_1`,
-  `shapes.area` for `f_6shapes_area`), which a proxy inside `sg` will give to an editor (2491, 2494); the
+- **Of the debugger (1943-1949, 2487-2495)**: the names of SG in place of those of the C: of variables (`total` for
+  `v_total_1`; how is left open, 2491) and of functions in a stack (`shapes.area` for `f_6shapes_area`; 2494); the
   formatters of `src/debug` loaded without a line typed by hand, and carried by `sg` (2487); in them the names
   of an enum's variants (the tag is shown as a number; 2490), a `char` and a `shared` value shown as what they
   are without `sg-char` and `sg-rc` (the C gives them the types of a `uint` and of a pointer; 2495), a task and
