@@ -1320,3 +1320,43 @@ fn goes_into_the_language_own_module() {
     assert_eq!(client.finish(), 0);
     unsealed(&dir);
 }
+
+/// The sources of the language's own module, opened from the repository of SG, are checked as
+/// the module (choice 2512): what only the module may call (`System`, `Clock`, `Entropy`) and
+/// what its files keep to it are allowed, a name is gone to in the file beside that declares it,
+/// and a mistake written there is shown there. A folder named `std` that does not hold the
+/// module is read as any other.
+#[test]
+fn checks_the_sources_of_the_language_own_module_as_the_module() {
+    let std_sources = Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join("std");
+    let uri_of = |name: &str| sg::lsp::path_to_uri(&std_sources.join(name));
+    let text_of = |name: &str| std::fs::read_to_string(std_sources.join(name)).unwrap();
+    let mut client = Client::start();
+    let mut names: Vec<String> = std::fs::read_dir(&std_sources).unwrap().flatten().map(|entry| entry.file_name().to_string_lossy().into_owned()).filter(|name| name.ends_with(".sg")).collect();
+    names.sort();
+    assert!(names.len() >= 14, "{names:?}");
+    for name in &names {
+        client.open(&uri_of(name), &text_of(name));
+        let found = client.diagnostics(&uri_of(name));
+        assert!(found.is_empty(), "{name}: {found:?}");
+    }
+    let (log, time) = (text_of("log.sg"), text_of("time.sg"));
+    let declared = time.find("long floorDivide(").unwrap() + "long ".len();
+    let found = client.goes("textDocument/definition", &uri_of("log.sg"), &log, "floorDivide", 0).expect("the function in time.sg");
+    assert_eq!((found.0, found.1), (uri_of("time.sg"), time[..declared].matches('\n').count() as u64));
+    let signals = text_of("signals.sg");
+    let broken = format!("{signals}\nvoid broken() {{\n    int count = \"many\"\n}}\n");
+    let found = client.diagnostics_after(&uri_of("signals.sg"), &broken);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].get("range").get("start").get("line").as_u64(), Some(signals.matches('\n').count() as u64 + 2));
+    assert_eq!(client.finish(), 0);
+
+    let other = folder("std_elsewhere").join("std");
+    std::fs::create_dir_all(&other).unwrap();
+    std::fs::write(other.join("signals.sg"), &signals).unwrap();
+    let uri = sg::lsp::path_to_uri(&other.join("signals.sg"));
+    let mut client = Client::start();
+    client.open(&uri, &signals);
+    assert!(client.diagnostics(&uri).iter().any(|found| found.get("message").as_str().is_some_and(|message| message.contains("`System`"))));
+    assert_eq!(client.finish(), 0);
+}
