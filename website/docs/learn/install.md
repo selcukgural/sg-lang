@@ -43,7 +43,7 @@ A folder is a program too (`sg shop`): every `.sg` file in it, with the folders 
 
 The extension for VS Code is in the repository (`editors/vscode`): colours, an icon for `.sg` files, the
 mistakes of the program as you type, with a fix applied with one click for some hints, what a name is with the
-pointer over it and where it is declared (Go to Definition), a file laid out as
+pointer over it and where it is declared (Go to Definition), the outline of a file, a file laid out as
 `sg fmt` lays it out (Format Document, or on each save with `"editor.formatOnSave": true`), and snippets for
 the forms you write most: type `main`, `fn`, `struct`, `enum`, `match`, `for` or `test` and pick the form. It
 starts `sg lsp`, the language server built into `sg`. It is not on the Marketplace yet; until then:
