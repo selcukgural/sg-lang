@@ -31636,15 +31636,33 @@ fn names_of(text: &str, params: Option<&[String]>, frame: Option<&str>, written:
     }
     // Where the block of each variable ends: at the brace that closes the block it is first
     // written in. A parameter, written before the first brace, lives to the end.
-    for variable in &mut variables {
-        let own = depths[variable.first];
-        if own == 0 || is_async {
-            continue;
+    // One pass: the variables first written at each depth wait for the brace that leaves it.
+    if !is_async {
+        let starts: HashMap<usize, usize> = variables.iter().enumerate().map(|(index, variable)| (variable.first, index)).collect();
+        let mut waiting: Vec<Vec<usize>> = Vec::new();
+        for (at, piece) in all.iter().enumerate() {
+            if let Some(index) = starts.get(&at) {
+                let own = depths[at];
+                if own > 0 {
+                    if waiting.len() <= own {
+                        waiting.resize_with(own + 1, Vec::new);
+                    }
+                    waiting[own].push(*index);
+                }
+            }
+            if *piece == CPiece::Close {
+                // `depths[at]` is the depth after this brace: the block one deeper ends here.
+                let left = depths[at] + 1;
+                if let Some(list) = waiting.get_mut(left) {
+                    for index in list.drain(..) {
+                        variables[index].end = at;
+                    }
+                }
+            }
         }
-        variable.end = (variable.first + 1..all.len()).find(|at| all[*at] == CPiece::Close && depths[*at] < own).unwrap_or(usize::MAX);
     }
     let wants: HashSet<&str> = variables.iter().map(|variable| variable.want).collect();
-    let mut taken: Vec<(String, usize, usize)> = Vec::new();
+    let mut taken: HashMap<String, usize> = HashMap::new();
     let mut out = Vec::new();
     for variable in &variables {
         counts.variables += 1;
@@ -31680,9 +31698,19 @@ fn names_of(text: &str, params: Option<&[String]>, frame: Option<&str>, written:
         if blocked(variable.want, Some(&mut *counts)) {
             continue;
         }
-        let meets = |name: &str, taken: &[(String, usize, usize)]| taken.iter().any(|(other, _, end)| other == name && (is_async || variable.first < *end));
+        let meets = |name: &str, taken: &HashMap<String, usize>| taken.get(name).is_some_and(|end| is_async || variable.first < *end);
         let mut name = variable.want.to_string();
         if meets(&name, &taken) {
+            // A name whose numbered form starts as a name of the back end does (`v` -> `v_2`)
+            // could take no number: the variable keeps the name the back end gave it.
+            let numbered = format!("{}_", variable.want);
+            if OWN_STARTS.iter().any(|start| numbered.starts_with(start)) {
+                counts.own += 1;
+                if let Some(log) = counts.log.as_mut() {
+                    log.push(format!("kept own {}", variable.want));
+                }
+                continue;
+            }
             let mut number = 2;
             loop {
                 name = format!("{}_{number}", variable.want);
@@ -31701,7 +31729,10 @@ fn names_of(text: &str, params: Option<&[String]>, frame: Option<&str>, written:
                 log.push(format!("plain {name}"));
             }
         }
-        taken.push((name.clone(), variable.first, variable.end));
+        // The variables come in the order they are first written, so a later one meets an
+        // earlier one of its name when it starts before the furthest end of those.
+        let end = taken.entry(name.clone()).or_insert(0);
+        *end = (*end).max(variable.end);
         out.push((variable.old.to_string(), name));
     }
     out
