@@ -9,7 +9,8 @@ on 28 November 2026 (choice 2263).
     npm run build                # the site, in build/ (runs ../scripts/sync-docs.mjs first)
     npm run check                # runs every program of the pages of ../docs/ and of the root README
                                  # (../scripts/check-examples.mjs), then of the word pages and the front page
-                                 # (check.mjs; both need a built `sg`), and reads the manual pages with mandoc
+                                 # (check.mjs; both need a built `sg`), reads the manual pages with mandoc,
+                                 # and holds the title of every page in build/ to its rule
     npm run serve                # build/ at http://127.0.0.1:8044
 
 What it makes, and from what:
@@ -19,6 +20,15 @@ What it makes, and from what:
   Benchmarks, About) beside it and its headings on the right. A link to another `.md` page becomes a link to its
   page; `build.mjs` fails on a link to a page, or to a place on a page, that is not there. Every part has its
   place in the menu at the top, About too; the foot of each page, centred, has the license and four links.
+- **Titles.** What a browser writes on a page's tab is the page, then the part of the site it is in, named as a
+  work of SG: `match - SG Reference`, `sg-build(1) - SG Manual`, `Collections - SG Library`,
+  `Getting started - The SG Book`, `Install - Learn SG`, `SG against C - SG Benchmarks`, `Community - About SG`.
+  The first page of a part has the part's name alone (`SG Manual`), and so has the front page, whose part is the
+  site: `SG Programming Language`, which is also the part of a page in no section
+  (`Status - SG Programming Language`). The page comes first, because a narrow tab cuts the end. The names are in
+  `build.mjs` (`work` in `SECTIONS`, `SITE`, `BOOK`, `tabTitle`); a new section needs one there and in
+  `check.mjs`, which fails on a page that breaks the rule and on two pages with one title. The menu, the
+  headings, the search and the title shown when a link is shared (`og:title`) keep the page's own name.
 - **Words.** `../words/` holds one Markdown file for each word that has a page of its own (`read.md`,
   `atomic.md`, `list.md`): its forms, what it means, examples from the simplest to the hardest, and what the
   compiler refuses. `../words/index.txt` gives the line of every other name of the index. The types and modules
