@@ -5,9 +5,22 @@
 //!
 //! A file belongs to the program `sg` would read it in: the nearest folder above it with a
 //! `main.sg` is a program of a folder, and otherwise the file is a program of its own, its
-//! modules in the folders beside it. What the editor holds and has not saved is read instead of
-//! the disk. The program is checked 300 ms after the last change, on a thread of its own, and
-//! only checked: it is not run.
+//! modules in the folders beside it. A program of a folder is read with every module of the
+//! folder and with the tests of each of its files (choice 2481), so a file nothing names yet
+//! is checked too. What the editor holds and has not saved is read instead of the disk. The
+//! program is checked 300 ms after the last change, on a thread of its own, and only checked:
+//! it is not run.
+//!
+//! Two threads: the one that reads what the editor says, and one worker, which has a queue of
+//! jobs. A change of a text is a job (the check, once the texts have been quiet), and so is a
+//! request whose answer comes from a check. Such a request, asked while a change waits to be
+//! checked, has the check done first, without the wait; it is refused when the editor has
+//! taken it back (`$/cancelRequest`), or when the text it asks about has changed since.
+//!
+//! Each check of a program leaves an `Analysis`: what was read and in which version, and what
+//! was found. What is shown comes from there, and a check whose texts are no longer the newest
+//! shows nothing. A file of a package in the cache is no program, whoever opens it, and
+//! nothing is shown in it.
 
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Write};
@@ -19,6 +32,7 @@ use std::time::Duration;
 use crate::diag::{Diag, Span};
 use crate::json::{self, Json};
 use crate::source::Sources;
+use crate::text::Lines;
 
 /// How long the text must stay as it is before it is checked.
 const QUIET: Duration = Duration::from_millis(300);
@@ -32,14 +46,81 @@ const MAX_HEADER_LINE: usize = 8192;
 /// How many folders up a `main.sg` is looked for.
 const MAX_UP: usize = 32;
 
+/// A text the editor has open.
 struct Doc {
     uri: String,
     text: String,
+    /// The version the editor gave with the text.
+    version: i64,
+    /// Which of all the texts the server was given this one is: a number no two have, also
+    /// when an editor gives a version twice.
+    revision: u64,
 }
+
+/// A file a check read.
+pub struct Input {
+    pub path: PathBuf,
+    /// The version of the text the editor held; `None` for a file read from the disk.
+    pub version: Option<i64>,
+}
+
+/// What one check of one program read and found: the picture the server shows from and
+/// answers from. It is made in one go, on the thread that checks, and not changed after.
+pub struct Analysis {
+    /// The folder of the program, or its file.
+    pub root: PathBuf,
+    /// Which check of the server made it: a later one has a larger number.
+    pub generation: u64,
+    /// The files of the program and of what it uses, in the order they were read; the
+    /// language's own are left out.
+    pub inputs: Vec<Input>,
+    /// The texts as they were read; `None` when the program could not be read.
+    pub sources: Option<Sources>,
+    /// What is wrong, in the order it is shown.
+    pub wrong: Vec<Diag>,
+    /// With nothing wrong, the `use` lines that bring no name (choice 2256).
+    pub unused_uses: Vec<Span>,
+    /// The files open in the editor that belong to the program.
+    open: Vec<PathBuf>,
+}
+
+/// The texts open in the editor when a check started, and which each was.
+struct Opened {
+    texts: HashMap<PathBuf, String>,
+    marks: HashMap<PathBuf, Mark>,
+    generation: u64,
+    /// The folder of the cache of packages, as written and as the system names it.
+    cache: Vec<PathBuf>,
+}
+
+#[derive(Clone, PartialEq)]
+struct Mark {
+    uri: String,
+    version: i64,
+    revision: u64,
+}
+
+/// A request the worker answers.
+struct Ask {
+    id: Json,
+    method: String,
+    params: Json,
+    /// The file it asks about and which text of it the editor held then.
+    about: Option<(PathBuf, Option<u64>)>,
+}
+
+enum Job {
+    /// A text changed, or was opened, closed or saved.
+    Changed,
+    Ask(Ask),
+}
+
+/// The `use` lines of a file that bring nothing, with the text they were found in.
+type Unused = (String, Vec<Span>);
 
 /// A fix the editor may ask for: the range of its diagnostic, the diagnostic, and the edit.
 struct Fixable {
-    range: (u64, u64, u64, u64),
+    range: Range,
     diagnostic: Json,
     title: String,
     edit: Json,
@@ -55,7 +136,24 @@ struct State {
     /// The `use` lines that bring nothing of each file, from the last check that found no
     /// error, with the text it checked: `sg fmt` takes them away (2462, 2464) when the text is
     /// still that one, and checks nothing again.
-    unused: HashMap<PathBuf, (String, Vec<Span>)>,
+    unused: HashMap<PathBuf, Unused>,
+    /// How many texts the editor has given so far.
+    revision: u64,
+    /// How many checks have started.
+    generation: u64,
+    /// The last check of each program that has a file open, by its root.
+    latest: HashMap<PathBuf, Arc<Analysis>>,
+    /// The requests the worker has not answered yet, and those of them the editor took back.
+    waiting: HashSet<String>,
+    cancelled: HashSet<String>,
+}
+
+impl State {
+    /// Keeps a text the editor gave, as the newest of its file.
+    fn hold(&mut self, path: PathBuf, uri: &str, text: &str, version: i64) {
+        self.revision += 1;
+        self.docs.insert(path, Doc { uri: uri.to_string(), text: text.to_string(), version, revision: self.revision });
+    }
 }
 
 type Out = Arc<Mutex<Box<dyn Write + Send>>>;
@@ -114,22 +212,10 @@ pub fn serve(mut input: impl BufRead, output: impl Write + Send + 'static) -> i3
     crate::fetch::fetch_nothing();
     let out: Out = Arc::new(Mutex::new(Box::new(output)));
     let state = Arc::new(Mutex::new(State::default()));
-    let (changed, changes) = mpsc::channel::<()>();
+    let (changed, jobs) = mpsc::channel::<Job>();
     let checker = {
         let (state, out) = (state.clone(), out.clone());
-        std::thread::spawn(move || {
-            while changes.recv().is_ok() {
-                // Changes that come close together are checked once.
-                loop {
-                    match changes.recv_timeout(QUIET) {
-                        Ok(()) => continue,
-                        Err(RecvTimeoutError::Timeout) => break,
-                        Err(RecvTimeoutError::Disconnected) => return,
-                    }
-                }
-                check_open(&state, &out);
-            }
-        })
+        std::thread::spawn(move || work(&jobs, &state, &out))
     };
     let mut shut_down = false;
     let code = loop {
@@ -149,6 +235,10 @@ pub fn serve(mut input: impl BufRead, output: impl Write + Send + 'static) -> i3
         let id = message.get("id").clone();
         let params = message.get("params");
         let is_request = !id.is_null();
+        let version_of = |doc: &Json| match doc.get("version") {
+            Json::Num(version) => *version as i64,
+            _ => 0,
+        };
         match method.as_str() {
             "initialize" => send(&out, &reply(id, capabilities())),
             "shutdown" => {
@@ -163,8 +253,8 @@ pub fn serve(mut input: impl BufRead, output: impl Write + Send + 'static) -> i3
                         if is_settings(&path) {
                             publish_settings(&out, uri, text);
                         }
-                        lock(&state).docs.insert(path, Doc { uri: uri.to_string(), text: text.to_string() });
-                        let _ = changed.send(());
+                        lock(&state).hold(path, uri, text, version_of(doc));
+                        let _ = changed.send(Job::Changed);
                     }
                 }
             }
@@ -176,10 +266,12 @@ pub fn serve(mut input: impl BufRead, output: impl Write + Send + 'static) -> i3
                     if is_settings(&path) {
                         publish_settings(&out, uri, text);
                     }
-                    if let Some(doc) = lock(&state).docs.get_mut(&path) {
-                        doc.text = text.to_string();
+                    let mut state = lock(&state);
+                    if state.docs.contains_key(&path) {
+                        state.hold(path, uri, text, version_of(params.get("textDocument")));
                     }
-                    let _ = changed.send(());
+                    drop(state);
+                    let _ = changed.send(Job::Changed);
                 }
             }
             "textDocument/didClose" => {
@@ -189,13 +281,34 @@ pub fn serve(mut input: impl BufRead, output: impl Write + Send + 'static) -> i3
                         publish_settings(&out, params.get("textDocument").get("uri").as_str().unwrap_or(""), "");
                     }
                     lock(&state).docs.remove(&path);
-                    let _ = changed.send(());
+                    let _ = changed.send(Job::Changed);
                 }
             }
             "textDocument/didSave" => {
-                let _ = changed.send(());
+                let _ = changed.send(Job::Changed);
             }
-            "textDocument/codeAction" => send(&out, &reply(id, code_actions(&state, params))),
+            // The editor takes a request back: one the worker has not started is not answered
+            // but refused, as the protocol asks.
+            "$/cancelRequest" => {
+                let key = params.get("id").to_string();
+                let mut state = lock(&state);
+                if state.waiting.contains(&key) {
+                    state.cancelled.insert(key);
+                }
+            }
+            // What is answered from a check goes to the worker, which checks first if a change
+            // waits: the fixes are those of the text the editor has now.
+            "textDocument/codeAction" if is_request => {
+                let about = params.get("textDocument").get("uri").as_str().and_then(uri_to_path);
+                let mut locked = lock(&state);
+                let about = about.map(|path| {
+                    let revision = locked.docs.get(&path).map(|doc| doc.revision);
+                    (path, revision)
+                });
+                locked.waiting.insert(id.to_string());
+                drop(locked);
+                let _ = changed.send(Job::Ask(Ask { id, method, params: params.clone(), about }));
+            }
             "textDocument/formatting" | "textDocument/rangeFormatting" => {
                 let lines = (method == "textDocument/rangeFormatting").then(|| {
                     let range = params.get("range");
@@ -222,6 +335,62 @@ pub fn serve(mut input: impl BufRead, output: impl Write + Send + 'static) -> i3
     code
 }
 
+/// The worker: the checks, each once the texts have been quiet for a while, and the requests
+/// answered from a check, in the order they came.
+fn work(jobs: &mpsc::Receiver<Job>, state: &Arc<Mutex<State>>, out: &Out) {
+    // Whether a change waits to be checked.
+    let mut unchecked = false;
+    loop {
+        let job = match unchecked {
+            // Changes that come close together are checked once.
+            true => match jobs.recv_timeout(QUIET) {
+                Ok(job) => job,
+                Err(RecvTimeoutError::Timeout) => {
+                    check_open(state, out);
+                    unchecked = false;
+                    continue;
+                }
+                Err(RecvTimeoutError::Disconnected) => return,
+            },
+            false => match jobs.recv() {
+                Ok(job) => job,
+                Err(_) => return,
+            },
+        };
+        match job {
+            Job::Changed => unchecked = true,
+            Job::Ask(ask) => {
+                // The answer is of the texts as they are now: the quiet time is not waited for.
+                if unchecked {
+                    check_open(state, out);
+                    unchecked = false;
+                }
+                answer(state, out, ask);
+            }
+        }
+    }
+}
+
+/// The reply to a request the worker answers, or its refusal: taken back by the editor
+/// (`RequestCancelled`), or asked about a text that is no longer the one the editor holds
+/// (`ContentModified`).
+fn answer(state: &Arc<Mutex<State>>, out: &Out, ask: Ask) {
+    let key = ask.id.to_string();
+    let (cancelled, modified) = {
+        let mut state = lock(state);
+        state.waiting.remove(&key);
+        let modified = ask.about.as_ref().is_some_and(|(path, revision)| state.docs.get(path).map(|doc| doc.revision) != *revision);
+        (state.cancelled.remove(&key), modified)
+    };
+    let message = match (cancelled, modified, ask.method.as_str()) {
+        (true, _, _) => error_reply(ask.id, -32800, "the request was taken back"),
+        (false, true, _) => error_reply(ask.id, -32801, "the text has changed since this was asked"),
+        (false, false, "textDocument/codeAction") => reply(ask.id, code_actions(state, &ask.params)),
+        (false, false, method) => error_reply(ask.id, -32601, &format!("`{method}` is not served")),
+    };
+    send(out, &message);
+}
+
 fn lock(state: &Arc<Mutex<State>>) -> std::sync::MutexGuard<'_, State> {
     state.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
@@ -239,6 +408,7 @@ fn capabilities() -> Json {
         (
             "capabilities",
             Json::obj(vec![
+                // The one way a column is counted here (choice 2486): the protocol's own.
                 ("positionEncoding", Json::str("utf-16")),
                 ("textDocumentSync", Json::obj(vec![("openClose", Json::Bool(true)), ("change", Json::num(1)), ("save", Json::Bool(true))])),
                 ("codeActionProvider", Json::obj(vec![("codeActionKinds", Json::Arr(vec![Json::str("quickfix")]))])),
@@ -323,86 +493,178 @@ pub(crate) fn program_of(file: &Path) -> PathBuf {
     file.to_path_buf()
 }
 
-/// Checks the program of every open file and publishes what was found.
+/// The folder of the cache of packages, as it is written and, when that differs, as the system
+/// names it: a file in it is the code of a library, which no one edits (its folders are
+/// sealed).
+fn cache_folders() -> Vec<PathBuf> {
+    let Ok(cache) = crate::fetch::cache() else { return Vec::new() };
+    let real = std::fs::canonicalize(&cache).ok().filter(|real| *real != cache);
+    std::iter::once(cache).chain(real).collect()
+}
+
+/// Whether a file lies in the cache of packages.
+fn in_cache(path: &Path, cache: &[PathBuf]) -> bool {
+    cache.iter().any(|folder| path.starts_with(folder)) || std::fs::canonicalize(path).is_ok_and(|real| cache.iter().any(|folder| real.starts_with(folder)))
+}
+
+/// The texts the editor has open now, for a check that starts.
+fn opened(state: &Arc<Mutex<State>>) -> Opened {
+    let mut state = lock(state);
+    state.generation += 1;
+    Opened {
+        texts: state.docs.iter().map(|(path, doc)| (path.clone(), doc.text.clone())).collect(),
+        marks: state.docs.iter().map(|(path, doc)| (path.clone(), Mark { uri: doc.uri.clone(), version: doc.version, revision: doc.revision })).collect(),
+        generation: state.generation,
+        cache: cache_folders(),
+    }
+}
+
+/// Checks the program of every open file and shows what was found.
 fn check_open(state: &Arc<Mutex<State>>, out: &Out) {
-    let (open, uris): (HashMap<PathBuf, String>, HashMap<PathBuf, String>) = {
-        let state = lock(state);
-        (state.docs.iter().map(|(path, doc)| (path.clone(), doc.text.clone())).collect(), state.docs.iter().map(|(path, doc)| (path.clone(), doc.uri.clone())).collect())
-    };
-    let mut programs: Vec<(PathBuf, Vec<PathBuf>)> = Vec::new();
-    // An `sg.format` open in the editor is told of as it changes, and is no program.
-    for path in open.keys().filter(|path| !is_settings(path)) {
+    let open = opened(state);
+    let found = analyse(&open);
+    publish(state, out, &open, found);
+}
+
+/// A program with a file open, read and not yet checked.
+struct Read {
+    root: PathBuf,
+    /// The open files that belong to it.
+    open: Vec<PathBuf>,
+    /// The program, or why it could not be read; `None` when the reading itself stopped.
+    sources: Option<Result<Sources, String>>,
+}
+
+impl Read {
+    /// Whether the program reads `file` as one of its own.
+    fn reads(&self, file: &Path) -> bool {
+        matches!(&self.sources, Some(Ok(sources)) if sources.files.iter().any(|read| Path::new(&read.path) == file))
+    }
+}
+
+/// Reads and checks the program of every open file. An `sg.format` is no program, and neither
+/// is a file of a package in the cache. A file that is a program of its own by where it lies,
+/// and that another program with a file open reads as one of its modules, belongs to that
+/// program and is not checked alone.
+fn analyse(open: &Opened) -> Vec<Analysis> {
+    let mut programs: Vec<Read> = Vec::new();
+    let mut paths: Vec<&PathBuf> = open.texts.keys().filter(|path| !is_settings(path) && !in_cache(path, &open.cache)).collect();
+    paths.sort();
+    for path in paths {
         let root = program_of(path);
-        match programs.iter_mut().find(|(seen, _)| *seen == root) {
-            Some((_, files)) => files.push(path.clone()),
-            None => programs.push((root, vec![path.clone()])),
+        match programs.iter_mut().find(|program| program.root == root) {
+            Some(program) => program.open.push(path.clone()),
+            None => programs.push(Read { root, open: vec![path.clone()], sources: None }),
         }
     }
-    let uri_of = |path: &Path| uris.get(path).cloned().unwrap_or_else(|| path_to_uri(path));
+    for program in &mut programs {
+        // Every module of the folder, and the tests of each file (choice 2481).
+        program.sources = std::panic::catch_unwind(|| crate::load_over(&program.root, true, &open.texts)).ok();
+    }
+    let alone: Vec<PathBuf> = programs.iter().filter(|program| program.open.len() == 1 && program.open[0] == program.root).map(|program| program.root.clone()).collect();
+    for file in alone {
+        let own = programs.iter().find(|program| program.root == file).expect("it was listed");
+        // Two files that read each other stay two programs.
+        let Some(owner) = programs.iter().position(|program| program.root != file && program.reads(&file) && !own.reads(&program.root)) else { continue };
+        programs[owner].open.push(file.clone());
+        programs.retain(|program| program.root != file);
+    }
+    programs.into_iter().map(|program| examined(program, open)).collect()
+}
+
+/// What is shown when the check itself stopped.
+fn stopped() -> Diag {
+    Diag::error(Span::new(0, 0), "the checker stopped: this is a mistake in sg").note("please report it, with the program it was checking")
+}
+
+/// Checks a program that was read, and keeps what was found.
+fn examined(program: Read, open: &Opened) -> Analysis {
+    let mut analysis = Analysis { root: program.root, generation: open.generation, inputs: Vec::new(), sources: None, wrong: Vec::new(), unused_uses: Vec::new(), open: program.open };
+    let version = |path: &Path| open.marks.get(path).map(|mark| mark.version);
+    match program.sources {
+        None => analysis.wrong.push(stopped()),
+        Some(Err(message)) => analysis.wrong.push(Diag::error(Span::new(0, 0), message)),
+        Some(Ok(sources)) => {
+            analysis.inputs = sources.files.iter().filter(|file| !file.path.starts_with("<built-in>")).map(|file| Input { path: PathBuf::from(&file.path), version: version(Path::new(&file.path)) }).collect();
+            // A mistake in the checker must not end the thread that checks, which would leave
+            // what it showed last for ever (1596).
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::examine(&sources, |_, _| ()))) {
+                Ok(found) => (analysis.wrong, analysis.unused_uses) = (found.wrong, found.unused_uses),
+                Err(_) => analysis.wrong.push(stopped()),
+            }
+            analysis.sources = Some(sources);
+        }
+    }
+    if analysis.inputs.is_empty() {
+        analysis.inputs = analysis.open.iter().map(|path| Input { path: path.clone(), version: version(path) }).collect();
+    }
+    analysis
+}
+
+/// Keeps what the checks found, and shows it unless a text has changed since they started:
+/// the check of the newer texts is on its way, and what is shown is never of a text the editor
+/// no longer has.
+fn publish(state: &Arc<Mutex<State>>, out: &Out, open: &Opened, analyses: Vec<Analysis>) {
+    let uri_of = |path: &Path| open.marks.get(path).map_or_else(|| path_to_uri(path), |mark| mark.uri.clone());
     let mut found: HashMap<String, Vec<(Json, Option<Fixable>)>> = HashMap::new();
     let mut checked: Vec<String> = Vec::new();
-    for (root, files) in &programs {
-        let mut first: Vec<&PathBuf> = files.iter().collect();
+    let mut unused: Vec<(PathBuf, Option<Unused>)> = Vec::new();
+    for analysis in &analyses {
+        let mut first: Vec<&PathBuf> = analysis.open.iter().collect();
         first.sort();
         let fallback = uri_of(first[0]);
-        checked.extend(files.iter().map(|file| uri_of(file)));
-        // What the error is shown as is made inside the guard too: a mistake there must not end
-        // the thread that checks, which would leave what it showed last for ever (1596).
-        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let (wrong, sources) = match crate::load_over(root, false, &open) {
-                Ok(sources) => match crate::unused_uses(&sources) {
-                    // With no error, each `use` that brings no name is shown dimmed, in the files
-                    // open in the editor (choice 2256).
-                    Ok(unused) => {
-                        let mut found: HashMap<PathBuf, (String, Vec<Span>)> = files.iter().filter_map(|file| open.get(file).map(|text| (file.clone(), (text.clone(), Vec::new())))).collect();
-                        for span in &unused {
-                            let file = sources.file_at(span.start);
-                            if let Some((_, spans)) = found.get_mut(Path::new(&file.path)) {
-                                spans.push(Span::new(span.start - file.start, span.end - file.start));
-                            }
-                        }
-                        lock(state).unused.extend(found);
-                        return unused
-                            .into_iter()
-                            .map(|span| place_of(span, Some(&sources), &fallback, &uri_of))
-                            .filter(|(uri, _)| files.iter().any(|file| uri_of(file) == *uri))
-                            .map(|(uri, range)| (uri, unused_use(range), None))
-                            .collect();
-                    }
-                    Err(wrong) => {
-                        let mut locked = lock(state);
-                        for file in files {
-                            locked.unused.remove(file);
-                        }
-                        (wrong.0, Some(sources))
-                    }
-                },
-                Err(message) => (vec![Diag::error(Span::new(0, 0), message)], None),
-            };
+        checked.extend(analysis.open.iter().map(|file| uri_of(file)));
+        let places = Places { sources: analysis.sources.as_ref(), fallback: &fallback, uri_of: &uri_of, cache: &open.cache };
+        // What a mistake is shown as is made inside the guard too (1596).
+        let shown = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             // Every mistake the check found, each with the fix of its own (choice 2477).
-            wrong.iter().map(|diag| diagnostic_of(diag, sources.as_ref(), &fallback, &uri_of)).collect()
+            let mut shown: Vec<(String, Json, Option<Fixable>)> = analysis.wrong.iter().map(|diag| diagnostic_of(diag, &places)).collect();
+            // With no mistake, each `use` that brings no name is shown dimmed, in the files
+            // open in the editor (choice 2256).
+            let dimmed = analysis.unused_uses.iter().map(|span| places.of(*span).0).filter(|(uri, _)| analysis.open.iter().any(|file| uri_of(file) == *uri));
+            shown.extend(dimmed.map(|(uri, range)| (uri, unused_use(range), None)));
+            shown
         }));
-        let shown = match outcome {
-            Ok(shown) => shown,
-            Err(_) => vec![diagnostic_of(&Diag::error(Span::new(0, 0), "the checker stopped: this is a mistake in sg").note("please report it, with the program it was checking"), None, &fallback, &uri_of)],
-        };
+        let shown = shown.unwrap_or_else(|_| vec![diagnostic_of(&stopped(), &Places { sources: None, ..places })]);
         for (uri, diagnostic, fix) in shown {
             found.entry(uri).or_default().push((diagnostic, fix));
+        }
+        // The `use` lines `sg fmt` may take away: those of a check that found no mistake.
+        for file in &analysis.open {
+            let spans = analysis.sources.as_ref().filter(|_| analysis.wrong.is_empty()).and_then(|sources| {
+                let read = sources.files.iter().find(|read| Path::new(&read.path) == *file)?;
+                let spans = analysis.unused_uses.iter().filter(|span| span.start >= read.start && span.start <= read.end).map(|span| Span::new(span.start - read.start, span.end - read.start));
+                Some((open.texts.get(file)?.clone(), spans.collect()))
+            });
+            unused.push((file.clone(), spans));
         }
     }
     // Each name an open file writes against the naming rule, as `sg fmt` tells of it (2471): a
     // warning, never an error. A file that does not parse has its error shown above.
-    for (path, text) in open.iter().filter(|(path, _)| !is_settings(path)) {
+    for (path, text) in open.texts.iter().filter(|(path, _)| !is_settings(path) && !in_cache(path, &open.cache)) {
         let Ok(Ok(names)) = std::panic::catch_unwind(|| crate::fmt::misnamed(text)) else { continue };
+        let lines = Lines::of(text);
         for name in names {
-            let (line, character) = position(text, name.span.start);
-            let (end_line, end_character) = position(text, name.span.end);
-            let range = range_json((line, character, end_line, end_character));
-            let diagnostic = Json::obj(vec![("range", range), ("severity", Json::num(2)), ("source", Json::str("sg fmt")), ("message", Json::str(name.message()))]);
+            let diagnostic = Json::obj(vec![("range", range_json(lines.range(text, name.span))), ("severity", Json::num(2)), ("source", Json::str("sg fmt")), ("message", Json::str(name.message()))]);
             found.entry(uri_of(path)).or_default().push((diagnostic, None));
         }
     }
     let mut state = lock(state);
+    // The newest check of each program with a file open is kept, whatever is shown of it.
+    state.latest.retain(|root, _| analyses.iter().any(|analysis| analysis.root == *root));
+    for analysis in analyses {
+        state.latest.insert(analysis.root.clone(), Arc::new(analysis));
+    }
+    let now = |doc: &Doc| Mark { uri: doc.uri.clone(), version: doc.version, revision: doc.revision };
+    if state.docs.len() != open.marks.len() || state.docs.iter().any(|(path, doc)| open.marks.get(path) != Some(&now(doc))) {
+        return;
+    }
+    for (file, spans) in unused {
+        match spans {
+            Some(spans) => state.unused.insert(file, spans),
+            None => state.unused.remove(&file),
+        };
+    }
     let mut to_publish: Vec<String> = state.shown.iter().cloned().collect();
     to_publish.extend(checked);
     to_publish.extend(found.keys().cloned());
@@ -421,43 +683,50 @@ fn check_open(state: &Arc<Mutex<State>>, out: &Out) {
     }
 }
 
-/// Where a place of the program is: the URI of its file and its range there. A place in the
-/// language's own module, or in no file, is shown at the start of `fallback`.
-fn place_of(span: Span, sources: Option<&Sources>, fallback: &str, uri_of: &dyn Fn(&Path) -> String) -> (String, (u64, u64, u64, u64)) {
-    let Some(sources) = sources else { return (fallback.to_string(), (0, 0, 0, 0)) };
-    let file = sources.file_at(span.start);
-    if file.path.starts_with("<built-in>") {
-        return (fallback.to_string(), (0, 0, 0, 0));
-    }
-    let text = &sources.text[file.start..file.end];
-    let start = span.start.clamp(file.start, file.end) - file.start;
-    let end = span.end.clamp(file.start, file.end) - file.start;
-    let (line, character) = position(text, start);
-    let (end_line, end_character) = position(text, end.max(start));
-    (uri_of(Path::new(&file.path)), (line, character, end_line, end_character))
+/// The lines and columns of the start and of the end of a span, as the protocol writes them.
+type Range = (u64, u64, u64, u64);
+
+/// How a place of a checked program is told to the editor.
+#[derive(Clone, Copy)]
+struct Places<'a> {
+    sources: Option<&'a Sources>,
+    /// The file a place in no file of the user's is shown in: the first open one of the program.
+    fallback: &'a str,
+    uri_of: &'a dyn Fn(&Path) -> String,
+    cache: &'a [PathBuf],
 }
 
-fn range_json((line, character, end_line, end_character): (u64, u64, u64, u64)) -> Json {
+impl Places<'_> {
+    /// Where a place of the program is: the URI of its file and its range there. A place in the
+    /// language's own module, or in no file, is shown at the start of the first open file. So is
+    /// a place in a package of the cache, whose files show nothing; where it really lies comes
+    /// second then, for a link to it.
+    fn of(&self, span: Span) -> ((String, Range), Option<(String, Range)>) {
+        let nowhere = (self.fallback.to_string(), (0, 0, 0, 0));
+        let Some(sources) = self.sources else { return (nowhere, None) };
+        let file = sources.file_at(span.start);
+        if file.path.starts_with("<built-in>") {
+            return (nowhere, None);
+        }
+        let text = &sources.text[file.start..file.end];
+        let start = span.start.clamp(file.start, file.end) - file.start;
+        let end = span.end.clamp(file.start, file.end) - file.start;
+        let there = ((self.uri_of)(Path::new(&file.path)), Lines::of(text).range(text, Span::new(start, end)));
+        match in_cache(Path::new(&file.path), self.cache) {
+            true => (nowhere, Some(there)),
+            false => (there, None),
+        }
+    }
+}
+
+fn range_json((line, character, end_line, end_character): Range) -> Json {
     let at = |line: u64, character: u64| Json::obj(vec![("line", Json::num(line as f64)), ("character", Json::num(character as f64))]);
     Json::obj(vec![("start", at(line, character)), ("end", at(end_line, end_character))])
 }
 
-/// The line and the column of a byte of the text, the column counted in UTF-16 code units, as
-/// the protocol counts it.
-pub fn position(text: &str, offset: usize) -> (u64, u64) {
-    let mut offset = offset.min(text.len());
-    while !text.is_char_boundary(offset) {
-        offset -= 1;
-    }
-    let before = &text[..offset];
-    let line = before.matches('\n').count() as u64;
-    let line_start = before.rfind('\n').map_or(0, |at| at + 1);
-    (line, before[line_start..].encode_utf16().count() as u64)
-}
-
 /// A `use` that brings no name: a hint the editor shows as dimmed text (the tag
 /// `Unnecessary`), not an error.
-fn unused_use(range: (u64, u64, u64, u64)) -> Json {
+fn unused_use(range: Range) -> Json {
     Json::obj(vec![
         ("range", range_json(range)),
         ("severity", Json::num(4)),
@@ -467,8 +736,8 @@ fn unused_use(range: (u64, u64, u64, u64)) -> Json {
     ])
 }
 
-fn diagnostic_of(diag: &Diag, sources: Option<&Sources>, fallback: &str, uri_of: &dyn Fn(&Path) -> String) -> (String, Json, Option<Fixable>) {
-    let (uri, range) = place_of(diag.span, sources, fallback, uri_of);
+fn diagnostic_of(diag: &Diag, places: &Places) -> (String, Json, Option<Fixable>) {
+    let ((uri, range), in_a_package) = places.of(diag.span);
     let mut message = diag.shown_msg();
     for note in &diag.notes {
         message.push('\n');
@@ -479,15 +748,26 @@ fn diagnostic_of(diag: &Diag, sources: Option<&Sources>, fallback: &str, uri_of:
         message.push_str(&crate::diag::worded(hint));
     }
     let mut members = vec![("range", range_json(range)), ("severity", Json::num(1)), ("source", Json::str("sg")), ("message", Json::str(message))];
-    if let Some(related) = &diag.related {
-        let (related_uri, related_range) = place_of(related.0, sources, fallback, uri_of);
-        let location = Json::obj(vec![("uri", Json::str(related_uri)), ("range", range_json(related_range))]);
-        members.push(("relatedInformation", Json::Arr(vec![Json::obj(vec![("location", location), ("message", Json::str(crate::diag::worded(&related.1)))])])));
+    let linked = |(uri, range): (String, Range), message: &str| Json::obj(vec![("location", Json::obj(vec![("uri", Json::str(uri)), ("range", range_json(range))])), ("message", Json::str(message))]);
+    let mut related = Vec::new();
+    // What is wrong in a file of a package is shown in the program's file, with where it lies.
+    related.extend(in_a_package.map(|there| linked(there, "it is here, in a package the program uses")));
+    if let Some(second) = &diag.related {
+        let ((second_uri, second_range), there) = places.of(second.0);
+        related.push(linked(there.unwrap_or((second_uri, second_range)), &crate::diag::worded(&second.1)));
+    }
+    if !related.is_empty() {
+        members.push(("relatedInformation", Json::Arr(related)));
     }
     let diagnostic = Json::obj(members);
-    let fix = diag.fix.as_ref().map(|fix| {
-        let (edit_uri, edit_range) = place_of(fix.span, sources, fallback, uri_of);
-        let edit = Json::obj(vec![("range", range_json(edit_range)), ("newText", Json::str(fix.text.clone()))]);
+    // A fix is an edit of a file of the user's: none is offered for a file of the cache.
+    let fix = diag.fix.as_ref().and_then(|fix| match places.of(fix.span) {
+        (place, None) => Some(place),
+        (_, Some(_)) => None,
+    });
+    let fix = fix.map(|(edit_uri, edit_range)| {
+        let text = diag.fix.as_ref().map(|fix| fix.text.clone()).unwrap_or_default();
+        let edit = Json::obj(vec![("range", range_json(edit_range)), ("newText", Json::str(text))]);
         let title = match &diag.hint {
             Some(hint) => format!("sg: {}", crate::diag::worded(hint)),
             None => "sg: apply the fix".to_string(),
@@ -565,16 +845,6 @@ pub fn path_to_uri(path: &Path) -> String {
 mod tests {
     use super::*;
 
-    #[test]
-    fn counts_columns_in_utf16() {
-        let text = "ab\nçö😀x\n";
-        assert_eq!(position(text, 0), (0, 0));
-        assert_eq!(position(text, 3), (1, 0));
-        // `ç` and `ö` are one unit each, `😀` two.
-        let x = text.find('x').unwrap();
-        assert_eq!(position(text, x), (1, 4));
-    }
-
     /// Choice 2236: a Content-Length past what a number holds is a length too large, not a header
     /// that is not there.
     #[test]
@@ -596,5 +866,51 @@ mod tests {
             assert_eq!(uri_to_path("file://host/x.sg"), None);
         }
         assert_eq!(uri_to_path("untitled:Untitled-1"), None);
+    }
+
+    /// What a server wrote, kept to be looked at.
+    #[derive(Clone, Default)]
+    struct Written(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for Written {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// A check whose text the editor has changed since it started shows nothing: what it found
+    /// is of a text that is gone. It is kept as the newest check all the same, and the check
+    /// of the new text is shown.
+    #[test]
+    fn a_check_of_a_text_that_is_gone_shows_nothing() {
+        let dir = std::env::temp_dir().join(format!("sg-lsp-gone-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("one.sg");
+        let uri = path_to_uri(&path);
+        let written = Written::default();
+        let out: Out = Arc::new(Mutex::new(Box::new(written.clone())));
+        let state = Arc::new(Mutex::new(State::default()));
+        lock(&state).hold(path.clone(), &uri, "void main() {\n    print(missing)\n}\n", 1);
+        // The check starts and ends, and meanwhile the editor gives a new text.
+        let open = opened(&state);
+        let found = analyse(&open);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].wrong.len(), 1);
+        assert_eq!((found[0].inputs.len(), found[0].inputs[0].version), (1, Some(1)));
+        lock(&state).hold(path.clone(), &uri, "void main() {\n    print(1)\n}\n", 2);
+        publish(&state, &out, &open, found);
+        assert!(written.0.lock().unwrap().is_empty(), "nothing is shown of the text that is gone");
+        assert_eq!(lock(&state).latest.get(&path).map(|analysis| analysis.generation), Some(1));
+        // The check of the text the editor has now is shown.
+        check_open(&state, &out);
+        let shown = String::from_utf8(written.0.lock().unwrap().clone()).unwrap();
+        assert!(shown.contains("\"diagnostics\":[]"), "{shown}");
+        assert_eq!(lock(&state).latest.get(&path).map(|analysis| (analysis.generation, analysis.wrong.len())), Some((2, 0)));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

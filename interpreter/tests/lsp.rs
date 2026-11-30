@@ -9,8 +9,15 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use sg::json::{self, Json};
 
+/// The longest a server of these tests may live: far more than any test takes. One that is
+/// still there waits for something that never comes; it is ended, so that the test fails where
+/// it waits ("the server ended") and does not hold the run for ever.
+const SERVER_LIMIT: std::time::Duration = std::time::Duration::from_secs(120);
+
 struct Client {
-    child: Child,
+    child: std::sync::Arc<std::sync::Mutex<Child>>,
+    /// Set when the test is done with the server.
+    done: std::sync::Arc<std::sync::atomic::AtomicBool>,
     input: ChildStdin,
     output: BufReader<ChildStdout>,
     next_id: u64,
@@ -35,7 +42,22 @@ impl Client {
         let mut child = command.args(words).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
         let input = child.stdin.take().unwrap();
         let output = BufReader::new(child.stdout.take().unwrap());
-        let mut client = Client { child, input, output, next_id: 1 };
+        let child = std::sync::Arc::new(std::sync::Mutex::new(child));
+        let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        {
+            let (child, done) = (child.clone(), done.clone());
+            std::thread::spawn(move || {
+                let started = std::time::Instant::now();
+                while started.elapsed() < SERVER_LIMIT {
+                    if done.load(std::sync::atomic::Ordering::Relaxed) {
+                        return;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+                let _ = child.lock().unwrap().kill();
+            });
+        }
+        let mut client = Client { child, done, input, output, next_id: 1 };
         let reply = client.request("initialize", Json::obj(vec![]));
         assert_eq!(reply.get("result").get("capabilities").get("positionEncoding").as_str(), Some("utf-16"));
         client.notify("initialized", Json::obj(vec![]));
@@ -125,12 +147,24 @@ impl Client {
         (edit, edited.clone())
     }
 
+    /// Waits for the server to end and gives its exit code; `None` when it was ended from
+    /// outside, as it is when it outlives its limit.
+    fn ended(&self) -> Option<i32> {
+        loop {
+            if let Some(status) = self.child.lock().unwrap().try_wait().unwrap() {
+                self.done.store(true, std::sync::atomic::Ordering::Relaxed);
+                return status.code();
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+
     /// Asks the server to end, as an editor does, and gives its exit code.
     fn finish(mut self) -> i32 {
         let reply = self.request("shutdown", Json::Null);
         assert!(reply.get("error").is_null());
         self.notify("exit", Json::Null);
-        self.child.wait().unwrap().code().unwrap()
+        self.ended().expect("the server ended by itself")
     }
 }
 
@@ -271,7 +305,7 @@ fn answers_what_it_does_not_serve_and_ends_as_told() {
     // `exit` without `shutdown` before it is an exit with code 1, as the protocol has it.
     let mut client = Client::start();
     client.notify("exit", Json::Null);
-    assert_eq!(client.child.wait().unwrap().code(), Some(1));
+    assert_eq!(client.ended(), Some(1));
     // `--stdio`, which clients add, names the way it talks already (choice 2237); another word is
     // a usage error.
     let client = Client::start_as(&[], &["lsp", "--stdio"]);
@@ -611,5 +645,220 @@ fn shows_the_mistakes_of_each_file() {
     let found = client.diagnostics(&main_uri);
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!((found[0].get("severity").as_u64(), found[0].get("range").get("start").get("line").as_u64()), (Some(4), Some(0)));
+    assert_eq!(client.finish(), 0);
+}
+
+impl Client {
+    /// Writes several messages at once, so that the server has them all before it answers the
+    /// first.
+    fn write_together(&mut self, messages: &[Json]) {
+        let mut bytes = String::new();
+        for message in messages {
+            let body = message.to_string();
+            bytes.push_str(&format!("Content-Length: {}\r\n\r\n{body}", body.len()));
+        }
+        self.input.write_all(bytes.as_bytes()).unwrap();
+        self.input.flush().unwrap();
+    }
+
+    /// The reply to the request `id`, passing over what comes before it.
+    fn reply_to(&mut self, id: u64) -> Json {
+        loop {
+            let message = self.read();
+            if message.get("id").as_u64() == Some(id) {
+                return message;
+            }
+        }
+    }
+}
+
+fn notification(method: &str, params: Json) -> Json {
+    Json::obj(vec![("jsonrpc", Json::str("2.0")), ("method", Json::str(method)), ("params", params)])
+}
+
+fn changed(uri: &str, version: u32, text: &str) -> Json {
+    let doc = Json::obj(vec![("uri", Json::str(uri)), ("version", Json::num(version))]);
+    notification("textDocument/didChange", Json::obj(vec![("textDocument", doc), ("contentChanges", Json::Arr(vec![Json::obj(vec![("text", Json::str(text))])]))]))
+}
+
+/// A request for the fixes of every line of a file.
+fn fixes_asked(id: u64, uri: &str) -> Json {
+    let at = |line: u32| Json::obj(vec![("line", Json::num(line)), ("character", Json::num(0))]);
+    let params = Json::obj(vec![("textDocument", Json::obj(vec![("uri", Json::str(uri))])), ("range", Json::obj(vec![("start", at(0)), ("end", at(1000))])), ("context", Json::obj(vec![("diagnostics", Json::Arr(vec![]))]))]);
+    Json::obj(vec![("jsonrpc", Json::str("2.0")), ("id", Json::num(id as f64)), ("method", Json::str("textDocument/codeAction")), ("params", params)])
+}
+
+const RIGHT: &str = "int answer() {\n    return 42\n}\n\nvoid main() {\n    print(answer())\n}\n";
+/// A value dropped: a mistake that has a fix.
+const DROPPED: &str = "int answer() {\n    return 42\n}\n\nvoid main() {\n    answer()\n}\n";
+
+/// A request answered from a check, asked while a change waits to be checked, is answered of
+/// the text the editor has now: the check is done first, and the quiet time is not waited for.
+#[test]
+fn checks_first_when_a_change_waits() {
+    let dir = folder("checks_first");
+    let path = dir.join("count.sg");
+    std::fs::write(&path, RIGHT).unwrap();
+    let uri = sg::lsp::path_to_uri(&path);
+    let mut client = Client::start();
+    client.open(&uri, RIGHT);
+    assert!(client.diagnostics(&uri).is_empty());
+    let started = std::time::Instant::now();
+    client.write_together(&[changed(&uri, 2, DROPPED), fixes_asked(70, &uri)]);
+    let reply = client.reply_to(70);
+    let actions = reply.get("result").as_array();
+    assert_eq!(actions.len(), 1, "{reply:?}");
+    assert!(actions[0].get("title").as_str().unwrap().contains("_ ="), "{reply:?}");
+    assert!(started.elapsed() < std::time::Duration::from_secs(30));
+    assert_eq!(client.finish(), 0);
+}
+
+/// A request the editor takes back before the worker starts it is refused as cancelled, and
+/// one whose text has changed since it was asked is refused as modified.
+#[test]
+fn refuses_what_was_taken_back_and_what_has_changed() {
+    let dir = folder("taken_back");
+    let path = dir.join("count.sg");
+    std::fs::write(&path, RIGHT).unwrap();
+    let uri = sg::lsp::path_to_uri(&path);
+    let mut client = Client::start();
+    client.open(&uri, RIGHT);
+    assert!(client.diagnostics(&uri).is_empty());
+    // The change makes the worker check before it answers; the editor takes the request back
+    // meanwhile.
+    let cancel = notification("$/cancelRequest", Json::obj(vec![("id", Json::num(71))]));
+    client.write_together(&[changed(&uri, 2, DROPPED), fixes_asked(71, &uri), cancel]);
+    let reply = client.reply_to(71);
+    assert_eq!(reply.get("error").get("code"), &Json::num(-32800), "{reply:?}");
+    // A change after the request: what it asked about is gone.
+    client.write_together(&[changed(&uri, 3, RIGHT), fixes_asked(72, &uri), changed(&uri, 4, DROPPED)]);
+    let reply = client.reply_to(72);
+    assert_eq!(reply.get("error").get("code"), &Json::num(-32801), "{reply:?}");
+    // Taking back what was answered, or what was never asked, is nothing.
+    client.notify("$/cancelRequest", Json::obj(vec![("id", Json::num(71))]));
+    client.notify("$/cancelRequest", Json::obj(vec![("id", Json::str("never"))]));
+    client.write_together(&[fixes_asked(73, &uri)]);
+    assert_eq!(client.reply_to(73).get("result").as_array().len(), 1);
+    assert_eq!(client.finish(), 0);
+}
+
+/// Choice 2481: a program of a folder is read with every module of the folder, also one no
+/// file names yet, and with the tests of each of its files.
+#[test]
+fn reads_every_module_of_the_folder_and_its_tests() {
+    let dir = folder("every_module");
+    std::fs::create_dir_all(dir.join("tools")).unwrap();
+    std::fs::create_dir_all(dir.join("spare")).unwrap();
+    let (spare, tools) = (dir.join("spare").join("later.sg"), dir.join("tools").join("math.sg"));
+    // No file names `spare`; the test of `tools` is not the program's own.
+    std::fs::write(&spare, "public int thrice(int x) {\n    return x * three\n}\n").unwrap();
+    std::fs::write(&tools, "public int twice(int x) {\n    return x * 2\n}\n\ntest \"twice\" {\n    assert(twice(2) == four)\n}\n").unwrap();
+    let main = dir.join("main.sg");
+    let text = "use tools\n\nvoid main() {\n    print(twice(2))\n}\n";
+    std::fs::write(&main, text).unwrap();
+    let (main_uri, spare_uri, tools_uri) = (sg::lsp::path_to_uri(&main), sg::lsp::path_to_uri(&spare), sg::lsp::path_to_uri(&tools));
+    let mut client = Client::start();
+    client.open(&main_uri, text);
+    let first = |found: &[Json]| found.first().map(|each| (each.get("range").get("start").get("line").as_u64().unwrap(), each.get("message").as_str().unwrap().lines().next().unwrap().to_string()));
+    assert!(client.diagnostics(&main_uri).is_empty());
+    assert_eq!(first(&client.diagnostics(&spare_uri)), Some((1, "there is no variable named `three`".to_string())));
+    assert_eq!(first(&client.diagnostics(&tools_uri)), Some((5, "there is no variable named `four`".to_string())));
+    // A name of a module that was read and is not named has the `use` line as its fix.
+    std::fs::write(&spare, "public int thrice(int x) {\n    return x * 3\n}\n").unwrap();
+    std::fs::write(&tools, "public int twice(int x) {\n    return x * 2\n}\n").unwrap();
+    let found = client.diagnostics_after(&main_uri, "use tools\n\nvoid main() {\n    print(thrice(twice(2)))\n}\n");
+    assert_eq!(found.len(), 1, "{found:?}");
+    let (edit, _) = client.fix(&main_uri, &found[0]);
+    assert_eq!(edit.get("newText").as_str(), Some("use spare\n"));
+    assert_eq!(client.finish(), 0);
+}
+
+/// A file that is a program of its own by where it lies, and that a program with a file open
+/// reads as a module, is checked in that program and not alone: alone it would lack the names
+/// of the files beside it.
+#[test]
+fn a_module_of_an_open_program_is_not_checked_alone() {
+    let dir = folder("not_alone");
+    std::fs::create_dir_all(dir.join("stock")).unwrap();
+    let (items, more) = (dir.join("stock").join("items.sg"), dir.join("stock").join("more.sg"));
+    let items_text = "public int count() {\n    return base() + 1\n}\n";
+    std::fs::write(&items, items_text).unwrap();
+    std::fs::write(&more, "int base() {\n    return 2\n}\n").unwrap();
+    let shop = dir.join("shop.sg");
+    let shop_text = "use stock\n\nvoid main() {\n    print(count())\n}\n";
+    std::fs::write(&shop, shop_text).unwrap();
+    let (shop_uri, items_uri) = (sg::lsp::path_to_uri(&shop), sg::lsp::path_to_uri(&items));
+    let mut client = Client::start();
+    // Alone, the file of the module does not find what the file beside it declares.
+    client.open(&items_uri, items_text);
+    let found = client.diagnostics(&items_uri);
+    assert!(found.len() == 1 && found[0].get("message").as_str().unwrap().contains("`base`"), "{found:?}");
+    // With the program that reads it open, it is a part of the program, and right.
+    client.open(&shop_uri, shop_text);
+    assert!(client.diagnostics(&shop_uri).is_empty());
+    assert!(client.diagnostics(&items_uri).is_empty());
+    // A mistake in it is shown once, by the program.
+    let found = client.diagnostics_after(&items_uri, "public int count() {\n    return base() + one\n}\n");
+    assert!(found.len() == 1 && found[0].get("message").as_str().unwrap().contains("`one`"), "{found:?}");
+    assert_eq!(client.finish(), 0);
+}
+
+/// A package in the cache, put there by hand as `sg` keeps one: the folder of its files, and
+/// its line of the lock.
+fn cached(cache: &Path, address: &str, name: &str, code: &str) -> (PathBuf, String) {
+    let sum = format!("sha256-{}", "0".repeat(64));
+    let (before, last) = address.rsplit_once('/').unwrap();
+    let folder = cache.join(before).join(format!("{last}@1.0.0")).join(&sum);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("sg.project"), format!("package {address}\n")).unwrap();
+    std::fs::write(folder.join(format!("{name}.sg")), code).unwrap();
+    (folder.join(format!("{name}.sg")), format!("{address} 1.0.0 {sum}\n"))
+}
+
+/// A file of a package in the cache is no program, whoever opens it, and nothing is shown in
+/// it: what is wrong there is shown in the program's file, with a link to where it lies.
+#[test]
+fn shows_nothing_in_a_file_of_the_cache() {
+    let dir = folder("cache_file");
+    let cache = dir.join("cache");
+    let program = dir.join("program");
+    std::fs::create_dir_all(&program).unwrap();
+    // A name against the naming rule, and `unsafe`: alone, the file would be told of both.
+    let code = "public int get_seven() {\n    var cells = Memory.allocate<int>(1)\n    var seen = 0\n    unsafe {\n        cells[0] = 7\n        seen = cells[0]\n        Memory.free(cells)\n    }\n    return seen\n}\n";
+    let (library, line) = cached(&cache, "example.com/bo/zlib", "zlib", code);
+    std::fs::write(program.join("sg.lock"), &line).unwrap();
+    std::fs::write(program.join("sg.project"), "require zlib example.com/bo/zlib 1.0.0 unsafe\n").unwrap();
+    let main = program.join("main.sg");
+    let text = "use zlib\n\nvoid main() {\n    print(get_seven())\n}\n";
+    std::fs::write(&main, text).unwrap();
+    let (main_uri, library_uri) = (sg::lsp::path_to_uri(&main), sg::lsp::path_to_uri(&library));
+    let mut client = Client::start_with(&[("SG_CACHE", &cache)]);
+    // Everything the server says until it has shown the program's file.
+    let said_until_main = |client: &mut Client| loop {
+        let message = client.read();
+        let uri = message.get("params").get("uri").as_str().unwrap_or_default().to_string();
+        assert_ne!(uri, library_uri, "nothing is shown in a file of the cache: {message:?}");
+        if uri == main_uri {
+            return message.get("params").get("diagnostics").as_array().to_vec();
+        }
+    };
+    // Opened alone, and checked by itself before the program is opened.
+    client.open(&library_uri, code);
+    std::thread::sleep(std::time::Duration::from_millis(900));
+    client.open(&main_uri, text);
+    let found = said_until_main(&mut client);
+    assert!(found.is_empty(), "{found:?}");
+    // The program no longer allows the package its `unsafe`: the mistake lies in the package's
+    // file, and is shown at the top of the program's, with the place as a link.
+    std::fs::write(program.join("sg.project"), "require zlib example.com/bo/zlib 1.0.0\n").unwrap();
+    client.change(&main_uri, text);
+    let found = said_until_main(&mut client);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].get("message").as_str().unwrap().contains("`unsafe` is in the package example.com/bo/zlib"), "{found:?}");
+    assert_eq!(found[0].get("range").get("start").get("line").as_u64(), Some(0));
+    let related = found[0].get("relatedInformation").as_array();
+    assert_eq!(related.len(), 1, "{found:?}");
+    assert_eq!(related[0].get("location").get("uri").as_str(), Some(library_uri.as_str()));
+    assert_eq!(related[0].get("location").get("range").get("start").get("line").as_u64(), Some(3));
     assert_eq!(client.finish(), 0);
 }

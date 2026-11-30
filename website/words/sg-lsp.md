@@ -30,6 +30,10 @@ ms after the last change, so a burst of typing is checked once, and it reads wha
 saved in place of the file on the disk. A file belongs to the program of the nearest folder above it that has a
 `main.sg`, looked for up to 32 folders; without one, the file is a program of its own with its modules in the
 folders beside it, as `sg file.sg` reads it. The `test` blocks are checked too, so a file of tests needs no `main`.
+A program of a folder is read with every module of the folder, also one that no file names yet, and with the
+tests of the files of its modules, as `sg test` reads the folder: a file that is being written is checked before
+anything uses it. A file that is a program of its own by where it lies, and that a program with a file open
+reads as one of its modules, is checked in that program and not alone.
 A file that has no path yet, one the editor calls `untitled:`, is not checked.
 
 The first error of each function, method and `test` block is shown, as `sg` tells them: what a body means
@@ -39,8 +43,11 @@ is shown alone. An error in another file of the program is shown in that file, o
 
 A hint whose code is certain is a fix: the editor offers it as a quick fix, and one click writes it. Those are a
 conversion, `(int)seats`; `.clone()` of a text that is only borrowed; `_ = ` before a value dropped on purpose;
-and a missing `use`. There is no hover, no going to a definition and no completion: such a request gets the
-error `-32601` and its name.
+and a missing `use`. The fixes are those of the text the editor holds: asked for while a change waits to be
+checked, the server checks first and then answers. A request the editor takes back (`$/cancelRequest`) before
+the server reaches it gets the error `-32800`, and one whose text has changed since it was asked gets `-32801`;
+an editor asks again by itself. There is no hover, no going to a definition and no completion: such a request
+gets the error `-32601` and its name.
 
 The editor can ask for a file to be laid out, the whole of it or the lines picked, and the server answers with
 what `sg fmt` would write, with the settings of the `sg.format` above the file: an edit for each run of lines
@@ -53,6 +60,9 @@ name, with the name it would be, as `sg fmt` tells of it.
 
 The packages of the program are read from the cache, as `sg add` and the lock left them. The server fetches
 nothing: a package that is not in the cache is an error in the editor, and running the program, `sg main.sg`, fetches it.
+A file of a package in the cache is the code of a library: opened in the editor it is no program, and nothing is
+shown in it. What is wrong in such a file, as `unsafe` the program does not allow, is shown at the top of the
+program's file, with the place in the package as a link.
 
 It says it counts the columns of a line in UTF-16, as the protocol does by default; that each change sends the
 whole text; that it wants to know when a file is opened, closed and saved; that it gives quick fixes; and that
@@ -96,6 +106,7 @@ done < "$1"
 {"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg","languageId":"sg","version":1,"text":"int half(int value) {\n    return value / 2\n}\n\nvoid main() {\n    long seats = 120\n    print(half(seats))\n}\n"}}}
 
 {"jsonrpc":"2.0","id":2,"method":"textDocument/codeAction","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"},"range":{"start":{"line":6,"character":0},"end":{"line":6,"character":0}},"context":{"diagnostics":[]}}}
+
 {"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg","version":2},"contentChanges":[{"text":"int half(int value) {\n    return value / 2\n}\n\nvoid main() {\n    long seats = 120\n    print(half((int)seats))\n}\n"}]}}
 
 {"jsonrpc":"2.0","id":3,"method":"shutdown"}
@@ -124,7 +135,9 @@ The reply to `initialize` (left out above, since it also names the version of `s
 does. A second after the file is opened, it is checked, and the error comes as a diagnostic: lines and columns
 count from 0, so line 6, columns 15 to 20, is `seats` on the seventh line. Asked for the actions on that line,
 the server gives the hint as a quick fix whose edit writes `(int)seats` there; the editor applies it and sends
-the new text, which is checked again and has no error, so the list of diagnostics is empty. After `shutdown`
+the new text, which is checked again and has no error, so the list of diagnostics is empty. (The empty line
+after the request lets its reply come before the change: a request about a text that has changed since is
+refused, with `-32801`.) After `shutdown`
 and `exit` the server ends with 0.
 
 ### What it does not serve
