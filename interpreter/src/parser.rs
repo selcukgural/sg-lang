@@ -25,7 +25,7 @@ pub type FileIn = (usize, usize, String, std::sync::Arc<crate::ast::ModuleMap>);
 /// belongs to. What a module defines gets its full name here: `Product` in the folder `stock`
 /// is `stock.Product`.
 pub fn parse_files(src: &str, files: &[FileIn]) -> Res<Program> {
-    let mut program = Program { structs: Vec::new(), enums: Vec::new(), funcs: Vec::new(), tests: Vec::new(), aliases: Vec::new(), files: Vec::new(), plain: Default::default(), foreign: Default::default(), cvars: Vec::new(), cvar_types: Default::default(), blocks: Vec::new(), exported: Default::default(), variadic: Default::default(), library: false, freestanding: false, other_machine: false, left_out: Default::default(), lib_dirs: Vec::new(), home: None, consts: Vec::new(), const_values: Default::default(), embeds: Vec::new(), sizes: Default::default(), statics: Vec::new(), value_layouts: Default::default(), windows: Default::default() };
+    let mut program = Program { structs: Vec::new(), enums: Vec::new(), funcs: Vec::new(), tests: Vec::new(), aliases: Vec::new(), files: Vec::new(), plain: Default::default(), foreign: Default::default(), cvars: Vec::new(), cvar_types: Default::default(), blocks: Vec::new(), exported: Default::default(), variadic: Default::default(), library: false, freestanding: false, other_machine: false, left_out: Default::default(), lib_dirs: Vec::new(), home: None, consts: Vec::new(), const_values: Default::default(), embeds: Vec::new(), sizes: Default::default(), statics: Vec::new(), value_layouts: Default::default(), windows: Default::default(), extents: Default::default() };
     for (start, end, module, map) in files {
         let toks = lex(src, Span::new(*start, *end), false)?;
         let mut parser = Parser { embed_base: program.embeds.len(), ..Parser::new(src, map.clone(), toks) };
@@ -48,6 +48,7 @@ pub fn parse_files(src: &str, files: &[FileIn]) -> Res<Program> {
             }
         }
         program.consts.append(&mut parser.consts_found);
+        program.extents.extend(parser.extents.drain(..));
         // A static of a block, and the function that gives its value.
         for (decl, init) in parser.statics_found.drain(..) {
             program.statics.push(decl);
@@ -101,6 +102,8 @@ struct Parser<'a> {
     /// The names declared in the file and what each names, kept with `roles` for the naming rule
     /// `sg fmt` checks (2471).
     names: Vec<(Span, Named)>,
+    /// Where each declaration is written, by where its name starts (`Program::extents`).
+    extents: Vec<(usize, Span)>,
 }
 
 /// What a token is, beside its kind, for `sg fmt`: the signs of a type (`List<int>`, `int?`,
@@ -168,7 +171,7 @@ pub fn roles(src: &str) -> Res<Marked> {
     let toks = lex(src, Span::new(0, src.len()), false)?;
     let roles = vec![Role::Plain; toks.len()];
     let mut parser = Parser { roles, ..Parser::new(src, Default::default(), toks) };
-    let mut program = Program { structs: Vec::new(), enums: Vec::new(), funcs: Vec::new(), tests: Vec::new(), aliases: Vec::new(), files: Vec::new(), plain: Default::default(), foreign: Default::default(), cvars: Vec::new(), cvar_types: Default::default(), blocks: Vec::new(), exported: Default::default(), variadic: Default::default(), library: false, freestanding: false, other_machine: false, left_out: Default::default(), lib_dirs: Vec::new(), home: None, consts: Vec::new(), const_values: Default::default(), embeds: Vec::new(), sizes: Default::default(), statics: Vec::new(), value_layouts: Default::default(), windows: Default::default() };
+    let mut program = Program { structs: Vec::new(), enums: Vec::new(), funcs: Vec::new(), tests: Vec::new(), aliases: Vec::new(), files: Vec::new(), plain: Default::default(), foreign: Default::default(), cvars: Vec::new(), cvar_types: Default::default(), blocks: Vec::new(), exported: Default::default(), variadic: Default::default(), library: false, freestanding: false, other_machine: false, left_out: Default::default(), lib_dirs: Vec::new(), home: None, consts: Vec::new(), const_values: Default::default(), embeds: Vec::new(), sizes: Default::default(), statics: Vec::new(), value_layouts: Default::default(), windows: Default::default(), extents: Default::default() };
     parser.file(&mut program)?;
     Ok(Marked { toks: parser.toks, roles: parser.roles, names: parser.names })
 }
@@ -177,7 +180,7 @@ impl<'a> Parser<'a> {
     /// A parser at the first of the tokens of a file, with nothing read yet: the embeds counted
     /// from zero, outside a text, at no depth, and keeping nothing for `sg fmt`.
     fn new(src: &'a str, map: std::sync::Arc<crate::ast::ModuleMap>, toks: Vec<Token>) -> Self {
-        Parser { src, map, toks, i: 0, struct_literals: true, condition: false, visible: Vec::new(), embed_base: 0, embeds: Vec::new(), in_text: false, consts_found: Vec::new(), in_const: false, visible_statics: Vec::new(), statics_found: Vec::new(), depth: 0, declaring: None, roles: Vec::new(), names: Vec::new() }
+        Parser { src, map, toks, i: 0, struct_literals: true, condition: false, visible: Vec::new(), embed_base: 0, embeds: Vec::new(), in_text: false, consts_found: Vec::new(), in_const: false, visible_statics: Vec::new(), statics_found: Vec::new(), depth: 0, declaring: None, roles: Vec::new(), names: Vec::new(), extents: Vec::new() }
     }
 
     /// Reads one level deeper; the level is given back however the reading ends.
@@ -249,6 +252,11 @@ impl<'a> Parser<'a> {
         if !self.roles.is_empty() {
             self.names.push((span, named));
         }
+    }
+
+    /// The declaration whose name starts at `name` was written from `start` to here.
+    fn extent(&mut self, name: Span, start: usize) {
+        self.extents.push((name.start, Span::new(start, self.prev_end())));
     }
 
     /// The tokens from `from` to the one before the next are `role` to `sg fmt`.
@@ -855,6 +863,7 @@ impl<'a> Parser<'a> {
                     .hint(format!("`{}alias{}`", if public { "public " } else { "" }, &line["using".len()..])));
             } else if self.at_alias() {
                 let decl = self.alias_decl(public)?;
+                self.extent(decl.name_span, public_span.start);
                 program.aliases.push(decl);
                 // A type can end in `>` or `*`, which at the end of a line would join it to
                 // the next one: the line ends where the text says it does.
@@ -867,10 +876,12 @@ impl<'a> Parser<'a> {
             } else if *self.peek() == Tok::Struct || self.at_layout() {
                 let mut decl = self.struct_decl()?;
                 decl.public = public;
+                self.extent(decl.name_span, public_span.start);
                 program.structs.push(decl);
             } else if *self.peek() == Tok::Enum {
                 let mut decl = self.enum_decl()?;
                 decl.public = public;
+                self.extent(decl.name_span, public_span.start);
                 program.enums.push(decl);
             } else if self.at_word("const") {
                 if export || is_async {
@@ -879,6 +890,7 @@ impl<'a> Parser<'a> {
                 }
                 let mut decl = self.const_decl()?;
                 decl.public = public;
+                self.extent(decl.name_span, public_span.start);
                 program.consts.push(decl);
             } else if self.at_word("static") {
                 if export || is_async {
@@ -887,6 +899,7 @@ impl<'a> Parser<'a> {
                 }
                 let (mut decl, init) = self.static_decl()?;
                 decl.public = public;
+                self.extent(decl.name_span, public_span.start);
                 program.statics.push(decl);
                 program.funcs.push(init);
             } else {
@@ -905,6 +918,7 @@ impl<'a> Parser<'a> {
                 func.public = public;
                 func.is_async = is_async;
                 func.export = export;
+                self.extent(name_span, public_span.start);
                 program.funcs.push(func);
             }
             if *self.peek() != Tok::Eof {
@@ -968,6 +982,7 @@ impl<'a> Parser<'a> {
             if *self.peek() == Tok::Eof {
                 return Err(self.unexpected("`}`"));
             }
+            let member_start = self.span().start;
             let public = self.eat(&Tok::Public);
             // `struct sqlite3`: a type of C seen only behind a raw pointer.
             if *self.peek() == Tok::Struct {
@@ -982,6 +997,7 @@ impl<'a> Parser<'a> {
                         .hint(format!("a struct whose fields SG reads is written outside the `extern` block: `struct {name} {{ ... }}`")));
                 }
                 let decl = StructDecl { public, name, name_span, sources: Vec::new(), interfaces: Vec::new(), fields: Vec::new(), methods: Vec::new(), opaque: true, layout: LayoutDecl::default() };
+                self.extent(name_span, member_start);
                 program.structs.push(decl);
                 if *self.peek() != Tok::RBrace {
                     self.expect(Tok::Newline, "end of line")?;
@@ -996,6 +1012,7 @@ impl<'a> Parser<'a> {
             let (name, name_span) = self.ident("the name of a C function")?;
             // `int opterr`: a variable of C.
             if matches!(self.peek(), Tok::Newline | Tok::RBrace) {
+                self.extent(name_span, member_start);
                 program.cvars.push(CVarDecl { public, name, name_span, ty: ret, foreign: foreign.clone() });
                 if *self.peek() != Tok::RBrace {
                     self.expect(Tok::Newline, "end of line")?;
@@ -1044,6 +1061,7 @@ impl<'a> Parser<'a> {
                     .hint("a function of your own is written outside the `extern` block"));
             }
             let func = Func { public, is_async: false, export: false, ret, name, name_span, this: None, this_ty: None, params, from: Vec::new(), body: Vec::new(), foreign: Some(foreign.clone()), variadic };
+            self.extent(name_span, member_start);
             program.funcs.push(func);
             if *self.peek() != Tok::RBrace {
                 self.expect(Tok::Newline, "end of line")?;
@@ -1164,6 +1182,7 @@ impl<'a> Parser<'a> {
                 return Err(self.unexpected("`}`"));
             }
             self.no_private(true)?;
+            let member_start = self.span().start;
             let public = self.eat(&Tok::Public);
             let async_span = self.span();
             let is_async = self.eat_async()?;
@@ -1193,6 +1212,7 @@ impl<'a> Parser<'a> {
                 let mut method = self.func(ty, member, span, true)?;
                 method.public = public;
                 method.is_async = is_async;
+                self.extent(span, member_start);
                 methods.push(method);
             } else {
                 if member != "_" {
@@ -1226,6 +1246,7 @@ impl<'a> Parser<'a> {
                     layout.gaps.push(Gap { before: fields.len(), ty, bits: width, span: Span::new(span.start, self.prev_end()) });
                 } else {
                     let default = if *self.peek() == Tok::Assign { Some(self.field_default(&name, &member, span, &ty, layout.union)?) } else { None };
+                    self.extent(span, member_start);
                     fields.push(FieldDecl { public, readonly, ty, name: member, span, bits, align, default });
                 }
             }
@@ -1394,6 +1415,7 @@ impl<'a> Parser<'a> {
             // function: a type, then its name.
             let variant_line = matches!(self.peek(), Tok::Ident(_))
                 && matches!(self.peek_at(1), Tok::LParen | Tok::Assign | Tok::Newline | Tok::RBrace | Tok::Comma | Tok::Eof);
+            let member_start = self.span().start;
             if !variant_line {
                 self.no_private(true)?;
                 let public = self.eat(&Tok::Public);
@@ -1408,6 +1430,7 @@ impl<'a> Parser<'a> {
                 let mut method = self.func(ty, member, span, true)?;
                 method.public = public;
                 method.is_async = is_async;
+                self.extent(span, member_start);
                 methods.push(method);
                 if *self.peek() != Tok::RBrace {
                     self.expect(Tok::Newline, "end of line")?;
@@ -1459,6 +1482,7 @@ impl<'a> Parser<'a> {
                 return Err(Diag::error(span, "the variants of an enum with numbers carry nothing")
                     .note("a number stands for one variant, and a variant that carries values is more than a number"));
             }
+            self.extent(span, member_start);
             variants.push(VariantDecl { name: variant, span, fields, number });
             if *self.peek() == Tok::Comma {
                 return Err(Diag::error(self.span(), "variants are separated by line ends, not commas")

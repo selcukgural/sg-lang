@@ -74,6 +74,10 @@ pub struct Program {
     /// place that may share an item with them (choices 2011-2015): under where each is written,
     /// the borrows it is held apart from, checked when it is taken. Filled in by the checker.
     pub windows: std::collections::BTreeMap<(usize, usize), Vec<WindowCheck>>,
+    /// Where each declaration of a type, a function, a field, a variant, an alias, a const, a
+    /// static or a variable of C is written in the whole, from its first word to its last
+    /// character, by where its name starts: what the language server shows as its outline.
+    pub extents: std::collections::HashMap<usize, Span>,
 }
 
 /// A borrow that must not share an item with another, checked when the program runs: two `ref`

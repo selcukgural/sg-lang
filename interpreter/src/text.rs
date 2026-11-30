@@ -150,6 +150,15 @@ impl Shift {
         }
     }
 
+    /// The span in the new text of a span of the old that may reach over the middle: each end
+    /// where it now is, and an end inside the middle at the edge of it, so that what was written
+    /// in a declaration since stays inside it.
+    pub fn span_around_to_new(&self, old: Span) -> Span {
+        let start = self.to_new(old.start).unwrap_or(self.before);
+        let end = self.to_new(old.end).unwrap_or(self.new_after).max(start);
+        Span::new(start, end)
+    }
+
     /// The span in the old text of a span of the new, by the same rule.
     pub fn span_to_old(&self, new: Span) -> Option<Span> {
         match new {
