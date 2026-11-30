@@ -1189,3 +1189,120 @@ fn the_stack_names_functions_as_sg_does() {
     let without_this = between(&said, "first", "second");
     frame_named(without_this, "Point.origin");
 }
+
+// ---- the names of the variables of SG in the C (2491, a prototype) ----
+
+/// Names SG takes for a variable that mean something else to C: its words and GNU's, those of
+/// C++ (lldb reads what is typed at it as C++), the preprocessor's `defined`, functions,
+/// variables and macros of the C library and of POSIX, macros of `windows.h`, the names the
+/// back end makes itself and the fields of its own structs, and a name with a number, which
+/// a variable told apart from another of its name could be given.
+#[cfg(not(windows))]
+const HOSTILE: &[&str] = &[
+    "auto", "register", "signed", "unsigned", "short", "long", "double", "float", "goto", "typedef", "union", "volatile", "inline", "restrict", "sizeof", "switch", "case", "default", "do", "char",
+    "int", "void", "asm", "typeof", "defined", "class", "delete", "template", "namespace", "operator", "private", "catch", "throw", "virtual", "friend", "mutable", "explicit", "not", "and", "xor",
+    "free", "exit", "errno", "stdin", "stdout", "stderr", "index", "time", "write", "link", "y0", "j1", "log", "signal", "environ", "NULL", "EOF", "I", "malloc", "memcpy", "printf", "abort",
+    "strlen", "fflush", "small", "near", "far", "min", "max", "IN", "OUT", "sg_scratch", "f_main", "v_x", "sg_f", "sg_t1", "m_x", "main", "sg_state", "sg_ret", "sg_u", "sg_caller", "len", "ptr",
+    "cap", "tag", "value", "has", "items", "entries", "name", "text", "at", "count", "total", "line", "file", "loc", "out", "it", "key", "total_2", "x_1",
+];
+
+/// A program with each of `HOSTILE` as a parameter, as the variable of a loop, as a name a
+/// `match` binds, as a variable of an `async` function (a field of its frame) and as a
+/// variable of a function that does not wait; and two `total` in blocks side by side with a
+/// `total_2` between them, in a function that waits and in one that does not.
+#[cfg(not(windows))]
+fn hostile_program() -> String {
+    use std::fmt::Write;
+    let mut text = String::from("enum Kind {\n    None\n    Some(int inner)\n}\n\n");
+    for (at, name) in HOSTILE.iter().enumerate() {
+        let _ = write!(text, "int twice{at}(int {name}) {{\n    return {name} * 2\n}}\n\n");
+    }
+    text.push_str("int looped() {\n    var sum = 0\n");
+    for name in HOSTILE {
+        let _ = write!(text, "    for {name} in 0..3 {{\n        sum += {name}\n    }}\n");
+    }
+    text.push_str("    return sum\n}\n\nint matched(Kind kind) {\n    var sum = 0\n");
+    // A name a pattern binds starts with a small letter.
+    for (at, name) in HOSTILE.iter().enumerate().filter(|(_, name)| name.starts_with(|c: char| c.is_ascii_lowercase())) {
+        let _ = write!(text, "    match Kind.Some({}) {{\n        Some({name}) => sum += {name}\n        None => sum += 0\n    }}\n", at + 1);
+    }
+    text.push_str("    match kind {\n        Some(inner) => sum += inner\n        None => sum += 0\n    }\n    return sum\n}\n\nasync int waited(int seed) {\n    var sum = seed\n");
+    for (at, name) in HOSTILE.iter().enumerate() {
+        let _ = writeln!(text, "    var {name} = {}", at + 1);
+    }
+    text.push_str("    await Task.delay(1)\n");
+    for name in HOSTILE {
+        let _ = writeln!(text, "    sum += {name}");
+    }
+    text.push_str("    return sum\n}\n\n");
+    for (how, wait) in [("async int", "        await Task.delay(1)\n"), ("int", "")] {
+        let name = if wait.is_empty() { "blocks" } else { "blocksWaited" };
+        let _ = write!(
+            text,
+            "{how} {name}(int seed) {{\n    var sum = seed\n    if seed > 0 {{\n        var total = seed + 1\n{wait}        sum += total\n    }}\n    var total_2 = 40\n    if seed > 1 {{\n        var total = seed + 2\n        sum += total + total_2\n    }}\n    for total in 0..2 {{\n        sum += total\n    }}\n    return sum + total_2\n}}\n\n"
+        );
+    }
+    text.push_str("int held() {\n    var sum = 0\n");
+    for (at, name) in HOSTILE.iter().enumerate() {
+        let _ = writeln!(text, "    var {name} = {}", at + 1);
+    }
+    for (at, name) in HOSTILE.iter().enumerate() {
+        let _ = writeln!(text, "    sum += twice{at}({name})");
+    }
+    text.push_str("    return sum\n}\n\nasync void main() {\n    print(held())\n    print(looped())\n    print(matched(Kind.Some(5)))\n    print(await waited(7))\n    print(await blocksWaited(3))\n    print(blocks(3))\n}\n");
+    text
+}
+
+/// What a way of running the program wrote, and the code it ended with.
+#[cfg(not(windows))]
+fn ran(command: &mut Command) -> (String, i32) {
+    let out = finished(command);
+    (String::from_utf8_lossy(&out.stdout).into_owned(), out.status.code().unwrap_or(-1))
+}
+
+/// Variables named after what C and its headers and the back end name (the prototype of
+/// 2491): the program is compiled by the C compiler in a debug build and a release build,
+/// writes in both what the interpreter writes, and the debugger shows each variable with its
+/// value, under the name SG gives it or the back end's, never under another's.
+#[test]
+#[cfg(not(windows))]
+fn the_variables_of_sg_stand_hostile_names() {
+    let source = hostile_program();
+    let dir = written_as("hostile", &source);
+    let (said, code) = ran(Command::new(env!("CARGO_BIN_EXE_sg")).arg("main.sg").current_dir(&dir));
+    assert_eq!(code, 0, "the interpreter: {said}");
+    assert_eq!(said.lines().count(), 6, "{said}");
+    let debug = built(&dir, "debug", &[]);
+    let release = built(&dir, "release", &["--release"]);
+    assert_eq!(ran(&mut Command::new(&debug)), (said.clone(), 0), "the debug build writes otherwise");
+    assert_eq!(ran(&mut Command::new(&release)), (said.clone(), 0), "the release build writes otherwise");
+
+    // In the C: a word of C and a name of the back end keep the back end's name, a name of
+    // the C library is the variable's own, and the second `total` of a frame is told apart
+    // by a number that is not the `total_2` the program has.
+    let c = emitted(&dir);
+    let held = c.split("f_held(void) {").nth(1).and_then(|rest| rest.split("\n}\n").next()).expect("the C of `held`");
+    for kept in ["auto", "register", "class", "defined", "sg_f", "sg_t1", "f_main", "v_x", "m_x", "main"] {
+        assert!(held.contains(&format!(" v_{kept}_")), "`{kept}` is a variable of C under its own name");
+    }
+    for own in ["free", "exit", "errno", "stdin", "stdout", "stderr", "EOF", "I", "small", "near", "far", "min", "max", "len", "ptr", "value", "name", "total", "total_2", "x_1"] {
+        assert!(held.contains(&format!(" {own} = ")) && !held.contains(&format!("v_{own}_")), "`{own}` is not the variable's name in the C");
+    }
+    let frame = c.split("struct F_blocksWaited {").nth(1).and_then(|rest| rest.split("\n};").next()).expect("the frame of `blocksWaited`");
+    for field in ["int32_t total;", "int32_t total_2;", "int32_t total_3;", "int32_t total_4;"] {
+        assert!(frame.contains(field), "the frame of `blocksWaited` has no `{field}`:\n{frame}");
+    }
+
+    if !debugger_there() {
+        return;
+    }
+    // Each variable of `held` with its value, by the name the C has for it.
+    let last = line_with(&source, "    sum += twice0(auto)");
+    let said = session(&debug, true, true, &[place("main.sg", last)], &["sg-locals", &mark("end")]);
+    none_failed(&said);
+    assert!(said.contains("\nend\n"), "the session did not reach its end:\n{said}");
+    for (at, name) in HOSTILE.iter().enumerate() {
+        let shown = value_of(&said, name);
+        assert!(shown.ends_with(&format!(" = {}", at + 1)), "`{name}` is not shown with {}: {shown}", at + 1);
+    }
+}
