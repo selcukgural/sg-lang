@@ -1,0 +1,13 @@
+// A part of a value with no name, lent and kept: the value ends with the line (choice 2429).
+struct Person {
+    string name
+}
+
+Person make() {
+    return Person { name = "ada".clone() }
+}
+
+void main() {
+    var name = read make().name
+    print(name)
+}

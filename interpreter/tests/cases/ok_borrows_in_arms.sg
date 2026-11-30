@@ -1,0 +1,36 @@
+// Borrows that the value of an arm may give: of a variable, of what a lent subject holds, and of a
+// value with no name used inside its own line (choices 2351, 2429).
+struct Person {
+    string name
+}
+
+enum Answer {
+    Some(string text)
+    None
+}
+
+Person make(string name) {
+    return Person { name = name }
+}
+
+int show(read string text) {
+    print(text)
+    return 1
+}
+
+void main(List<string> args) {
+    var other = "plain".clone()
+    var person = make("named".clone())
+    bool first = args.length() == 0
+    print(read make("in its own line".clone()).name)
+    print(first ? read person.name : read other)
+    print(first ? make("counted".clone()).name.length() : 0)
+    _ = show(read make("an argument".clone()).name)
+    var answer = Answer.Some("ada".clone())
+    print(match read answer {
+        Some(text) => read text
+        None => read other
+    })
+    print(answer is Some(text) ? read text : read other)
+    print(first ? show(read make("inside the arm".clone()).name) : 0)
+}

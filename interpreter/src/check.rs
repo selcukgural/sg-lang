@@ -6267,8 +6267,10 @@ impl<'a> Checker<'a> {
         }
         let Some((name, path)) = store_path(place) else {
             let mut loans = self.loans_of(place, mutable);
-            if unnamed_owner(place) {
-                loans.push(Loan { root: UNNAMED, path: String::new(), mutable, held: false, span: place.span });
+            // A part of a value with no name (`make().name`) is lent from that value.
+            let base = base_of(place);
+            if unnamed_owner(base) {
+                loans.push(Loan { root: UNNAMED, path: String::new(), mutable, held: false, span: base.span });
             }
             return loans;
         };
@@ -8956,6 +8958,7 @@ impl<'a> Checker<'a> {
     fn fallback(&mut self, right: &mut Expr, expected: &Ty) -> Res<()> {
         let before = self.moves();
         self.typed(right, expected)?;
+        self.unnamed_in_arm(right, right.span)?;
         if right.ty == Ty::Never {
             self.set_moves(&before);
         }
@@ -11349,9 +11352,26 @@ impl<'a> Checker<'a> {
                 self.is_variant(expr, NamesSeen::No, false)?;
                 Ok(Ty::Bool)
             }
-            ExprKind::Match { subject, arms, borrowed } => self.match_expr(subject, arms, borrowed, expected, false),
-            ExprKind::Select { arms, token, awaited } => self.select_expr(arms, token.as_deref_mut(), *awaited, expr.span, expected, false),
-            ExprKind::Cond { cond, then, els } => self.cond_expr(cond, then, els, expected),
+            ExprKind::Match { subject, arms, borrowed } => {
+                let ty = self.match_expr(subject, arms, borrowed, expected, false)?;
+                for value in arms.iter().filter_map(|arm| arm.value.as_ref()) {
+                    self.unnamed_in_arm(value, span)?;
+                }
+                Ok(ty)
+            }
+            ExprKind::Select { arms, token, awaited } => {
+                let ty = self.select_expr(arms, token.as_deref_mut(), *awaited, expr.span, expected, false)?;
+                for value in arms.iter().filter_map(|arm| arm.value.as_ref()) {
+                    self.unnamed_in_arm(value, span)?;
+                }
+                Ok(ty)
+            }
+            ExprKind::Cond { cond, then, els } => {
+                let ty = self.cond_expr(cond, then, els, expected)?;
+                self.unnamed_in_arm(then, span)?;
+                self.unnamed_in_arm(els, span)?;
+                Ok(ty)
+            }
             ExprKind::Var(_) | ExprKind::Field { .. } | ExprKind::Index { .. } => unreachable!("places are handled above"),
             ExprKind::Const(full) => Ok(self.consts.use_type(full)),
             ExprKind::Static(full) => self.static_use(full, expr.span),
@@ -12346,6 +12366,9 @@ impl<'a> Checker<'a> {
                         .hint("the last line of the block is the value of the arm"));
                 }
             }
+            if let (Some(value), false) = (&arm.value, unused) {
+                self.arm_lends_own(value, Span::new(subject.span.start, value.span.end))?;
+            }
             self.pop_scope(!leaves)?;
             self.borrows.branches.pop();
             // An arm that leaves does not reach the code after the `match`.
@@ -12678,6 +12701,9 @@ impl<'a> Checker<'a> {
         };
         self.borrows.branches.pop();
         let then_ty = then_ty?;
+        if then_ty.is_some() {
+            self.arm_lends_own(then, Span::new(cond.span.start, then.span.end))?;
+        }
         self.pop_scope(true)?;
         let tested = self.src[cond.span.start..cond.span.end].to_string();
         self.no_value_in_arm(then, then_ty.as_ref(), &tested)?;
@@ -12779,6 +12805,47 @@ impl<'a> Checker<'a> {
             }
             None => Ok(found),
         }
+    }
+
+    /// The value of an arm of `?:` or of a `match`, or of the right side of `??`, cannot be lent
+    /// from a value with no name made inside `within` (the whole `?:` or `match`, or the right
+    /// side): such a value ends there, before the statement does (choice 2351; the subject of a
+    /// `match` lives to the end of the `match`), and the rest of the statement would look at it.
+    fn unnamed_in_arm(&self, arm: &Expr, within: Span) -> Res<()> {
+        let ty = &arm.ty;
+        if !self.holds(ty) {
+            return Ok(());
+        }
+        let loans = self.loans_of(arm, matches!(ty, Ty::Ref(_)));
+        self.unnamed_loan(arm, &loans, within)
+    }
+
+    fn unnamed_loan(&self, arm: &Expr, loans: &[Loan], within: Span) -> Res<()> {
+        let Some(loan) = loans.iter().find(|loan| loan.root == UNNAMED && loan.span.start >= within.start && loan.span.end <= within.end) else { return Ok(()) };
+        let text = &self.src[loan.span.start..loan.span.end];
+        Err(Diag::error(arm.span, format!("this borrows from `{text}`, a value with no name that ends before the line does, and the rest of the line would still look at it"))
+            .hint(format!("give the value a name first: `var value = {text}`"))
+            .note("a value with no name made in an arm of `?:` or of a `match`, or on the right of `??`, ends with that part; what a `match` or an `is` looks at ends with them"))
+    }
+
+    /// The value of an arm, checked while the names of the arm are still there, cannot be lent
+    /// from one of them that owns what it holds (`A(t) => read t` where the subject was moved
+    /// in, a variable of the arm): it ends with the arm, and the rest of the statement would
+    /// look at it.
+    /// The same holds for a value with no name made inside `within` (the subject or the
+    /// condition, and the arm), which the names of the arm may borrow (see `unnamed_in_arm`).
+    fn arm_lends_own(&self, value: &Expr, within: Span) -> Res<()> {
+        if !self.holds(&value.ty) {
+            return Ok(());
+        }
+        let Some(scope) = self.scopes.last() else { return Ok(()) };
+        let loans = self.loans_of(value, matches!(value.ty, Ty::Ref(_)));
+        if let Some(var) = loans.iter().filter(|loan| !loan.held).find_map(|loan| scope.vars.iter().find(|var| var.id == loan.root && !var.declared.is_borrow())) {
+            let name = &var.name;
+            return Err(Diag::error(value.span, format!("this borrows from `{name}`, which owns what it holds and ends with this arm, and the rest of the line would still look at it"))
+                .hint("lend what is looked at (`match read x`, `read x is ...`), so that the names borrow it; or give a copy with `.clone()`"));
+        }
+        self.unnamed_loan(value, &loans, within)
     }
 
     /// An arm of `?:` that gives nothing (choice 1914).

@@ -221,7 +221,12 @@ behind them is in [`design/decisions/`](../../design/decisions/README.md).
   Packet<from data>`). A `read T[]` cannot be written through or turned into a `ref T[]`.
 - A borrow of a value that has no name cannot be kept: `var part = make()[..5]`, `var label =
   make().label()`, `return first(read make())` and the same put into a field are errors whose hint is to
-  give the value a name. Inside one line it is fine: `print(make()[..5])`.
+  give the value a name. Inside one line it is fine: `print(make()[..5])`. A part of such a value is that
+  value: `var name = read make().name` is the same error.
+- The value of an arm of `?:` or of a `match`, or of the right side of `??`, is not lent from a value with no
+  name made in that part or in what the `match` or the `is` looks at (`print(c ? read make().name : read
+  other)`), nor from a name of the arm that owns what it holds (`Some(text) => read text`, the subject moved
+  in): such a value ends with the part. The hint is to name the value first, or to lend the subject.
 - `ulong.fromLittleEndian(bytes)` takes exactly as many bytes as the type: a window whose width the program
   shows (`data[at..at + 4]`, `data[..4]`, an array) and that is another is an error whose hint is the window
   of the right width; one whose width depends on data panics with both numbers. `byte`, `sbyte`, `nint`,
