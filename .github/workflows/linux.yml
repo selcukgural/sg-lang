@@ -117,17 +117,26 @@ jobs:
       # The extension for Zed (`editors/zed`), without Zed: its queries and licences are the copies
       # of where they are kept, its manifest parses and names its parts rightly, its queries
       # compile against the grammar and use the names Zed reads, and the commit of this repository
-      # it tells Zed to build the grammar from holds the grammar of the tree (the one fetched, since
-      # this clone holds one commit); then the crate that starts `sg lsp` is built for the target
-      # Zed builds it for, from the versions `Cargo.lock` pins. After the step above, whose
-      # tree-sitter it runs; before the ports are narrowed, since rustup, cargo and git fetch.
+      # it tells Zed to build the grammar from is said to be behind when its grammar is not the
+      # tree's (a note, not a failure: `--release` refuses it, for the commit that is published).
+      # The crate that starts `sg lsp` is built for the target Zed builds it for, from the versions
+      # `Cargo.lock` pins, only when this push changed `editors/zed`: what was there before the push
+      # is fetched and compared, and a push that says nothing of what was before builds it. After
+      # the step above, whose tree-sitter it runs; before the ports are narrowed, since rustup,
+      # cargo and git fetch.
       - name: Zed extension
         working-directory: editors/zed
         timeout-minutes: 10
+        env:
+          BEFORE: ${{ github.event.before }}
         run: |
           node check.js
-          rustup target add wasm32-wasip2
-          cargo build --locked --release --target wasm32-wasip2
+          if [ -n "$BEFORE" ] && git fetch --quiet --depth 1 origin "$BEFORE" 2>/dev/null && git diff --quiet "$BEFORE" HEAD -- .; then
+            echo "editors/zed is as it was before this push: the crate is not built again"
+          else
+            rustup target add wasm32-wasip2
+            cargo build --locked --release --target wasm32-wasip2
+          fi
       # A client whose local ports run out (choice 1751 i): the range narrowed to 100 ports after
       # the other tests, which it would starve, and the one test alone.
       - name: Out of local ports

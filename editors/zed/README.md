@@ -133,11 +133,12 @@ cargo build --locked --release --target wasm32-wasip2
 **The grammar and `rev`.** Zed does not build the grammar from the tree. It fetches this
 repository at the commit `[grammars.sg]` names (`rev`) and compiles `src/parser.c` and
 `src/scanner.c` of `editors/tree-sitter-sg` there, while the queries are those of this folder.
-So `rev` must be a commit of `main` whose grammar is the grammar of the tree, and `check.js`
-compares the two. A change that moves the grammar cannot name its own commit, since the commit
-does not exist until the change is merged: that one change passes with a note, and the change
-after it sets `rev` to the commit the first became on `main`, and fails the check until it does.
-`node check.js --release` makes no allowance: the commit that is published has `rev` right.
+So the commit that is published must name a `rev` whose grammar is the grammar of the tree, and
+`check.js` compares the two. A change that moves the grammar cannot name its own commit, since
+the commit does not exist until the change is merged. So between two releases the tree may run
+ahead of `rev`: the check then says so in a note, with the commit to set, and does not fail.
+`node check.js --release` makes no allowance: it is run on the commit that is published, and
+refuses a `rev` that is behind.
 
 The version is written twice, in `extension.toml` and in `Cargo.toml`, and the check holds them
 equal.

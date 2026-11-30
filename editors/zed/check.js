@@ -17,9 +17,10 @@
 // 3. The queries: each compiles against the grammar of the tree, and uses only the capture
 //    names Zed reads in a file of its kind.
 // 4. `rev`: Zed builds the grammar from this repository at the commit `extension.toml` names,
-//    not from the tree. So the grammar that commit holds must be the grammar of the tree. A
-//    change that moves the grammar cannot name its own commit, so that one change is let
-//    through with a note; the change after it must set `rev`, and fails here until it does.
+//    not from the tree. So the grammar that commit holds must be the grammar of the tree when
+//    the extension is published: `--release` refuses a `rev` that is behind. Without it a
+//    `rev` that is behind is a note, with the commit to set: a change that moves the grammar
+//    cannot name its own commit, and the change after it is not held up.
 //
 // It needs Node, `python3` 3.11 or later (for its TOML reader), git, and the tree-sitter CLI
 // of `editors/tree-sitter-sg` (`npm ci --ignore-scripts && node verify-cli.js --install`
@@ -243,31 +244,11 @@ function checkRev(grammar) {
     wrong.push(`${behind}. A commit that is published names the commit of main that holds its grammar`);
     return;
   }
-  // Where this change starts from: the commit a branch left main at, or the commit before
-  // this one on main itself (fetched, where the clone holds only the last one).
-  let base = null;
-  const head = git(['rev-parse', 'HEAD']).stdout.trim();
-  for (const main of ['main', 'origin/main']) {
-    const found = git(['merge-base', 'HEAD', main]);
-    if (found.status === 0) {
-      // On main itself, where the two meet at this commit, the change is the last commit.
-      base = found.stdout.trim() === head ? null : found.stdout.trim();
-      break;
-    }
-  }
-  if (!base) {
-    if (!has('HEAD~1')) {
-      git(['fetch', '--quiet', '--deepen', '1']);
-    }
-    base = has('HEAD~1') ? git(['rev-parse', 'HEAD~1']).stdout.trim() : null;
-  }
-  const atBase = base && grammarSources(base);
-  if (atBase && !same(atBase, inTree)) {
-    notes.push(`${behind}. This change moves the grammar, and cannot name its own commit: once it is on main, the next change sets \`rev\` in extension.toml to its commit there`);
-    return;
-  }
+  // Between two releases the tree may run ahead of `rev`: a change that moves the grammar cannot
+  // name its own commit, and main must not turn red for the change that follows it. It is said,
+  // with the commit to set, and `--release` is what refuses it.
   const last = git(['log', '-1', '--format=%H', '--', `${GRAMMAR}/src`]).stdout.trim();
-  wrong.push(`${behind}, and this change does not move the grammar: set \`rev\` in extension.toml to the commit of main that last changed ${GRAMMAR}/src${last ? ` (${last})` : ''}`);
+  notes.push(`${behind}. Before the extension is published, set \`rev\` in extension.toml to the commit of main that last changed ${GRAMMAR}/src${last ? ` (${last})` : ''}; \`node check.js --release\` refuses it until then`);
 }
 
 checkCopies();
@@ -284,6 +265,6 @@ for (const line of wrong) {
   console.log(line);
 }
 console.log(wrong.length === 0
-  ? `the Zed extension is in step: ${COPIES.length} copies, the manifest, ${Object.keys(QUERIES).length} queries, and the grammar at rev`
+  ? `the Zed extension is in step: ${COPIES.length} copies, the manifest, ${Object.keys(QUERIES).length} queries${notes.length === 0 ? ', and the grammar at rev' : '; see the note on rev'}`
   : `the Zed extension is out of step in ${wrong.length} ${wrong.length === 1 ? 'place' : 'places'}`);
 process.exit(wrong.length === 0 ? 0 : 1);
