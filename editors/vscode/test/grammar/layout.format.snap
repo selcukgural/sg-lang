@@ -1,0 +1,57 @@
+>// The settings `sg fmt --init` writes, with two of them changed. `node test/grammar.mjs` compares
+#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ comment.line.double-slash.sg-format
+>// the colours of this file with `layout.format.snap`.
+#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ comment.line.double-slash.sg-format
+>
+>indent tabs               // spaces at each step in, 1 to 8, or `tabs`
+#^^^^^^ variable.other.property.sg-format
+#       ^^^^ constant.language.sg-format
+#                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ comment.line.double-slash.sg-format
+>continuationIndent 1      // steps further in for a line that goes on with a statement, 0 to 4
+#^^^^^^^^^^^^^^^^^^ variable.other.property.sg-format
+#                   ^ constant.numeric.sg-format
+#                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ comment.line.double-slash.sg-format
+>blankLines 1              // the most empty lines in a row, 0 to 5
+#^^^^^^^^^^ variable.other.property.sg-format
+#           ^ constant.numeric.sg-format
+#                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ comment.line.double-slash.sg-format
+>blankAfterOpen no         // an empty line may follow `{` and come before `}`: yes or no
+#^^^^^^^^^^^^^^ variable.other.property.sg-format
+#               ^^ constant.language.sg-format
+#                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ comment.line.double-slash.sg-format
+>lineEnd crlf              // lf or crlf
+#^^^^^^^ variable.other.property.sg-format
+#        ^^^^ constant.language.sg-format
+#                          ^^^^^^^^^^^^^ comment.line.double-slash.sg-format
+>spaceAroundOperators yes  // `a + b` (yes) or `a+b` (no)
+#^^^^^^^^^^^^^^^^^^^^ variable.other.property.sg-format
+#                     ^^^ constant.language.sg-format
+#                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ comment.line.double-slash.sg-format
+>spaceInParens no          // `f( a )` (yes) or `f(a)` (no)
+#^^^^^^^^^^^^^ variable.other.property.sg-format
+#              ^^ constant.language.sg-format
+#                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ comment.line.double-slash.sg-format
+>spaceInBrackets no        // `xs[ i ]` (yes) or `xs[i]` (no)
+#^^^^^^^^^^^^^^^ variable.other.property.sg-format
+#                ^^ constant.language.sg-format
+#                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ comment.line.double-slash.sg-format
+>spaceInBraces yes         // `Point { x = 1 }` (yes) or `Point {x = 1}` (no)
+#^^^^^^^^^^^^^ variable.other.property.sg-format
+#              ^^^ constant.language.sg-format
+#                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ comment.line.double-slash.sg-format
+>commentGap 2              // the fewest spaces before a comment at the end of a line, 1 to 8
+#^^^^^^^^^^ variable.other.property.sg-format
+#           ^ constant.numeric.sg-format
+#                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ comment.line.double-slash.sg-format
+>alignComments yes         // comments at the end of lines that follow each other start in one column: yes or no
+#^^^^^^^^^^^^^ variable.other.property.sg-format
+#              ^^^ constant.language.sg-format
+#                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ comment.line.double-slash.sg-format
+>sortUses yes              // `use` lines that follow each other in the order of their names: yes or no
+#^^^^^^^^ variable.other.property.sg-format
+#         ^^^ constant.language.sg-format
+#                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ comment.line.double-slash.sg-format
+>removeUnusedUses no       // a `use` that brings no name goes, when the program has no error: yes or no
+#^^^^^^^^^^^^^^^^ variable.other.property.sg-format
+#                 ^^ constant.language.sg-format
+#                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ comment.line.double-slash.sg-format

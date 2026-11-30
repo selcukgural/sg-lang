@@ -3,7 +3,7 @@
 Colours for SG (`.sg` files), with the brackets, `//` comments and indentation of the language,
 the errors of the checker as you type, from `sg lsp` (choices 1369-1376), and files laid out
 as `sg fmt` lays them out (choices 2462, 2467), with a warning on each name written against the
-naming rule (2471).
+naming rule (2471), and snippets for the forms written most.
 
 ## Colours
 
@@ -39,10 +39,38 @@ SG writes `readLine`, is a warning on the name, as `sg fmt` tells of it.
 `sg.path` in the settings names the `sg` program; without it, `sg` is looked for on the `PATH`. A
 workspace that is not trusted cannot set it.
 
+## Snippets
+
+In a `.sg` file, one of the words below and Tab (or the snippet picked from the list of
+suggestions) writes the form, laid out as `sg fmt` lays it out; Tab then goes from one place to
+fill in to the next. Where several forms share a word, the list shows each with what it is, and
+the word in brackets picks that form alone.
+
+| Word | What it writes |
+|---|---|
+| `main` | `void main() { }`; with `List<string> args` (`mainargs`); `Result<void, E> main()`, in which `try` can be used (`mainresult`) |
+| `fn` | a function (`function`); one that returns a `Result<T, E>` (`result`) |
+| `struct` | a struct with a field |
+| `method` | inside a struct or an enum, a method that takes `read this`, `ref this` or `this` |
+| `create` | the constructor of a struct, `Name create(...)` |
+| `format`, `compare` | the methods a `Formattable` and a `Comparable` type write themselves |
+| `enum` | an enum; with variants that carry values (`enumvalues`); with numbers (`enumnumbers`) |
+| `match` | a `match` with an arm for `_`; on a `Result`, with `Ok` and `Error` (`matchresult`) |
+| `if` | `if`; with `else` (`ifelse`); `if value is not null` (`ifnotnull`); `if result is Ok(value)` (`ifis`) |
+| `for` | over a range `0..count`; the last first (`forreversed`); over a collection with `read` (`forread`) or `ref` (`forref`); over the entries of a `HashMap` (`formap`) |
+| `while` | `while condition`; `while true` (`loop`) |
+| `test` | `test "..." { assert(...) }` |
+| `use` | `use module` |
+| `try` | `var value = try ...` |
+| `orreturn` | `var value = found ?? return ...` |
+| `print` | `print("...")`; with values, `print($"...")` (`printvalues`) |
+| `printerror` | `printError("...")` |
+| `const`, `list`, `map` | a const; a `List` with its first items; a `HashMap` with its first entries |
+
 ## Trying it
 
-From the folder of the repository, once (it fetches `vscode-languageclient`, pinned in
-`package-lock.json`):
+From the folder of the repository, once (it fetches `vscode-languageclient` and what packages and
+tests the extension, each pinned in `package-lock.json`; no script of a package is run):
 
     (cd editors/vscode && npm ci --ignore-scripts)
     code --extensionDevelopmentPath="$PWD/editors/vscode" interpreter/examples
@@ -50,3 +78,39 @@ From the folder of the repository, once (it fetches `vscode-languageclient`, pin
 opens a window of VS Code with the extension loaded; set `sg.path` there to
 `interpreter/target/release/sg` if `sg` is not on the `PATH`. It is not published to the
 Marketplace yet.
+
+## A package
+
+    (cd editors/vscode && npm ci --ignore-scripts && npm run package)
+    code --install-extension editors/vscode/dist/sg-lang-*.vsix
+
+The first line writes `editors/vscode/dist/sg-lang-0.0.1.vsix`, the file VS Code installs an
+extension from; the second installs it, as Extensions: Install from VSIX... does in the editor,
+and every window has the extension from then on. The package (about 325 KB) holds the program,
+the grammars, the snippets, the licence, and `vscode-languageclient` with the packages it loads;
+`.vscodeignore` leaves out what only describes or tests them. `LICENSE.txt` in it is written from
+the two licences at the root of the repository (`scripts/license.mjs`). `vsce`, which makes the
+package, says the 150 files of JavaScript would load faster joined into one; they are left as
+they are, so that the extension stays plain JavaScript with nothing to build.
+
+## Tests
+
+    cd editors/vscode
+    SG=../../interpreter/target/release/sg npm test
+    npm run package && npm run test:package
+
+`SG` names the `sg` program; without it, `sg` is looked for on the `PATH`.
+
+- `test/snippets.mjs` writes every snippet out as VS Code would, into a small program around it,
+  and gives it to `sg fmt --check` (the layout, and the names against the naming rule) and to
+  `sg test` (the checker), and runs the ones that are whole programs. What is typed at a place with
+  no default is written in the test, beside the snippet's name; a snippet without such a case fails.
+- `test/grammar.mjs` reads the samples in `test/grammar/` with the grammars, through the engine
+  VS Code reads them with (`vscode-textmate`, `vscode-oniguruma`), and compares the name of every
+  token with the `.snap` file beside the sample. After a change to a grammar that is meant,
+  `node test/grammar.mjs --update` writes the `.snap` files again, and the difference is read in
+  the commit. The sample of SG must itself pass `sg fmt --check` and `sg test`.
+- `test/package.mjs` opens the package and follows every `require` from `extension.js`: each file
+  it reaches must be in the package, and beside those the package may hold only the files its
+  `package.json` names, the licences, and the `package.json` of each package; a folder of
+  JavaScript that nothing loads fails it.

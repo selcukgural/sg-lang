@@ -1,2 +1,33 @@
+# What a package of the extension leaves out. It holds the program, the grammars, the snippets,
+# the two language configurations, the README, the licence, and of each package in node_modules
+# the CommonJS files Node loads, its package.json and its licence. `node test/package.mjs` checks
+# the package against this: nothing it needs is missing, and nothing else is in it.
+
+# Of the extension: what builds and tests it.
 .gitignore
+.vscodeignore
+package-lock.json
+dist/**
+scripts/**
+test/**
 **/*.vsix
+
+# Of the packages (vsce already leaves out the ones only development needs): what describes
+# the code, the builds for a browser and for `import`, and the tools of their own repositories.
+node_modules/**/*.d.ts
+node_modules/**/*.map
+node_modules/**/*.min.js
+node_modules/**/README.md
+node_modules/**/eslint.config.js
+node_modules/**/tsconfig.tsbuildinfo
+node_modules/**/metaModel.schema.json
+node_modules/**/lib/browser/**
+node_modules/**/lib/esm/**
+node_modules/**/dist/esm/**
+node_modules/**/typings/**
+node_modules/@isaacs/nonrecursive-glob-match/src/**
+node_modules/semver/bin/**
+node_modules/semver/index.js
+node_modules/semver/preload.js
+node_modules/semver/range.bnf
+node_modules/semver/ranges/**
