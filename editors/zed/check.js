@@ -246,10 +246,12 @@ function checkRev(grammar) {
   // Where this change starts from: the commit a branch left main at, or the commit before
   // this one on main itself (fetched, where the clone holds only the last one).
   let base = null;
+  const head = git(['rev-parse', 'HEAD']).stdout.trim();
   for (const main of ['main', 'origin/main']) {
     const found = git(['merge-base', 'HEAD', main]);
-    if (found.status === 0 && found.stdout.trim() !== git(['rev-parse', 'HEAD']).stdout.trim()) {
-      base = found.stdout.trim();
+    if (found.status === 0) {
+      // On main itself, where the two meet at this commit, the change is the last commit.
+      base = found.stdout.trim() === head ? null : found.stdout.trim();
       break;
     }
   }

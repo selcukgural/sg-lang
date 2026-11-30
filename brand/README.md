@@ -37,6 +37,7 @@ is used.
 |---|---|
 | `icon/sg-file.svg` | The icon, in teal: the small cut, for 16 to 24 px. The VS Code extension carries a copy, `editors/vscode/icons/sg-file.svg` |
 | `icon/sg-file-mono.svg` | The small cut in `currentColor`, for an editor that gives every icon its own tint, as Zed does |
+| `icon/sg-file-zed.svg` | The same cut written as Zed writes the file icons of its built-in icon theme (no fill on the root, black on the path), ready for a pull request there; see `editors/zed/README.md` |
 | `icon/sg-file-bold.svg`, `-bold-mono.svg` | The bold cut, for 32 px and up, in teal and in `currentColor` |
 
 - Use the small cut up to 24 px and the bold cut from 32 px; both are drawn on a grid of 16 units.
