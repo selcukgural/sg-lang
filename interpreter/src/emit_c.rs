@@ -18112,28 +18112,30 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
     out.push('\n');
     // The variables take the names SG gives them (2491, a prototype; `SG_NAMES=0` leaves the
     // names of the back end, and `SG_NAMES_STATS=file` writes what became of each).
-    let (bodies, hidden) = if std::env::var_os("SG_NAMES").is_some_and(|value| value == "0") {
-        (bodies, (String::new(), String::new()))
+    let (bodies, hidden, hidden_fields) = if std::env::var_os("SG_NAMES").is_some_and(|value| value == "0") {
+        (bodies, (String::new(), String::new()), (String::new(), String::new()))
     } else {
         let stats = std::env::var_os("SG_NAMES_STATS");
         let mut counts = NameCounts { log: stats.as_ref().map(|_| Vec::new()), ..NameCounts::default() };
         let before = [out.as_str(), &emitter.types, &emitter.late_types, &asserts, &const_defs, &emitter.glue_protos, &protos, &static_defs, &emitter.glue];
         let waits = std::mem::take(&mut emitter.waits);
-        let (bodies, taken) = plain_names(&bodies, &waits, &mut emitter.frames, &before, &mut counts);
+        let (bodies, taken, fields) = plain_names(&bodies, &waits, &mut emitter.frames, &before, &mut counts);
         if let (Some(file), Some(log)) = (stats, counts.log.take()) {
             use std::io::Write as _;
             if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(file) {
                 let _ = writeln!(file, "counts {} {} {} {} {} {} {} {}\n{}", counts.variables, counts.plain, counts.numbered, counts.word, counts.own, counts.in_body, counts.in_macro, counts.member, log.join("\n"));
             }
         }
-        (bodies, hidden_names(&taken))
+        (bodies, hidden_names(&taken), hidden_names(&fields))
     };
     if checked {
         out.push_str(DEBUG_NAMES);
     }
     out.push_str(&emitter.types);
     out.push_str(&emitter.late_types);
+    out.push_str(&hidden_fields.0);
     out.push_str(&emitter.frame_types());
+    out.push_str(&hidden_fields.1);
     out.push('\n');
     out.push_str(&asserts);
     out.push_str(&const_defs);
@@ -31502,10 +31504,10 @@ fn pieces(text: &str) -> Vec<CPiece> {
     out
 }
 
-/// The names the replacement texts of the macros of `texts` hold, the parameters of each macro
-/// apart: what a function that uses a macro refers to without writing it.
-fn macro_words(texts: &[&str]) -> HashSet<String> {
-    let mut words = HashSet::new();
+/// The macros of `texts` by their names, each with the names its replacement text holds, its
+/// parameters apart: what a function that uses the macro refers to without writing it.
+fn macro_words(texts: &[&str]) -> HashMap<String, HashSet<String>> {
+    let mut words: HashMap<String, HashSet<String>> = HashMap::new();
     for text in texts {
         let mut rest = *text;
         while let Some(at) = rest.find("#define ") {
@@ -31537,11 +31539,12 @@ fn macro_words(texts: &[&str]) -> HashSet<String> {
                 replacement = &replacement[(close + 1).min(replacement.len())..];
             }
             let replacement = replacement.replace("\\\n", " ");
+            let held = words.entry(body[..name_end].to_string()).or_default();
             for piece in pieces(&replacement) {
                 if let CPiece::Name { start, end, member: false } = piece {
                     let word = &replacement[start..end];
                     if !params.contains(&word) {
-                        words.insert(word.to_string());
+                        held.insert(word.to_string());
                     }
                 }
             }
@@ -31571,7 +31574,7 @@ fn sg_name<'t>(c_name: &'t str, param: bool) -> Option<&'t str> {
 /// which no other variable of the function has. In an `async` function, whose variables are
 /// the fields of one frame and are reached through macros, every variable is in one block, and
 /// a name written as a member of anything is kept from them too.
-fn names_of(text: &str, params: Option<&[String]>, frame: Option<&str>, macros: &HashSet<String>, counts: &mut NameCounts) -> Vec<(String, String)> {
+fn names_of(text: &str, params: Option<&[String]>, frame: Option<&str>, written: &HashSet<&str>, macros: &HashSet<&str>, counts: &mut NameCounts) -> Vec<(String, String)> {
     struct Variable<'t> {
         old: &'t str,
         want: &'t str,
@@ -31650,7 +31653,7 @@ fn names_of(text: &str, params: Option<&[String]>, frame: Option<&str>, macros: 
                 1
             } else if OWN_STARTS.iter().any(|start| name.starts_with(start)) {
                 2
-            } else if others.contains(name) {
+            } else if others.contains(name) || written.contains(name) {
                 3
             } else if macros.contains(name) {
                 4
@@ -31760,11 +31763,42 @@ fn with_names(text: &str, names: &[(String, String)], directives: bool) -> Strin
 /// parameters), whose frames in `frames` take the same names; `before` is the C that stands
 /// before the functions, whose macros they may use. Gives the functions, and every name a
 /// variable took, in order: a macro of a header that has one of them is put away while the
-/// functions are read (`hidden_names`).
-fn plain_names(bodies: &str, waits: &[(usize, usize, String, Vec<String>)], frames: &mut [(String, String, Vec<String>, String)], before: &[&str], counts: &mut NameCounts) -> (String, std::collections::BTreeSet<String>) {
-    let macros = macro_words(before);
+/// functions are read (`hidden_names`); and those that are fields of the frames, which are
+/// written among the types, where the macro is put away too.
+fn plain_names(
+    bodies: &str,
+    waits: &[(usize, usize, String, Vec<String>)],
+    frames: &mut [(String, String, Vec<String>, String)],
+    before: &[&str],
+    counts: &mut NameCounts,
+) -> (String, std::collections::BTreeSet<String>, std::collections::BTreeSet<String>) {
+    // A macro with the name of a variable is put away for all the functions at once, so a
+    // variable may not have a name any of them writes as something else, nor one that a macro
+    // any of them uses holds, by itself or through another macro.
+    let mut written: HashSet<&str> = HashSet::new();
+    for piece in pieces(bodies) {
+        if let CPiece::Name { start, end, member: false } = piece {
+            let word = &bodies[start..end];
+            if !word.starts_with("v_") {
+                written.insert(word);
+            }
+        }
+    }
+    let defined = macro_words(before);
+    let mut macros: HashSet<&str> = HashSet::new();
+    let mut left: Vec<&str> = written.iter().copied().filter(|word| defined.contains_key(*word)).collect();
+    let mut seen: HashSet<&str> = left.iter().copied().collect();
+    while let Some(name) = left.pop() {
+        for word in &defined[name] {
+            macros.insert(word.as_str());
+            if defined.contains_key(word) && seen.insert(word.as_str()) {
+                left.push(word.as_str());
+            }
+        }
+    }
     let mut out = String::with_capacity(bodies.len());
     let mut taken = std::collections::BTreeSet::new();
+    let mut fields = std::collections::BTreeSet::new();
     let plain = |text: &str, out: &mut String, taken: &mut std::collections::BTreeSet<String>, counts: &mut NameCounts| {
         // One function after the other: each ends at the brace that closes it.
         let toks = c_tokens(text);
@@ -31777,7 +31811,7 @@ fn plain_names(bodies: &str, waits: &[(usize, usize, String, Vec<String>)], fram
                     depth = depth.saturating_sub(1);
                     if depth == 0 {
                         let function = &text[from..tok.2];
-                        let names = names_of(function, None, None, &macros, counts);
+                        let names = names_of(function, None, None, &written, &macros, counts);
                         out.push_str(&with_names(function, &names, false));
                         taken.extend(names.into_iter().map(|(_, new)| new));
                         from = tok.2;
@@ -31794,16 +31828,17 @@ fn plain_names(bodies: &str, waits: &[(usize, usize, String, Vec<String>)], fram
         let text = &bodies[*start..*end];
         let slot = frames.iter().position(|(name, ..)| name == frame);
         let frame_text = slot.map_or("", |slot| frames[slot].1.as_str());
-        let names = names_of(text, Some(params), Some(frame_text), &macros, counts);
+        let names = names_of(text, Some(params), Some(frame_text), &written, &macros, counts);
         out.push_str(&with_names(text, &names, true));
         if let Some(slot) = slot {
             frames[slot].1 = with_names(&frames[slot].1, &names, false);
         }
+        fields.extend(names.iter().map(|(_, new)| new.clone()));
         taken.extend(names.into_iter().map(|(_, new)| new));
         at = *end;
     }
     plain(&bodies[at..], &mut out, &mut taken, counts);
-    (out, taken)
+    (out, taken, fields)
 }
 
 /// The lines that put the macros of the names in `names` away before the functions, and
