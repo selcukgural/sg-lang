@@ -827,11 +827,12 @@ impl Client {
     }
 
     /// What is shown for the `nth` time `word` is written: the line of SG, and the text of the
-    /// range it is shown for.
+    /// range it is shown for. What the comment above the declaration tells is left out.
     fn shown(&mut self, uri: &str, text: &str, word: &str, nth: usize) -> Option<(String, String)> {
         let found = self.asked_at("textDocument/hover", uri, place(text, word, nth, 0));
         let value = found.get("contents").get("value").as_str()?;
-        let line = value.strip_prefix("```sg\n")?.strip_suffix("\n```")?.to_string();
+        // The line of SG, before what the comment above its declaration tells.
+        let line = value.strip_prefix("```sg\n")?.split("\n```").next()?.to_string();
         let range = found.get("range");
         Some((line, text[offset(text, range.get("start"))..offset(text, range.get("end"))].to_string()))
     }
@@ -949,6 +950,30 @@ fn goes_to_where_a_name_is_declared() {
     assert_eq!(type_of("Shape.Circle(2)", 0), here("enum Shape", "Shape"));
     assert_eq!(type_of("total}", 0), here("alias Count", "Count"));
     assert_eq!(type_of("x +", 0), None);
+    assert_eq!(client.finish(), 0);
+}
+
+/// The hover of a declaration tells what the `//` lines right above it say (choice 2476), as
+/// they are written: a link, an image or HTML in them shows as text.
+#[test]
+fn shows_the_comment_above_a_declaration() {
+    let dir = folder("shows_the_comment");
+    let text = "// A point on the plane.\n// Both count from the top left: `x` to the right.\n//\n// Made by `Point { x = 1, y = 2 }`.\nstruct Point {\n    // How far to the right; *not* below.\n    int x\n\n    int y\n}\n\n// Not this one: an empty line follows.\n\n// Adds `a` and [b](https://example.com) ![i](https://example.com/i.png) <b>bold</b> `open\nint add(int a, int b) {\n    return a + b\n}\n\nvoid main() {\n    // What is written over a variable is not told of it.\n    var p = Point { x = 1, y = 2 }\n    print(add(p.x, p.y))\n}\n";
+    std::fs::write(dir.join("main.sg"), text).unwrap();
+    let uri = sg::lsp::path_to_uri(&dir.join("main.sg"));
+    let mut client = Client::start();
+    client.open(&uri, text);
+    assert!(client.diagnostics(&uri).is_empty());
+    let mut told = |word: &str, nth: usize| {
+        let found = client.asked_at("textDocument/hover", &uri, place(text, word, nth, 0));
+        found.get("contents").get("value").as_str().unwrap_or_else(|| panic!("nothing is shown for `{word}`")).to_string()
+    };
+    assert_eq!(told("Point", 2), "```sg\nstruct Point\n```\n\nA point on the plane\\.\nBoth count from the top left\\: `x` to the right\\.\n\nMade by `Point { x = 1, y = 2 }`\\.");
+    assert_eq!(told("x, p", 0), "```sg\nint x\n```\n\nHow far to the right\\; \\*not\\* below\\.");
+    assert_eq!(told("y))", 0), "```sg\nint y\n```");
+    assert_eq!(told("add(p", 0), "```sg\nint add(int a, int b)\n```\n\nAdds `a` and \\[b\\]\\(https\\:\\/\\/example\\.com\\) \\!\\[i\\]\\(https\\:\\/\\/example\\.com\\/i\\.png\\) \\<b\\>bold\\<\\/b\\> \\`open");
+    assert_eq!(told("p.x", 0), "```sg\nPoint p\n```");
+    assert_eq!(told("main", 0), "```sg\nvoid main()\n```");
     assert_eq!(client.finish(), 0);
 }
 

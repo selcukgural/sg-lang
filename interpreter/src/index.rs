@@ -69,6 +69,10 @@ pub struct Symbol {
     pub shown: String,
     /// What it holds, or what a function gives.
     pub ty: Option<Ty>,
+    /// What the `//` lines right above the declaration tell of it, with no empty line between
+    /// (choice 2476), each without its `//`; empty when there are none, and for a parameter or
+    /// a variable.
+    pub doc: String,
     pub public: bool,
     pub origin: Origin,
 }
@@ -112,6 +116,26 @@ pub struct Index {
     pub symbols: Vec<Symbol>,
     /// The types, functions, consts, statics and aliases, by full name.
     pub globals: HashMap<String, usize>,
+}
+
+/// The `//` lines right above the line a declaration starts on, with no empty line between
+/// (choice 2476): their text, each without `//` and the one space after it. Nothing when the
+/// declaration does not start its line, as a variant written after another on one line.
+fn doc_above(text: &str, start: usize) -> String {
+    let line_start = text[..start].rfind('\n').map_or(0, |end| end + 1);
+    if !text[line_start..start].trim().is_empty() {
+        return String::new();
+    }
+    let mut lines: Vec<&str> = Vec::new();
+    let mut end = line_start;
+    while end > 0 {
+        let above = text[..end - 1].rfind('\n').map_or(0, |at| at + 1);
+        let Some(comment) = text[above..end - 1].trim().strip_prefix("//") else { break };
+        lines.push(comment.strip_prefix(' ').unwrap_or(comment));
+        end = above;
+    }
+    lines.reverse();
+    lines.join("\n")
 }
 
 /// The types of the language's own module are written without it.
@@ -175,8 +199,13 @@ impl<'a> Builder<'a> {
             Some(whole) if whole.start >= start && whole.start <= name_span.start && whole.end >= name_span.end && whole.end <= end => Span::new(whole.start - start, whole.end - start),
             _ => span,
         };
+        let text = &self.sources.text[start..end];
+        let doc = match kind {
+            SymbolKind::Parameter | SymbolKind::Local => String::new(),
+            _ => doc_above(text, range.start),
+        };
         let id = self.index.symbols.len();
-        self.index.symbols.push(Symbol { kind, name: name.to_string(), full: full.to_string(), container, file, name_span: span, range, shown: plain(shown), ty, public, origin: self.origin(file) });
+        self.index.symbols.push(Symbol { kind, name: name.to_string(), full: full.to_string(), container, file, name_span: span, range, shown: plain(shown), ty, doc, public, origin: self.origin(file) });
         self.index.files[file].refs.push(Ref { span, target: Target::Symbol(id), declares: true });
         Some(id)
     }
@@ -365,7 +394,7 @@ impl<'a> Builder<'a> {
             if name == "this" {
                 let (file, at) = self.in_file(span);
                 let id = self.index.symbols.len();
-                self.index.symbols.push(Symbol { kind: SymbolKind::Parameter, name, full: "this".to_string(), container: None, file, name_span: at, range: at, shown: plain(format!("{ty} this")), ty: Some(ty), public: false, origin: self.origin(file) });
+                self.index.symbols.push(Symbol { kind: SymbolKind::Parameter, name, full: "this".to_string(), container: None, file, name_span: at, range: at, shown: plain(format!("{ty} this")), ty: Some(ty), doc: String::new(), public: false, origin: self.origin(file) });
                 self.locals.insert(span.start, id);
                 continue;
             }
