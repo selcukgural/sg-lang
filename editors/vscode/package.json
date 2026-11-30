@@ -60,7 +60,11 @@
         "extensions": [
           ".sg"
         ],
-        "configuration": "./language-configuration.json"
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./icons/sg-file.svg",
+          "dark": "./icons/sg-file.svg"
+        }
       },
       {
         "id": "sg-format",
@@ -70,7 +74,11 @@
         "filenames": [
           "sg.format"
         ],
-        "configuration": "./sg-format-configuration.json"
+        "configuration": "./sg-format-configuration.json",
+        "icon": {
+          "light": "./icons/sg-file.svg",
+          "dark": "./icons/sg-file.svg"
+        }
       }
     ],
     "grammars": [

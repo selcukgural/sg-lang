@@ -20,8 +20,31 @@ the ground as drawn, `favicon.png` and `apple-touch-icon.png`, in `website/plain
 card shown when a link is shared (`social-card.png`, 1200 x 630): the logo on the ground, the tagline under it
 in Outfit, and the address. The README of the repository shows the light and the dark logo of the site, and
 GitHub's preview of the repository is that card (uploaded by hand: Settings, Social preview; GitHub has no API
-for it). It does not yet read at 16 pixels, and it has no one-colour or vector form. The S-cat below is no longer
-shown anywhere; its files stay here.
+for it). The wildcat does not read at 16 pixels, and it has no one-colour or vector form: the small mark of
+the brand, beside a file's name in an editor, is the letters (the file icon, below). The S-cat further below is
+no longer shown anywhere; its files stay here.
+
+## The file icon
+
+An editor shows an icon of 16 pixels beside the name of a file. The icon of `.sg` files is the letters **sg**:
+lowercase, as the extension and the name are written, in Outfit, in one colour, teal `#009999`, which reads on
+light and on dark grounds alike (choice 2496). It is for file trees and tabs, at 16 to 32 pixels. It is not the
+logo: where there is room for a picture (the site, a card), the wildcat is used. The icon the extension
+itself has in a store is not chosen yet.
+
+| File | Use |
+|---|---|
+| `icon/sg-file.svg` | The icon, in teal: the small cut, for 16 to 24 px. The VS Code extension carries a copy, `editors/vscode/icons/sg-file.svg` |
+| `icon/sg-file-mono.svg` | The small cut in `currentColor`, for an editor that gives every icon its own tint, as Zed does |
+| `icon/sg-file-bold.svg`, `-bold-mono.svg` | The bold cut, for 32 px and up, in teal and in `currentColor` |
+
+- Use the small cut up to 24 px and the bold cut from 32 px; both are drawn on a grid of 16 units.
+- Do not recolour the teal files, put the icon on a tile, or use it where the logo belongs.
+
+`icon/make.py` writes the four files and the copy from the outlines of Outfit (`src/Outfit.ttf`); how to run it
+is at its top. The small cut is weight 600, 12 units wide with about 2 units of margin at the sides, as the
+icons of editors have; the bowl of the g is 3 units high, lies on whole pixels and is made 8 % larger than the
+font draws it, so that it stays open at 16 px. The bold cut is weight 700, 14 units wide, as the font draws it.
 
 ## Files
 
@@ -53,8 +76,9 @@ shown anywhere; its files stay here.
 | Blue eye | `#00CEFE` | The eye on the left (as you look at it) |
 | Amber eye | `#FEA602` | The eye on the right |
 | White | `#FFFFFF` | The S and the name on dark backgrounds |
+| Teal | `#009999` | The file icon. The hue of the ring of the wildcat (180 to 186 in `wildcat/source.png`), as dark as a light ground needs: 3.3 to 1 on `#f8f8f8`, 5.1 to 1 on `#181818` |
 
-Pasha's badge has its own colours (cobalt `#0028A6`, navy `#011E65`, pink `#FD6E7A`, sky `#43D6FD`); they are
+The rows above the teal are the S-cat's. Pasha's badge has its own colours (cobalt `#0028A6`, navy `#011E65`, pink `#FD6E7A`, sky `#43D6FD`); they are
 in `src/badge.py`.
 
 ## Use
@@ -81,6 +105,7 @@ The steps and the versions of the tools it needs are at the top of `src/build.py
 
 ## License
 
-The logo, the badge and the picture of Pasha are under the license of the project (MIT OR Apache-2.0). The
-letters of the name are outlines of [Outfit](https://github.com/Outfitio/Outfit-Fonts). The font in `src/`
-is under the SIL Open Font License 1.1 (`src/OFL-Outfit.txt`).
+The logo, the badge, the file icon and the picture of Pasha are under the license of the project (MIT OR
+Apache-2.0). The letters of the name and of the file icon are outlines of
+[Outfit](https://github.com/Outfitio/Outfit-Fonts). The font in `src/` is under the SIL Open Font License 1.1
+(`src/OFL-Outfit.txt`).
