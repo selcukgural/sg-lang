@@ -86,9 +86,12 @@ The debugger shows the names of the C, which keep the names of SG inside them:
 | a function `sum` | `f_sum` | |
 | a function `area` of a module `shapes` | `f_6shapes_area` | the length of the module's name, then the name |
 | a method `Point.length` | `f_Point_length` | |
+| an `async` function `worker` | `a_poll_worker` | its parameters and variables lie in its frame, `sg_f` |
+| a test | `t_0`, `t_1` | in the order they are written |
 | a parameter `xs` | `v_xs` | |
 | a variable `total` | `v_total_1` | a number after it, since two blocks may each have a `total` |
 | a field `x` | `m_x` | `print v_p.m_x` |
+| a variant `Shape.Label` | `T_Shape_Label` | what the `tag` of an enum holds, in a debug build |
 | what a statement computes on the way | `sg_t2`, `sg_t3` | the place in a list a `for` is at, for one |
 
 They are not given the names of SG themselves, since those would meet the names of C and of its headers (a
@@ -169,24 +172,25 @@ Stopped on the line of `print(word)`, gdb by itself says of the variables:
 
 ```text
 (gdb) info locals
-v_word_1 = {ptr = 0xaaaaaaaae9a0 "dünya", len = 6, cap = 0}
+v_word_1 = {ptr = 0xaaaaaaaaea40 "dünya", len = 6, cap = 0}
 v_xs_3 = {ptr = 0xffffb0000c70, len = 2, cap = 4}
-v_ages_5 = {entries = 0xffffb0000c90, ctrl = 0xffffb0000d20 "\377\377\377\377\377,\377\377\377\377\377\377\377,\377\377", index = 0xffffb0000c40, len = 1, cap = 4, mask = 7, room = 6}
+v_ages_5 = {entries = 0xffffb0000c90, ctrl = 0xffffb0000d20 "\377\377\377\034\377\377\377\377\377\377\377\034\377\377\377\377", index = 0xffffb0000c40, len = 1, cap = 4, mask = 7, room = 6}
 v_missing_6 = {has = false, value = 0}
 v_spot_7 = {has = true, value = {m_x = 1, m_y = 2}}
-v_shape_8 = {tag = 2 '\002', u = {v1 = {m_radius = -1431639664}, v2 = {m_text = {ptr = 0xaaaaaaaae990 "hi", len = 2, cap = 0}, m_at = {m_x = 3, m_y = 4}}}}
-v_odd_9 = {tag = 1 '\001', u = {v0 = {m_value = -1431639672}, v1 = {m_cause = {ptr = 0xaaaaaaaae988 "odd", len = 3, cap = 0}}}}
+v_shape_8 = {tag = T_Shape_Label, u = {v1 = {m_radius = -1431639504}, v2 = {m_text = {ptr = 0xaaaaaaaaea30 "hi", len = 2, cap = 0}, m_at = {m_x = 3, m_y = 4}}}}
+v_odd_9 = {tag = sg_Error, u = {v0 = {m_value = -1431639512}, v1 = {m_cause = {ptr = 0xaaaaaaaaea28 "odd", len = 3, cap = 0}}}}
 sg_t10 = {ptr = 0x0, len = 0}
 sg_t16 = 0
 sg_t15 = {m_x = 0, m_y = 0}
 ```
 
-And with the file:
+The variant an enum is, `T_Shape_Label`, and what a `Result` is, `sg_Error`, are named there by the debug
+build itself. And with the file:
 
 ```text
 $ sg build main.sg && gdb -q -iex "source sg_gdb.py" ./main
 (gdb) break main.sg:28
-Breakpoint 1 at 0xd2b8: file /home/me/shapes/main.sg, line 28.
+Breakpoint 1 at 0xd34c: file /home/me/shapes/main.sg, line 28.
 (gdb) run
 Thread 2 "main" hit Breakpoint 1, f_main () at /home/me/shapes/main.sg:28
 28	    print(word)
@@ -196,7 +200,7 @@ v_xs_3 = len=2 cap=4 = {3, 4}
 v_ages_5 = len=1 = {["ada"] = 36}
 v_missing_6 = null
 v_spot_7 = {x = 1, y = 2}
-v_shape_8 = tag 2 = {text = "hi", at = {x = 3, y = 4}}
+v_shape_8 = Label = {text = "hi", at = {x = 3, y = 4}}
 v_odd_9 = Error("odd")
 sg_t10 = ""
 sg_t16 = 0
@@ -210,7 +214,7 @@ sg_t15 = {x = 0, y = 0}
 | `v_ages_5 = len=1 = {["ada"] = 36}` | A map: each value under its key, in the order the entries were added. A set is shown as its keys |
 | `v_missing_6 = null` | A `T?` that holds nothing |
 | `v_spot_7 = {x = 1, y = 2}` | A `T?` that holds a value is shown as the value; a struct, with its fields by the names SG gives them |
-| `v_shape_8 = tag 2 = {text = ...}` | An enum: the number of its variant, counted from 0 in the order they are written (`Label` is the third), and what that variant carries. The names of the variants are not in what the debugger reads |
+| `v_shape_8 = Label = {text = ...}` | An enum: the variant it is, and what that variant carries |
 | `v_odd_9 = Error("odd")` | A `Result`: `Ok(...)` or `Error(...)` |
 | `sg_t10`, `sg_t16`, `sg_t15` | What the lines below compute on the way, before they have a value: they show what their memory happens to hold |
 
@@ -223,7 +227,7 @@ v_xs_3 = len=2 cap=4 = {3, 4}
 v_ages_5 = len=1 = {["ada"] = 36}
 v_missing_6 = null
 v_spot_7 = {x = 1, y = 2}
-v_shape_8 = tag 2 = {text = "hi", at = {x = 3, y = 4}}
+v_shape_8 = Label = {text = "hi", at = {x = 3, y = 4}}
 v_odd_9 = Error("odd")
 ```
 
@@ -238,7 +242,7 @@ lldb shows the same, the items of a value on lines of their own, and a value of 
 (sg_M6_string_int) v_ages_5 = len=1 {
   ["ada"] = 36
 }
-(E_Shape) v_shape_8 = tag 2 {
+(E_Shape) v_shape_8 = Label {
   text = "hi"
   at = (x = 3, y = 4)
 }
@@ -249,16 +253,19 @@ items, so a variable that does not have its value yet, or a pointer to nowhere, 
 value that cannot be what its type says (a length below zero, a text whose bytes cannot be read) is shown as
 `<invalid>`.
 
-What the C does not say, the files cannot show by themselves:
+A debug build names more than a release build given `-g`, whose C is that of a release build:
 
-- **A `char` by itself** is a number, `v_letter_6 = 351`: the C gives a `char` and a `uint` one type. `sg-char
-  v_letter_6` says `'ş' U+015F`. Inside a list, an array, a map or a `char?`, whose types name it, it is shown
-  as a character.
-- **A `shared` value** is a pointer in the C, as a borrowed one is: `sg-rc v_owner_50` says `owners=2 weak=0`,
-  the counts in front of the value.
+| | A debug build | A release build given `-g` |
+|---|---|---|
+| The variant of an enum | `Label` | `tag 2`, the number of the variant, counted from 0 in the order they are written |
+| A `char` by itself | `'ş'` | `351`; `sg-char v_letter_6` says `'ş' U+015F`. Inside a list, an array, a map or a `char?` it is shown as a character in both |
+| A `shared` value | `owners=2 weak=0`, the owners and those that look at it with `weak`, and what it points at | a pointer; `sg-rc v_owner_50` says `owners=2 weak=0` |
+| A panic | stops the program in the debugger | ends it |
+
+And in both:
+
 - **A value that was moved out** is told of an enum and of a `Result`, which say `moved`. A text that was moved
   still shows its text, and a list or a map that was moved shows as empty.
-- **In an `async` function** the variables lie in its frame, which the debugger has as `sg_f`: `print *sg_f`.
 - **The limits** are 200 bytes of a text and 1000 items of a list, an array, a slice, a map or a set; the lengths
   shown are the real ones. In gdb `set sg-max-text 4096` and `set sg-max-children 100000` change them, in lldb
   `script sg_lldb.MAX_TEXT = 4096` and `script sg_lldb.MAX_CHILDREN = 100000`. The debugger's own limit
@@ -270,6 +277,123 @@ What the C does not say, the files cannot show by themselves:
 type by its whole name, so the file shows what has a name known beforehand: a text, and a list, a slice, an
 optional value and a set of `int`, `string` and the other types of the language (`List<int>`, `string?`), and a
 few maps of them. A list of a struct of the program, an enum and a `Result` are shown as the C has them.
+
+## Where a program panics
+
+A panic writes its message and ends the program, so a debugger would only see it end. Every panic of a debug
+build calls one function first, `sg_panic_stop`, and the files set a breakpoint on it: the program stops where
+it panics, before the message is written.
+
+```sg panic
+int pick(read List<int> xs, int at) {
+    return xs[at]
+}
+
+void main() {
+    var xs = List<int> { 3, 4 }
+    print(pick(read xs, 5))
+}
+```
+
+```text
+panic: index 5 is out of range: the length is 2
+```
+
+```text
+$ sg build main.sg && gdb -q -iex "source sg_gdb.py" ./main
+(gdb) run
+A panic of SG: `bt` shows where, `sg-panic-stop off` takes this stop away.
+Thread 2 "main" hit Breakpoint -2, sg_panic_stop () at /tmp/sg-ffi-44-18ecd91f6697f72d-0/main.c:13
+(gdb) bt
+#0  sg_panic_stop () at /tmp/sg-ffi-44-18ecd91f6697f72d-0/main.c:13
+#1  0x0000aaaaaaaa4940 in sg_item_fail (at=5, len=2, loc=0xaaaaaaaacf40 <sg_loc_0> "  --> main.sg:2:12\n 2 |     return xs[at]\n   |", ' ' <repeats 12 times>, "^^^^^^\n") at /tmp/sg-ffi-44-18ecd91f6697f72d-0/main.c:2109
+#2  0x0000aaaaaaaabe5c in sg_at_L_int (v=len=2 cap=4 = {...}, at=5, loc=0xaaaaaaaacf40 <sg_loc_0> "  --> main.sg:2:12\n 2 |     return xs[at]\n   |", ' ' <repeats 12 times>, "^^^^^^\n") at /tmp/sg-ffi-44-18ecd91f6697f72d-0/main.c:3732
+#3  0x0000aaaaaaaabe9c in pick (v_xs=len=2 cap=4 = {...}, v_at=5) at /home/me/pick/main.sg:2
+#4  0x0000aaaaaaaabf0c in main () at /home/me/pick/main.sg:7
+#5  0x0000aaaaaaaabf6c in sg_main (argc=1, argv=0xfffffffffc68) at /home/me/pick/main.c:3763
+#6  0x0000aaaaaaaa1b94 in sg_main_thread (given=0xfffffffffaa8) at /tmp/sg-ffi-44-18ecd91f6697f72d-0/main.c:486
+(gdb) frame 3
+#3  0x0000aaaaaaaabe9c in f_pick (v_xs=len=2 cap=4 = {...}, v_at=5) at /home/me/pick/main.sg:2
+2	    return xs[at]
+(gdb) sg-locals
+v_xs = len=2 cap=4 = {3, 4}
+v_at = 5
+```
+
+The first three frames are the runtime's: the stop, the function that writes this panic, and the read of the
+list that found the index out of range. The fourth is the line of SG, and `frame 3` goes there. The breakpoint
+is one of gdb's own (its number is below zero), so the breakpoints a session sets keep their numbers; in lldb
+it is breakpoint 1, named `sg_panic`. `sg-panic-stop off` takes it away and `sg-panic-stop on` sets it again,
+in both. Without the files the same stop is `break sg_panic_stop` in gdb and `breakpoint set --name
+sg_panic_stop` in lldb. A release build has no such function, and ends.
+
+In a program with tasks the stop is on the thread that panics, in a test (`gdb --args ./tests --only 1`) in
+the test that does.
+
+## The stack
+
+With the files a stack names a function as SG does, as `pick` and `main` are named above: a function of a
+module as `shapes.area`, a method as `Point.length`, an `async` function by its name, a test as `test "a point
+sums"`. A frame that is not SG's is written as the debugger writes it. `sg-frame-names off` gives the names
+of the C back (`f_pick`, `f_6shapes_area`, `t_1`), and so does `bt -no-filters` in gdb. Two lines keep the
+names of the C in gdb: the line it writes when it stops, and what `frame` says, as in `frame 3` above; lldb
+writes both with the names of SG. A breakpoint on a function is still set by its name in C, `break f_pick`.
+
+## An `async` function
+
+The parameters and the variables of an `async` function do not lie on the stack but in its frame, which goes
+on living while the function waits. The debugger has the frame as `sg_f`, and `sg-locals` lists what is in it:
+
+```sg
+async int worker(string name, int ms) {
+    var count = ms * 2
+    await Task.delay(ms)
+    var total = count + (int)name.length()
+    return total
+}
+
+async void main() {
+    var first = await worker("fast", 10)
+    print(first)
+}
+```
+
+It prints:
+
+```text
+24
+```
+
+```text
+$ sg build main.sg && gdb -q -iex "source sg_gdb.py" ./main
+(gdb) break main.sg:4
+(gdb) run
+Thread 4 "main" hit Breakpoint 1, a_poll_worker (sg_f=0xffffb0000cf8) at /home/me/tasks/main.sg:4
+4	    var total = count + (int)name.length()
+(gdb) bt 3
+#0  worker (sg_f=0xffffb0000cf8) at /home/me/tasks/main.sg:4
+#1  0x0000aaaaaaab2d68 in main (sg_f=0xffffb0000ce0) at /home/me/tasks/main.sg:9
+#2  0x0000aaaaaaab2c28 in a_run_main (t=0xffffb0000c70) at /home/me/tasks/main.c:5674
+(gdb) sg-locals
+sg_f->v_name = "fast"
+sg_f->v_ms = 10
+sg_f->v_count_1 = 20
+sg_f->v_total_3 = 0
+(gdb) up
+#1  0x0000aaaaaaab2d68 in a_poll_main (sg_f=0xffffb0000ce0) at /home/me/tasks/main.sg:9
+9	    var first = await worker("fast", 10)
+(gdb) sg-locals
+sg_f->v_first_3 = 0
+sg_f->sg_u.sg_t1 = {name = "fast", ms = 10, count = 20, total = 0}
+(gdb) print *sg_f
+$1 = {first = 0, awaits = {name = "fast", ms = 10, count = 20, total = 0}}
+```
+
+Each line of `sg-locals` is a variable under the name that reads it, `print sg_f->v_count_1`; `total` and
+`first` have no value yet on these lines. In `main`, which waits for `worker`, the last line is the frame of
+`worker`, which lies inside its own: the frame of a function that is awaited is shown while that function runs.
+The frame itself, `print *sg_f`, has the parameters and the variables by their names of SG and that frame as
+`awaits`, without what the C computes on the way.
 
 ## An optimised build
 

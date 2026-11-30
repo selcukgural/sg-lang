@@ -164,15 +164,15 @@
   have no type of their own;
   the interpreter runs a function C calls only on a thread that is in a call of C (736).
 - **Of the debugger (1943-1949, 2487-2495)**: the names of SG in place of those of the C: of variables (`total` for
-  `v_total_1`; how is left open, 2491) and of functions in a stack (`shapes.area` for `f_6shapes_area`; 2494); the
-  formatters of `src/debug` loaded without a line typed by hand, and carried by `sg` (2487); in them the names
-  of an enum's variants (the tag is shown as a number; 2490), a `char` and a `shared` value shown as what they
-  are without `sg-char` and `sg-rc` (the C gives them the types of a `uint` and of a pointer; 2495), a task and
-  a channel; `sg.natvis`, for the debuggers of Windows, has not been tried in a debugger yet and covers only
-  text and the collections of the language's own item types; the variables of an `async` function, which lie
-  in its frame (`sg_f`, shown with `print *sg_f`; 2492); a stop on a panic, which ends the program with
-  `exit(1)` and has no one function for a breakpoint (`sg_panic_start` is a function only in a program with
-  tasks; 2493); the text of the language's own
+  `v_total_1`; how is left open, 2491), and of a function where a breakpoint is set by its name (`break f_pick`)
+  and in the line gdb writes when it stops; the formatters of `src/debug` loaded without a line typed by hand,
+  and carried by `sg` (2487); in them a task and a channel, the frame of a function that is awaited and not
+  running (the C does not say which of the frames inside `sg_u` it is), and the variant of an enum with numbers
+  wider than a byte; on Windows the variant of an enum (Clang makes every enum an `int` there, so the tag
+  stays a number), and a `char` and a `shared` value told from a `uint` and a pointer (a `.pdb` keeps no
+  typedef of a variable); `sg.natvis`, for the debuggers of Windows, has not been tried in a debugger yet and
+  covers only text and the collections of the language's own item types; a stop on a panic of a release
+  build, which has no `sg_panic_stop`; the text of the language's own
   module, which lies inside `sg` and is named `<built-in>/std/...`; a path written shorter into the program
   (Rust's `--remap-path-prefix`); the columns of a line. In an optimised build given `-g` a line that only
   computes may have no place to stop on, its arithmetic inlined from helpers of the runtime that keep the lines
