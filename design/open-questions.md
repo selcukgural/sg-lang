@@ -5,8 +5,8 @@
 - Notation. The [C# variant](02-syntax-draft.md) is the current draft, and it will be stressed with example programs.
 - Packages: *20 November 2026 (choices 1551, 1552):* a package is the URL of a repository and a version tag,
   pinned by the SHA-256 of its contents, with versions chosen by minimal version selection and no registry,
-  as Zig's and Go's; fetched by the system's `git` (1558 in place of `git`, `curl` and `tar`). XML goes into a package of the
-  language's own, not into `std` (1551 replaces 1413). The choices beneath it were made on 20 November 2026
+  as Zig's and Go's; fetched by the system's `git` (1558 in place of `git`, `curl` and `tar`). XML is not in `std` (1551 replaces 1413)
+  and is left to the community, not made an official package (2427). The choices beneath it were made on 20 November 2026
   (1555-1564, rows ["Packages"](rules/modules.md#packages) and ["Packages, as built"](rules/modules.md#packages-as-built); the library boundary is the folder `internal`,
   1561); fetching, the lock, the cache and the commands were built in the hundred-and-thirty-eighth slice
   (1571-1588), and made safer after the second review of safety in the hundred-and-thirty-ninth (1591).
