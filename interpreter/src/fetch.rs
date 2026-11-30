@@ -277,6 +277,33 @@ fn made_cache() -> Result<PathBuf, String> {
     Ok(cache)
 }
 
+/// The files of the language's own module on the disk, for an editor to open (choice 2479): in
+/// the cache, under `std/` and the SHA-256 of their texts, so that two versions of `sg` never
+/// share a folder and a folder is never written twice. They are written once, read only, as a
+/// package of the cache is; a folder that is there is taken as it is. `files` are a name and its
+/// text each.
+pub fn std_on_disk(files: &[(&str, &str)]) -> Result<PathBuf, String> {
+    let mut tree: Vec<(&str, &[u8])> = files.iter().map(|(name, text)| (*name, text.as_bytes())).collect();
+    let sum = tree_sum(&mut tree);
+    let cache = made_cache()?;
+    let folder = cache.join("std").join(&sum);
+    if folder.is_dir() {
+        return Ok(folder);
+    }
+    let scratch = Scratch::new(&cache)?;
+    let written = scratch.0.join("files");
+    written_strictly(&written, &tree).map_err(|why| format!("the files of the language's own module cannot be kept on this system: {why}"))?;
+    let above = folder.parent().expect("a folder in the cache is in a folder");
+    std::fs::create_dir_all(above).map_err(|error| format!("cannot make a folder in the cache {}: {error}", above.display()))?;
+    match std::fs::rename(&written, &folder) {
+        Ok(()) => sealed(&folder),
+        // Another `sg` may have put the same files there first.
+        Err(_) if folder.is_dir() => {}
+        Err(error) => return Err(format!("cannot put the files of the language's own module into the cache {}: {error}", folder.display())),
+    }
+    Ok(folder)
+}
+
 /// The folder in the cache of a version of a package with these files: under its address and
 /// version, so that files fetched from another address are never taken for it (choice 1591).
 fn place_in_cache(cache: &Path, address: &str, version: Version, sum: &str) -> PathBuf {
