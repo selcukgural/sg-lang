@@ -40,6 +40,7 @@ pub mod json;
 pub mod lsp;
 pub mod sums;
 pub(crate) mod sys;
+pub mod text;
 pub mod types;
 pub mod unicode;
 pub mod unicode_tables;
@@ -204,6 +205,12 @@ fn check_all(sources: &Sources, tests: bool) -> Result<ast::Program, Diags> {
 /// `beside`, of the file of its folder that has the name.
 fn checked(prog: &mut ast::Program, sources: &Sources, tests: bool, beside: bool) -> Result<(), Diags> {
     let Err(found) = check::check(prog, &sources.text, tests) else { return Ok(()) };
+    Err(told(found, sources, beside))
+}
+
+/// What a check found, as it is told: each mistake with the hint of the `use` line it lacks,
+/// or, with `beside`, of the file of its folder that has the name.
+fn told(found: Diags, sources: &Sources, beside: bool) -> Diags {
     // The modules no file names, and the files beside the program's own, are read once, and
     // only if a mistake asks for them.
     let (unread, others) = (std::cell::OnceCell::new(), std::cell::OnceCell::new());
@@ -216,12 +223,17 @@ fn checked(prog: &mut ast::Program, sources: &Sources, tests: bool, beside: bool
                 diag.fix = None;
                 diag
             }
-            None => diag,
+            // The module was read (another file names it, or an editor reads every module of
+            // the folder, choice 2481) and the checker gave the `use` line itself: the same fix.
+            None => match diag.hint.as_deref().and_then(|hint| hint.strip_prefix("`use ")?.strip_suffix("` at the top of the file")).map(str::to_string) {
+                Some(module) if diag.fix.is_none() => with_use(sources, diag, &module),
+                _ => diag,
+            },
         },
     });
     // Telling only the first mistake would be `.take(1)` here: every command and the editor
     // read what a check found through this one place.
-    Err(Diags(told.collect()))
+    Diags(told.collect())
 }
 
 /// The names each file beside the program's own declares, in the order of the files, and the
@@ -375,6 +387,32 @@ pub fn test_sources(sources: &Sources, out: &mut (dyn Write + Send)) -> Result<b
 /// wrong in it, or nothing.
 pub fn check_sources(sources: &Sources) -> Result<(), Diags> {
     on_large_stack(|| check_all(sources, true).map(|_| ()))
+}
+
+/// What a check found for an editor (`sg lsp`): what is wrong, in the order it is shown; when
+/// nothing is, the `use` lines that bring no name (choice 2256), of the files whose tests were
+/// checked; and what `then` made of the checked program, when its declarations were right.
+pub struct Examined<T> {
+    pub wrong: Vec<Diag>,
+    pub unused_uses: Vec<diag::Span>,
+    pub seen: Option<T>,
+}
+
+/// Parses and checks a program with its tests, as an editor shows it, and lets `then` look at
+/// the checked tree and at what its declarations say while they are still there, on the thread
+/// that has the stack for them. The commands do not come this way and pay nothing for it.
+pub fn examine<T: Send>(sources: &Sources, then: impl FnOnce(&ast::Program, &check::Decls) -> T + Send) -> Examined<T> {
+    on_large_stack(|| {
+        let mut prog = match parse(sources, true) {
+            Ok(prog) => prog,
+            Err(wrong) => return Examined { wrong: vec![wrong], unused_uses: Vec::new(), seen: None },
+        };
+        let (found, seen) = check::check_then(&mut prog, &sources.text, true, then);
+        match found {
+            Ok(()) => Examined { wrong: Vec::new(), unused_uses: check::unused_uses(&prog).into_iter().filter(|span| sources.file_at(span.start).tested).collect(), seen },
+            Err(found) => Examined { wrong: told(found, sources, true).0, unused_uses: Vec::new(), seen },
+        }
+    })
 }
 
 /// Checks a program with its tests, as `check_sources` does, and gives the `use` lines that
