@@ -300,9 +300,12 @@ without one has not been looked at since 27 November 2026.
   past ASCII among them (1550), about 10 GB/s on a log with a character past ASCII every forty bytes; the
   check is still some 0.01 s of the 0.09 s. The output a program keeps of another (`capture`,
   1.49 times reading the pipe in C, 1.02 without the check, choice 612) has the same check, 0.1 s for 626
-  MB. Candidates: a check with vector instructions (as
-  `simdutf` does), measured at 8.8 GB/s with NEON on arm64; on x86 it needs SSSE3, which a program has to
-  look for when it starts.
+  MB. Since choices 2421 to 2426 (29 November 2026) the check is
+  one with vector instructions, as `simdutf` does: NEON on ARM64, SSSE3 on x86-64, which the program asks
+  for once with `cpuid`; a loop of `string.fromUtf8` checks such a log at 12.4 GB/s on macOS where it took
+  6.8, and Chinese at 12.4 where it took 1.0 (Zig's `std.unicode.utf8ValidateSlice` 3.1 on both;
+  [the table](library.md#utf-8)). `netlines` and `capture` were not measured again. **Why**: a check safety
+  needs, which Zig built ReleaseFast does not run on a line.
 
 - **The size of a program without an operating system** (`kernel`, 2.31 times the same kernel in C, 5168
   bytes against 2236, choice 924): the runtime's part is fixed, about three kilobytes: its own `vsnprintf`

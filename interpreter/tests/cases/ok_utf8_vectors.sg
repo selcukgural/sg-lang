@@ -1,0 +1,129 @@
+// Where bytes stop being UTF-8, now that compiled code checks them in vectors (choices 2421-2426):
+// up to 128 bytes are looked at as words without a loop, then vectors of sixteen take the rest,
+// four at a time, with the last sixteen over bytes already checked, and the bytes after an error
+// are read one by one from the start of the character before it. So every length up to past 128
+// is checked, and longer ones up to past 400, of three kinds of text: Turkish among ASCII,
+// Japanese, and emoji with ASCII. In each, bytes that break the text are put at every place (every
+// third past 70 bytes): a lone continuation, an overlong lead, a lead of three or four bytes with
+// what follows it, the lead of a surrogate, a byte past U+10FFFF, and 0xFF. The end of each cuts
+// a character where the length falls inside one. Each answer is held to a check byte by byte.
+
+// The place of the first byte that is not part of a character, or the length when there is none.
+nint slowValid(read List<byte> b) {
+    nint at = 0
+    while at < b.length() {
+        int c = b[at]
+        if c < 0x80 {
+            at += 1
+            continue
+        }
+        nint more = 0
+        int low = 0x80
+        int high = 0xBF
+        if c >= 0xC2 && c <= 0xDF {
+            more = 1
+        } else if c >= 0xE0 && c <= 0xEF {
+            more = 2
+            if c == 0xE0 {
+                low = 0xA0
+            }
+            if c == 0xED {
+                high = 0x9F
+            }
+        } else if c >= 0xF0 && c <= 0xF4 {
+            more = 3
+            if c == 0xF0 {
+                low = 0x90
+            }
+            if c == 0xF4 {
+                high = 0x8F
+            }
+        } else {
+            return at
+        }
+        if at + more >= b.length() {
+            return at
+        }
+        if (int)b[at + 1] < low || (int)b[at + 1] > high {
+            return at
+        }
+        for i in 2..more + 1 {
+            if (b[at + i] & 0xC0) != 0x80 {
+                return at
+            }
+        }
+        at += more + 1
+    }
+    return b.length()
+}
+
+nint fast(read List<byte> b) {
+    return match string.fromUtf8(read b) {
+        Ok(_) => b.length()
+        Error(cause) => cause.position
+    }
+}
+
+// The first `n` bytes of the text said again and again.
+List<byte> first(read string text, nint n) {
+    var out = List<byte>.withCapacity(n)
+    while out.length() < n {
+        for b in text.asBytes() {
+            if out.length() < n {
+                out.add(b)
+            }
+        }
+    }
+    return out
+}
+
+void main() {
+    var texts = List<string> { "city=İzmir path=/menü/items status=200 ok\n", "日本語のテキストを検証する。速い", "go 😀 ok 🚀\t" }
+    var breaking = List<byte> { 0x80, 0xC0, 0xE0, 0xED, 0xF4, 0xF5, 0xFF }
+    var lengths = List<nint>()
+    for n in 0..141 {
+        lengths.add(n)
+    }
+    for n in 0..8 {
+        lengths.add(150 + n * 37)
+    }
+    long checks = 0
+    long text = 0
+    long wrong = 0
+    for t in read texts {
+        for n in read lengths {
+            var bytes = first(read t, n)
+            nint whole = fast(read bytes)
+            checks += 1
+            if whole == n {
+                text += 1
+            }
+            if whole != slowValid(read bytes) {
+                wrong += 1
+            }
+            nint step = 1
+            if n > 70 {
+                step = 3
+            }
+            nint at = 0
+            while at < n {
+                byte kept = bytes[at]
+                for b in read breaking {
+                    bytes[at] = b
+                    nint expected = slowValid(read bytes)
+                    nint got = fast(read bytes)
+                    checks += 1
+                    if got != expected {
+                        wrong += 1
+                        if wrong <= 3 {
+                            print($"wrong: {n} bytes, {b} at {at}: {got}, not {expected}")
+                        }
+                    }
+                }
+                bytes[at] = kept
+                at += step
+            }
+        }
+    }
+    print($"{checks} checks, {text} text, {wrong} wrong")
+}

@@ -192,6 +192,39 @@ hex of 32 bytes is an array of a size known when the program is compiled. SG rea
 be UTF-8 first, as `decode` takes a `string`. <!-- site: leave out -->Before 1664 and 1665 SG took 0.437 s, 0.635 s, 3.931 s and 4.531 s: a character written into a text at a time, each digit read through a row of comparisons, the bytes added to a list that grew, and a new text and list for each value.<!-- site: end --> What is still slower is in
 [Slower than C](slower-than-c.md#the-library).
 
+## UTF-8
+
+`interpreter/bench/utf8.py`: `string.fromUtf8` on the same bytes again and again, against Zig's
+`std.unicode.utf8ValidateSlice` built ReleaseFast, and SG built with `-DSG_UTF8_SCALAR`, which checks a byte at a
+time as a program without the vector instructions does. Three kinds of text, each a piece said again until the
+size is reached: a log (`city=İzmir path=/menü/items status=200 ok`), Chinese (characters of three bytes, a little
+ASCII) and ASCII (a line of an HTTP log); 20 bytes are spaces of every kind, 48 hold the piece of the log and of
+ASCII. About a gigabyte is checked in each run, the best of five, in GB/s. Apple M3 Max, 30 November 2026; Linux
+is a virtual machine of ARM64 on the same Mac, with GCC 14:
+
+| Bytes | Text | SG, macOS | a byte at a time | Zig, macOS | SG, Linux | a byte at a time | Zig, Linux |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 20 | ASCII | 19.65 | 19.75 | 8.53 | 24.93 | 24.94 | 7.61 |
+| 48 | log | 8.18 | 5.84 | 2.92 | 6.92 | 4.88 | 2.90 |
+| 48 | ASCII | 70.15 | 71.57 | 30.30 | 62.38 | 60.64 | 29.27 |
+| 64 | Chinese | 7.99 | 3.01 | 3.10 | 6.50 | 3.03 | 3.13 |
+| 128 | log | 9.56 | 7.09 | 3.18 | 8.03 | 7.27 | 3.07 |
+| 200 | ASCII | 63.10 | 23.94 | 28.40 | 52.46 | 15.94 | 28.88 |
+| 4,096 | Chinese | 12.27 | 2.58 | 3.07 | 9.98 | 2.57 | 3.09 |
+| 1 MB | log | 12.45 | 6.86 | 3.15 | 10.13 | 6.70 | 3.18 |
+| 1 MB | Chinese | 12.46 | 2.57 | 3.12 | 10.14 | 2.58 | 3.12 |
+| 1 MB | ASCII | 107.40 | 39.96 | 54.68 | 101.81 | 30.09 | 51.76 |
+| 64 MB | ASCII | 78.66 | 39.50 | 54.04 | 75.75 | 29.87 | 50.57 |
+
+SG checks sixteen bytes at a time in the processor's vectors, the way of Keiser and Lemire that `simdutf` uses:
+NEON on ARM64, SSSE3 on x86-64, which the program asks the processor for once; up to 128 bytes of ASCII are looked
+at as words of eight with no call. Zig passes the ASCII at the start sixteen bytes at a time and reads the rest a
+byte at a time through a table. x86-64 was not measured.
+
+<!-- site: leave out -->
+Before choices 2421 to 2426 SG checked Chinese at 1.0 GB/s on macOS and a log at 6.8.
+<!-- site: end -->
+
 ## unicode
 
 `trials/std/unicode`: on each of the 950,206 lines of 100 MB of text in many writings

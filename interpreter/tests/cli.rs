@@ -830,6 +830,32 @@ fn a_vector_goes_to_c_by_value() {
     }
 }
 
+/// The runtime checks UTF-8 in vectors where the processor has them (choices 2421-2426), and one
+/// byte at a time where it has not, in a program without an operating system, or with
+/// `-DSG_UTF8_SCALAR`: the golden case that breaks text at every place gives the same answers
+/// both ways, built with and without `--release`. On x86-64 the vectors are those of SSSE3, which
+/// every processor CI runs on has.
+#[test]
+fn utf8_is_checked_the_same_in_vectors_and_byte_by_byte() {
+    if !has_compiler() {
+        return;
+    }
+    let dir = work("utf8_is_checked_the_same_in_vectors_and_byte_by_byte");
+    let cases = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("cases");
+    std::fs::copy(cases.join("ok_utf8_vectors.sg"), dir.join("vectors.sg")).unwrap();
+    let said = std::fs::read_to_string(cases.join("ok_utf8_vectors.out")).unwrap();
+    for (stem, words) in [
+        ("vector", &["build", "vectors.sg", "-o", "vector", "--release"][..]),
+        ("bytes", &["build", "vectors.sg", "-o", "bytes", "--release", "--", "-DSG_UTF8_SCALAR"]),
+        ("bytes_debug", &["build", "vectors.sg", "-o", "bytes_debug", "--", "-DSG_UTF8_SCALAR"]),
+    ] {
+        let (code, _, err) = ran(&sg(&dir, words));
+        assert_eq!(code, 0, "{stem}: {err}");
+        assert!(err.is_empty() || err.starts_with("warning: -DSG_UTF8_SCALAR: it changes a setting of SG's runtime"), "{stem}: {err}");
+        assert_eq!(ran(&Command::new(program(&dir, stem)).output().unwrap()), (0, said.clone(), String::new()), "{stem}");
+    }
+}
+
 /// A call of C gives what the program printed to C's `stdout` only where it may hold something
 /// of this thread (choice 2406): a quiet function's calls of C, and those of a quiet loop, do
 /// not; a call of a quiet function gives it once its arguments are computed. What SG and C write
