@@ -33,7 +33,9 @@ saved in place of the file on the disk. A file belongs to the program of the nea
 `main.sg`, looked for up to 32 folders. When a folder whose `sg.project` has a `package` line comes first, the
 file is checked with that package: the files beside it and the modules they use, not the programs of its tests.
 Without either, the file is a program of its own with its modules in the folders beside it, as `sg file.sg`
-reads it. The `test` blocks are checked too, so a file of tests needs no `main`.
+reads it. A file of the sources of the language's own module, in a folder named `std` that holds a file of each
+name of the module, as `interpreter/src/std` of the repository of SG does, is checked with the whole module, as
+`sg` reads it: what only the module may call is allowed there. The `test` blocks are checked too, so a file of tests needs no `main`.
 A program of a folder is read with every module of the folder, also one that no file names yet, and with the
 tests of the files of its modules, as `sg test` reads the folder: a file that is being written is checked before
 anything uses it. A file that is a program of its own by where it lies, and that a program with a file open

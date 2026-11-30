@@ -625,7 +625,12 @@ fn analyse(open: &Opened) -> Vec<Analysis> {
     let mut paths: Vec<&PathBuf> = open.texts.keys().filter(|path| !is_settings(path) && !in_cache(path, &open.cache)).collect();
     paths.sort();
     for path in paths {
-        let root = program_of(path);
+        // A file of the sources of the language's own module is read with the whole module
+        // (choice 2512).
+        let root = match path.parent() {
+            Some(folder) if crate::source::is_std_source_folder(folder) => folder.to_path_buf(),
+            _ => program_of(path),
+        };
         match programs.iter_mut().find(|program| program.root == root) {
             Some(program) => program.open.push(path.clone()),
             None => programs.push(Read { root, open: vec![path.clone()], sources: None }),
@@ -633,7 +638,11 @@ fn analyse(open: &Opened) -> Vec<Analysis> {
     }
     for program in &mut programs {
         // Every module of the folder, and the tests of each file (choice 2481).
-        program.sources = std::panic::catch_unwind(|| crate::load_over(&program.root, reads_every_module(&program.root), &open.texts)).ok();
+        program.sources = std::panic::catch_unwind(|| match crate::source::is_std_source_folder(&program.root) {
+            true => crate::source::load_std_over(&program.root, &open.texts),
+            false => crate::load_over(&program.root, reads_every_module(&program.root), &open.texts),
+        })
+        .ok();
     }
     // An open file of a package that the package's own files do not reach is read alone.
     let mut unread: Vec<PathBuf> = Vec::new();

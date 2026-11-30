@@ -760,7 +760,8 @@ under the cursor, going to where a name is declared and to where the type of a v
 the checker notes as it reads (2484). The fourth is the outline of a file, the `//` lines above a declaration
 shown over it (2476), the files of the language's own module written read only into the cache to go into (2479),
 the row of the library shown over a member of a type of the language (2480), and a file of a package opened alone
-checked with its package (2511).
+checked with its package (2511). A file of the sources of the language's own module opened in the editor is
+checked with the whole module (2512).
 The mended documents follow; `embed`, `Memory.offsetOf` and `(a..b).reversed()` stay (2436 withdrawn).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night, and the time clang

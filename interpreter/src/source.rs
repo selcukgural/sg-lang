@@ -45,6 +45,29 @@ pub fn std_files() -> Vec<(&'static str, &'static str)> {
     STD_FILES.iter().map(|(name, text, _)| (*name, *text)).collect()
 }
 
+/// Whether `folder` holds the sources of the language's own module, as `interpreter/src/std` of
+/// the repository of SG does: it is named `std` and has a file of each name of the module
+/// (choice 2512). No folder of a program has this name.
+pub fn is_std_source_folder(folder: &Path) -> bool {
+    folder.file_name().is_some_and(|name| name == STD_MODULE) && STD_FILES.iter().all(|(name, _, _)| folder.join(name).is_file())
+}
+
+/// The language's own module read from its sources in `folder` (choice 2512), as an editor shows
+/// them while they are written: every `.sg` file there, by its path, from `open` when the editor
+/// holds it, all in the module `std`, so that the calls only the module may make are allowed and
+/// its files see what each other keep to the module.
+pub fn load_std_over(folder: &Path, open: &HashMap<PathBuf, String>) -> Result<Sources, String> {
+    let mut sources = Sources { text: String::new(), files: Vec::new(), root: Some(folder.to_path_buf()), lib_dirs: Vec::new(), map: Arc::default(), packages: Vec::new(), name: STD_MODULE.to_string() };
+    for file in sg_files(folder) {
+        let text = match open.get(&file) {
+            Some(text) => text.clone(),
+            None => std::fs::read_to_string(&file).map_err(|error| format!("cannot read {}: {error}", file.display()))?,
+        };
+        sources.add(file.to_string_lossy().into_owned(), STD_MODULE, &text, true, Arc::default());
+    }
+    Ok(sources)
+}
+
 /// The path a file of the language's own module has in a program, `<built-in>/std/time.sg`:
 /// its name, when `path` is one.
 pub fn std_file_name(path: &str) -> Option<&str> {
