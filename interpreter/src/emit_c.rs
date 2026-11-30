@@ -5121,24 +5121,24 @@ fn stopping(runtime: &'static str, debug: bool) -> std::borrow::Cow<'static, str
 }
 
 /// What a debug build has before its types (choices 2490 and 2495). A `char` under a name of
-/// its own. Whether the tag of an enum is an enum of C: not where the C compiler makes every
-/// enum an `int`, as MSVC does and Clang with it on Windows, where `packed` does not make it a
-/// byte. And the tag of every `Result`.
+/// its own. How the tag of an enum is an enum of C of one byte: `packed` makes it the smallest
+/// integer its words fit; MSVC makes every enum an `int` whatever `packed` says, and Clang with
+/// it on Windows, so there the integer is written as the enum's type, which C has from C23 and
+/// Clang takes as Microsoft's extension, with its warning of `-pedantic` put down for that
+/// declaration alone. Each tag is asserted to be one byte. And the tag of every `Result`.
 const DEBUG_NAMES: &str = "/* A debug build: the names a debugger shows. */
 typedef uint32_t sg_char;
-#if !defined(SG_TAG_NAMES)
 #if defined(_MSC_VER)
-#define SG_TAG_NAMES 0
+#define SG_TAG(name, type) enum name : type
+#define SG_TAG_BEGIN _Pragma(\"clang diagnostic push\") _Pragma(\"clang diagnostic ignored \\\"-Wmicrosoft-fixed-enum\\\"\")
+#define SG_TAG_END _Pragma(\"clang diagnostic pop\")
 #else
-#define SG_TAG_NAMES 1
+#define SG_TAG(name, type) enum __attribute__((packed)) name
+#define SG_TAG_BEGIN
+#define SG_TAG_END
 #endif
-#endif
-#if SG_TAG_NAMES
-typedef enum __attribute__((packed)) sg_result_tag { sg_Ok = 0, sg_Error = 1, sg_result_moved = 255 } sg_result_tag;
+SG_TAG_BEGIN typedef SG_TAG(sg_result_tag, uint8_t) { sg_Ok = 0, sg_Error = 1, sg_result_moved = 255 } sg_result_tag; SG_TAG_END
 _Static_assert(sizeof(sg_result_tag) == 1, \"the tag of a Result is one byte\");
-#else
-typedef uint8_t sg_result_tag;
-#endif
 ";
 
 /// What the `test` blocks of a program call: it stands before them.
@@ -22424,11 +22424,11 @@ impl<'a> Emitter<'a> {
     /// The C type of the tag of an enum. A release build has the integer, `plain`. A debug
     /// build has an enum of C of the same size, whose words are the variants (`T_Shape_Circle`
     /// for `Shape.Circle`), so that a debugger shows a variant by its name (choice 2490): of one
-    /// byte, which `packed` asks for, so only an enum whose tag is one byte has it; with
-    /// `T_Shape_moved`, 255, for the place a value was taken out of, in an enum without
-    /// numbers. Where the C compiler makes every enum an `int` (`SG_TAG_NAMES` 0) the type is
-    /// the integer under the same name. An enum whose words would meet those of another (an
-    /// enum `A_B` beside a variant `B` of an enum `A`) keeps the integer.
+    /// byte, so only an enum whose tag is one byte has it; with `T_Shape_moved`, 255, for the
+    /// place a value was taken out of, in an enum without numbers. How the enum is made one
+    /// byte is the C compiler's (`SG_TAG`, see `DEBUG_NAMES`): `packed`, or on Windows the
+    /// integer written as its type. An enum whose words would meet those of another (an enum
+    /// `A_B` beside a variant `B` of an enum `A`) keeps the integer.
     fn tag_type(&mut self, decl: &EnumDecl, name: &str, plain: &str) -> String {
         if !self.debug || decl.numbers.is_some_and(|(numbers, _)| numbers.bits() != 8) {
             return plain.to_string();
@@ -22456,7 +22456,7 @@ impl<'a> Emitter<'a> {
         let list = list.trim_end_matches(", ");
         let _ = writeln!(
             self.types,
-            "#if SG_TAG_NAMES\ntypedef enum __attribute__((packed)) {ty} {{ {list} }} {ty};\n_Static_assert(sizeof({ty}) == 1, \"the tag of an enum is one byte\");\n#else\ntypedef {plain} {ty};\n#endif"
+            "SG_TAG_BEGIN typedef SG_TAG({ty}, {plain}) {{ {list} }} {ty}; SG_TAG_END\n_Static_assert(sizeof({ty}) == 1, \"the tag of an enum is one byte\");"
         );
         ty
     }

@@ -778,7 +778,10 @@ fn the_formatters_show_the_values_of_sg() {
     assert_eq!(between(&said, "character", "as the C has it").lines().last(), Some("'ş' U+015F"), "{said}");
     let as_c = between(&said, "as the C has it", "end");
     assert!(as_c.contains("ptr = 0x") && as_c.contains("len = 1") && as_c.contains("cap = 4"), "the list as the C has it:\n{as_c}");
-    // Without the formatters a debug build still names the variant: the tag is an enum of C.
+    // Without the formatters a debug build still names the variant: the tag is an enum of C,
+    // of one byte by `packed` or, on Windows, by a type written after its name (`SG_TAG`).
+    assert!(code.contains("SG_TAG_BEGIN typedef SG_TAG(T_Shape, uint8_t) { T_Shape_Empty = 0, T_Shape_Circle = 1, T_Shape_Label = 2, T_Shape_moved = 255 } T_Shape; SG_TAG_END"), "the tag of `Shape` in the C");
+    assert!(code.contains("#define SG_TAG(name, type) enum name : type") && code.contains("#define SG_TAG(name, type) enum __attribute__((packed)) name"), "the two ways a tag is one byte");
     assert!(as_c.contains("tag = T_Shape_Label") && as_c.contains("tag = sg_Error"), "the tags as the C has them:\n{as_c}");
 
     // gdb in a terminal that takes only ASCII: the other letters are written as SG escapes them.
