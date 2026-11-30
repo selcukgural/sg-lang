@@ -1133,6 +1133,54 @@ fn goes_into_the_file_of_a_package() {
     assert_eq!(client.finish(), 0);
 }
 
+/// A file of a package opened with no program that uses it is checked with its package: the
+/// files beside it and the modules they use, not the programs of its tests (choice 2511). With
+/// a program that uses it open, it is checked as that program uses it.
+#[test]
+fn checks_a_file_of_a_package_with_its_package() {
+    let dir = folder("checks_with_its_package");
+    let (program, package) = (dir.join("program"), dir.join("utf"));
+    for folder in [&program, &package.join("tests"), &package.join("extra")] {
+        std::fs::create_dir_all(folder).unwrap();
+    }
+    std::fs::write(package.join("sg.project"), "package example.com/bob/utf\n").unwrap();
+    let utf = "public int one() {\n    return twice(1) - 1\n}\n";
+    std::fs::write(package.join("utf.sg"), utf).unwrap();
+    std::fs::write(package.join("helpers.sg"), "int twice(int x) {\n    return x * 2\n}\n").unwrap();
+    // A test of the package is a program of its own, with its own `main`: not one of its modules.
+    std::fs::write(package.join("tests").join("ok_one.sg"), "use utf\n\nvoid main() {\n    print(one())\n}\n").unwrap();
+    let utf_path = std::fs::canonicalize(package.join("utf.sg")).unwrap();
+    let utf_uri = sg::lsp::path_to_uri(&utf_path);
+    let mut client = Client::start();
+    client.open(&utf_uri, utf);
+    let found = client.diagnostics(&utf_uri);
+    assert!(found.is_empty(), "{found:?}");
+    assert_eq!(client.shown(&utf_uri, utf, "twice", 0).map(|shown| shown.0).as_deref(), Some("int twice(int x)"));
+    let helpers = sg::lsp::path_to_uri(&std::fs::canonicalize(package.join("helpers.sg")).unwrap());
+    assert_eq!(client.goes("textDocument/definition", &utf_uri, utf, "twice", 0), Some((helpers, 0, 4, 9)));
+    // A mistake in it is shown, in its place.
+    let wrong = utf.replace("twice(1)", "twice(\"1\")");
+    assert_eq!(client.diagnostics_after(&utf_uri, &wrong).len(), 1);
+    assert!(client.diagnostics_after(&utf_uri, utf).is_empty());
+    // A program that uses it is opened: both are checked together, and nothing is wrong.
+    std::fs::write(program.join("sg.project"), "require utf example.com/bob/utf 1.0.0\nlocal utf ../utf\n").unwrap();
+    let main = std::fs::canonicalize(&program).unwrap().join("main.sg");
+    let text = "use utf\n\nvoid main() {\n    print(one())\n}\n";
+    std::fs::write(&main, text).unwrap();
+    let main_uri = sg::lsp::path_to_uri(&main);
+    client.open(&main_uri, text);
+    let mut seen = std::collections::HashMap::new();
+    while !seen.contains_key(&main_uri) {
+        let message = client.read();
+        if message.get("method").as_str() == Some("textDocument/publishDiagnostics") {
+            seen.insert(message.get("params").get("uri").as_str().unwrap().to_string(), message.get("params").get("diagnostics").as_array().len());
+        }
+    }
+    assert_eq!(seen.get(&main_uri), Some(&0), "{seen:?}");
+    assert_eq!(seen.get(&utf_uri).copied().unwrap_or(0), 0, "{seen:?}");
+    assert_eq!(client.finish(), 0);
+}
+
 /// A package in the cache, put there by hand as `sg` keeps one: the folder of its files, and
 /// its line of the lock.
 fn cached(cache: &Path, address: &str, name: &str, code: &str) -> (PathBuf, String) {

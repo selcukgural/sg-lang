@@ -511,17 +511,32 @@ fn format_edits(state: &Arc<Mutex<State>>, params: &Json, lines: Option<(usize, 
     Ok(Json::Arr(edits))
 }
 
-/// The folder of the program a file belongs to, or the file itself.
+/// What a file is checked as part of: the folder of the program it belongs to, the nearest
+/// above it with a `main.sg`; or, when a package comes first, the folder of the package, whose
+/// `sg.project` has a `package` line (choice 2511); or else the file itself.
 pub(crate) fn program_of(file: &Path) -> PathBuf {
     let mut folder = file.parent();
     for _ in 0..MAX_UP {
         let Some(dir) = folder else { break };
-        if dir.join("main.sg").is_file() {
+        if dir.join("main.sg").is_file() || is_package(dir) {
             return dir.to_path_buf();
         }
         folder = dir.parent();
     }
     file.to_path_buf()
+}
+
+/// Whether the folder is a package's own: its `sg.project` says where the package is fetched
+/// from.
+fn is_package(dir: &Path) -> bool {
+    dir.join(crate::project::FILE).is_file() && matches!(crate::project::read(dir), Ok(Some(project)) if project.package.is_some())
+}
+
+/// Whether every module of what `program_of` gave is read with it (choice 2481): of a program's
+/// folder, yes; of a package, only those its files use, since the folders of a package hold its
+/// tests as programs of their own; of a file, those it uses.
+pub(crate) fn reads_every_module(root: &Path) -> bool {
+    root.join("main.sg").is_file()
 }
 
 /// The folder of the cache of packages, as it is written and, when that differs, as the system
@@ -610,15 +625,30 @@ fn analyse(open: &Opened) -> Vec<Analysis> {
     }
     for program in &mut programs {
         // Every module of the folder, and the tests of each file (choice 2481).
-        program.sources = std::panic::catch_unwind(|| crate::load_over(&program.root, true, &open.texts)).ok();
+        program.sources = std::panic::catch_unwind(|| crate::load_over(&program.root, reads_every_module(&program.root), &open.texts)).ok();
     }
-    let alone: Vec<PathBuf> = programs.iter().filter(|program| program.open.len() == 1 && program.open[0] == program.root).map(|program| program.root.clone()).collect();
-    for file in alone {
-        let own = programs.iter().find(|program| program.root == file).expect("it was listed");
+    // An open file of a package that the package's own files do not reach is read alone.
+    let mut unread: Vec<PathBuf> = Vec::new();
+    for program in programs.iter_mut().filter(|program| program.root.is_dir() && !reads_every_module(&program.root) && program.sources.as_ref().is_some_and(|read| read.is_ok())) {
+        let (read, left): (Vec<PathBuf>, Vec<PathBuf>) = program.open.drain(..).partition(|file| program.sources.as_ref().is_some_and(|sources| matches!(sources, Ok(sources) if sources.files.iter().any(|each| Path::new(&each.path) == file))));
+        program.open = read;
+        unread.extend(left);
+    }
+    programs.retain(|program| !program.open.is_empty());
+    for file in unread {
+        let sources = std::panic::catch_unwind(|| crate::load_over(&file, false, &open.texts)).ok();
+        programs.push(Read { root: file.clone(), open: vec![file], sources });
+    }
+    // A file read alone, or a package read on its own, is read with a program that reads it, when
+    // one is open: there it is checked as that program uses it (choice 2511).
+    let own_roots: Vec<PathBuf> = programs.iter().filter(|program| !reads_every_module(&program.root)).map(|program| program.root.clone()).collect();
+    for root in own_roots {
+        let own = programs.iter().find(|program| program.root == root).expect("it was listed");
         // Two files that read each other stay two programs.
-        let Some(owner) = programs.iter().position(|program| program.root != file && program.reads(&file) && !own.reads(&program.root)) else { continue };
-        programs[owner].open.push(file.clone());
-        programs.retain(|program| program.root != file);
+        let Some(owner) = programs.iter().position(|program| program.root != root && own.open.iter().all(|file| program.reads(file)) && !own.reads(&program.root)) else { continue };
+        let moved = own.open.clone();
+        programs[owner].open.extend(moved);
+        programs.retain(|program| program.root != root);
     }
     programs.into_iter().map(|program| examined(program, open)).collect()
 }
