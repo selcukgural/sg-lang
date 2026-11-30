@@ -1712,8 +1712,8 @@ void main() {
     show("crash code", Command("crash.bat").output())
 }
 "#;
-    const EXPECTED: &str = "found: found\nwith its extension: found\nquoted folder: quoted\nhere: not found\nrelative: not found\nrooted: not found\nwith a slash: here\n\
-                            batch: [a b] [50%PATH%] [say \"\"hi\"\"] []\nbatch without its extension: not found\na line break: invalid input\n\
+    const EXPECTED: &str = "found: found\nwith its extension: found\nquoted folder: quoted\nhere: here: not found\nrelative: relative: not found\nrooted: rooted: not found\nwith a slash: here\n\
+                            batch: [a b] [50%PATH%] [say \"\"hi\"\"] []\nbatch without its extension: hello: not found\na line break: invalid input\n\
                             crash code: the program exited with code 0xC0000005\n";
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let work = root.join("target").join("process-path");
