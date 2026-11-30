@@ -1242,8 +1242,11 @@ fn shows_nothing_in_a_file_of_the_cache() {
 }
 
 /// Every folder under `dir` made writable again, so that a run can clear what an earlier one
-/// left: the cache seals what it keeps.
+/// left: the cache seals what it keeps. On Windows nothing is to be done: `remove_dir_all`
+/// removes a read-only file there.
 fn unsealed(dir: &Path) {
+    #[cfg(not(unix))]
+    let _ = dir;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -1287,7 +1290,8 @@ fn goes_into_the_language_own_module() {
     assert_eq!((found.1, found.2, found.3), (line, column, column + 4));
     assert_eq!(path.file_name().and_then(|name| name.to_str()), Some("path.sg"));
     let folder_of_std = path.parent().unwrap().to_path_buf();
-    assert_eq!(folder_of_std.parent(), Some(cache.join("std").as_path()));
+    // On Windows the cache is named verbatim, `\\?\D:\...`, and the editor gets it without that.
+    assert_eq!(folder_of_std.parent(), Some(sg::lsp::without_verbatim(&cache).join("std").as_path()));
     assert!(folder_of_std.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.starts_with("sha256-") && name.len() == 7 + 64));
     assert_eq!(std::fs::read_to_string(&path).unwrap(), source);
     assert!(std::fs::metadata(&path).unwrap().permissions().readonly());

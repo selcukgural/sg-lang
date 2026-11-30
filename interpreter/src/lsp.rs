@@ -544,8 +544,16 @@ pub(crate) fn reads_every_module(root: &Path) -> bool {
 /// sealed).
 fn cache_folders() -> Vec<PathBuf> {
     let Ok(cache) = crate::fetch::cache() else { return Vec::new() };
-    let real = std::fs::canonicalize(&cache).ok().filter(|real| *real != cache);
-    std::iter::once(cache).chain(real).collect()
+    let real = std::fs::canonicalize(&cache).ok();
+    // On Windows the system's name is verbatim (`\\?\C:\...`), and the editor names a file
+    // without it: both are kept.
+    let mut folders = vec![cache];
+    for folder in real.iter().flat_map(|real| [real.clone(), without_verbatim(real)]).chain([without_verbatim(&folders[0])]) {
+        if !folders.contains(&folder) {
+            folders.push(folder);
+        }
+    }
+    folders
 }
 
 /// The folder the files of the language's own module are in for the editor (choice 2479),
@@ -1143,19 +1151,36 @@ pub fn uri_to_path(uri: &str) -> Option<PathBuf> {
         }
     }
     let path = String::from_utf8(decoded).ok()?;
-    // `/c:/x.sg` on Windows is `c:/x.sg`; a host before the path is not taken.
-    let path = match cfg!(windows) {
-        true => path.strip_prefix('/').filter(|rest| rest.as_bytes().get(1) == Some(&b':')).map(str::to_string).unwrap_or(path),
-        false if !path.starts_with('/') => return None,
-        false => path,
+    // `/c:/x.sg` on Windows is `c:/x.sg`, and a host there is a share: `file://host/share/x.sg` is
+    // `\\host\share\x.sg`. Elsewhere a host before the path is not taken.
+    let path = match (cfg!(windows), path.strip_prefix('/')) {
+        (true, Some(rest)) if rest.as_bytes().get(1) == Some(&b':') => rest.to_string(),
+        (true, None) => format!(r"\\{}", path.replace('/', r"\")),
+        (_, Some(_)) => path,
+        (false, None) => return None,
     };
     Some(PathBuf::from(path))
 }
 
+/// A path without the `\\?\` that makes it verbatim on Windows, as `canonicalize` gives it there:
+/// `\\?\C:\x` is `C:\x` and `\\?\UNC\host\share` is `\\host\share`, the names an editor uses.
+pub fn without_verbatim(path: &Path) -> PathBuf {
+    let Some(text) = path.as_os_str().to_str() else { return path.to_path_buf() };
+    match (text.strip_prefix(r"\\?\UNC\"), text.strip_prefix(r"\\?\")) {
+        (Some(share), _) => PathBuf::from(format!(r"\\{share}")),
+        (None, Some(rest)) => PathBuf::from(rest),
+        (None, None) => path.to_path_buf(),
+    }
+}
+
 /// The `file:` URI of a path.
 pub fn path_to_uri(path: &Path) -> String {
-    let text = path.to_string_lossy().replace('\\', "/");
-    let mut uri = String::from(if text.starts_with('/') { "file://" } else { "file:///" });
+    let text = without_verbatim(path).to_string_lossy().replace('\\', "/");
+    // A share, `//host/share/x.sg`, has its host where a URI has it: `file://host/share/x.sg`.
+    let (mut uri, text) = match text.strip_prefix("//") {
+        Some(share) => (String::from("file://"), share.to_string()),
+        None => (String::from(if text.starts_with('/') { "file://" } else { "file:///" }), text),
+    };
     for byte in text.bytes() {
         match byte {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => uri.push(byte as char),
@@ -1190,6 +1215,21 @@ mod tests {
             assert_eq!(uri_to_path("file://host/x.sg"), None);
         }
         assert_eq!(uri_to_path("untitled:Untitled-1"), None);
+    }
+
+    /// On Windows `canonicalize` gives a verbatim path, `\\?\D:\x`; the editor gets it as
+    /// `file:///D%3A/x` and a share, `\\?\UNC\host\share\x`, as `file://host/share/x`.
+    #[test]
+    fn leaves_out_the_verbatim_mark_of_windows() {
+        assert_eq!(without_verbatim(Path::new(r"\\?\D:\a b\x.sg")), PathBuf::from(r"D:\a b\x.sg"));
+        assert_eq!(without_verbatim(Path::new(r"\\?\UNC\host\share\x.sg")), PathBuf::from(r"\\host\share\x.sg"));
+        assert_eq!(without_verbatim(Path::new("/tmp/x.sg")), PathBuf::from("/tmp/x.sg"));
+        if cfg!(windows) {
+            assert_eq!(path_to_uri(Path::new(r"\\?\D:\a b\x.sg")), "file:///D%3A/a%20b/x.sg");
+            assert_eq!(path_to_uri(Path::new(r"\\?\UNC\host\share\x.sg")), "file://host/share/x.sg");
+            assert_eq!(uri_to_path("file:///D%3A/a%20b/x.sg"), Some(PathBuf::from(r"D:\a b\x.sg")));
+            assert_eq!(uri_to_path("file://host/share/x.sg"), Some(PathBuf::from(r"\\host\share\x.sg")));
+        }
     }
 
     /// What a server wrote, kept to be looked at.
