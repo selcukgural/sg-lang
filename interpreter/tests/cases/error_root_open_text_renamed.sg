@@ -1,6 +1,0 @@
-// The openers of a root folder took the names of `File`'s on 29 November 2026 (choice 2305).
-Result<void, IoError> main() {
-    var root = try Directory.openRoot(".")
-    var reader = try root.openText("data.txt")
-    return Ok()
-}

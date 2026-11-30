@@ -1005,9 +1005,6 @@ fn func_sig(func: &Func, names: &Names, owner: Option<&str>) -> Res<FuncSig> {
     Ok(FuncSig { public: func.public, is_async: func.is_async, this: func.this, holder, params, param_names, defaults, ret, sources, foreign: func.foreign.is_some(), export: func.export, variadic: func.variadic })
 }
 
-/// Why `openText` and `createText` of a root folder have new names (choice 2305).
-const RENAMED_OPENER: &str = "the openers were renamed on 29 November 2026, as `File`'s: they read and write bytes as well as text";
-
 /// With `tests` the `test` blocks are checked too and `main` may be missing: that is what the
 /// test command compiles. A normal run leaves the tests out.
 pub fn check(prog: &mut Program, src: &str, tests: bool) -> Res<()> {
@@ -15236,11 +15233,9 @@ impl<'a> Checker<'a> {
                 let diag = Diag::error(name_span, format!("`{owner}` has no function `{name}`"));
                 // Names other languages give the same calls.
                 let other = match base {
-                    // The names these functions had until 29 November 2026 (choice 2305): `openText`
-                    // and `createText` read and write bytes too, and `createTemp` gives a path.
+                    // C#'s `File.OpenText` and `File.CreateText`: here a stream reads and writes bytes too.
                     "openText" => Some("open"),
                     "createText" => Some("create"),
-                    "createTemp" => Some("createTempPath"),
                     "readAll" | "readAllText" | "readToString" | "readFile" | "readString" => Some("readText"),
                     "readAllBytes" | "readFileBytes" => Some("readBytes"),
                     "writeAll" | "writeAllText" | "writeFile" | "writeString" => Some("writeText"),
@@ -15256,11 +15251,6 @@ impl<'a> Checker<'a> {
                 };
                 if let Some(other) = other {
                     let suffix = if is_async { "Async" } else { "" };
-                    let diag = match base {
-                        "openText" | "createText" => diag.note(format!("`{base}` was renamed on 29 November 2026: it reads and writes bytes as well as text")),
-                        "createTemp" => diag.note("`createTemp` was renamed on 29 November 2026: it gives a path, where `openTemp` gives a stream"),
-                        _ => diag,
-                    };
                     return Err(diag.hint(format!("`{other}{suffix}`")));
                 }
                 return Err(match nearest(name, known.iter().copied()) {
@@ -17230,15 +17220,6 @@ impl<'a> Checker<'a> {
                 };
                 if structs.get(owner).is_some_and(|info| info.fields.iter().any(|(field, _)| field == name)) {
                     return Err(diag.hint(format!("`{name}` is a field; read it without the parentheses")));
-                }
-                // The names of a root folder's openers until 29 November 2026, as `File`'s (choice 2305).
-                if owner == &format!("{STD_MODULE}.DirectoryRoot") {
-                    let suffix = if name.ends_with("Async") { "Async" } else { "" };
-                    match name.strip_suffix("Async").unwrap_or(name) {
-                        "openText" => return Err(diag.note(RENAMED_OPENER).hint(format!("`open{suffix}`"))),
-                        "createText" => return Err(diag.note(RENAMED_OPENER).hint(format!("`create{suffix}`"))),
-                        _ => {}
-                    }
                 }
                 Err(match nearest(name, self.methods_of(owner).keys().map(String::as_str)) {
                     Some(close) => diag.hint(format!("`{close}`")),

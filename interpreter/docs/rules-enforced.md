@@ -169,8 +169,8 @@ behind them is in [`design/decisions/`](../../design/decisions/README.md).
 - A borrow kept in a variable cannot outlive the block of what it borrowed from.
 - `.clone()` of a single `shared` value is an error whose hint is `share x`; of a list, map or set of `shared`
   values it gives one more owner of each (2304).
-- `File.openText`, `File.createText` and `File.createTemp`, their async forms, and `openText` and `createText` of
-  a root folder are errors whose hint is the new name: `open`, `create`, `createTempPath` (2305).
+- `File.openText` and `File.createText`, and their async forms, are errors whose hint is `open` and `create`, which
+  read and write bytes as well as text (2305, 2435).
 - A struct or an enum with a field that borrows names its source (`struct Token<from source>`), and so does
   one that holds such a type; the errors show what to write. A value of such a type keeps what it borrowed
   from, like a `read` variable does. A function that returns one always says `from`.

@@ -5,12 +5,6 @@ use crate::diag::{Diag, Span};
 use crate::lexer::{lex, Part, Tok, Token};
 use crate::types::{FloatTy, IntTy, Ty};
 
-/// Words that are in the design but not in the interpreter yet. They get an explicit
-/// message instead of "unknown name".
-const NOT_YET: &[&str] = &[
-    "interface",
-];
-
 /// Words of the language that are read where they stand, not names: `shared T`, `weak T`,
 /// `shared checked T`, `shared locked T`, `share x`, `weak x`,
 /// `lock x as c { }`, `async int f()`, `await t`, `raw byte p`, `unsafe { }`.
@@ -268,9 +262,6 @@ impl<'a> Parser<'a> {
             Tok::Ident(name) if name == "interface" => diag.note(
                 "an `interface` of your own is not in the language yet: it was put off with generics; the built-in ones are written after the name of a struct or an enum: `struct Label : Formattable`",
             ),
-            Tok::Ident(name) if NOT_YET.contains(&name.as_str()) => {
-                diag.note(format!("`{name}` is not in the interpreter yet"))
-            }
             Tok::Ident(name) if WORDS.contains(&name.as_str()) => {
                 diag.note(format!("`{name}` is a word of the language, not a name"))
             }
@@ -392,7 +383,7 @@ impl<'a> Parser<'a> {
 
     fn ident(&mut self, wanted: &str) -> Res<(String, Span)> {
         match self.peek() {
-            Tok::Ident(name) if !NOT_YET.contains(&name.as_str()) && !WORDS.contains(&name.as_str()) => {
+            Tok::Ident(name) if name != "interface" && !WORDS.contains(&name.as_str()) => {
                 let name = name.clone();
                 Ok((name, self.bump().span))
             }

@@ -1,6 +1,0 @@
-error: type `DirectoryRoot` has no method `openText`
-  the openers were renamed on 29 November 2026, as `File`'s: they read and write bytes as well as text
-  --> error_root_open_text_renamed.sg:4:27
- 4 |     var reader = try root.openText("data.txt")
-   |                           ^^^^^^^^
-  hint: `open`
