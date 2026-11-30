@@ -16,16 +16,24 @@
 #     (gdb) set sg-max-text 4096
 #     (gdb) set sg-max-children 100000
 #
-# Two things the types of C do not say, and a command for each: `sg-rc <expression>` gives the
-# counts in front of a `shared` value, which is a plain pointer in C, and `sg-char <expression>`
-# the `char` a number is, a `char` being a `uint32_t` as a `uint` is (inside a list, an array,
-# a map or a `char?` it is shown as a character, since their types name it). A value that was
+# A debug build names more than a release build given `-g` does: the variant an enum is
+# (`Label`, where the other has `tag 2`), a `char` (`'a'`) and a `shared` value with its counts
+# (`owners=2 weak=0`). For the build that does not, `sg-rc <expression>` gives the counts in
+# front of a `shared` value and `sg-char <expression>` the `char` a number is. A value that was
 # moved out is told only of an enum and a `Result`; a moved text, list or map is left empty or
 # as it was. `print /r` shows a value as the C has it.
 #
 # `sg-locals` shows the parameters and the variables of the frame without what the C computes
 # on the way (`sg_t4`): `info args`, and `info locals` with the names that start as a name of
-# SG does.
+# SG does. In an `async` function they lie in its frame, `sg_f`, and are shown from there.
+#
+# A debug build stops where it panics: a breakpoint is set on `sg_panic_stop`, which every
+# panic calls first (`bt` then shows where). `sg-panic-stop off` takes it away, `sg-panic-stop
+# on` sets it again.
+#
+# `bt` names a function as SG does, `shapes.area` for `f_6shapes_area` and `Point.length` for
+# `f_Point_length`, and a test by its name; a frame that is not SG's is written as gdb writes
+# it. `sg-frame-names off` (or `bt -no-filters`) gives gdb's own lines back.
 
 import re
 
@@ -224,7 +232,10 @@ def _char_type():
 
 
 def _as_char(value, char):
-    return value.cast(char) if char is not None else value
+    # A debug build names a `char` itself (`sg_char`), and it has a printer of its own.
+    if char is None or _name(value.type) == "sg_char":
+        return value
+    return value.cast(char)
 
 
 def _window(val, has_room):
@@ -370,6 +381,23 @@ def _tag(val):
     return tag, carries and tag == _MOVED
 
 
+def _variant(val, name):
+    """The name of the variant an enum is, where the C names it: a debug build has the tag as
+    an enum of C whose words are `T_<enum>_<Variant>`. None where the tag is a number; raises
+    for a tag that is no variant."""
+    tag = val["tag"]
+    ty = tag.type.strip_typedefs()
+    if ty.code != gdb.TYPE_CODE_ENUM:
+        return None
+    number = int(tag)
+    start = "T_" + name[2:] + "_"
+    for field in ty.fields():
+        if field.enumval == number:
+            word = field.name or ""
+            return word[len(start) :] if word.startswith(start) else word
+    raise _Invalid("tag")
+
+
 def _payload(val, tag):
     """What the variant `tag` carries (`u.vN`), or None when it carries nothing."""
     if not _has_field(val, "u"):
@@ -420,11 +448,14 @@ class EnumPrinter(_Printer):
 
     def said(self):
         tag, moved = _tag(self.val)
-        return "moved" if moved else "tag %d" % tag
+        if moved:
+            return "moved"
+        return _variant(self.val, self.name) or "tag %d" % tag
 
     def children(self):
         try:
             tag, moved = _tag(self.val)
+            _variant(self.val, self.name)
             payload = None if moved else _payload(self.val, tag)
         except Exception:  # noqa: BLE001
             return iter(())
@@ -517,6 +548,146 @@ class PointerPrinter(_Holder):
         return printer.to_string() if printer is not None and hasattr(printer, "to_string") else None
 
 
+class CharPrinter(_Printer):
+    """A `char` (`sg_char`, in a debug build)."""
+
+    def said(self):
+        return _char(int(self.val))
+
+
+def _counts(address):
+    """The owners of a `shared` value and those that look at it with `weak`: the two counts
+    in the 16 bytes in front of it, among the second of which the owners together are one."""
+    data = _read(address - 16, 16) if address >= 16 else b""
+    order = "big" if "big" in gdb.execute("show endian", to_string=True) else "little"
+    strong, weak = int.from_bytes(data[:8], order), int.from_bytes(data[8:], order)
+    if not (0 <= strong < 1 << 40) or not (0 < weak < 1 << 40):
+        raise _Invalid("counts")
+    return strong, weak
+
+
+_OPEN = [0]
+
+
+class SharedPrinter(_Printer):
+    """A `shared` value (`sg_SH_T`, `sg_SC_T`) or a `weak` one (`sg_WK_T`, `sg_WC_T`), which a
+    debug build names: the counts in front of what it points at, and what it points at. A
+    `shared` value inside another one that is open is not opened in turn, so that a chain of
+    them (a list of nodes) ends."""
+
+    def alive(self):
+        address = int(self.val)
+        if address == 0:
+            return False
+        strong, _ = _counts(address)
+        return strong > 0
+
+    def said(self):
+        address = int(self.val)
+        if address == 0:
+            return "null"
+        strong, weak = _counts(address)
+        looks = re.match(r"^sg_W[KC]_", self.name) is not None
+        if strong == 0:
+            # Its owners are gone; the block is kept for those that still look at it.
+            return "weak, gone" if looks else INVALID
+        return "%sowners=%d weak=%d" % ("weak, " if looks else "", strong, weak - 1)
+
+    def children(self):
+        try:
+            if _OPEN[0] > 0 or not self.alive():
+                return
+            held = self.val.dereference()
+            inner = _opens(held)
+        except Exception:  # noqa: BLE001
+            return
+        _OPEN[0] += 1
+        try:
+            if inner is not None:
+                for child in inner.children():
+                    yield child
+            elif held.type.strip_typedefs().code not in (gdb.TYPE_CODE_STRUCT, gdb.TYPE_CODE_UNION):
+                yield "value", held
+        finally:
+            _OPEN[0] -= 1
+
+
+def _sg_field(name):
+    """The name SG gives a variable the C has as `v_name` or `v_name_7`; None for what the C
+    computes on the way."""
+    if not name.startswith("v_") or len(name) < 3:
+        return None
+    return re.sub(r"_\d+$", "", name[2:]) or name[2:]
+
+
+def _polled():
+    """The frames of `async` functions that are running on the thread: where the `sg_f` of
+    each frame of the stack points."""
+    found = set()
+    try:
+        frame = gdb.newest_frame()
+    except Exception:  # noqa: BLE001
+        return found
+    for _ in range(256):
+        if frame is None:
+            break
+        try:
+            if (frame.name() or "").startswith("a_poll_"):
+                found.add(int(frame.read_var("sg_f")))
+        except Exception:  # noqa: BLE001
+            pass
+        frame = frame.older()
+    found.discard(0)
+    return found
+
+
+def _awaited(val):
+    """The frame of the function an `async` function awaits now, which lies inside its own
+    (`sg_u`), as (the name the C gives it, the frame): the one a frame of the stack runs on.
+    None when it awaits none, or one that is not running (the C does not say which of `sg_u`
+    it is then)."""
+    if not _has_field(val, "sg_u"):
+        return None
+    union = val["sg_u"]
+    polled = None
+    for field in union.type.strip_typedefs().fields():
+        if not _name(field.type).startswith("F_"):
+            continue
+        if polled is None:
+            polled = _polled()
+        child = union[field]
+        if child.address is not None and int(child.address) in polled:
+            return field.name, child
+    return None
+
+
+class FramePrinter(object):
+    """The frame of an `async` function (`F_name`), where its parameters and variables lie:
+    each by the name SG gives it, without what the C computes on the way (`sg_t4`) and the
+    place it goes on from (`sg_state`); and the frame of the function it awaits, as `awaits`."""
+
+    def __init__(self, val, name):
+        self.val = val
+
+    def children(self):
+        taken = set()
+        for field in self.val.type.strip_typedefs().fields():
+            name = _sg_field(field.name or "")
+            if name is None:
+                continue
+            # Two variables of one name, of two blocks: the second keeps its number.
+            if name in taken:
+                name = field.name[2:]
+            taken.add(name)
+            yield name, self.val[field]
+        try:
+            awaited = _awaited(self.val)
+        except Exception:  # noqa: BLE001
+            awaited = None
+        if awaited is not None:
+            yield "awaits", awaited[1]
+
+
 # The types of C that sg writes, by their names. A type the program itself names in C (`extern`)
 # and that starts as one of these is shown as it is when it has none of the fields looked for.
 _PRINTERS = [
@@ -528,7 +699,10 @@ _PRINTERS = [
     (re.compile(r"^sg_(M[0-9]+|H)_.+$"), TablePrinter, ("entries", "len", "cap")),
     (re.compile(r"^E_.+$"), EnumPrinter, ("tag",)),
     (re.compile(r"^(S_|sg_E_[MH]).+$"), StructPrinter, ()),
+    (re.compile(r"^F_.+$"), FramePrinter, ("sg_state",)),
 ]
+# What a debug build names that is not a struct: a `char`, and a `shared` or a `weak` pointer.
+_SHARED = re.compile(r"^sg_(SH|SC|WK|WC)_.+$")
 # Of these a pointer is shown as what it points at; a pointer to a struct or an enum is left
 # a pointer, since a chain of them (a list of nodes) has no end a printer can see.
 _POINTED = re.compile(r"^sg_(string|str|[LVO]_.+|A[0-9]+_.+|R[0-9]+_.+|M[0-9]+_.+|H_.+)$")
@@ -548,6 +722,10 @@ def _lookup(val):
         if not name:
             return None
         plain = ty.strip_typedefs()
+        if name == "sg_char" and plain.code == gdb.TYPE_CODE_INT:
+            return CharPrinter(val, name)
+        if plain.code == gdb.TYPE_CODE_PTR and _SHARED.match(name):
+            return SharedPrinter(val, name)
         if plain.code != gdb.TYPE_CODE_STRUCT:
             return None
         for pattern, printer, needs in _PRINTERS:
@@ -629,6 +807,21 @@ class LocalsCommand(gdb.Command):
 
     def invoke(self, argument, from_tty):
         try:
+            frame = gdb.selected_frame()
+            if (frame.name() or "").startswith("a_poll_"):
+                # An `async` function: its variables are the fields of its frame.
+                held = frame.read_var("sg_f").dereference()
+                for field in held.type.strip_typedefs().fields():
+                    if _sg_field(field.name or "") is not None:
+                        gdb.write("sg_f->%s = %s\n" % (field.name, held[field].format_string()))
+                awaited = _awaited(held)
+                if awaited is not None:
+                    gdb.write("sg_f->sg_u.%s = %s\n" % (awaited[0], awaited[1].format_string()))
+                gdb.execute("info locals -q ^v_", from_tty)
+                return
+        except gdb.error as error:
+            raise gdb.GdbError("sg-locals: %s" % error)
+        try:
             gdb.execute("info args -q", from_tty)
             gdb.execute("info locals -q ^v_", from_tty)
         except gdb.error:
@@ -637,7 +830,215 @@ class LocalsCommand(gdb.Command):
             gdb.execute("info locals", from_tty)
 
 
+# ---- a stop where a debug build panics (`sg_panic_stop`) ----
+
+_PANIC_FUNCTION = "sg_panic_stop"
+_PANIC = {"on": True, "stop": None}
+
+
+class PanicStop(gdb.Breakpoint):
+    """The breakpoint on the function every panic of a debug build calls first. It is one of
+    gdb's own (`maint info breakpoints` lists it), so the numbers of the breakpoints a session
+    sets are those it would have without this file."""
+
+    def stop(self):
+        gdb.write("A panic of SG: `bt` shows where, `sg-panic-stop off` takes this stop away.\n")
+        return True
+
+
+def _has_panic_stop(objfile):
+    try:
+        return objfile.is_valid() and objfile.lookup_static_symbol(_PANIC_FUNCTION) is not None
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _set_panic_stop():
+    stop = _PANIC["stop"]
+    if not _PANIC["on"] or (stop is not None and stop.is_valid()):
+        return
+    if any(_has_panic_stop(objfile) for objfile in gdb.objfiles()):
+        try:
+            _PANIC["stop"] = PanicStop(_PANIC_FUNCTION, internal=True)
+        except Exception:  # noqa: BLE001
+            _PANIC["stop"] = None
+
+
+def _is_sg(objfile):
+    """A program or a library sg built: it has the function every panic calls, or SG's `main`."""
+    try:
+        return objfile.is_valid() and any(objfile.lookup_static_symbol(name) is not None for name in (_PANIC_FUNCTION, "sg_main"))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _program_read(event):
+    # A program that has the function is one of SG's debug builds; no other is touched.
+    if _has_panic_stop(event.new_objfile):
+        gdb.post_event(_set_panic_stop)
+    _name_frames_of(event.new_objfile)
+
+
+class PanicCommand(gdb.Command):
+    """sg-panic-stop on|off: whether a debug build of SG stops where it panics.
+    The stop is on `sg_panic_stop`, which every panic calls first. On when this file is read."""
+
+    def __init__(self):
+        super(PanicCommand, self).__init__("sg-panic-stop", gdb.COMMAND_BREAKPOINTS)
+
+    def invoke(self, argument, from_tty):
+        word = argument.strip()
+        if word not in ("on", "off"):
+            raise gdb.GdbError("sg-panic-stop: `on` or `off`")
+        _PANIC["on"] = word == "on"
+        stop = _PANIC["stop"]
+        if not _PANIC["on"] and stop is not None and stop.is_valid():
+            stop.delete()
+            _PANIC["stop"] = None
+        _set_panic_stop()
+
+
+# ---- the names of functions in a stack ----
+
+
+def _modules(name):
+    """`6shapes_area` as (`shapes.`, `area`): each folder of a module is written with its
+    length in front."""
+    parts = []
+    while True:
+        found = re.match(r"(\d+)", name)
+        if not found:
+            break
+        width = int(found.group(1))
+        part = name[found.end() : found.end() + width]
+        if len(part) != width or name[found.end() + width : found.end() + width + 1] != "_":
+            break
+        parts.append(part)
+        name = name[found.end() + width + 1 :]
+    return "".join(part + "." for part in parts), name
+
+
+def _owner_of(frame):
+    """The C name of the type whose method the frame runs, from its `this`; None when it has
+    none."""
+    try:
+        ty = frame.read_var("v_this").type.strip_typedefs()
+        if ty.code == gdb.TYPE_CODE_PTR:
+            ty = ty.target().strip_typedefs()
+        name = _name(ty)
+        return name[2:] if name.startswith(("S_", "E_")) and len(name) > 2 else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _test_name(number):
+    """The name of the test `number`, from the table of tests the program has."""
+    try:
+        table = gdb.lookup_static_symbol("sg_tests")
+        return table.value()[number]["name"].string("utf-8", "replace") if table is not None else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def sg_function(name, frame):
+    """The name SG gives the function of a frame; None for a frame that is not SG's."""
+    if not name:
+        return None
+    if name.startswith("f_"):
+        rest = name[2:]
+        # A function whose frame is large is called through a small one of its name.
+        older = frame.older()
+        if rest.endswith("_body") and older is not None and older.name() == name[:-5]:
+            rest = rest[:-5]
+    elif name.startswith("a_poll_"):
+        rest = name[7:]
+    elif re.match(r"^t_\d+$", name):
+        test = _test_name(int(name[2:]))
+        return 'test "%s"' % test if test is not None else None
+    else:
+        return None
+    owner = _owner_of(frame)
+    if owner is not None and rest.startswith(owner + "_"):
+        method = rest[len(owner) + 1 :]
+        modules, owner = _modules(owner)
+        return "%s%s.%s" % (modules, owner, method)
+    modules, rest = _modules(rest)
+    # A method without `this`: a type is written with a capital letter first, and no name
+    # has a `_` inside.
+    if rest[:1].isupper() and "_" in rest:
+        owner, method = rest.split("_", 1)
+        return "%s%s.%s" % (modules, owner, method)
+    return modules + rest
+
+
+try:
+    from gdb.FrameDecorator import FrameDecorator
+
+    class _Named(FrameDecorator):
+        """A frame of the stack under the name SG gives its function; any other frame as gdb
+        writes it."""
+
+        def function(self):
+            name = super(_Named, self).function()
+            try:
+                shown = sg_function(name, self.inferior_frame()) if isinstance(name, str) else None
+            except Exception:  # noqa: BLE001
+                shown = None
+            # A frame gdb has no name for is `??`, as gdb writes it without a filter.
+            return shown if shown is not None else "??" if name is None else name
+
+    class _FrameNames(object):
+        """The filter `bt` passes its frames through (`info frame-filter` lists it as `sg`)."""
+
+        def __init__(self):
+            self.name = "sg"
+            self.priority = 100
+            # Turned on when a program of SG is read: with a filter on, gdb writes every frame
+            # through Python, and the stack of a program that is not SG's is left to gdb.
+            self.enabled = False
+            self.wanted = True
+            gdb.frame_filters[self.name] = self
+
+        def filter(self, frames):
+            return (_Named(frame) for frame in frames)
+
+    _FRAME_NAMES = _FrameNames()
+except Exception:  # noqa: BLE001: a gdb without frame filters keeps its own lines
+    _FRAME_NAMES = None
+
+
+def _name_frames_of(objfile):
+    if _FRAME_NAMES is not None and _FRAME_NAMES.wanted and not _FRAME_NAMES.enabled and _is_sg(objfile):
+        _FRAME_NAMES.enabled = True
+
+
+class FramesCommand(gdb.Command):
+    """sg-frame-names on|off: whether `bt` names a function as SG does (`shapes.area`) or as
+    the C does (`f_6shapes_area`). On when this file is read."""
+
+    def __init__(self):
+        super(FramesCommand, self).__init__("sg-frame-names", gdb.COMMAND_STACK)
+
+    def invoke(self, argument, from_tty):
+        word = argument.strip()
+        if word not in ("on", "off"):
+            raise gdb.GdbError("sg-frame-names: `on` or `off`")
+        if _FRAME_NAMES is None:
+            raise gdb.GdbError("sg-frame-names: this gdb has no frame filters")
+        _FRAME_NAMES.wanted = word == "on"
+        _FRAME_NAMES.enabled = False
+        for objfile in gdb.objfiles():
+            _name_frames_of(objfile)
+        gdb.invalidate_cached_frames()
+
+
 gdb.printing.register_pretty_printer(gdb.current_objfile(), SgPrinters(), replace=True)
+PanicCommand()
+FramesCommand()
+gdb.events.new_objfile.connect(_program_read)
+_set_panic_stop()
+for _objfile in gdb.objfiles():
+    _name_frames_of(_objfile)
 LocalsCommand()
 RcCommand()
 CharCommand()

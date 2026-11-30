@@ -15,15 +15,24 @@
 #     (lldb) script sg_lldb.MAX_TEXT = 4096
 #     (lldb) script sg_lldb.MAX_CHILDREN = 100000
 #
-# Two things the types of C do not say, and a command for each: `sg-rc <expression>` gives the
-# counts in front of a `shared` value, which is a plain pointer in C, and `sg-char <expression>`
-# the `char` a number is, a `char` being a `uint32_t` as a `uint` is (inside a list, an array,
-# a map or a `char?` it is shown as a character, since their types name it). A value that was
+# A debug build names more than a release build given `-g` does: the variant an enum is
+# (`Label`, where the other has `tag 2`), a `char` (`'a'`) and a `shared` value with its counts
+# (`owners=2 weak=0`). For the build that does not, `sg-rc <expression>` gives the counts in
+# front of a `shared` value and `sg-char <expression>` the `char` a number is. A value that was
 # moved out is told only of an enum and a `Result`; a moved text, list or map is left empty or
 # as it was. `frame variable --raw` shows a value as the C has it.
 #
 # `sg-locals` shows the parameters and the variables of the frame without what the C computes
-# on the way (`sg_t4`): `frame variable` of the names that start as a name of SG does.
+# on the way (`sg_t4`): `frame variable` of the names that start as a name of SG does. In an
+# `async` function they lie in its frame, `sg_f`, and are shown from there.
+#
+# A debug build stops where it panics: a breakpoint is set on `sg_panic_stop`, which every
+# panic calls first (`thread backtrace` then shows where). `sg-panic-stop off` takes it away,
+# `sg-panic-stop on` sets it again.
+#
+# The stack names a function as SG does, `shapes.area` for `f_6shapes_area` and
+# `Point.length` for `f_Point_length`, and a test by its name; a frame that is not SG's is
+# written as lldb writes it. `sg-frame-names off` gives lldb's own lines back.
 
 import re
 
@@ -266,7 +275,7 @@ class ListProvider(_Items):
         raw = self.valobj
         has_room = raw.GetChildMemberWithName("cap").IsValid()
         self.ptr, self.length, _, self.item_type, self.size = _window(raw, has_room)
-        if re.match(r"^sg_[LV]_char$", _type_name(raw)):
+        if re.match(r"^sg_[LV]_char$", _type_name(raw)) and self.item_type.GetName() != "sg_char":
             self.item_type = _char_type(raw)
 
     def item(self, at):
@@ -299,6 +308,8 @@ class ArrayProvider(_Items):
     def read(self):
         self.items = _member(self.valobj, "items")
         self.char = _char_type(self.valobj) if re.match(r"^sg_A\d+_char$", _type_name(self.valobj)) else None
+        if self.items.GetType().GetArrayElementType().GetName() == "sg_char":
+            self.char = None
         self.length = self.items.GetNumChildren()
 
     def item(self, at):
@@ -477,6 +488,25 @@ def _tag(raw):
     return tag, carries and tag == _MOVED
 
 
+def _variant(raw):
+    """The name of the variant an enum is, where the C names it: a debug build has the tag as
+    an enum of C whose words are `T_<enum>_<Variant>`. None where the tag is a number; raises
+    for a tag that is no variant."""
+    tag = _member(raw, "tag")
+    ty = tag.GetType().GetCanonicalType()
+    if ty.GetTypeClass() != lldb.eTypeClassEnumeration:
+        return None
+    number = _unsigned(raw, "tag")
+    start = "T_" + _type_name(raw)[2:] + "_"
+    members = ty.GetEnumMembers()
+    for at in range(members.GetSize()):
+        member = members.GetTypeEnumMemberAtIndex(at)
+        if member.GetValueAsUnsigned() == number:
+            name = member.GetName() or ""
+            return name[len(start) :] if name.startswith(start) else name
+    raise _Invalid("tag")
+
+
 def _payload(raw, tag):
     """What the variant `tag` carries (`u.vN`), or None when it carries nothing."""
     union = raw.GetChildMemberWithName("u")
@@ -511,7 +541,9 @@ def enum_summary(valobj, internal_dict):
     if not raw.GetChildMemberWithName("tag").IsValid():
         return ""
     tag, moved = _tag(raw)
-    return "moved" if moved else "tag %d" % tag
+    if moved:
+        return "moved"
+    return _variant(raw) or "tag %d" % tag
 
 
 def _carried(raw):
@@ -589,14 +621,16 @@ class TableProvider(_Items):
                 self.value_at = field.GetOffsetInBytes()
         if self.key_type is None:
             raise _Invalid("entry")
+        # A debug build names a `char` itself (`sg_char`); in the other it is told by the name
+        # of the map.
         found = re.match(r"^sg_M(\d+)_", name)
         if found:
             key = name[found.end() : found.end() + int(found.group(1))]
-            if key == "char":
+            if key == "char" and self.key_type.GetName() != "sg_char":
                 self.key_type = _char_type(raw)
-            if name[found.end() + int(found.group(1)) + 1 :] == "char":
+            if name[found.end() + int(found.group(1)) + 1 :] == "char" and self.value_type.GetName() != "sg_char":
                 self.value_type = _char_type(raw)
-        elif name == "sg_H_char":
+        elif name == "sg_H_char" and self.key_type.GetName() != "sg_char":
             self.key_type = _char_type(raw)
 
     def key(self, at, name):
@@ -631,6 +665,115 @@ def table_summary(valobj, internal_dict):
         return "null"
     _, length, _, _ = _table(_raw(valobj))
     return "len=%d" % length
+
+
+@_guarded
+def char_summary(valobj, internal_dict):
+    """A `char` (`sg_char`, in a debug build)."""
+    error = lldb.SBError()
+    code = _raw(valobj).GetValueAsUnsigned(error)
+    return INVALID if error.Fail() else _char(code)
+
+
+def _counts(valobj, address):
+    """The owners of a `shared` value and those that look at it with `weak`: the two counts
+    in the 16 bytes in front of it, among the second of which the owners together are one."""
+    data = _read(valobj, address - 16, 16) if address >= 16 else b""
+    order = "little" if valobj.GetProcess().GetByteOrder() == lldb.eByteOrderLittle else "big"
+    strong, weak = int.from_bytes(data[:8], order), int.from_bytes(data[8:], order)
+    if not (0 <= strong < 1 << 40) or not (0 < weak < 1 << 40):
+        raise _Invalid("counts")
+    return strong, weak
+
+
+@_guarded
+def shared_summary(valobj, internal_dict):
+    """A `shared` value (`sg_SH_T`, `sg_SC_T`) or a `weak` one (`sg_WK_T`, `sg_WC_T`), which a
+    debug build names: the counts in front of what it points at."""
+    raw = _raw(valobj)
+    error = lldb.SBError()
+    address = raw.GetValueAsUnsigned(error)
+    if error.Fail():
+        return INVALID
+    if address == 0:
+        return "null"
+    strong, weak = _counts(raw, address)
+    looks = re.match(r"^sg_W[KC]_", raw.GetType().GetName() or "") is not None
+    if strong == 0:
+        # Its owners are gone; the block is kept for those that still look at it.
+        return "weak, gone" if looks else INVALID
+    return "%sowners=%d weak=%d" % ("weak, " if looks else "", strong, weak - 1)
+
+
+def _sg_field(name):
+    """The name SG gives a variable the C has as `v_name` or `v_name_7`; None for what the C
+    computes on the way."""
+    if not name.startswith("v_") or len(name) < 3:
+        return None
+    return re.sub(r"_\d+$", "", name[2:]) or name[2:]
+
+
+def _polled(valobj):
+    """The frames of `async` functions that are running on the thread: where the `sg_f` of
+    each frame of the stack points."""
+    found = set()
+    thread = valobj.GetThread()
+    if not thread.IsValid():
+        thread = valobj.GetProcess().GetSelectedThread()
+    for at in range(min(thread.GetNumFrames(), 256)):
+        frame = thread.GetFrameAtIndex(at)
+        if (frame.GetFunctionName() or "").startswith("a_poll_"):
+            pointer = frame.FindVariable("sg_f")
+            if pointer.IsValid():
+                found.add(pointer.GetValueAsUnsigned(0))
+    found.discard(0)
+    return found
+
+
+def _awaited(frame_value):
+    """The frame of the function an `async` function awaits now, which lies inside its own
+    (`sg_u`): the one a frame of the stack runs on. None when it awaits none, or one that is
+    not running (the C does not say which of `sg_u` it is then)."""
+    union = frame_value.GetChildMemberWithName("sg_u")
+    if not union.IsValid():
+        return None
+    polled = None
+    for at in range(min(union.GetNumChildren(), 256)):
+        child = union.GetChildAtIndex(at)
+        if not (child.GetType().GetName() or "").startswith("F_"):
+            continue
+        if polled is None:
+            polled = _polled(frame_value)
+        if child.GetLoadAddress() in polled:
+            return child
+    return None
+
+
+class FrameProvider(_Fields):
+    """The frame of an `async` function (`F_name`), where its parameters and variables lie:
+    each by the name SG gives it, without what the C computes on the way (`sg_t4`) and the
+    place it goes on from (`sg_state`); and the frame of the function it awaits, as `awaits`."""
+
+    def read(self):
+        raw = self.valobj
+        out, taken = [], {}
+        for at in range(min(raw.GetNumChildren(), 4096)):
+            child = raw.GetChildAtIndex(at)
+            field = child.GetName() or ""
+            name = _sg_field(field)
+            if name is None:
+                continue
+            # Two variables of one name, of two blocks: the second keeps its number.
+            if name in taken:
+                name = field[2:]
+            taken[name] = True
+            renamed = child.CreateChildAtOffset(name, 0, child.GetType()) if child.GetAddress().IsValid() else child
+            out.append(renamed if renamed.IsValid() else child)
+        awaited = _awaited(raw)
+        if awaited is not None:
+            renamed = awaited.CreateChildAtOffset("awaits", 0, awaited.GetType())
+            out.append(renamed if renamed.IsValid() else awaited)
+        return out
 
 
 def rc_command(debugger, command, result, internal_dict):
@@ -684,10 +827,190 @@ def locals_command(debugger, command, result, internal_dict):
     names = []
     for value in frame.GetVariables(True, True, False, True):
         name = value.GetName() or ""
-        if (name.startswith("v_") or name == "sg_f") and name not in names:
+        if name == "sg_f" and (frame.GetFunctionName() or "").startswith("a_poll_"):
+            # An `async` function: its variables are the fields of its frame.
+            held = value.GetNonSyntheticValue()
+            for at in range(min(held.GetNumChildren(), 4096)):
+                field = held.GetChildAtIndex(at).GetName() or ""
+                if _sg_field(field) is not None:
+                    names.append("sg_f->" + field)
+            awaited = _awaited(held)
+            if awaited is not None:
+                names.append("sg_f->sg_u." + awaited.GetName())
+        elif name.startswith("v_") and name not in names:
             names.append(name)
     if names:
         debugger.GetCommandInterpreter().HandleCommand("frame variable " + " ".join(names), result)
+
+
+# ---- a stop where a debug build panics (`sg_panic_stop`) ----
+
+_PANIC_NAME = "sg_panic"
+_PANIC_FUNCTION = "sg_panic_stop"
+
+
+def _panic_targets(debugger):
+    """The target new targets are made after, and every target there is."""
+    targets = [debugger.GetDummyTarget()]
+    for at in range(debugger.GetNumTargets()):
+        targets.append(debugger.GetTargetAtIndex(at))
+    return [target for target in targets if target.IsValid()]
+
+
+def _panic_stops(target):
+    found = lldb.SBBreakpointList(target)
+    target.FindBreakpointsByName(_PANIC_NAME, found)
+    return [found.GetBreakpointAtIndex(at) for at in range(found.GetSize())]
+
+
+def _panic_stop(debugger, on):
+    for target in _panic_targets(debugger):
+        stops = _panic_stops(target)
+        if on and not stops:
+            stop = target.BreakpointCreateByName(_PANIC_FUNCTION)
+            stop.AddName(_PANIC_NAME)
+        for stop in [] if on else stops:
+            target.BreakpointDelete(stop.GetID())
+
+
+def panic_command(debugger, command, result, internal_dict):
+    """sg-panic-stop on|off: whether a debug build stops where it panics, on `sg_panic_stop`,
+    which every panic calls first. On when this file is loaded."""
+    word = command.strip()
+    if word not in ("on", "off"):
+        result.SetError("sg-panic-stop: `on` or `off`")
+        return
+    _panic_stop(debugger, word == "on")
+
+
+# ---- the names of functions in a stack ----
+
+_FRAME_FORMATS = {}
+_NAME_WITH_ARGS = "${function.name-with-args}"
+
+
+def _modules(name):
+    """`6shapes_area` as (`shapes.`, `area`): each folder of a module is written with its
+    length in front."""
+    parts = []
+    while True:
+        found = re.match(r"(\d+)", name)
+        if not found:
+            break
+        width = int(found.group(1))
+        part = name[found.end() : found.end() + width]
+        if len(part) != width or name[found.end() + width : found.end() + width + 1] != "_":
+            break
+        parts.append(part)
+        name = name[found.end() + width + 1 :]
+    return "".join(part + "." for part in parts), name
+
+
+def _owner_of(frame):
+    """The C name of the type whose method the frame runs, from its `this`; None when it has
+    none."""
+    this = frame.FindVariable("v_this")
+    if not this.IsValid():
+        return None
+    ty = this.GetType().GetCanonicalType()
+    if ty.IsPointerType():
+        ty = ty.GetPointeeType()
+    name = ty.GetUnqualifiedType().GetName() or ""
+    name = name[7:] if name.startswith("struct ") else name
+    return name[2:] if name.startswith(("S_", "E_")) and len(name) > 2 else None
+
+
+def _test_name(frame, number):
+    """The name of the test `number`, from the table of tests the program has."""
+    found = frame.GetThread().GetProcess().GetTarget().FindGlobalVariables("sg_tests", 1)
+    if found.GetSize() == 0:
+        return None
+    entry = found.GetValueAtIndex(0).GetChildAtIndex(number)
+    name = entry.GetChildMemberWithName("name")
+    error = lldb.SBError()
+    address = name.GetValueAsUnsigned(error)
+    if error.Fail() or address == 0:
+        return None
+    text = frame.GetThread().GetProcess().ReadCStringFromMemory(address, 512, error)
+    return None if error.Fail() else text
+
+
+def sg_function(name, frame):
+    """The name SG gives the function of a frame; None for a frame that is not SG's."""
+    if not name:
+        return None
+    if name.startswith("f_"):
+        rest = name[2:]
+        # A function whose frame is large is called through a small one of its name.
+        if rest.endswith("_body") and frame.GetParent().IsValid() and frame.GetParent().GetFunctionName() == name[:-5]:
+            rest = rest[:-5]
+    elif name.startswith("a_poll_"):
+        rest = name[7:]
+    elif re.match(r"^t_\d+$", name):
+        test = _test_name(frame, int(name[2:]))
+        return 'test "%s"' % test if test is not None else None
+    else:
+        return None
+    owner = _owner_of(frame)
+    if owner is not None and rest.startswith(owner + "_"):
+        method = rest[len(owner) + 1 :]
+        modules, owner = _modules(owner)
+        return "%s%s.%s" % (modules, owner, method)
+    modules, rest = _modules(rest)
+    # A method without `this`: a type is written with a capital letter first, and no name
+    # has a `_` inside.
+    if rest[:1].isupper() and "_" in rest:
+        owner, method = rest.split("_", 1)
+        return "%s%s.%s" % (modules, owner, method)
+    return modules + rest
+
+
+def frame_function(frame, internal_dict):
+    """What a line of the stack says of a frame's function: lldb's own words, with the name
+    SG gives the function in place of C's."""
+    try:
+        name = frame.GetFunctionName() or ""
+        stream = lldb.SBStream()
+        error = lldb.SBError()
+        frame.GetDescriptionWithFormat(lldb.SBFormat(_NAME_WITH_ARGS, error), stream)
+        said = stream.GetData() or name
+        shown = sg_function(name, frame)
+        if shown is None:
+            return said
+        return shown + said[len(name) :] if said.startswith(name) else shown
+    except Exception:  # noqa: BLE001
+        return frame.GetFunctionName() or ""
+
+
+def _frame_names(debugger, on):
+    """Sets the lines of a stack to name functions as SG does, or gives lldb's own back. Only
+    the part of the format that names the function is changed, so a format the user wrote is
+    kept; a version of lldb that cannot write its own words for a frame is left as it is."""
+    if not (hasattr(lldb.SBFrame, "GetDescriptionWithFormat") and hasattr(lldb, "SBFormat")):
+        return False
+    instance = debugger.GetInstanceName()
+    for setting in ("frame-format", "thread-format"):
+        if on and setting not in _FRAME_FORMATS:
+            values = lldb.SBDebugger.GetInternalVariableValue(setting, instance)
+            text = values.GetStringAtIndex(0) if values.GetSize() > 0 else ""
+            if _NAME_WITH_ARGS in text:
+                _FRAME_FORMATS[setting] = text
+                ours = text.replace(_NAME_WITH_ARGS, "${script.frame:%s.frame_function}" % __name__)
+                lldb.SBDebugger.SetInternalVariable(setting, ours, instance)
+        elif not on and setting in _FRAME_FORMATS:
+            lldb.SBDebugger.SetInternalVariable(setting, _FRAME_FORMATS.pop(setting), instance)
+    return True
+
+
+def frames_command(debugger, command, result, internal_dict):
+    """sg-frame-names on|off: whether the stack names a function as SG does (`shapes.area`)
+    or as the C does (`f_6shapes_area`). On when this file is loaded."""
+    word = command.strip()
+    if word not in ("on", "off"):
+        result.SetError("sg-frame-names: `on` or `off`")
+        return
+    if not _frame_names(debugger, word == "on"):
+        result.SetError("sg-frame-names: this lldb cannot write a frame with a format of its own")
 
 
 def __lldb_init_module(debugger, internal_dict):
@@ -706,9 +1029,12 @@ def __lldb_init_module(debugger, internal_dict):
         ("^sg_R[0-9]+_.+$", "result_summary", True),
         ("^sg_[MH][0-9]*_.+$", "table_summary", True),
         ("^E_.+$", "enum_summary", True),
+        ("^sg_(SH|SC|WK|WC)_.+$", "shared_summary", True),
     ]
     for pattern, function, expand in summaries:
         run('type summary add -w sg -x "%s" %s -F %s.%s' % (pattern, "-e" if expand else "", module, function))
+    # A `char` is its summary alone: the number under it is not written beside it.
+    run('type summary add -w sg -v -x "^sg_char$" -F %s.char_summary' % module)
     providers = [
         ("^sg_[LV]_.+$", "ListProvider"),
         ("^sg_A[0-9]+_.+$", "ArrayProvider"),
@@ -717,6 +1043,7 @@ def __lldb_init_module(debugger, internal_dict):
         ("^sg_[MH][0-9]*_.+$", "TableProvider"),
         ("^E_.+$", "EnumProvider"),
         ("^(S_|sg_E_[MH]).+$", "StructProvider"),
+        ("^F_.+$", "FrameProvider"),
     ]
     for pattern, provider in providers:
         run('type synthetic add -w sg -x "%s" -l %s.%s' % (pattern, module, provider))
@@ -724,3 +1051,7 @@ def __lldb_init_module(debugger, internal_dict):
     run("command script add -o -f %s.rc_command sg-rc" % module)
     run("command script add -o -f %s.char_command sg-char" % module)
     run("command script add -o -f %s.locals_command sg-locals" % module)
+    run("command script add -o -f %s.panic_command sg-panic-stop" % module)
+    run("command script add -o -f %s.frames_command sg-frame-names" % module)
+    _panic_stop(debugger, True)
+    _frame_names(debugger, True)
