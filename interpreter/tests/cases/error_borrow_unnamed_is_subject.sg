@@ -1,0 +1,14 @@
+// The same for what an `is` in the condition of `?:` looks at.
+enum Answer {
+    Some(string text)
+    None
+}
+
+Answer make() {
+    return Answer.Some("ada".clone())
+}
+
+void main() {
+    var other = "plain".clone()
+    print(make() is Some(text) ? read text : read other)
+}

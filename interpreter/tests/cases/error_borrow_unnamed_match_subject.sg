@@ -1,0 +1,13 @@
+// The subject of a `match` lives to the end of the `match`: a name that borrows it cannot be the
+// value of the `match`, which the rest of the line reads.
+string make() {
+    return "  ada  ".clone()
+}
+
+void main() {
+    var other = "plain".clone()
+    print(match make().trim() {
+        "x" => read other
+        var name => read name
+    })
+}

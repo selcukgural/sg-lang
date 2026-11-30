@@ -1,0 +1,16 @@
+// The same in an arm of a `match`.
+struct Person {
+    string name
+}
+
+Person make(string name) {
+    return Person { name = name }
+}
+
+void main(List<string> args) {
+    var other = "plain".clone()
+    print(match args.length() {
+        0 => read make("ada".clone()).name
+        _ => read other
+    })
+}

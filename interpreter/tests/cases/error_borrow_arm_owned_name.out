@@ -1,0 +1,5 @@
+error: this borrows from `text`, which owns what it holds and ends with this arm, and the rest of the line would still look at it
+  --> error_borrow_arm_owned_name.sg:12:23
+ 12 |         Some(text) => read text
+    |                       ^^^^^^^^^
+  hint: lend what is looked at (`match read x`, `read x is ...`), so that the names borrow it; or give a copy with `.clone()`

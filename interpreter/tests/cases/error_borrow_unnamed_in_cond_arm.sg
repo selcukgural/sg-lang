@@ -1,0 +1,15 @@
+// A value with no name made in an arm of `?:` ends with the arm (choice 2351): its part cannot be
+// the value of the arm, which the rest of the line reads (choice 2429).
+struct Person {
+    string name
+}
+
+Person make(string name) {
+    return Person { name = name }
+}
+
+void main(List<string> args) {
+    var other = "plain".clone()
+    bool first = args.length() == 0
+    print(first ? read make("ada".clone()).name : read other)
+}

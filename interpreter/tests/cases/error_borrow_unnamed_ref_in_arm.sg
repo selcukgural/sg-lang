@@ -1,0 +1,21 @@
+// A `ref` of a value with no name made in an arm: the call after it would write into a value that
+// has ended.
+struct Bag {
+    List<int> items
+}
+
+Bag make() {
+    return Bag { items = List<int>() }
+}
+
+void grow(ref List<int> items) {
+    for i in 0..1000 {
+        items.add(i)
+    }
+}
+
+void main(List<string> args) {
+    var mine = List<int>()
+    grow(args.length() == 0 ? ref make().items : ref mine)
+    print(mine.length())
+}

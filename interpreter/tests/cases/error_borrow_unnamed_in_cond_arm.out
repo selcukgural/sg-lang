@@ -1,0 +1,6 @@
+error: this borrows from `make("ada".clone())`, a value with no name that ends before the line does, and the rest of the line would still look at it
+  a value with no name made in an arm of `?:` or of a `match`, or on the right of `??`, ends with that part; what a `match` or an `is` looks at ends with them
+  --> error_borrow_unnamed_in_cond_arm.sg:14:19
+ 14 |     print(first ? read make("ada".clone()).name : read other)
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  hint: give the value a name first: `var value = make("ada".clone())`
