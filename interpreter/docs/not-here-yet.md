@@ -46,9 +46,9 @@
 - **Of editor support (1369-1376)**: one error at a time where the mistake is in the syntax or in what is
   declared, since the parser and the reading of the declarations stop at the first (the bodies tell one each,
   2477); inside a body only its first mistake; a `lock` or an async function that waits, and a static that needs
-  itself, told only once every body is right; going to a name the language's own module declares, which
-  has no file on the disk yet, and what a member of a type of the language is (`text.length()`); the names of a
-  file, the places a name is used and renaming; and completion as you
+  itself, told only once every body is right; what is shown over the `write` of a `Formatter`, a constant of
+  the language (`int.MaxValue`) and a member of a socket or of `Memory`, whose pages have no table of them; the
+  places a name is used and renaming; and completion as you
   type, which needs a parser that goes on after an error (part 4). Four hints have a fix so far; the others are
   shown as text and get theirs one by one. Not published to the Marketplace or Open VSX: that comes with the
   preview. A panic of the checker is caught and shown as one error, but no program is known that makes one, so

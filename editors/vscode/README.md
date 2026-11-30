@@ -40,8 +40,16 @@ half(int value)`, `read string name`, `Shape.Circle(int radius)`. Go to Definiti
 Ctrl/Cmd and a click) opens where the name is declared, in the file, in a module of the program
 or in a package; Go to Type Definition opens the struct or the enum of a value. They work while
 a function has a mistake, up to the mistake, and while a declaration is being written, for the
-names that are as they were. A name the language itself declares has no place to go to yet. The
-extension has no code for these: the server says it serves them, and VS Code asks.
+names that are as they were.
+
+Over a declaration, VS Code also shows the `//` lines written right above it. A name of the
+language's own module (`Path.join`) opens its file, a copy that cannot be edited; over a method of
+a type of the language (`items.add(1)`, `text.length()`) it shows the signature, what it does,
+and a link to its page of the library. The Outline view, the breadcrumbs and Go to Symbol in
+Editor (Ctrl+Shift+O, Cmd+Shift+O on a Mac) show what a file declares, each type with its
+fields, variants and methods inside it. A file of a package opened alone is checked with the
+other files of the package. The extension has no code for these: the server says it serves
+them, and VS Code asks.
 
 ## Laying out a file
 

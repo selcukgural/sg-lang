@@ -1,7 +1,7 @@
 ---
 name: sg lsp
 kind: command
-summary: The language server an editor starts: the mistakes of a program as you type, fixes applied with one click, what the name under the cursor is and where it is declared, and the file laid out as sg fmt lays it out.
+summary: The language server an editor starts: the mistakes of a program as you type, fixes applied with one click, what the name under the cursor is and where it is declared, the outline of a file, and the file laid out as sg fmt lays it out.
 see: sg, sg help, sg fmt, sg emit-c, sg test, use
 learn: ../docs/learn/book/14-building.md#the-editor
 ---
@@ -30,8 +30,10 @@ As a file is written, the server shows what is wrong in the program the file bel
 notes and its hint, and a link to a second place when the error names one. It checks only; the program is not run. It checks 300
 ms after the last change, so a burst of typing is checked once, and it reads what the editor holds and has not
 saved in place of the file on the disk. A file belongs to the program of the nearest folder above it that has a
-`main.sg`, looked for up to 32 folders; without one, the file is a program of its own with its modules in the
-folders beside it, as `sg file.sg` reads it. The `test` blocks are checked too, so a file of tests needs no `main`.
+`main.sg`, looked for up to 32 folders. When a folder whose `sg.project` has a `package` line comes first, the
+file is checked with that package: the files beside it and the modules they use, not the programs of its tests.
+Without either, the file is a program of its own with its modules in the folders beside it, as `sg file.sg`
+reads it. The `test` blocks are checked too, so a file of tests needs no `main`.
 A program of a folder is read with every module of the folder, also one that no file names yet, and with the
 tests of the files of its modules, as `sg test` reads the folder: a file that is being written is checked before
 anything uses it. A file that is a program of its own by where it lies, and that a program with a file open
@@ -52,13 +54,20 @@ an editor asks again by itself.
 
 With the cursor on a name, the editor can ask what it is, and the server answers with the line of SG that tells
 of it: `int half(int value)` for a function, `read string name` for a parameter, `Shape.Circle(int radius)`
-for a variant, `alias Count = int`, `const int Limit`, `module tools`. Where the cursor is on no name, the answer
-is the type of the smallest expression there. It can ask where the name is declared, and gets the place of the
+for a variant, `alias Count = int`, `const int Limit`, `module tools`, and under it the `//` lines written right
+above the declaration, with no empty line between, as text. Over a method or a function of a type of the
+language (`text.length()`, `File.readText`), the answer is its line of the library: the signature, what it does,
+and a link to its page. Where the cursor is on no name, the answer is the type of the smallest expression there. It can ask where the name is declared, and gets the place of the
 name in its file: a file of the program, open or not, a file of a module, or a file of a package, in its folder
 or in the cache. And it can ask where the type of what is under the cursor is declared: the struct or the enum of
-a variable, of `this`, of an expression; the alias, when the variable was declared with one. A number, a text
-and the other types of the language have no place to go to, and neither has a name the language's own module
-declares, yet; such a request is answered with `null`.
+a variable, of `this`, of an expression; the alias, when the variable was declared with one. A name the
+language's own module declares (`Path.join`) is in a copy of its file, written once into the cache, in a folder
+named by the SHA-256 of the texts, and made read only; an editor that opens it shows no mistake in it. A number,
+a text and the other types of the language have no place to go to: such a request is answered with `null`.
+
+The editor can ask for the outline of a file: what it declares outside every body, in the order it is written,
+each from its first word to its last character, each type with its fields, variants and methods inside it.
+VS Code shows it as the Outline view and the breadcrumbs.
 
 These are answered from the last check, so they are there while a function has a mistake: each body is read as
 far as its first, and what stands before it is known. While the syntax or a declaration is wrong, the check
@@ -159,7 +168,7 @@ $ cd talk
 $ sh frame.sh session.txt | sg lsp > replies.txt; echo $?
 0
 $ grep -o '"capabilities":{[^}]*{[^}]*}[^}]*{[^}]*}[^}]*}' replies.txt
-"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1,"save":true},"codeActionProvider":{"codeActionKinds":["quickfix"]},"documentFormattingProvider":true,"documentRangeFormattingProvider":true,"hoverProvider":true,"definitionProvider":true,"typeDefinitionProvider":true}
+"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1,"save":true},"codeActionProvider":{"codeActionKinds":["quickfix"]},"documentFormattingProvider":true,"documentRangeFormattingProvider":true,"hoverProvider":true,"definitionProvider":true,"typeDefinitionProvider":true,"documentSymbolProvider":true}
 $ tr -d '\r' < replies.txt | sed 's/Content-Length: [0-9]*$//' | grep . | grep -v '"id":1,'
 {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///home/ada/seats/main.sg","diagnostics":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"severity":1,"source":"sg","message":"expected `int`, found `long`\nhint: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build"}]}}
 {"jsonrpc":"2.0","id":2,"result":[{"title":"sg: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build","kind":"quickfix","diagnostics":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"severity":1,"source":"sg","message":"expected `int`, found `long`\nhint: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build"}],"isPreferred":true,"edit":{"changes":{"file:///home/ada/seats/main.sg":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"newText":"(int)seats"}]}}}]}
