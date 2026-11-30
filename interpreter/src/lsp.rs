@@ -17,9 +17,14 @@
 //! checked, has the check done first, without the wait; it is refused when the editor has
 //! taken it back (`$/cancelRequest`), or when the text it asks about has changed since.
 //!
-//! Each check of a program leaves an `Analysis`: what was read and in which version, and what
-//! was found. What is shown comes from there, and a check whose texts are no longer the newest
-//! shows nothing. A file of a package in the cache is no program, whoever opens it, and
+//! Each check of a program leaves an `Analysis`: what was read and in which version, what was
+//! found, and, when the declarations are right, the index of the program: what each name means
+//! and the type of each expression. What is shown comes from there, and a check whose texts
+//! are no longer the newest shows nothing. The type under the cursor and the place a name is
+//! defined are answered from the index. When a file has changed since its index was made (the
+//! newest check has none, its declarations being wrong), a place is carried over the change:
+//! what lies before or after the stretch that changed is answered as it was found, and a name
+//! that touches the stretch is not answered (choice 2484). A file of a package in the cache is no program, whoever opens it, and
 //! nothing is shown in it.
 
 use std::collections::{HashMap, HashSet};
@@ -30,9 +35,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::diag::{Diag, Span};
+use crate::index::{Index, Origin, Symbol, Target};
 use crate::json::{self, Json};
 use crate::source::Sources;
-use crate::text::Lines;
+use crate::text::{Lines, Shift};
 
 /// How long the text must stay as it is before it is checked.
 const QUIET: Duration = Duration::from_millis(300);
@@ -80,6 +86,9 @@ pub struct Analysis {
     pub wrong: Vec<Diag>,
     /// With nothing wrong, the `use` lines that bring no name (choice 2256).
     pub unused_uses: Vec<Span>,
+    /// What each name means and the type of each expression; `None` when a declaration or the
+    /// syntax is wrong, since the reading stops there.
+    pub index: Option<Index>,
     /// The files open in the editor that belong to the program.
     open: Vec<PathBuf>,
 }
@@ -143,6 +152,9 @@ struct State {
     generation: u64,
     /// The last check of each program that has a file open, by its root.
     latest: HashMap<PathBuf, Arc<Analysis>>,
+    /// The last check of each of them that has an index: the same one, unless the newest
+    /// stopped at a declaration.
+    indexed: HashMap<PathBuf, Arc<Analysis>>,
     /// The requests the worker has not answered yet, and those of them the editor took back.
     waiting: HashSet<String>,
     cancelled: HashSet<String>,
@@ -298,7 +310,7 @@ pub fn serve(mut input: impl BufRead, output: impl Write + Send + 'static) -> i3
             }
             // What is answered from a check goes to the worker, which checks first if a change
             // waits: the fixes are those of the text the editor has now.
-            "textDocument/codeAction" if is_request => {
+            "textDocument/codeAction" | "textDocument/hover" | "textDocument/definition" | "textDocument/typeDefinition" if is_request => {
                 let about = params.get("textDocument").get("uri").as_str().and_then(uri_to_path);
                 let mut locked = lock(&state);
                 let about = about.map(|path| {
@@ -386,6 +398,11 @@ fn answer(state: &Arc<Mutex<State>>, out: &Out, ask: Ask) {
         (true, _, _) => error_reply(ask.id, -32800, "the request was taken back"),
         (false, true, _) => error_reply(ask.id, -32801, "the text has changed since this was asked"),
         (false, false, "textDocument/codeAction") => reply(ask.id, code_actions(state, &ask.params)),
+        // A mistake in what answers must not end the worker: such a request has no answer.
+        (false, false, "textDocument/hover" | "textDocument/definition" | "textDocument/typeDefinition") => {
+            let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| at_cursor(state, &ask.method, &ask.params)));
+            reply(ask.id, found.ok().flatten().unwrap_or(Json::Null))
+        }
         (false, false, method) => error_reply(ask.id, -32601, &format!("`{method}` is not served")),
     };
     send(out, &message);
@@ -414,6 +431,9 @@ fn capabilities() -> Json {
                 ("codeActionProvider", Json::obj(vec![("codeActionKinds", Json::Arr(vec![Json::str("quickfix")]))])),
                 ("documentFormattingProvider", Json::Bool(true)),
                 ("documentRangeFormattingProvider", Json::Bool(true)),
+                ("hoverProvider", Json::Bool(true)),
+                ("definitionProvider", Json::Bool(true)),
+                ("typeDefinitionProvider", Json::Bool(true)),
             ]),
         ),
         ("serverInfo", Json::obj(vec![("name", Json::str("sg")), ("version", Json::str(env!("CARGO_PKG_VERSION")))])),
@@ -579,7 +599,7 @@ fn stopped() -> Diag {
 
 /// Checks a program that was read, and keeps what was found.
 fn examined(program: Read, open: &Opened) -> Analysis {
-    let mut analysis = Analysis { root: program.root, generation: open.generation, inputs: Vec::new(), sources: None, wrong: Vec::new(), unused_uses: Vec::new(), open: program.open };
+    let mut analysis = Analysis { root: program.root, generation: open.generation, inputs: Vec::new(), sources: None, wrong: Vec::new(), unused_uses: Vec::new(), index: None, open: program.open };
     let version = |path: &Path| open.marks.get(path).map(|mark| mark.version);
     match program.sources {
         None => analysis.wrong.push(stopped()),
@@ -588,8 +608,11 @@ fn examined(program: Read, open: &Opened) -> Analysis {
             analysis.inputs = sources.files.iter().filter(|file| !file.path.starts_with("<built-in>")).map(|file| Input { path: PathBuf::from(&file.path), version: version(Path::new(&file.path)) }).collect();
             // A mistake in the checker must not end the thread that checks, which would leave
             // what it showed last for ever (1596).
-            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::examine(&sources, |_, _| ()))) {
-                Ok(found) => (analysis.wrong, analysis.unused_uses) = (found.wrong, found.unused_uses),
+            // The index is built there too, while the checked tree is at hand; a mistake in
+            // building it leaves the check with no index, and what is wrong is shown all the same.
+            let indexed = |prog: &crate::ast::Program, decls: &crate::check::Decls| std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| Index::build(prog, decls, &sources, &open.cache))).ok();
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::examine(&sources, indexed))) {
+                Ok(found) => (analysis.wrong, analysis.unused_uses, analysis.index) = (found.wrong, found.unused_uses, found.seen.flatten()),
                 Err(_) => analysis.wrong.push(stopped()),
             }
             analysis.sources = Some(sources);
@@ -652,8 +675,13 @@ fn publish(state: &Arc<Mutex<State>>, out: &Out, open: &Opened, analyses: Vec<An
     let mut state = lock(state);
     // The newest check of each program with a file open is kept, whatever is shown of it.
     state.latest.retain(|root, _| analyses.iter().any(|analysis| analysis.root == *root));
+    state.indexed.retain(|root, _| analyses.iter().any(|analysis| analysis.root == *root));
     for analysis in analyses {
-        state.latest.insert(analysis.root.clone(), Arc::new(analysis));
+        let analysis = Arc::new(analysis);
+        if analysis.index.is_some() {
+            state.indexed.insert(analysis.root.clone(), analysis.clone());
+        }
+        state.latest.insert(analysis.root.clone(), analysis);
     }
     let now = |doc: &Doc| Mark { uri: doc.uri.clone(), version: doc.version, revision: doc.revision };
     if state.docs.len() != open.marks.len() || state.docs.iter().any(|(path, doc)| open.marks.get(path) != Some(&now(doc))) {
@@ -775,6 +803,110 @@ fn diagnostic_of(diag: &Diag, places: &Places) -> (String, Json, Option<Fixable>
         Fixable { range, diagnostic: diagnostic.clone(), title, edit: Json::obj(vec![("changes", Json::obj(vec![(edit_uri.as_str(), Json::Arr(vec![edit]))]))]) }
     });
     (uri, diagnostic, fix)
+}
+
+/// A file of a check that has an index, as a request about a place in it sees it.
+struct Seen<'a> {
+    sources: &'a Sources,
+    /// The text of the file the index was made of.
+    indexed: &'a str,
+    /// How its places lie in the text the editor holds now (the same text, for a file that is
+    /// not open or has not changed).
+    shift: Shift,
+}
+
+impl<'a> Seen<'a> {
+    /// The text of a file of the program as it was checked.
+    fn text_of(&self, file: usize) -> &'a str {
+        let read = &self.sources.files[file];
+        &self.sources.text[read.start..read.end]
+    }
+
+    /// Where a span of a file of the program is now, as the protocol tells a place: the URI of
+    /// the file and the range. `None` when the file has no place on the disk, or when the span
+    /// touches what has changed in it since.
+    fn location(&self, state: &State, file: usize, span: Span) -> Option<Json> {
+        let read = &self.sources.files[file];
+        if read.path.starts_with("<built-in>") {
+            return None;
+        }
+        let path = Path::new(&read.path);
+        let checked = self.text_of(file);
+        let (uri, range) = match state.docs.get(path) {
+            Some(doc) => {
+                let span = Shift::between(checked, &doc.text).span_to_new(span)?;
+                (doc.uri.clone(), Lines::of(&doc.text).range(&doc.text, span))
+            }
+            None => (path_to_uri(path), Lines::of(checked).range(checked, span)),
+        };
+        Some(Json::obj(vec![("uri", Json::str(uri)), ("range", range_json(range))]))
+    }
+}
+
+/// The answer to a request about the place of the cursor: the type under it
+/// (`textDocument/hover`), where the name under it is declared (`textDocument/definition`), or
+/// where the type of what is under it is declared (`textDocument/typeDefinition`). `None`: the
+/// request has no answer, which the editor is told as `null`.
+fn at_cursor(state: &Arc<Mutex<State>>, method: &str, params: &Json) -> Option<Json> {
+    let path = params.get("textDocument").get("uri").as_str().and_then(uri_to_path)?;
+    let position = params.get("position");
+    let (line, column) = (position.get("line").as_u64()?, position.get("character").as_u64()?);
+    let state = lock(state);
+    // The newest check that has an index and read the file.
+    let analysis = state.indexed.values().filter(|analysis| analysis.sources.as_ref().is_some_and(|sources| sources.files.iter().any(|read| Path::new(&read.path) == path))).max_by_key(|analysis| analysis.generation)?.clone();
+    let (index, sources) = (analysis.index.as_ref()?, analysis.sources.as_ref()?);
+    let file = sources.files.iter().position(|read| Path::new(&read.path) == path)?;
+    let indexed = &sources.text[sources.files[file].start..sources.files[file].end];
+    let now = state.docs.get(&path).map_or(indexed, |doc| doc.text.as_str());
+    let seen = Seen { sources, indexed, shift: Shift::between(indexed, now) };
+    let lines = Lines::of(now);
+    // The place in the text the index was made of; none inside what has changed since.
+    let at = seen.shift.to_old(lines.offset(now, line, column))?;
+    // A name whose text has not changed, and neither has the byte on each side of it.
+    let named = index.ref_at(file, at).filter(|named| seen.shift.span_to_new(named.span).is_some());
+    match method {
+        "textDocument/hover" => {
+            let (span, shown) = match named {
+                Some(named) => match &named.target {
+                    Target::Symbol(id) => (named.span, index.symbols[*id].shown.clone()),
+                    Target::Module(module) => (named.span, format!("module {module}")),
+                    Target::Language(full) => (named.span, full.replace("std.", "")),
+                },
+                // No name: the smallest expression the cursor is in, when it is on a letter of it.
+                None => {
+                    let (span, ty) = index.type_at(file, at).filter(|_| seen.indexed.get(at..).and_then(|rest| rest.chars().next()).is_some_and(|c| !c.is_whitespace()))?;
+                    (*span, ty.to_string().replace("std.", ""))
+                }
+            };
+            let span = seen.shift.span_to_new(span)?;
+            let contents = Json::obj(vec![("kind", Json::str("markdown")), ("value", Json::str(format!("```sg\n{shown}\n```")))]);
+            Some(Json::obj(vec![("contents", contents), ("range", range_json(lines.range(now, span)))]))
+        }
+        "textDocument/definition" => {
+            let symbol = index.symbol(&named?.target)?;
+            defined(&state, &seen, symbol)
+        }
+        "textDocument/typeDefinition" => {
+            // The type of the name under the cursor, by the alias it is written with if it is;
+            // or of the smallest expression there.
+            let of_name = named.and_then(|named| index.symbol(&named.target)).and_then(|symbol| {
+                let alias = index.written_alias(symbol, seen.text_of(symbol.file));
+                alias.or_else(|| symbol.ty.as_ref().and_then(|ty| index.type_symbol(ty)))
+            });
+            let found = of_name.or_else(|| index.type_at(file, at).and_then(|(_, ty)| index.type_symbol(ty)))?;
+            defined(&state, &seen, &index.symbols[found])
+        }
+        _ => None,
+    }
+}
+
+/// Where a symbol is declared, for the editor to go to. The language's own module has no file
+/// on the disk to go to.
+fn defined(state: &State, seen: &Seen, symbol: &Symbol) -> Option<Json> {
+    if symbol.origin == Origin::Std {
+        return None;
+    }
+    seen.location(state, symbol.file, symbol.name_span)
 }
 
 /// The fixes of the file whose diagnostics lie on the lines the editor asks about.

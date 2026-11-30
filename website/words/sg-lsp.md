@@ -1,7 +1,7 @@
 ---
 name: sg lsp
 kind: command
-summary: The language server an editor starts: the mistakes of a program as you type, fixes applied with one click, and the file laid out as sg fmt lays it out.
+summary: The language server an editor starts: the mistakes of a program as you type, fixes applied with one click, what the name under the cursor is and where it is declared, and the file laid out as sg fmt lays it out.
 see: sg, sg help, sg fmt, sg emit-c, sg test, use
 learn: ../docs/learn/book/14-building.md#the-editor
 ---
@@ -48,8 +48,24 @@ conversion, `(int)seats`; `.clone()` of a text that is only borrowed; `_ = ` bef
 and a missing `use`. The fixes are those of the text the editor holds: asked for while a change waits to be
 checked, the server checks first and then answers. A request the editor takes back (`$/cancelRequest`) before
 the server reaches it gets the error `-32800`, and one whose text has changed since it was asked gets `-32801`;
-an editor asks again by itself. There is no hover, no going to a definition and no completion: such a request
-gets the error `-32601` and its name.
+an editor asks again by itself.
+
+With the cursor on a name, the editor can ask what it is, and the server answers with the line of SG that tells
+of it: `int half(int value)` for a function, `read string name` for a parameter, `Shape.Circle(int radius)`
+for a variant, `alias Count = int`, `const int Limit`, `module tools`. Where the cursor is on no name, the answer
+is the type of the smallest expression there. It can ask where the name is declared, and gets the place of the
+name in its file: a file of the program, open or not, a file of a module, or a file of a package, in its folder
+or in the cache. And it can ask where the type of what is under the cursor is declared: the struct or the enum of
+a variable, of `this`, of an expression; the alias, when the variable was declared with one. A number, a text
+and the other types of the language have no place to go to, and neither has a name the language's own module
+declares, yet; such a request is answered with `null`.
+
+These are answered from the last check, so they are there while a function has a mistake: each body is read as
+far as its first, and what stands before it is known. While the syntax or a declaration is wrong, the check
+tells of that and learns nothing more; a name is then answered from the last check that did, at the place it
+has now, where its text and the letter on each side of it are as they were, and not answered where it touches
+what has changed. There is no completion and no renaming yet: such a request gets the error `-32601` and its
+name.
 
 The editor can ask for a file to be laid out, the whole of it or the lines picked, and the server answers with
 what `sg fmt` would write, with the settings of the `sg.format` above the file: an edit for each run of lines
@@ -67,8 +83,9 @@ shown in it. What is wrong in such a file, as `unsafe` the program does not allo
 program's file, with the place in the package as a link.
 
 It says it counts the columns of a line in UTF-16, as the protocol does by default; that each change sends the
-whole text; that it wants to know when a file is opened, closed and saved; that it gives quick fixes; and that
-it lays out a file and lines of one. A
+whole text; that it wants to know when a file is opened, closed and saved; that it gives quick fixes; that
+it lays out a file and lines of one; and that it tells what a name is, where it is declared and where its type
+is. A
 header line takes at most 8 KB and a message at most 64 MB; a `Content-Length` past that, or one too long for a
 number, is told as a message too large. The exit code is 0 when the editor asked to
 `shutdown` and then to `exit`, and 1 when the input ends before that or a message cannot be read, which is
@@ -142,7 +159,7 @@ $ cd talk
 $ sh frame.sh session.txt | sg lsp > replies.txt; echo $?
 0
 $ grep -o '"capabilities":{[^}]*{[^}]*}[^}]*{[^}]*}[^}]*}' replies.txt
-"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1,"save":true},"codeActionProvider":{"codeActionKinds":["quickfix"]},"documentFormattingProvider":true,"documentRangeFormattingProvider":true}
+"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1,"save":true},"codeActionProvider":{"codeActionKinds":["quickfix"]},"documentFormattingProvider":true,"documentRangeFormattingProvider":true,"hoverProvider":true,"definitionProvider":true,"typeDefinitionProvider":true}
 $ tr -d '\r' < replies.txt | sed 's/Content-Length: [0-9]*$//' | grep . | grep -v '"id":1,'
 {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///home/ada/seats/main.sg","diagnostics":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"severity":1,"source":"sg","message":"expected `int`, found `long`\nhint: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build"}]}}
 {"jsonrpc":"2.0","id":2,"result":[{"title":"sg: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build","kind":"quickfix","diagnostics":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"severity":1,"source":"sg","message":"expected `int`, found `long`\nhint: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build"}],"isPreferred":true,"edit":{"changes":{"file:///home/ada/seats/main.sg":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"newText":"(int)seats"}]}}}]}
@@ -164,10 +181,44 @@ after the request lets its reply come before the change: a request about a text 
 refused, with `-32801`.) After `shutdown`
 and `exit` the server ends with 0.
 
+### What the name under the cursor is
+
+```text title="talk/look.txt"
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg","languageId":"sg","version":1,"text":"int half(int value) {\n    return value / 2\n}\n\nvoid main() {\n    int seats = 120\n    print(half(seats))\n}\n"}}}
+
+{"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"},"position":{"line":6,"character":11}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"},"position":{"line":6,"character":11}}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"},"position":{"line":6,"character":16}}}
+{"jsonrpc":"2.0","id":5,"method":"textDocument/typeDefinition","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"},"position":{"line":6,"character":16}}}
+
+{"jsonrpc":"2.0","id":6,"method":"shutdown"}
+{"jsonrpc":"2.0","method":"exit"}
+```
+
+```text
+$ cd talk
+$ sh frame.sh look.txt | sg lsp | tr -d '\r' | sed 's/Content-Length: [0-9]*$//' | grep . | grep -v '"id":1,'
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///home/ada/seats/main.sg","diagnostics":[]}}
+{"jsonrpc":"2.0","id":2,"result":{"contents":{"kind":"markdown","value":"```sg\nint half(int value)\n```"},"range":{"start":{"line":6,"character":10},"end":{"line":6,"character":14}}}}
+{"jsonrpc":"2.0","id":3,"result":{"uri":"file:///home/ada/seats/main.sg","range":{"start":{"line":0,"character":4},"end":{"line":0,"character":8}}}}
+{"jsonrpc":"2.0","id":4,"result":{"contents":{"kind":"markdown","value":"```sg\nint seats\n```"},"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}}}}
+{"jsonrpc":"2.0","id":5,"result":null}
+{"jsonrpc":"2.0","id":6,"result":null}
+```
+
+The program is right, so the first reply is an empty list of diagnostics. The cursor is then put on the seventh
+line, `print(half(seats))`, at column 11, inside `half`. Asked what is there (`hover`), the server answers with
+the head of the function in a block of SG, and with the range of the name, columns 10 to 14, which the editor
+marks. Asked where it is declared (`definition`), it answers with the file and the place of the name `half` on
+the first line. At column 16 the cursor is on `seats`, a variable of `int`: the editor shows `int seats`. Asked
+where the type of `seats` is declared (`typeDefinition`), the server answers `null`: `int` is the language's
+own, and has no file to go to.
+
 ### What it does not serve
 
 ```text title="talk/ask.txt"
-{"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"},"position":{"line":6,"character":15}}}
+{"jsonrpc":"2.0","id":1,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"},"position":{"line":6,"character":15},"newName":"places"}}
 {"jsonrpc":"2.0","id":2,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"},"position":{"line":6,"character":15}}}
 {"jsonrpc":"2.0","method":"$/setTrace","params":{"value":"off"}}
 this is not JSON
@@ -178,7 +229,7 @@ this is not JSON
 ```text
 $ cd talk
 $ sh frame.sh ask.txt | sg lsp | tr -d '\r' | sed 's/Content-Length: [0-9]*$//' | grep .
-{"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"`textDocument/hover` is not served"}}
+{"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"`textDocument/rename` is not served"}}
 {"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"`textDocument/completion` is not served"}}
 {"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"the message is not JSON"}}
 {"jsonrpc":"2.0","id":3,"result":null}

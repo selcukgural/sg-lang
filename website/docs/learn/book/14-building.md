@@ -245,7 +245,9 @@ The settings, and what each does, are on its page: `sg help sg-fmt`, or `sg fmt 
 `sg lsp` is the language server an editor starts. As you type, it shows what is wrong in the program the file
 belongs to, the first mistake of each function, method and test, each with its notes, its hint and a link to the
 second place it names, and reads what the editor has not saved. A program of a folder is checked with every
-module of the folder, also one that nothing uses yet. Some hints are fixes applied with one click: a conversion `(int)x`, `.clone()` of a text that is only
+module of the folder, also one that nothing uses yet. With the cursor on a name the editor shows what it is, as
+the line that declares it (`int half(int value)`), and goes to where it is declared, in the file, in a module or
+in a package, or to where the type of a value is. Some hints are fixes applied with one click: a conversion `(int)x`, `.clone()` of a text that is only
 borrowed, `_ = ` before a value dropped on purpose, and a missing `use`. Asked to format a file, or the lines
 picked, it lays them out as `sg fmt` does, with the same `sg.format`, and a name against the naming rule is a
 warning on it. The extension for VS Code
