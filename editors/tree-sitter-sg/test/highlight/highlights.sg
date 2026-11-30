@@ -1,15 +1,19 @@
-// The captures each part of a line takes. A `^` points at the line above it. A parameter is
-// a parameter where it is used too, since `tree-sitter highlight` reads locals.scm.
+// The captures each part of a line takes: `^` points at the line of code above it, and `<-`
+// at the column its comment starts in. A parameter is a parameter where it is used too, since
+// `tree-sitter highlight` reads locals.scm. The file is laid out as `sg fmt` lays it out.
 use shop.stock
 // <- keyword
 //  ^ variable
 
-public struct Point : Copyable {
+public struct Empty : Copyable {}
 // <- keyword
 //     ^ keyword
 //            ^ type
+//                  ^ punctuation.delimiter
 //                    ^ type
 //                             ^ punctuation.bracket
+
+struct Point {
     public readonly int x = 0
     // <- keyword
     //     ^ keyword
@@ -25,25 +29,21 @@ public struct Point : Copyable {
     //          ^ punctuation.bracket
     //            ^ property
 
-    int sum(read this, int scale) {
+    int sum(read this, int scale) { return this.x * scale }
     // <- type.builtin
     //  ^ function.definition
     //      ^ keyword
     //           ^ variable.special
     //                     ^ variable.parameter
-        return this.x * scale
-        // <- keyword.control
-        //     ^ variable.special
-        //         ^ punctuation.delimiter
-        //          ^ property
-        //            ^ operator
-        //              ^ variable.parameter
-    }
+    //                              ^ keyword.control
+    //                                     ^ variable.special
+    //                                         ^ punctuation.delimiter
+    //                                          ^ property
+    //                                            ^ operator
+    //                                              ^ variable.parameter
 }
 
 enum Shape {
-// <- keyword
-//   ^ type
     Empty
     // <- type
     Circle(int radius)
@@ -52,6 +52,10 @@ enum Shape {
     //         ^ property
 }
 
+enum Colour { Red }
+// <- keyword
+//   ^ type
+//            ^ type
 const int BlockSize = 4096
 // <- keyword
 //        ^ type
@@ -60,25 +64,16 @@ alias Scores = List<int>
 // <- keyword
 //    ^ type
 //             ^ type
-
-extern "z" {
+extern "z" { int compress(raw byte dest, ...) }
 // <- keyword
 //     ^ string
-    int compress(raw byte dest, ...)
-    //  ^ function.definition
-    //           ^ keyword
-    //               ^ type.builtin
-    //                    ^ variable.parameter
-    //                          ^ operator
-}
+//               ^ function.definition
+//                        ^ keyword
+//                            ^ type.builtin
+//                                 ^ variable.parameter
+//                                       ^ operator
 
-async Result<int, IoError> load(read string path) {
-// <- keyword
-//    ^ type
-//                ^ type
-//                         ^ function.definition
-//                                   ^ type.builtin
-//                                          ^ variable.parameter
+async Result<int, IoError> load(read string path, Shape shape) {
     var text = try await File.readText(path)
     // <- keyword
     //  ^ variable
@@ -99,6 +94,7 @@ async Result<int, IoError> load(read string path) {
     //           ^ punctuation.special
     //            ^ variable
     //                  ^ number
+    //                   ^ string.special
     //                    ^ string.special
     //                      ^ punctuation.special
     //                       ^ string
@@ -114,47 +110,40 @@ async Result<int, IoError> load(read string path) {
     //         ^ constant.builtin
     var yes = true
     //        ^ boolean
-    outer: for i in 0..count {
+    outer: for i in 0..count { if i < 3 && text is not null { continue outer } }
     // <- label
     //     ^ keyword.control
     //         ^ variable
     //           ^ keyword.control
     //               ^ operator
-        if i < 3 && text is not null {
-        // <- keyword.control
-        //   ^ operator
-        //       ^ operator
-        //               ^ keyword.control
-        //                  ^ keyword.control
-        //                      ^ constant.builtin
-            continue outer
-            // <- keyword.control
-            //       ^ label
-        }
-    }
-    var area = match shape {
+    //                         ^ keyword.control
+    //                              ^ operator
+    //                                  ^ operator
+    //                                          ^ keyword.control
+    //                                             ^ keyword.control
+    //                                                 ^ constant.builtin
+    //                                                        ^ keyword.control
+    //                                                                 ^ label
+    var area = match shape { Circle(r) when r > 0 => 3 * r * r }
     //         ^ keyword.control
-    //               ^ variable
-        Circle(r) when r > 0 => 3 * r * r
-        // <- type
-        //     ^ variable
-        //        ^ keyword.control
-        //                   ^ operator
-        _ => 0
-        // <- variable.special
-    }
-    lock total as c {
+    //               ^ variable.parameter
+    //                       ^ type
+    //                              ^ variable
+    //                                 ^ keyword.control
+    //                                        ^ operator
+    //                                            ^ operator
+    var zero = match shape { _ => 0 }
+    //                       ^ variable.special
+    lock total as c { c += print(area) }
     // <- keyword.control
     //         ^ keyword.control
     //            ^ variable
-        c += print(area)
-        //^ operator
-        //   ^ function
-    }
-    assert(count > 0) // a word of the language
+    //                  ^ operator
+    //                     ^ function
+    assert(count > 0)  // a word of the language
     // <- keyword
     //           ^ operator
-    //                ^ comment
+    //                 ^ comment
     var copy = new shared Point { x = 1 }
     //         ^ keyword
     //             ^ keyword
@@ -165,5 +154,6 @@ async Result<int, IoError> load(read string path) {
     //                ^ variable
     //                   ^ operator
     return Ok(count)
+    // <- keyword.control
     //     ^ type
 }

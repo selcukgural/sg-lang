@@ -21,7 +21,7 @@ every `.sg` file of the repository that the compiler parses must parse here too.
 | `queries/indents.scm`, `queries/brackets.scm`, `queries/outline.scm` | Indentation, bracket pairs and the outline, in the form Zed reads |
 | `queries/locals.scm` | Where a name is declared and used, for `tree-sitter highlight` and the editors that read it |
 | `test/corpus/*.txt` | A piece of SG and the tree it must give, for every form of the language |
-| `test/highlight/highlights.sg` | Lines of SG and the capture each part takes |
+| `test/highlight/highlights.sg` | Lines of SG and the capture each part takes. A `.sg` file of the repository like any other, so it is kept as `sg fmt` lays it out: a comment stands at the indentation of the code around it, which is why a line that opens a block takes no comments there |
 | `check-corpus.js` | The check against the compiler |
 | `verify-cli.js`, `cli-checksums.json` | The check that the `tree-sitter` program is the pinned one |
 
