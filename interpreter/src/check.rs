@@ -1007,7 +1007,7 @@ fn func_sig(func: &Func, names: &Names, owner: Option<&str>) -> Res<FuncSig> {
 
 /// What the declarations of a program say, found before any body is checked: the names, what
 /// each type holds and promises after `:`, the signatures, and the consts with what they hold.
-struct Decls {
+pub struct Decls {
     names: Names,
     copyable: HashSet<String>,
     formattable: HashSet<String>,
@@ -1026,10 +1026,23 @@ struct Decls {
 /// file: a mistake in what is declared alone, as it stops the reading there, or else every
 /// mistake that stands by itself, at most one of each body (choice 2477).
 pub fn check(prog: &mut Program, src: &str, tests: bool) -> Result<(), Diags> {
-    let decls = declare(prog, src, tests)?;
-    match bodies(prog, &decls, src, tests) {
-        found if found.is_empty() => Ok(()),
-        found => Err(Diags(found)),
+    check_then(prog, src, tests, |_, _| ()).0
+}
+
+/// The same check, with what it knows shown to `then` before it is let go: the tree as the
+/// bodies left it, each read as far as its first mistake, and what the declarations say. The
+/// language server builds what it answers from there. `then` is not called when a declaration
+/// is wrong: the reading stopped before anything was known.
+pub fn check_then<T>(prog: &mut Program, src: &str, tests: bool, then: impl FnOnce(&Program, &Decls) -> T) -> (Result<(), Diags>, Option<T>) {
+    let decls = match declare(prog, src, tests) {
+        Ok(decls) => decls,
+        Err(wrong) => return (Err(wrong.into()), None),
+    };
+    let found = bodies(prog, &decls, src, tests);
+    let seen = then(prog, &decls);
+    match found.is_empty() {
+        true => (Ok(()), Some(seen)),
+        false => (Err(Diags(found)), Some(seen)),
     }
 }
 

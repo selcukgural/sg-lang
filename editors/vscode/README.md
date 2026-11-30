@@ -22,7 +22,9 @@ types (types, variants and consts are written so).
 
 The extension starts `sg lsp`, the language server built into `sg`. A file is checked as part of
 the program `sg` would read it in (the nearest folder above it with a `main.sg`, or the file
-alone), with what the editor holds and has not saved, 300 ms after the last change. The first
+alone), with what the editor holds and has not saved, 300 ms after the last change. A program of
+a folder is read with every module of the folder, also one no file names yet, and with the tests
+of each file. The first
 mistake of each function, method and `test` block is shown, each with its notes and its hint, in
 every file of the program; what follows a mistake in the same body is shown once that one is put
 right, and a mistake in the syntax or in a declaration is shown alone. A second place an error

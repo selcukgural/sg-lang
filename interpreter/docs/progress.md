@@ -754,6 +754,8 @@ would be; `--check` fails for it and the editor warns (2470-2475). The parser's 
 A check tells the first mistake of every function, method and test at once, in the editor and on the command line,
 where it stopped at the first of the program (2477, 2478): the first step of the language server of 2433.
 A tree-sitter grammar of SG stands in `editors/tree-sitter-sg`, for the editors that colour by one, held to the compiler by every `.sg` file it parses and by every word that is also a name (2498-2500); no editor loads it yet, and the extension for Zed is next.
+The second is what its requests stand on: places as an editor counts them, a picture of each check, a worker that
+checks before it answers, and every module of a program's folder read (2481, 2486).
 The mended documents and the type under the cursor in the editor follow; `embed`, `Memory.offsetOf` and `(a..b).reversed()` stay (2436 withdrawn).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night, and the time clang
