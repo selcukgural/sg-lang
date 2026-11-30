@@ -1,0 +1,495 @@
+================================================================================
+A line that starts with a dot goes on with the line before it
+================================================================================
+
+void main() {
+    var total = items
+        .filter(isEven)
+        .map(double)
+        .sum()
+    builder
+        .add(1)
+        .add(2)
+    var next = 1
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (variable_declaration
+        name: (identifier)
+        value: (call_expression
+          function: (member_expression
+            object: (call_expression
+              function: (member_expression
+                object: (call_expression
+                  function: (member_expression
+                    object: (identifier)
+                    property: (field_identifier))
+                  arguments: (argument_list
+                    (identifier)))
+                property: (field_identifier))
+              arguments: (argument_list
+                (primitive_type)))
+            property: (field_identifier))
+          arguments: (argument_list)))
+      (call_expression
+        function: (member_expression
+          object: (call_expression
+            function: (member_expression
+              object: (identifier)
+              property: (field_identifier))
+            arguments: (argument_list
+              (integer_literal)))
+          property: (field_identifier))
+        arguments: (argument_list
+          (integer_literal)))
+      (variable_declaration
+        name: (identifier)
+        value: (integer_literal)))))
+
+================================================================================
+Comments and empty lines before the dot
+================================================================================
+
+void main() {
+    var total = items
+        // the even ones
+
+        .filter(isEven) // kept
+        // and their sum
+        .sum()
+    done()
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (variable_declaration
+        name: (identifier)
+        value: (call_expression
+          function: (member_expression
+            object: (call_expression
+              function: (member_expression
+                object: (identifier)
+                (comment)
+                property: (field_identifier))
+              arguments: (argument_list
+                (identifier)))
+            (comment)
+            (comment)
+            property: (field_identifier))
+          arguments: (argument_list)))
+      (call_expression
+        function: (identifier)
+        arguments: (argument_list)))))
+
+================================================================================
+A line that ends with an operator, a comma or an opening bracket goes on
+================================================================================
+
+void main() {
+    var a = b +
+        c *
+        d
+    var e = f &&
+        g ||
+        h
+    var i =
+        j
+    var k = l ?
+        m :
+        n
+    var o = p ??
+        q
+    var r = s.
+        t
+    call(a,
+        b,
+        c)
+    x =
+        y
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (variable_declaration
+        name: (identifier)
+        value: (binary_expression
+          left: (identifier)
+          right: (binary_expression
+            left: (identifier)
+            right: (identifier))))
+      (variable_declaration
+        name: (identifier)
+        value: (binary_expression
+          left: (binary_expression
+            left: (identifier)
+            right: (identifier))
+          right: (identifier)))
+      (variable_declaration
+        name: (identifier)
+        value: (identifier))
+      (variable_declaration
+        name: (identifier)
+        value: (conditional_expression
+          condition: (identifier)
+          consequence: (identifier)
+          alternative: (identifier)))
+      (variable_declaration
+        name: (identifier)
+        value: (coalesce_expression
+          left: (identifier)
+          right: (identifier)))
+      (variable_declaration
+        name: (identifier)
+        value: (member_expression
+          object: (identifier)
+          property: (field_identifier)))
+      (call_expression
+        function: (identifier)
+        arguments: (argument_list
+          (identifier)
+          (identifier)
+          (identifier)))
+      (assignment_statement
+        left: (identifier)
+        right: (identifier)))))
+
+================================================================================
+Line ends do not count between ( and ), nor between [ and ]
+================================================================================
+
+void main() {
+    var a = f(
+        1,
+        2
+    )
+    var b = (
+        c
+        + d
+    )
+    var e = xs[
+        0
+    ]
+    var g = f(a
+        , b)
+    if (a
+        && b) {
+    }
+}
+
+int f(
+    int a,
+    int b
+) {
+    return a
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (variable_declaration
+        name: (identifier)
+        value: (call_expression
+          function: (identifier)
+          arguments: (argument_list
+            (integer_literal)
+            (integer_literal))))
+      (variable_declaration
+        name: (identifier)
+        value: (parenthesized_expression
+          (binary_expression
+            left: (identifier)
+            right: (identifier))))
+      (variable_declaration
+        name: (identifier)
+        value: (index_expression
+          object: (identifier)
+          index: (integer_literal)))
+      (variable_declaration
+        name: (identifier)
+        value: (call_expression
+          function: (identifier)
+          arguments: (argument_list
+            (identifier)
+            (identifier))))
+      (if_statement
+        condition: (parenthesized_expression
+          (binary_expression
+            left: (identifier)
+            right: (identifier)))
+        consequence: (block))))
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list
+      (parameter
+        type: (primitive_type)
+        name: (identifier))
+      (parameter
+        type: (primitive_type)
+        name: (identifier)))
+    body: (block
+      (return_statement
+        (identifier)))))
+
+================================================================================
+Line ends count again in braces inside brackets
+================================================================================
+
+void main() {
+    var a = f(match x {
+        1 => 2
+        _ => 3
+    })
+    run(Options {
+        name = "x",
+        size = 1
+    }, 2)
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (variable_declaration
+        name: (identifier)
+        value: (call_expression
+          function: (identifier)
+          arguments: (argument_list
+            (match_expression
+              value: (identifier)
+              body: (match_block
+                (match_arm
+                  pattern: (integer_literal)
+                  body: (integer_literal))
+                (match_arm
+                  pattern: (wildcard_pattern)
+                  body: (integer_literal)))))))
+      (call_expression
+        function: (identifier)
+        arguments: (argument_list
+          (struct_expression
+            type: (type_identifier)
+            body: (field_initializer_list
+              (field_initializer
+                name: (field_identifier)
+                value: (string_literal
+                  (string_content)))
+              (field_initializer
+                name: (field_identifier)
+                value: (integer_literal))))
+          (integer_literal))))))
+
+================================================================================
+Fields and items on lines of their own
+================================================================================
+
+void main() {
+    var a = Point {
+        x = 1,
+        y = 2
+    }
+    var b = List<int> {
+        1,
+        2
+    }
+    var c = int[2][2] {
+        {1, 2},
+        {3, 4}
+    }
+    var d = Point {
+        x = 1
+        , y = 2
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (variable_declaration
+        name: (identifier)
+        value: (struct_expression
+          type: (type_identifier)
+          body: (field_initializer_list
+            (field_initializer
+              name: (field_identifier)
+              value: (integer_literal))
+            (field_initializer
+              name: (field_identifier)
+              value: (integer_literal)))))
+      (variable_declaration
+        name: (identifier)
+        value: (collection_expression
+          type: (generic_type
+            type: (type_identifier)
+            type_arguments: (type_arguments
+              (primitive_type)))
+          body: (initializer_list
+            (integer_literal)
+            (integer_literal))))
+      (variable_declaration
+        name: (identifier)
+        value: (array_expression
+          type: (array_type
+            element: (array_type
+              element: (primitive_type)
+              length: (integer_literal))
+            length: (integer_literal))
+          body: (initializer_list
+            (initializer_list
+              (integer_literal)
+              (integer_literal))
+            (initializer_list
+              (integer_literal)
+              (integer_literal)))))
+      (variable_declaration
+        name: (identifier)
+        value: (struct_expression
+          type: (type_identifier)
+          body: (field_initializer_list
+            (field_initializer
+              name: (field_identifier)
+              value: (integer_literal))
+            (field_initializer
+              name: (field_identifier)
+              value: (integer_literal))))))))
+
+================================================================================
+Empty lines, comment lines, and a block on one line
+================================================================================
+
+
+void main() {
+
+    a()
+
+
+    // between
+    b()
+
+}
+
+
+void other() { a() }
+void third() { }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (call_expression
+        function: (identifier)
+        arguments: (argument_list))
+      (comment)
+      (call_expression
+        function: (identifier)
+        arguments: (argument_list))))
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (call_expression
+        function: (identifier)
+        arguments: (argument_list))))
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block)))
+
+================================================================================
+The name of a loop, and its loop on the next line
+================================================================================
+
+void main() {
+    outer:
+    for i in 0..n {
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (labeled_statement
+        label: (label)
+        body: (for_statement
+          variable: (identifier)
+          iterable: (range_expression
+            start: (integer_literal)
+            end: (identifier))
+          body: (block))))))
+
+================================================================================
+An alias that ends in a sign of a type
+================================================================================
+
+alias A = List<int>
+alias B = Node*
+alias C = int?
+void main() {
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (alias_declaration
+    name: (type_identifier)
+    type: (generic_type
+      type: (type_identifier)
+      type_arguments: (type_arguments
+        (primitive_type))))
+  (alias_declaration
+    name: (type_identifier)
+    type: (pointer_type
+      type: (type_identifier)))
+  (alias_declaration
+    name: (type_identifier)
+    type: (nullable_type
+      type: (primitive_type)))
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block)))

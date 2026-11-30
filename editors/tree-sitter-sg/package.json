@@ -1,0 +1,21 @@
+{
+  "name": "tree-sitter-sg",
+  "version": "0.0.1",
+  "description": "Tree-sitter grammar for the SG language",
+  "private": true,
+  "license": "(MIT OR Apache-2.0)",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sg-language/sg-lang",
+    "directory": "editors/tree-sitter-sg"
+  },
+  "scripts": {
+    "generate": "tree-sitter generate",
+    "test": "tree-sitter test",
+    "check-corpus": "node check-corpus.js",
+    "check": "tree-sitter generate && tree-sitter test && node check-corpus.js"
+  },
+  "devDependencies": {
+    "tree-sitter-cli": "0.27.2"
+  }
+}

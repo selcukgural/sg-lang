@@ -1,0 +1,578 @@
+================================================================================
+The types of the language and of the program
+================================================================================
+
+void f(int a, string b, Point c, billing.Line d, shop.stock.Item e) {
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list
+      (parameter
+        type: (primitive_type)
+        name: (identifier))
+      (parameter
+        type: (primitive_type)
+        name: (identifier))
+      (parameter
+        type: (type_identifier)
+        name: (identifier))
+      (parameter
+        type: (scoped_type_identifier
+          module: (identifier)
+          name: (type_identifier))
+        name: (identifier))
+      (parameter
+        type: (scoped_type_identifier
+          module: (identifier)
+          module: (identifier)
+          name: (type_identifier))
+        name: (identifier)))
+    body: (block)))
+
+================================================================================
+Nullable, pointer, slice and array
+================================================================================
+
+void f(int? a, Node* b, read int[] c, int[8] d, byte[BlockSize] e, byte[Limits.Max] g, Node*? h, int?[4] i) {
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list
+      (parameter
+        type: (nullable_type
+          type: (primitive_type))
+        name: (identifier))
+      (parameter
+        type: (pointer_type
+          type: (type_identifier))
+        name: (identifier))
+      (parameter
+        type: (reference_type
+          type: (slice_type
+            element: (primitive_type)))
+        name: (identifier))
+      (parameter
+        type: (array_type
+          element: (primitive_type)
+          length: (integer_literal))
+        name: (identifier))
+      (parameter
+        type: (array_type
+          element: (primitive_type)
+          length: (identifier))
+        name: (identifier))
+      (parameter
+        type: (array_type
+          element: (primitive_type)
+          length: (scoped_identifier
+            (identifier)
+            (identifier)))
+        name: (identifier))
+      (parameter
+        type: (nullable_type
+          type: (pointer_type
+            type: (type_identifier)))
+        name: (identifier))
+      (parameter
+        type: (array_type
+          element: (nullable_type
+            type: (primitive_type))
+          length: (integer_literal))
+        name: (identifier)))
+    body: (block)))
+
+================================================================================
+An array of arrays: each count is written after what it counts
+================================================================================
+
+void f(int[3][4] grid, read int[][] rows, float[Rows][Cols] cells) {
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list
+      (parameter
+        type: (array_type
+          element: (array_type
+            element: (primitive_type)
+            length: (integer_literal))
+          length: (integer_literal))
+        name: (identifier))
+      (parameter
+        type: (reference_type
+          type: (slice_type
+            element: (slice_type
+              element: (primitive_type))))
+        name: (identifier))
+      (parameter
+        type: (array_type
+          element: (array_type
+            element: (primitive_type)
+            length: (identifier))
+          length: (identifier))
+        name: (identifier)))
+    body: (block)))
+
+================================================================================
+Generic types, and two `>` that close two of them
+================================================================================
+
+void f(List<int> a, HashMap<string, List<int>> b, Result<List<List<int>>, IoError> c, Func<int, int> d, std.List<int> e, List<read string> g, List<int?>? h) {
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list
+      (parameter
+        type: (generic_type
+          type: (type_identifier)
+          type_arguments: (type_arguments
+            (primitive_type)))
+        name: (identifier))
+      (parameter
+        type: (generic_type
+          type: (type_identifier)
+          type_arguments: (type_arguments
+            (primitive_type)
+            (generic_type
+              type: (type_identifier)
+              type_arguments: (type_arguments
+                (primitive_type)))))
+        name: (identifier))
+      (parameter
+        type: (generic_type
+          type: (type_identifier)
+          type_arguments: (type_arguments
+            (generic_type
+              type: (type_identifier)
+              type_arguments: (type_arguments
+                (generic_type
+                  type: (type_identifier)
+                  type_arguments: (type_arguments
+                    (primitive_type)))))
+            (type_identifier)))
+        name: (identifier))
+      (parameter
+        type: (generic_type
+          type: (type_identifier)
+          type_arguments: (type_arguments
+            (primitive_type)
+            (primitive_type)))
+        name: (identifier))
+      (parameter
+        type: (generic_type
+          type: (scoped_type_identifier
+            module: (identifier)
+            name: (type_identifier))
+          type_arguments: (type_arguments
+            (primitive_type)))
+        name: (identifier))
+      (parameter
+        type: (generic_type
+          type: (type_identifier)
+          type_arguments: (type_arguments
+            (reference_type
+              type: (primitive_type))))
+        name: (identifier))
+      (parameter
+        type: (nullable_type
+          type: (generic_type
+            type: (type_identifier)
+            type_arguments: (type_arguments
+              (nullable_type
+                type: (primitive_type)))))
+        name: (identifier)))
+    body: (block)))
+
+================================================================================
+read and ref
+================================================================================
+
+void f(read string a, ref int b, read List<int> c, ref Point? d) {
+}
+
+ref int slot(ref this) {
+    return ref this.value
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list
+      (parameter
+        type: (reference_type
+          type: (primitive_type))
+        name: (identifier))
+      (parameter
+        type: (reference_type
+          type: (primitive_type))
+        name: (identifier))
+      (parameter
+        type: (reference_type
+          type: (generic_type
+            type: (type_identifier)
+            type_arguments: (type_arguments
+              (primitive_type))))
+        name: (identifier))
+      (parameter
+        type: (reference_type
+          type: (nullable_type
+            type: (type_identifier)))
+        name: (identifier)))
+    body: (block))
+  (function_declaration
+    return_type: (reference_type
+      type: (primitive_type))
+    name: (identifier)
+    parameters: (parameter_list
+      (self_parameter
+        (this)))
+    body: (block
+      (return_statement
+        (borrow_expression
+          value: (member_expression
+            object: (this)
+            property: (field_identifier)))))))
+
+================================================================================
+shared and weak, checked and locked
+================================================================================
+
+void f(shared Node a, weak Node b, shared checked Node c, weak checked Node d, shared locked int e, weak locked Queue g, read shared Node h, shared Node? i) {
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list
+      (parameter
+        type: (shared_type
+          type: (type_identifier))
+        name: (identifier))
+      (parameter
+        type: (weak_type
+          type: (type_identifier))
+        name: (identifier))
+      (parameter
+        type: (shared_type
+          type: (type_identifier))
+        name: (identifier))
+      (parameter
+        type: (weak_type
+          type: (type_identifier))
+        name: (identifier))
+      (parameter
+        type: (shared_type
+          type: (primitive_type))
+        name: (identifier))
+      (parameter
+        type: (weak_type
+          type: (type_identifier))
+        name: (identifier))
+      (parameter
+        type: (reference_type
+          type: (shared_type
+            type: (type_identifier)))
+        name: (identifier))
+      (parameter
+        type: (shared_type
+          type: (nullable_type
+            type: (type_identifier)))
+        name: (identifier)))
+    body: (block)))
+
+================================================================================
+raw, atomic and vector
+================================================================================
+
+void f(raw byte a, raw raw byte b, raw void c, atomic int d, atomic raw Node e, raw atomic int g, shared raw byte h, vector byte[16] i, raw vector float[4] j) {
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list
+      (parameter
+        type: (raw_pointer_type
+          type: (primitive_type))
+        name: (identifier))
+      (parameter
+        type: (raw_pointer_type
+          type: (raw_pointer_type
+            type: (primitive_type)))
+        name: (identifier))
+      (parameter
+        type: (raw_pointer_type
+          type: (primitive_type))
+        name: (identifier))
+      (parameter
+        type: (atomic_type
+          type: (primitive_type))
+        name: (identifier))
+      (parameter
+        type: (atomic_type
+          type: (raw_pointer_type
+            type: (type_identifier)))
+        name: (identifier))
+      (parameter
+        type: (raw_pointer_type
+          type: (atomic_type
+            type: (primitive_type)))
+        name: (identifier))
+      (parameter
+        type: (shared_type
+          type: (raw_pointer_type
+            type: (primitive_type)))
+        name: (identifier))
+      (parameter
+        type: (vector_type
+          type: (array_type
+            element: (primitive_type)
+            length: (integer_literal)))
+        name: (identifier))
+      (parameter
+        type: (raw_pointer_type
+          type: (vector_type
+            type: (array_type
+              element: (primitive_type)
+              length: (integer_literal))))
+        name: (identifier)))
+    body: (block)))
+
+================================================================================
+Types in the body of a function
+================================================================================
+
+void main() {
+    int a = 1
+    int? b = null
+    Node* c = null
+    int[3] d = int[3] { 1, 2, 3 }
+    int[2][3] e = int[2][3] { {1, 2, 3}, {4, 5, 6} }
+    List<int> g = List<int>()
+    HashMap<string, List<int>> h = HashMap<string, List<int>>()
+    billing.Line i = billing.Line { total = 0 }
+    shared Node j = new shared Node { value = 1 }
+    weak Node k = weak j
+    raw byte l = unsafe buffer.pointer()
+    atomic int m = atomic 0
+    vector byte[16] n = (vector byte[16])items
+    shared checked List<int> o = new shared checked List<int>()
+    Func<int, int> p = double
+    byte[BlockSize] q = byte[BlockSize](0)
+    Node*? r = null
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (variable_declaration
+        type: (primitive_type)
+        name: (identifier)
+        value: (integer_literal))
+      (variable_declaration
+        type: (nullable_type
+          type: (primitive_type))
+        name: (identifier)
+        value: (null_literal))
+      (variable_declaration
+        type: (pointer_type
+          type: (type_identifier))
+        name: (identifier)
+        value: (null_literal))
+      (variable_declaration
+        type: (array_type
+          element: (primitive_type)
+          length: (integer_literal))
+        name: (identifier)
+        value: (array_expression
+          type: (array_type
+            element: (primitive_type)
+            length: (integer_literal))
+          body: (initializer_list
+            (integer_literal)
+            (integer_literal)
+            (integer_literal))))
+      (variable_declaration
+        type: (array_type
+          element: (array_type
+            element: (primitive_type)
+            length: (integer_literal))
+          length: (integer_literal))
+        name: (identifier)
+        value: (array_expression
+          type: (array_type
+            element: (array_type
+              element: (primitive_type)
+              length: (integer_literal))
+            length: (integer_literal))
+          body: (initializer_list
+            (initializer_list
+              (integer_literal)
+              (integer_literal)
+              (integer_literal))
+            (initializer_list
+              (integer_literal)
+              (integer_literal)
+              (integer_literal)))))
+      (variable_declaration
+        type: (generic_type
+          type: (type_identifier)
+          type_arguments: (type_arguments
+            (primitive_type)))
+        name: (identifier)
+        value: (collection_expression
+          type: (generic_type
+            type: (type_identifier)
+            type_arguments: (type_arguments
+              (primitive_type)))
+          arguments: (argument_list)))
+      (variable_declaration
+        type: (generic_type
+          type: (type_identifier)
+          type_arguments: (type_arguments
+            (primitive_type)
+            (generic_type
+              type: (type_identifier)
+              type_arguments: (type_arguments
+                (primitive_type)))))
+        name: (identifier)
+        value: (collection_expression
+          type: (generic_type
+            type: (type_identifier)
+            type_arguments: (type_arguments
+              (primitive_type)
+              (generic_type
+                type: (type_identifier)
+                type_arguments: (type_arguments
+                  (primitive_type)))))
+          arguments: (argument_list)))
+      (variable_declaration
+        type: (scoped_type_identifier
+          module: (identifier)
+          name: (type_identifier))
+        name: (identifier)
+        value: (struct_expression
+          type: (scoped_type_identifier
+            module: (identifier)
+            name: (type_identifier))
+          body: (field_initializer_list
+            (field_initializer
+              name: (field_identifier)
+              value: (integer_literal)))))
+      (variable_declaration
+        type: (shared_type
+          type: (type_identifier))
+        name: (identifier)
+        value: (new_expression
+          value: (struct_expression
+            type: (type_identifier)
+            body: (field_initializer_list
+              (field_initializer
+                name: (field_identifier)
+                value: (integer_literal))))))
+      (variable_declaration
+        type: (weak_type
+          type: (type_identifier))
+        name: (identifier)
+        value: (weak_expression
+          value: (identifier)))
+      (variable_declaration
+        type: (raw_pointer_type
+          type: (primitive_type))
+        name: (identifier)
+        value: (unsafe_expression
+          value: (call_expression
+            function: (member_expression
+              object: (identifier)
+              property: (field_identifier))
+            arguments: (argument_list))))
+      (variable_declaration
+        type: (atomic_type
+          type: (primitive_type))
+        name: (identifier)
+        value: (atomic_expression
+          value: (integer_literal)))
+      (variable_declaration
+        type: (vector_type
+          type: (array_type
+            element: (primitive_type)
+            length: (integer_literal)))
+        name: (identifier)
+        value: (cast_expression
+          type: (vector_type
+            type: (array_type
+              element: (primitive_type)
+              length: (integer_literal)))
+          value: (identifier)))
+      (variable_declaration
+        type: (shared_type
+          type: (generic_type
+            type: (type_identifier)
+            type_arguments: (type_arguments
+              (primitive_type))))
+        name: (identifier)
+        value: (new_expression
+          value: (collection_expression
+            type: (generic_type
+              type: (type_identifier)
+              type_arguments: (type_arguments
+                (primitive_type)))
+            arguments: (argument_list))))
+      (variable_declaration
+        type: (generic_type
+          type: (type_identifier)
+          type_arguments: (type_arguments
+            (primitive_type)
+            (primitive_type)))
+        name: (identifier)
+        value: (primitive_type))
+      (variable_declaration
+        type: (array_type
+          element: (primitive_type)
+          length: (identifier))
+        name: (identifier)
+        value: (array_expression
+          type: (array_type
+            element: (primitive_type)
+            length: (identifier))
+          arguments: (argument_list
+            (integer_literal))))
+      (variable_declaration
+        type: (nullable_type
+          type: (pointer_type
+            type: (type_identifier)))
+        name: (identifier)
+        value: (null_literal)))))

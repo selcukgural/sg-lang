@@ -1,0 +1,1809 @@
+================================================================================
+Binary operators, loosest first
+================================================================================
+
+void main() {
+    var a = b || c && d == e
+    var f = g != h < i
+    var j = k <= l | m ^ n & o
+    var p = q << r + s * t
+    var u = v >> w - x / y % z
+    var flags = bits & mask == 0
+    var both = a > b && c >= d
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (variable_declaration
+        name: (identifier)
+        value: (binary_expression
+          left: (identifier)
+          right: (binary_expression
+            left: (identifier)
+            right: (binary_expression
+              left: (identifier)
+              right: (identifier)))))
+      (variable_declaration
+        name: (identifier)
+        value: (binary_expression
+          left: (identifier)
+          right: (binary_expression
+            left: (identifier)
+            right: (identifier))))
+      (variable_declaration
+        name: (identifier)
+        value: (binary_expression
+          left: (identifier)
+          right: (binary_expression
+            left: (identifier)
+            right: (binary_expression
+              left: (identifier)
+              right: (binary_expression
+                left: (identifier)
+                right: (identifier))))))
+      (variable_declaration
+        name: (identifier)
+        value: (binary_expression
+          left: (identifier)
+          right: (binary_expression
+            left: (identifier)
+            right: (binary_expression
+              left: (identifier)
+              right: (identifier)))))
+      (variable_declaration
+        name: (identifier)
+        value: (binary_expression
+          left: (identifier)
+          right: (binary_expression
+            left: (identifier)
+            right: (binary_expression
+              left: (binary_expression
+                left: (identifier)
+                right: (identifier))
+              right: (identifier)))))
+      (variable_declaration
+        name: (identifier)
+        value: (binary_expression
+          left: (binary_expression
+            left: (identifier)
+            right: (identifier))
+          right: (integer_literal)))
+      (variable_declaration
+        name: (identifier)
+        value: (binary_expression
+          left: (binary_expression
+            left: (identifier)
+            right: (identifier))
+          right: (binary_expression
+            left: (identifier)
+            right: (identifier)))))))
+
+================================================================================
+Operators group to the left
+================================================================================
+
+void main() {
+    var a = b - c - d
+    var e = f / g * h
+    var i = j << 1 >> 2
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (variable_declaration
+        name: (identifier)
+        value: (binary_expression
+          left: (binary_expression
+            left: (identifier)
+            right: (identifier))
+          right: (identifier)))
+      (variable_declaration
+        name: (identifier)
+        value: (binary_expression
+          left: (binary_expression
+            left: (identifier)
+            right: (identifier))
+          right: (identifier)))
+      (variable_declaration
+        name: (identifier)
+        value: (binary_expression
+          left: (binary_expression
+            left: (identifier)
+            right: (integer_literal))
+          right: (integer_literal))))))
+
+================================================================================
+Prefix operators
+================================================================================
+
+void main() {
+    var a = -b
+    var c = !d
+    var e = ~f
+    var g = -h * i
+    var j = !k.ready()
+    var l = - -m
+    var n = -1
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (variable_declaration
+        name: (identifier)
+        value: (unary_expression
+          operand: (identifier)))
+      (variable_declaration
+        name: (identifier)
+        value: (unary_expression
+          operand: (identifier)))
+      (variable_declaration
+        name: (identifier)
+        value: (unary_expression
+          operand: (identifier)))
+      (variable_declaration
+        name: (identifier)
+        value: (binary_expression
+          left: (unary_expression
+            operand: (identifier))
+          right: (identifier)))
+      (variable_declaration
+        name: (identifier)
+        value: (unary_expression
+          operand: (call_expression
+            function: (member_expression
+              object: (identifier)
+              property: (field_identifier))
+            arguments: (argument_list))))
+      (variable_declaration
+        name: (identifier)
+        value: (unary_expression
+          operand: (unary_expression
+            operand: (identifier))))
+      (variable_declaration
+        name: (identifier)
+        value: (unary_expression
+          operand: (integer_literal))))))
+
+================================================================================
+Conditional and coalesce
+================================================================================
+
+void main() {
+    var a = b ? c : d
+    var e = f ? g : h ? i : j
+    var k = l ?? m
+    var n = o ?? p ?? q
+    var r = s ?? t ? u : v
+    var w = x > 0 ? x : -x
+    var name = user?.name ?? "nobody"
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (variable_declaration
+        name: (identifier)
+        value: (conditional_expression
+          condition: (identifier)
+          consequence: (identifier)
+          alternative: (identifier)))
+      (variable_declaration
+        name: (identifier)
+        value: (conditional_expression
+          condition: (identifier)
+          consequence: (identifier)
+          alternative: (conditional_expression
+            condition: (identifier)
+            consequence: (identifier)
+            alternative: (identifier))))
+      (variable_declaration
+        name: (identifier)
+        value: (coalesce_expression
+          left: (identifier)
+          right: (identifier)))
+      (variable_declaration
+        name: (identifier)
+        value: (coalesce_expression
+          left: (identifier)
+          right: (coalesce_expression
+            left: (identifier)
+            right: (identifier))))
+      (variable_declaration
+        name: (identifier)
+        value: (conditional_expression
+          condition: (coalesce_expression
+            left: (identifier)
+            right: (identifier))
+          consequence: (identifier)
+          alternative: (identifier)))
+      (variable_declaration
+        name: (identifier)
+        value: (conditional_expression
+          condition: (binary_expression
+            left: (identifier)
+            right: (integer_literal))
+          consequence: (identifier)
+          alternative: (unary_expression
+            operand: (identifier))))
+      (variable_declaration
+        name: (identifier)
+        value: (coalesce_expression
+          left: (member_expression
+            object: (identifier)
+            property: (field_identifier))
+          right: (string_literal
+            (string_content)))))))
+
+================================================================================
+Leaving from the right of ??
+================================================================================
+
+Result<int, Error> f() {
+    var a = find(1) ?? return Error("none")
+    var b = find(2) ?? return
+    var c = map.get(key) ?? return Ok(0)
+    return Ok(a)
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (generic_type
+      type: (type_identifier)
+      type_arguments: (type_arguments
+        (primitive_type)
+        (type_identifier)))
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (variable_declaration
+        name: (identifier)
+        value: (coalesce_expression
+          left: (call_expression
+            function: (identifier)
+            arguments: (argument_list
+              (integer_literal)))
+          right: (return_expression
+            (call_expression
+              function: (identifier)
+              arguments: (argument_list
+                (string_literal
+                  (string_content)))))))
+      (variable_declaration
+        name: (identifier)
+        value: (coalesce_expression
+          left: (call_expression
+            function: (identifier)
+            arguments: (argument_list
+              (integer_literal)))
+          right: (return_expression)))
+      (variable_declaration
+        name: (identifier)
+        value: (coalesce_expression
+          left: (call_expression
+            function: (member_expression
+              object: (identifier)
+              property: (field_identifier))
+            arguments: (argument_list
+              (identifier)))
+          right: (return_expression
+            (call_expression
+              function: (identifier)
+              arguments: (argument_list
+                (integer_literal))))))
+      (return_statement
+        (call_expression
+          function: (identifier)
+          arguments: (argument_list
+            (identifier)))))))
+
+================================================================================
+Calls, fields, methods and chains
+================================================================================
+
+void main() {
+    f()
+    f(1, 2)
+    f(a, read b, ref c)
+    a.b
+    a.b.c
+    a.b()
+    a.b(1).c(2).d
+    a?.b
+    a?.b.c()
+    file.lock()
+    double(5)
+    int.parse(text)
+    string.join(", ", read parts)
+    this.items.add(x)
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (call_expression
+        function: (identifier)
+        arguments: (argument_list))
+      (call_expression
+        function: (identifier)
+        arguments: (argument_list
+          (integer_literal)
+          (integer_literal)))
+      (call_expression
+        function: (identifier)
+        arguments: (argument_list
+          (identifier)
+          (borrow_expression
+            value: (identifier))
+          (borrow_expression
+            value: (identifier))))
+      (member_expression
+        object: (identifier)
+        property: (field_identifier))
+      (member_expression
+        object: (member_expression
+          object: (identifier)
+          property: (field_identifier))
+        property: (field_identifier))
+      (call_expression
+        function: (member_expression
+          object: (identifier)
+          property: (field_identifier))
+        arguments: (argument_list))
+      (member_expression
+        object: (call_expression
+          function: (member_expression
+            object: (call_expression
+              function: (member_expression
+                object: (identifier)
+                property: (field_identifier))
+              arguments: (argument_list
+                (integer_literal)))
+            property: (field_identifier))
+          arguments: (argument_list
+            (integer_literal)))
+        property: (field_identifier))
+      (member_expression
+        object: (identifier)
+        property: (field_identifier))
+      (call_expression
+        function: (member_expression
+          object: (member_expression
+            object: (identifier)
+            property: (field_identifier))
+          property: (field_identifier))
+        arguments: (argument_list))
+      (call_expression
+        function: (member_expression
+          object: (identifier)
+          property: (field_identifier))
+        arguments: (argument_list))
+      (call_expression
+        function: (identifier)
+        arguments: (argument_list
+          (integer_literal)))
+      (call_expression
+        function: (member_expression
+          object: (primitive_type)
+          property: (field_identifier))
+        arguments: (argument_list
+          (identifier)))
+      (call_expression
+        function: (member_expression
+          object: (primitive_type)
+          property: (field_identifier))
+        arguments: (argument_list
+          (string_literal
+            (string_content))
+          (borrow_expression
+            value: (identifier))))
+      (call_expression
+        function: (member_expression
+          object: (member_expression
+            object: (this)
+            property: (field_identifier))
+          property: (field_identifier))
+        arguments: (argument_list
+          (identifier))))))
+
+================================================================================
+A type between `<` and `>` after the name of a function of Memory
+================================================================================
+
+void main() {
+    var a = Memory.sizeOf<int>()
+    var b = Memory.alignOf<Header>()
+    var c = Memory.offsetOf<Header>(length)
+    var d = Memory.offsetOf<Packet>(header.values[2])
+    var e = try Memory.allocate<List<int>>(n)
+    var g = std.Memory.sizeOf<raw byte>()
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (variable_declaration
+        name: (identifier)
+        value: (call_expression
+          function: (member_expression
+            object: (identifier)
+            property: (field_identifier))
+          type_arguments: (type_arguments
+            (primitive_type))
+          arguments: (argument_list)))
+      (variable_declaration
+        name: (identifier)
+        value: (call_expression
+          function: (member_expression
+            object: (identifier)
+            property: (field_identifier))
+          type_arguments: (type_arguments
+            (type_identifier))
+          arguments: (argument_list)))
+      (variable_declaration
+        name: (identifier)
+        value: (call_expression
+          function: (member_expression
+            object: (identifier)
+            property: (field_identifier))
+          type_arguments: (type_arguments
+            (type_identifier))
+          arguments: (argument_list
+            (identifier))))
+      (variable_declaration
+        name: (identifier)
+        value: (call_expression
+          function: (member_expression
+            object: (identifier)
+            property: (field_identifier))
+          type_arguments: (type_arguments
+            (type_identifier))
+          arguments: (argument_list
+            (index_expression
+              object: (member_expression
+                object: (identifier)
+                property: (field_identifier))
+              index: (integer_literal)))))
+      (variable_declaration
+        name: (identifier)
+        value: (try_expression
+          value: (call_expression
+            function: (member_expression
+              object: (identifier)
+              property: (field_identifier))
+            type_arguments: (type_arguments
+              (generic_type
+                type: (type_identifier)
+                type_arguments: (type_arguments
+                  (primitive_type))))
+            arguments: (argument_list
+              (identifier)))))
+      (variable_declaration
+        name: (identifier)
+        value: (call_expression
+          function: (member_expression
+            object: (member_expression
+              object: (identifier)
+              property: (field_identifier))
+            property: (field_identifier))
+          type_arguments: (type_arguments
+            (raw_pointer_type
+              type: (primitive_type)))
+          arguments: (argument_list))))))
+
+================================================================================
+Index, ranges and counting from the end
+================================================================================
+
+void main() {
+    var a = xs[0]
+    var b = xs[i + 1]
+    var c = xs[^1]
+    var d = text[a..b]
+    var e = text[..b]
+    var g = text[a..]
+    var h = text[..]
+    var i = xs[..^1]
+    var j = xs[^3..^1]
+    var k = grid[1][2]
+    var l = xs[a ^ b]
+    var m = a.b[c].d[e]
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (variable_declaration
+        name: (identifier)
+        value: (index_expression
+          object: (identifier)
+          index: (integer_literal)))
+      (variable_declaration
+        name: (identifier)
+        value: (index_expression
+          object: (identifier)
+          index: (binary_expression
+            left: (identifier)
+            right: (integer_literal))))
+      (variable_declaration
+        name: (identifier)
+        value: (index_expression
+          object: (identifier)
+          index: (from_end_expression
+            (integer_literal))))
+      (variable_declaration
+        name: (identifier)
+        value: (index_expression
+          object: (identifier)
+          index: (range_expression
+            start: (identifier)
+            end: (identifier))))
+      (variable_declaration
+        name: (identifier)
+        value: (index_expression
+          object: (identifier)
+          index: (range_expression
+            end: (identifier))))
+      (variable_declaration
+        name: (identifier)
+        value: (index_expression
+          object: (identifier)
+          index: (range_expression
+            start: (identifier))))
+      (variable_declaration
+        name: (identifier)
+        value: (index_expression
+          object: (identifier)
+          index: (range_expression)))
+      (variable_declaration
+        name: (identifier)
+        value: (index_expression
+          object: (identifier)
+          index: (range_expression
+            end: (from_end_expression
+              (integer_literal)))))
+      (variable_declaration
+        name: (identifier)
+        value: (index_expression
+          object: (identifier)
+          index: (range_expression
+            start: (from_end_expression
+              (integer_literal))
+            end: (from_end_expression
+              (integer_literal)))))
+      (variable_declaration
+        name: (identifier)
+        value: (index_expression
+          object: (index_expression
+            object: (identifier)
+            index: (integer_literal))
+          index: (integer_literal)))
+      (variable_declaration
+        name: (identifier)
+        value: (index_expression
+          object: (identifier)
+          index: (binary_expression
+            left: (identifier)
+            right: (identifier))))
+      (variable_declaration
+        name: (identifier)
+        value: (index_expression
+          object: (member_expression
+            object: (index_expression
+              object: (member_expression
+                object: (identifier)
+                property: (field_identifier))
+              index: (identifier))
+            property: (field_identifier))
+          index: (identifier))))))
+
+================================================================================
+Casts
+================================================================================
+
+void main() {
+    var a = (int)x
+    var b = (char)code
+    var c = (long)-1
+    var d = (int)x.y + 1
+    var e = (Block)code
+    var g = (raw byte)p
+    var h = (CFunc<int, int>)p
+    var i = (ref State)data
+    var j = (read State)data
+    var k = (vector byte[16])items
+    var l = (byte[16])v
+    var m = (double)(a + b)
+    var n = (byte)(x >> 8)
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (variable_declaration
+        name: (identifier)
+        value: (cast_expression
+          type: (primitive_type)
+          value: (identifier)))
+      (variable_declaration
+        name: (identifier)
+        value: (cast_expression
+          type: (primitive_type)
+          value: (identifier)))
+      (variable_declaration
+        name: (identifier)
+        value: (cast_expression
+          type: (primitive_type)
+          value: (unary_expression
+            operand: (integer_literal))))
+      (variable_declaration
+        name: (identifier)
+        value: (binary_expression
+          left: (cast_expression
+            type: (primitive_type)
+            value: (member_expression
+              object: (identifier)
+              property: (field_identifier)))
+          right: (integer_literal)))
+      (variable_declaration
+        name: (identifier)
+        value: (cast_expression
+          type: (type_identifier)
+          value: (identifier)))
+      (variable_declaration
+        name: (identifier)
+        value: (cast_expression
+          type: (raw_pointer_type
+            type: (primitive_type))
+          value: (identifier)))
+      (variable_declaration
+        name: (identifier)
+        value: (cast_expression
+          type: (generic_type
+            type: (type_identifier)
+            type_arguments: (type_arguments
+              (primitive_type)
+              (primitive_type)))
+          value: (identifier)))
+      (variable_declaration
+        name: (identifier)
+        value: (cast_expression
+          type: (reference_type
+            type: (type_identifier))
+          value: (identifier)))
+      (variable_declaration
+        name: (identifier)
+        value: (cast_expression
+          type: (reference_type
+            type: (type_identifier))
+          value: (identifier)))
+      (variable_declaration
+        name: (identifier)
+        value: (cast_expression
+          type: (vector_type
+            type: (array_type
+              element: (primitive_type)
+              length: (integer_literal)))
+          value: (identifier)))
+      (variable_declaration
+        name: (identifier)
+        value: (cast_expression
+          type: (array_type
+            element: (primitive_type)
+            length: (integer_literal))
+          value: (identifier)))
+      (variable_declaration
+        name: (identifier)
+        value: (cast_expression
+          type: (primitive_type)
+          value: (parenthesized_expression
+            (binary_expression
+              left: (identifier)
+              right: (identifier)))))
+      (variable_declaration
+        name: (identifier)
+        value: (cast_expression
+          type: (primitive_type)
+          value: (parenthesized_expression
+            (binary_expression
+              left: (identifier)
+              right: (integer_literal))))))))
+
+================================================================================
+Brackets that are not casts
+================================================================================
+
+void main() {
+    var a = (x)
+    var b = (x) - y
+    var c = (Limit) - y
+    var d = (a + b) * c
+    var e = (xs)[0]
+    var g = (read xs).length()
+    var h = (a.b) - 1
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (variable_declaration
+        name: (identifier)
+        value: (parenthesized_expression
+          (identifier)))
+      (variable_declaration
+        name: (identifier)
+        value: (binary_expression
+          left: (parenthesized_expression
+            (identifier))
+          right: (identifier)))
+      (variable_declaration
+        name: (identifier)
+        value: (binary_expression
+          left: (parenthesized_expression
+            (identifier))
+          right: (identifier)))
+      (variable_declaration
+        name: (identifier)
+        value: (binary_expression
+          left: (parenthesized_expression
+            (binary_expression
+              left: (identifier)
+              right: (identifier)))
+          right: (identifier)))
+      (variable_declaration
+        name: (identifier)
+        value: (index_expression
+          object: (parenthesized_expression
+            (identifier))
+          index: (integer_literal)))
+      (variable_declaration
+        name: (identifier)
+        value: (call_expression
+          function: (member_expression
+            object: (parenthesized_expression
+              (borrow_expression
+                value: (identifier)))
+            property: (field_identifier))
+          arguments: (argument_list)))
+      (variable_declaration
+        name: (identifier)
+        value: (binary_expression
+          left: (parenthesized_expression
+            (member_expression
+              object: (identifier)
+              property: (field_identifier)))
+          right: (integer_literal))))))
+
+================================================================================
+new, share, weak, atomic
+================================================================================
+
+void main() {
+    var a = new Node { value = 1 }
+    var b = new shared Node { value = 1 }
+    var c = new shared checked List<int>()
+    var d = new shared locked 0
+    var e = share b
+    var g = weak b
+    var h = atomic 0
+    var i = atomic uint[3] { 0, 0, 0 }
+    var j = new 5
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (variable_declaration
+        name: (identifier)
+        value: (new_expression
+          value: (struct_expression
+            type: (type_identifier)
+            body: (field_initializer_list
+              (field_initializer
+                name: (field_identifier)
+                value: (integer_literal))))))
+      (variable_declaration
+        name: (identifier)
+        value: (new_expression
+          value: (struct_expression
+            type: (type_identifier)
+            body: (field_initializer_list
+              (field_initializer
+                name: (field_identifier)
+                value: (integer_literal))))))
+      (variable_declaration
+        name: (identifier)
+        value: (new_expression
+          value: (collection_expression
+            type: (generic_type
+              type: (type_identifier)
+              type_arguments: (type_arguments
+                (primitive_type)))
+            arguments: (argument_list))))
+      (variable_declaration
+        name: (identifier)
+        value: (new_expression
+          value: (integer_literal)))
+      (variable_declaration
+        name: (identifier)
+        value: (share_expression
+          value: (identifier)))
+      (variable_declaration
+        name: (identifier)
+        value: (weak_expression
+          value: (identifier)))
+      (variable_declaration
+        name: (identifier)
+        value: (atomic_expression
+          value: (integer_literal)))
+      (variable_declaration
+        name: (identifier)
+        value: (atomic_expression
+          value: (array_expression
+            type: (array_type
+              element: (primitive_type)
+              length: (integer_literal))
+            body: (initializer_list
+              (integer_literal)
+              (integer_literal)
+              (integer_literal)))))
+      (variable_declaration
+        name: (identifier)
+        value: (new_expression
+          value: (integer_literal))))))
+
+================================================================================
+try, await, unsafe, read and ref
+================================================================================
+
+void main() {
+    var a = try load()
+    var b = try a().b()
+    var c = await task
+    var d = try await fetch(url)
+    var e = unsafe p[0] + 1
+    var g = read xs
+    var h = ref xs[0]
+    var i = read this.items
+    f(read a.b, ref c[0])
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (variable_declaration
+        name: (identifier)
+        value: (try_expression
+          value: (call_expression
+            function: (identifier)
+            arguments: (argument_list))))
+      (variable_declaration
+        name: (identifier)
+        value: (try_expression
+          value: (call_expression
+            function: (member_expression
+              object: (call_expression
+                function: (identifier)
+                arguments: (argument_list))
+              property: (field_identifier))
+            arguments: (argument_list))))
+      (variable_declaration
+        name: (identifier)
+        value: (await_expression
+          value: (identifier)))
+      (variable_declaration
+        name: (identifier)
+        value: (try_expression
+          value: (await_expression
+            value: (call_expression
+              function: (identifier)
+              arguments: (argument_list
+                (identifier))))))
+      (variable_declaration
+        name: (identifier)
+        value: (binary_expression
+          left: (unsafe_expression
+            value: (index_expression
+              object: (identifier)
+              index: (integer_literal)))
+          right: (integer_literal)))
+      (variable_declaration
+        name: (identifier)
+        value: (borrow_expression
+          value: (identifier)))
+      (variable_declaration
+        name: (identifier)
+        value: (borrow_expression
+          value: (index_expression
+            object: (identifier)
+            index: (integer_literal))))
+      (variable_declaration
+        name: (identifier)
+        value: (borrow_expression
+          value: (member_expression
+            object: (this)
+            property: (field_identifier))))
+      (call_expression
+        function: (identifier)
+        arguments: (argument_list
+          (borrow_expression
+            value: (member_expression
+              object: (identifier)
+              property: (field_identifier)))
+          (borrow_expression
+            value: (index_expression
+              object: (identifier)
+              index: (integer_literal))))))))
+
+================================================================================
+Structs built in place
+================================================================================
+
+void main() {
+    var a = Point { x = 1, y = 2 }
+    var b = Point {}
+    var c = Cancelled { }
+    var d = billing.Line { total = 0 }
+    var e = shop.stock.Item { name = "x", }
+    var g = Line {
+        from = Point { x = 0, y = 0 },
+        to = Point { x = 1, y = 1 }
+    }
+    var h = Outer {
+        inner = Inner {
+            value = 1,
+        },
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (variable_declaration
+        name: (identifier)
+        value: (struct_expression
+          type: (type_identifier)
+          body: (field_initializer_list
+            (field_initializer
+              name: (field_identifier)
+              value: (integer_literal))
+            (field_initializer
+              name: (field_identifier)
+              value: (integer_literal)))))
+      (variable_declaration
+        name: (identifier)
+        value: (struct_expression
+          type: (type_identifier)
+          body: (field_initializer_list)))
+      (variable_declaration
+        name: (identifier)
+        value: (struct_expression
+          type: (type_identifier)
+          body: (field_initializer_list)))
+      (variable_declaration
+        name: (identifier)
+        value: (struct_expression
+          type: (scoped_type_identifier
+            module: (identifier)
+            name: (type_identifier))
+          body: (field_initializer_list
+            (field_initializer
+              name: (field_identifier)
+              value: (integer_literal)))))
+      (variable_declaration
+        name: (identifier)
+        value: (struct_expression
+          type: (scoped_type_identifier
+            module: (identifier)
+            module: (identifier)
+            name: (type_identifier))
+          body: (field_initializer_list
+            (field_initializer
+              name: (field_identifier)
+              value: (string_literal
+                (string_content))))))
+      (variable_declaration
+        name: (identifier)
+        value: (struct_expression
+          type: (type_identifier)
+          body: (field_initializer_list
+            (field_initializer
+              name: (field_identifier)
+              value: (struct_expression
+                type: (type_identifier)
+                body: (field_initializer_list
+                  (field_initializer
+                    name: (field_identifier)
+                    value: (integer_literal))
+                  (field_initializer
+                    name: (field_identifier)
+                    value: (integer_literal)))))
+            (field_initializer
+              name: (field_identifier)
+              value: (struct_expression
+                type: (type_identifier)
+                body: (field_initializer_list
+                  (field_initializer
+                    name: (field_identifier)
+                    value: (integer_literal))
+                  (field_initializer
+                    name: (field_identifier)
+                    value: (integer_literal))))))))
+      (variable_declaration
+        name: (identifier)
+        value: (struct_expression
+          type: (type_identifier)
+          body: (field_initializer_list
+            (field_initializer
+              name: (field_identifier)
+              value: (struct_expression
+                type: (type_identifier)
+                body: (field_initializer_list
+                  (field_initializer
+                    name: (field_identifier)
+                    value: (integer_literal)))))))))))
+
+================================================================================
+with
+================================================================================
+
+void main() {
+    var a = p with { x = 3 }
+    var b = p with { x = 3 } with { y = 4 }
+    var c = a + b with { x = 1 }
+    var d = try load() with { name = "x" }
+    var e = -p with { x = 1 }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (variable_declaration
+        name: (identifier)
+        value: (with_expression
+          value: (identifier)
+          body: (field_initializer_list
+            (field_initializer
+              name: (field_identifier)
+              value: (integer_literal)))))
+      (variable_declaration
+        name: (identifier)
+        value: (with_expression
+          value: (with_expression
+            value: (identifier)
+            body: (field_initializer_list
+              (field_initializer
+                name: (field_identifier)
+                value: (integer_literal))))
+          body: (field_initializer_list
+            (field_initializer
+              name: (field_identifier)
+              value: (integer_literal)))))
+      (variable_declaration
+        name: (identifier)
+        value: (binary_expression
+          left: (identifier)
+          right: (with_expression
+            value: (identifier)
+            body: (field_initializer_list
+              (field_initializer
+                name: (field_identifier)
+                value: (integer_literal))))))
+      (variable_declaration
+        name: (identifier)
+        value: (with_expression
+          value: (try_expression
+            value: (call_expression
+              function: (identifier)
+              arguments: (argument_list)))
+          body: (field_initializer_list
+            (field_initializer
+              name: (field_identifier)
+              value: (string_literal
+                (string_content))))))
+      (variable_declaration
+        name: (identifier)
+        value: (with_expression
+          value: (unary_expression
+            operand: (identifier))
+          body: (field_initializer_list
+            (field_initializer
+              name: (field_identifier)
+              value: (integer_literal))))))))
+
+================================================================================
+Collections
+================================================================================
+
+void main() {
+    var a = List<int>()
+    var b = List<int> { 1, 2, 3 }
+    var c = List<int>(16) { 1, 2 }
+    var d = HashMap<string, int> { {"x", 10}, {"y", 20} }
+    var e = HashMap<string, List<int>>()
+    var g = List<byte>.repeat(0, n)
+    var h = std.List<int>()
+    var i = Channel<int>(1)
+    var j = List<int> {
+        1,
+        2,
+    }
+    var k = List<List<int>>.withCapacity(4)
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (variable_declaration
+        name: (identifier)
+        value: (collection_expression
+          type: (generic_type
+            type: (type_identifier)
+            type_arguments: (type_arguments
+              (primitive_type)))
+          arguments: (argument_list)))
+      (variable_declaration
+        name: (identifier)
+        value: (collection_expression
+          type: (generic_type
+            type: (type_identifier)
+            type_arguments: (type_arguments
+              (primitive_type)))
+          body: (initializer_list
+            (integer_literal)
+            (integer_literal)
+            (integer_literal))))
+      (variable_declaration
+        name: (identifier)
+        value: (collection_expression
+          type: (generic_type
+            type: (type_identifier)
+            type_arguments: (type_arguments
+              (primitive_type)))
+          arguments: (argument_list
+            (integer_literal))
+          body: (initializer_list
+            (integer_literal)
+            (integer_literal))))
+      (variable_declaration
+        name: (identifier)
+        value: (collection_expression
+          type: (generic_type
+            type: (type_identifier)
+            type_arguments: (type_arguments
+              (primitive_type)
+              (primitive_type)))
+          body: (initializer_list
+            (initializer_list
+              (string_literal
+                (string_content))
+              (integer_literal))
+            (initializer_list
+              (string_literal
+                (string_content))
+              (integer_literal)))))
+      (variable_declaration
+        name: (identifier)
+        value: (collection_expression
+          type: (generic_type
+            type: (type_identifier)
+            type_arguments: (type_arguments
+              (primitive_type)
+              (generic_type
+                type: (type_identifier)
+                type_arguments: (type_arguments
+                  (primitive_type)))))
+          arguments: (argument_list)))
+      (variable_declaration
+        name: (identifier)
+        value: (call_expression
+          function: (member_expression
+            object: (generic_type
+              type: (type_identifier)
+              type_arguments: (type_arguments
+                (primitive_type)))
+            property: (field_identifier))
+          arguments: (argument_list
+            (integer_literal)
+            (identifier))))
+      (variable_declaration
+        name: (identifier)
+        value: (collection_expression
+          type: (generic_type
+            type: (scoped_type_identifier
+              module: (identifier)
+              name: (type_identifier))
+            type_arguments: (type_arguments
+              (primitive_type)))
+          arguments: (argument_list)))
+      (variable_declaration
+        name: (identifier)
+        value: (collection_expression
+          type: (generic_type
+            type: (type_identifier)
+            type_arguments: (type_arguments
+              (primitive_type)))
+          arguments: (argument_list
+            (integer_literal))))
+      (variable_declaration
+        name: (identifier)
+        value: (collection_expression
+          type: (generic_type
+            type: (type_identifier)
+            type_arguments: (type_arguments
+              (primitive_type)))
+          body: (initializer_list
+            (integer_literal)
+            (integer_literal))))
+      (variable_declaration
+        name: (identifier)
+        value: (call_expression
+          function: (member_expression
+            object: (generic_type
+              type: (type_identifier)
+              type_arguments: (type_arguments
+                (generic_type
+                  type: (type_identifier)
+                  type_arguments: (type_arguments
+                    (primitive_type)))))
+            property: (field_identifier))
+          arguments: (argument_list
+            (integer_literal)))))))
+
+================================================================================
+Arrays
+================================================================================
+
+void main() {
+    var a = int[3] { 1, 2, 3 }
+    var b = byte[16](255)
+    var c = int[] { 1, 2 }
+    var d = int[2][3] { {1, 2, 3}, {4, 5, 6} }
+    var e = int?[4]
+    var g = long[4]
+    var h = byte[BlockSize](0)
+    var i = Node*[8]
+    var j = Point[2] { Point { x = 1 }, Point { x = 2 } }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (variable_declaration
+        name: (identifier)
+        value: (array_expression
+          type: (array_type
+            element: (primitive_type)
+            length: (integer_literal))
+          body: (initializer_list
+            (integer_literal)
+            (integer_literal)
+            (integer_literal))))
+      (variable_declaration
+        name: (identifier)
+        value: (array_expression
+          type: (array_type
+            element: (primitive_type)
+            length: (integer_literal))
+          arguments: (argument_list
+            (integer_literal))))
+      (variable_declaration
+        name: (identifier)
+        value: (array_expression
+          type: (slice_type
+            element: (primitive_type))
+          body: (initializer_list
+            (integer_literal)
+            (integer_literal))))
+      (variable_declaration
+        name: (identifier)
+        value: (array_expression
+          type: (array_type
+            element: (array_type
+              element: (primitive_type)
+              length: (integer_literal))
+            length: (integer_literal))
+          body: (initializer_list
+            (initializer_list
+              (integer_literal)
+              (integer_literal)
+              (integer_literal))
+            (initializer_list
+              (integer_literal)
+              (integer_literal)
+              (integer_literal)))))
+      (variable_declaration
+        name: (identifier)
+        value: (array_expression
+          type: (array_type
+            element: (nullable_type
+              type: (primitive_type))
+            length: (integer_literal))))
+      (variable_declaration
+        name: (identifier)
+        value: (index_expression
+          object: (primitive_type)
+          index: (integer_literal)))
+      (variable_declaration
+        name: (identifier)
+        value: (array_expression
+          type: (array_type
+            element: (primitive_type)
+            length: (identifier))
+          arguments: (argument_list
+            (integer_literal))))
+      (variable_declaration
+        name: (identifier)
+        value: (array_expression
+          type: (array_type
+            element: (pointer_type
+              type: (type_identifier))
+            length: (integer_literal))))
+      (variable_declaration
+        name: (identifier)
+        value: (array_expression
+          type: (array_type
+            element: (type_identifier)
+            length: (integer_literal))
+          body: (initializer_list
+            (struct_expression
+              type: (type_identifier)
+              body: (field_initializer_list
+                (field_initializer
+                  name: (field_identifier)
+                  value: (integer_literal))))
+            (struct_expression
+              type: (type_identifier)
+              body: (field_initializer_list
+                (field_initializer
+                  name: (field_identifier)
+                  value: (integer_literal))))))))))
+
+================================================================================
+match as a value
+================================================================================
+
+int f(Shape shape) {
+    var area = match shape {
+        Circle(r) => 3 * r * r
+        Rect(w, h) => w * h
+        Empty => 0
+    }
+    return match area {
+        0 => {
+            print("empty")
+            -1
+        }
+        var n when n > 100 => {
+            return 100
+        }
+        _ => area
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list
+      (parameter
+        type: (type_identifier)
+        name: (identifier)))
+    body: (block
+      (variable_declaration
+        name: (identifier)
+        value: (match_expression
+          value: (identifier)
+          body: (match_block
+            (match_arm
+              pattern: (variant_pattern
+                name: (identifier)
+                arguments: (pattern_arguments
+                  (identifier)))
+              body: (binary_expression
+                left: (binary_expression
+                  left: (integer_literal)
+                  right: (identifier))
+                right: (identifier)))
+            (match_arm
+              pattern: (variant_pattern
+                name: (identifier)
+                arguments: (pattern_arguments
+                  (identifier)
+                  (identifier)))
+              body: (binary_expression
+                left: (identifier)
+                right: (identifier)))
+            (match_arm
+              pattern: (identifier)
+              body: (integer_literal)))))
+      (return_statement
+        (match_expression
+          value: (identifier)
+          body: (match_block
+            (match_arm
+              pattern: (integer_literal)
+              body: (block
+                (call_expression
+                  function: (identifier)
+                  arguments: (argument_list
+                    (string_literal
+                      (string_content))))
+                (unary_expression
+                  operand: (integer_literal))))
+            (match_arm
+              pattern: (binding_pattern
+                name: (identifier))
+              guard: (binary_expression
+                left: (identifier)
+                right: (integer_literal))
+              body: (block
+                (return_statement
+                  (integer_literal))))
+            (match_arm
+              pattern: (wildcard_pattern)
+              body: (identifier))))))))
+
+================================================================================
+The arms of a match: statements, blocks and values
+================================================================================
+
+void main() {
+    match token {
+        Plus => total += 1
+        Minus => return
+        Number(n) => var x = n
+        Stop => break
+        Name(text) => print(text)
+        Open => {
+        }
+        _ => continue
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (match_expression
+        value: (identifier)
+        body: (match_block
+          (match_arm
+            pattern: (identifier)
+            body: (assignment_statement
+              left: (identifier)
+              right: (integer_literal)))
+          (match_arm
+            pattern: (identifier)
+            body: (return_statement))
+          (match_arm
+            pattern: (variant_pattern
+              name: (identifier)
+              arguments: (pattern_arguments
+                (identifier)))
+            body: (variable_declaration
+              name: (identifier)
+              value: (identifier)))
+          (match_arm
+            pattern: (identifier)
+            body: (break_statement))
+          (match_arm
+            pattern: (variant_pattern
+              name: (identifier)
+              arguments: (pattern_arguments
+                (identifier)))
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list
+                (identifier))))
+          (match_arm
+            pattern: (identifier)
+            body: (block))
+          (match_arm
+            pattern: (wildcard_pattern)
+            body: (continue_statement)))))))
+
+================================================================================
+select
+================================================================================
+
+async int f() {
+    var a = select {
+        jobs.receive() as job => job.id
+        results.send(1) => 0
+        ended => -1
+    }
+    var b = await select (read token) {
+        never.receive() as n => Ok(n)
+        ticks.receive() as _ => {
+            count += 1
+            Ok(count)
+        }
+        ended => Ok(-1)
+        cancelled => Error(Cancelled { })
+    }
+    select {
+        ended => ended = true
+    }
+    return a
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (variable_declaration
+        name: (identifier)
+        value: (select_expression
+          body: (select_block
+            (select_arm
+              operation: (call_expression
+                function: (member_expression
+                  object: (identifier)
+                  property: (field_identifier))
+                arguments: (argument_list))
+              name: (identifier)
+              body: (member_expression
+                object: (identifier)
+                property: (field_identifier)))
+            (select_arm
+              operation: (call_expression
+                function: (member_expression
+                  object: (identifier)
+                  property: (field_identifier))
+                arguments: (argument_list
+                  (integer_literal)))
+              body: (integer_literal))
+            (select_arm
+              body: (unary_expression
+                operand: (integer_literal))))))
+      (variable_declaration
+        name: (identifier)
+        value: (await_expression
+          value: (select_expression
+            token: (borrow_expression
+              value: (identifier))
+            body: (select_block
+              (select_arm
+                operation: (call_expression
+                  function: (member_expression
+                    object: (identifier)
+                    property: (field_identifier))
+                  arguments: (argument_list))
+                name: (identifier)
+                body: (call_expression
+                  function: (identifier)
+                  arguments: (argument_list
+                    (identifier))))
+              (select_arm
+                operation: (call_expression
+                  function: (member_expression
+                    object: (identifier)
+                    property: (field_identifier))
+                  arguments: (argument_list))
+                name: (identifier)
+                body: (block
+                  (assignment_statement
+                    left: (identifier)
+                    right: (integer_literal))
+                  (call_expression
+                    function: (identifier)
+                    arguments: (argument_list
+                      (identifier)))))
+              (select_arm
+                body: (call_expression
+                  function: (identifier)
+                  arguments: (argument_list
+                    (unary_expression
+                      operand: (integer_literal)))))
+              (select_arm
+                body: (call_expression
+                  function: (identifier)
+                  arguments: (argument_list
+                    (struct_expression
+                      type: (type_identifier)
+                      body: (field_initializer_list)))))))))
+      (select_expression
+        body: (select_block
+          (select_arm
+            body: (assignment_statement
+              left: (identifier)
+              right: (boolean_literal)))))
+      (return_statement
+        (identifier)))))
+
+================================================================================
+is, and is not
+================================================================================
+
+void main() {
+    var a = x is null
+    var b = x is not null
+    var c = x is Circle(r)
+    var d = x is not Circle
+    var e = x is Circle(r) && r > 0
+    var g = x is Add(_, _) or Multiply(_, _)
+    var h = x is Some(v) ? v : 0
+    if r is not Ok(value) {
+        return
+    }
+    if a is A || b is B {
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (variable_declaration
+        name: (identifier)
+        value: (is_expression
+          value: (identifier)
+          pattern: (null_literal)))
+      (variable_declaration
+        name: (identifier)
+        value: (is_expression
+          value: (identifier)
+          pattern: (null_literal)))
+      (variable_declaration
+        name: (identifier)
+        value: (is_expression
+          value: (identifier)
+          pattern: (variant_pattern
+            name: (identifier)
+            arguments: (pattern_arguments
+              (identifier)))))
+      (variable_declaration
+        name: (identifier)
+        value: (is_expression
+          value: (identifier)
+          pattern: (identifier)))
+      (variable_declaration
+        name: (identifier)
+        value: (binary_expression
+          left: (is_expression
+            value: (identifier)
+            pattern: (variant_pattern
+              name: (identifier)
+              arguments: (pattern_arguments
+                (identifier))))
+          right: (binary_expression
+            left: (identifier)
+            right: (integer_literal))))
+      (variable_declaration
+        name: (identifier)
+        value: (is_expression
+          value: (identifier)
+          pattern: (or_pattern
+            (variant_pattern
+              name: (identifier)
+              arguments: (pattern_arguments
+                (wildcard_pattern)
+                (wildcard_pattern)))
+            (variant_pattern
+              name: (identifier)
+              arguments: (pattern_arguments
+                (wildcard_pattern)
+                (wildcard_pattern))))))
+      (variable_declaration
+        name: (identifier)
+        value: (conditional_expression
+          condition: (is_expression
+            value: (identifier)
+            pattern: (variant_pattern
+              name: (identifier)
+              arguments: (pattern_arguments
+                (identifier))))
+          consequence: (identifier)
+          alternative: (integer_literal)))
+      (if_statement
+        condition: (is_expression
+          value: (identifier)
+          pattern: (variant_pattern
+            name: (identifier)
+            arguments: (pattern_arguments
+              (identifier))))
+        consequence: (block
+          (return_statement)))
+      (if_statement
+        condition: (binary_expression
+          left: (is_expression
+            value: (identifier)
+            pattern: (identifier))
+          right: (is_expression
+            value: (identifier)
+            pattern: (identifier)))
+        consequence: (block)))))

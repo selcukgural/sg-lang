@@ -1,0 +1,761 @@
+================================================================================
+Use lines
+================================================================================
+
+use stock
+use shop.stock.items
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (use_declaration
+    module: (module_path
+      (identifier)))
+  (use_declaration
+    module: (module_path
+      (identifier)
+      (identifier)
+      (identifier))))
+
+================================================================================
+Functions
+================================================================================
+
+void main() {
+}
+
+public int add(int a, int b) {
+    return a + b
+}
+
+public export int compare(raw void a, raw void b) {
+    return 0
+}
+
+async Result<int, IoError> count(read string path, int limit = 10, CancellationToken token = CancellationToken.None) {
+    return Ok(0)
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block))
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list
+      (parameter
+        type: (primitive_type)
+        name: (identifier))
+      (parameter
+        type: (primitive_type)
+        name: (identifier)))
+    body: (block
+      (return_statement
+        (binary_expression
+          left: (identifier)
+          right: (identifier)))))
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list
+      (parameter
+        type: (raw_pointer_type
+          type: (primitive_type))
+        name: (identifier))
+      (parameter
+        type: (raw_pointer_type
+          type: (primitive_type))
+        name: (identifier)))
+    body: (block
+      (return_statement
+        (integer_literal))))
+  (function_declaration
+    return_type: (generic_type
+      type: (type_identifier)
+      type_arguments: (type_arguments
+        (primitive_type)
+        (type_identifier)))
+    name: (identifier)
+    parameters: (parameter_list
+      (parameter
+        type: (reference_type
+          type: (primitive_type))
+        name: (identifier))
+      (parameter
+        type: (primitive_type)
+        name: (identifier)
+        default: (integer_literal))
+      (parameter
+        type: (type_identifier)
+        name: (identifier)
+        default: (member_expression
+          object: (identifier)
+          property: (field_identifier))))
+    body: (block
+      (return_statement
+        (call_expression
+          function: (identifier)
+          arguments: (argument_list
+            (integer_literal)))))))
+
+================================================================================
+A function that names where its borrow comes from
+================================================================================
+
+read string first(read string[] names, read Table table) from names, table.rows {
+    return names[0]
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (reference_type
+      type: (primitive_type))
+    name: (identifier)
+    parameters: (parameter_list
+      (parameter
+        type: (reference_type
+          type: (slice_type
+            element: (primitive_type)))
+        name: (identifier))
+      (parameter
+        type: (reference_type
+          type: (type_identifier))
+        name: (identifier)))
+    sources: (from_clause
+      (borrow_source
+        parameter: (identifier))
+      (borrow_source
+        parameter: (identifier)
+        source: (identifier)))
+    body: (block
+      (return_statement
+        (index_expression
+          object: (identifier)
+          index: (integer_literal))))))
+
+================================================================================
+Structs, fields and methods
+================================================================================
+
+public struct Point : Copyable, Equatable {
+    public int x
+    public readonly int y = 0
+    string? label = null
+
+    public int sum(read this) {
+        return this.x + this.y
+    }
+
+    void move(ref this, int dx) {
+        this.x += dx
+    }
+
+    Point origin() {
+        return Point { x = 0, y = 0 }
+    }
+
+    async int load(this, read string path) {
+        return 0
+    }
+
+    string name(read FolderRef this) {
+        return ""
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_declaration
+    name: (type_identifier)
+    interfaces: (interface_list
+      (type_identifier)
+      (type_identifier))
+    body: (field_declaration_list
+      (field_declaration
+        type: (primitive_type)
+        name: (field_identifier))
+      (field_declaration
+        type: (primitive_type)
+        name: (field_identifier)
+        default: (integer_literal))
+      (field_declaration
+        type: (nullable_type
+          type: (primitive_type))
+        name: (field_identifier)
+        default: (null_literal))
+      (function_declaration
+        return_type: (primitive_type)
+        name: (identifier)
+        parameters: (parameter_list
+          (self_parameter
+            (this)))
+        body: (block
+          (return_statement
+            (binary_expression
+              left: (member_expression
+                object: (this)
+                property: (field_identifier))
+              right: (member_expression
+                object: (this)
+                property: (field_identifier))))))
+      (function_declaration
+        return_type: (primitive_type)
+        name: (identifier)
+        parameters: (parameter_list
+          (self_parameter
+            (this))
+          (parameter
+            type: (primitive_type)
+            name: (identifier)))
+        body: (block
+          (assignment_statement
+            left: (member_expression
+              object: (this)
+              property: (field_identifier))
+            right: (identifier))))
+      (function_declaration
+        return_type: (type_identifier)
+        name: (identifier)
+        parameters: (parameter_list)
+        body: (block
+          (return_statement
+            (struct_expression
+              type: (type_identifier)
+              body: (field_initializer_list
+                (field_initializer
+                  name: (field_identifier)
+                  value: (integer_literal))
+                (field_initializer
+                  name: (field_identifier)
+                  value: (integer_literal)))))))
+      (function_declaration
+        return_type: (primitive_type)
+        name: (identifier)
+        parameters: (parameter_list
+          (self_parameter
+            (this))
+          (parameter
+            type: (reference_type
+              type: (primitive_type))
+            name: (identifier)))
+        body: (block
+          (return_statement
+            (integer_literal))))
+      (function_declaration
+        return_type: (primitive_type)
+        name: (identifier)
+        parameters: (parameter_list
+          (self_parameter
+            type: (reference_type
+              type: (type_identifier))
+            (this)))
+        body: (block
+          (return_statement
+            (string_literal)))))))
+
+================================================================================
+A struct that carries a borrow, and a promise of the writer
+================================================================================
+
+struct Token<from source, from names> : unsafe Sendable, Formattable {
+    read string text
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_declaration
+    name: (type_identifier)
+    sources: (source_parameters
+      (source_parameter
+        name: (identifier))
+      (source_parameter
+        name: (identifier)))
+    interfaces: (interface_list
+      (type_identifier)
+      (type_identifier))
+    body: (field_declaration_list
+      (field_declaration
+        type: (reference_type
+          type: (primitive_type))
+        name: (field_identifier)))))
+
+================================================================================
+Layout: packed, align, unions and bit fields
+================================================================================
+
+packed struct Header {
+    byte kind
+    uint length
+}
+
+public packed(2) struct Pair {
+    byte a
+    int b
+}
+
+align(64) struct Slot {
+    public align(16) float[4] lanes
+    uint version : 4
+    uint _ : 4
+    readonly ushort flags : 8
+}
+
+union Bits {
+    uint whole
+    float fraction
+}
+
+public align(8) union Wide {
+    long whole
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_declaration
+    (packed_modifier)
+    name: (type_identifier)
+    body: (field_declaration_list
+      (field_declaration
+        type: (primitive_type)
+        name: (field_identifier))
+      (field_declaration
+        type: (primitive_type)
+        name: (field_identifier))))
+  (struct_declaration
+    (packed_modifier
+      (integer_literal))
+    name: (type_identifier)
+    body: (field_declaration_list
+      (field_declaration
+        type: (primitive_type)
+        name: (field_identifier))
+      (field_declaration
+        type: (primitive_type)
+        name: (field_identifier))))
+  (struct_declaration
+    (align_modifier
+      (integer_literal))
+    name: (type_identifier)
+    body: (field_declaration_list
+      (field_declaration
+        (align_modifier
+          (integer_literal))
+        type: (array_type
+          element: (primitive_type)
+          length: (integer_literal))
+        name: (field_identifier))
+      (field_declaration
+        type: (primitive_type)
+        name: (field_identifier)
+        bits: (integer_literal))
+      (field_declaration
+        type: (primitive_type)
+        name: (field_identifier)
+        bits: (integer_literal))
+      (field_declaration
+        type: (primitive_type)
+        name: (field_identifier)
+        bits: (integer_literal))))
+  (union_declaration
+    name: (type_identifier)
+    body: (field_declaration_list
+      (field_declaration
+        type: (primitive_type)
+        name: (field_identifier))
+      (field_declaration
+        type: (primitive_type)
+        name: (field_identifier))))
+  (union_declaration
+    (align_modifier
+      (integer_literal))
+    name: (type_identifier)
+    body: (field_declaration_list
+      (field_declaration
+        type: (primitive_type)
+        name: (field_identifier)))))
+
+================================================================================
+Enums: variants, values, numbers and methods
+================================================================================
+
+public enum Shape : Copyable {
+    Empty
+    Circle(int radius)
+    Rect(int width, int height)
+
+    public int area(read this) {
+        return 0
+    }
+}
+
+enum Block : byte, Copyable, Equatable {
+    Image = 0x2C
+    Extension = 0x21
+    Trailer = 0x3B
+}
+
+enum Slice<from source> {
+    Part(read string text)
+    Rest
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (enum_declaration
+    name: (type_identifier)
+    interfaces: (interface_list
+      (type_identifier))
+    body: (enum_variant_list
+      (enum_variant
+        name: (identifier))
+      (enum_variant
+        name: (identifier)
+        fields: (variant_field_list
+          (variant_field
+            type: (primitive_type)
+            name: (field_identifier))))
+      (enum_variant
+        name: (identifier)
+        fields: (variant_field_list
+          (variant_field
+            type: (primitive_type)
+            name: (field_identifier))
+          (variant_field
+            type: (primitive_type)
+            name: (field_identifier))))
+      (function_declaration
+        return_type: (primitive_type)
+        name: (identifier)
+        parameters: (parameter_list
+          (self_parameter
+            (this)))
+        body: (block
+          (return_statement
+            (integer_literal))))))
+  (enum_declaration
+    name: (type_identifier)
+    interfaces: (interface_list
+      (primitive_type)
+      (type_identifier)
+      (type_identifier))
+    body: (enum_variant_list
+      (enum_variant
+        name: (identifier)
+        value: (integer_literal))
+      (enum_variant
+        name: (identifier)
+        value: (integer_literal))
+      (enum_variant
+        name: (identifier)
+        value: (integer_literal))))
+  (enum_declaration
+    name: (type_identifier)
+    sources: (source_parameters
+      (source_parameter
+        name: (identifier)))
+    body: (enum_variant_list
+      (enum_variant
+        name: (identifier)
+        fields: (variant_field_list
+          (variant_field
+            type: (reference_type
+              type: (primitive_type))
+            name: (field_identifier))))
+      (enum_variant
+        name: (identifier)))))
+
+================================================================================
+Aliases
+================================================================================
+
+alias NodeRef = shared Node
+public alias Scores = List<int>
+alias Callback = Func<int, int>
+alias Maybe = int?
+alias Bytes = read byte[]
+
+void main() {
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (alias_declaration
+    name: (type_identifier)
+    type: (shared_type
+      type: (type_identifier)))
+  (alias_declaration
+    name: (type_identifier)
+    type: (generic_type
+      type: (type_identifier)
+      type_arguments: (type_arguments
+        (primitive_type))))
+  (alias_declaration
+    name: (type_identifier)
+    type: (generic_type
+      type: (type_identifier)
+      type_arguments: (type_arguments
+        (primitive_type)
+        (primitive_type))))
+  (alias_declaration
+    name: (type_identifier)
+    type: (nullable_type
+      type: (primitive_type)))
+  (alias_declaration
+    name: (type_identifier)
+    type: (reference_type
+      type: (slice_type
+        element: (primitive_type))))
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block)))
+
+================================================================================
+Consts and statics
+================================================================================
+
+const int BlockSize = 4096
+public const string Name = "sg"
+const int[] Primes = { 2, 3, 5, 7 }
+const int[2][3] Grid = { {1, 2, 3}, {4, 5, 6} }
+const byte[] Logo = embed("logo.gif")
+const assert(BlockSize > 0)
+const assert(Memory.sizeOf<Header>() == 16, "the header is 16 bytes")
+
+static Table Crc = makeCrcTable()
+public static atomic long Hits = atomic 0
+static locked Config Settings = Config.defaults()
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (const_declaration
+    type: (primitive_type)
+    name: (identifier)
+    value: (integer_literal))
+  (const_declaration
+    type: (primitive_type)
+    name: (identifier)
+    value: (string_literal
+      (string_content)))
+  (const_declaration
+    type: (slice_type
+      element: (primitive_type))
+    name: (identifier)
+    value: (initializer_list
+      (integer_literal)
+      (integer_literal)
+      (integer_literal)
+      (integer_literal)))
+  (const_declaration
+    type: (array_type
+      element: (array_type
+        element: (primitive_type)
+        length: (integer_literal))
+      length: (integer_literal))
+    name: (identifier)
+    value: (initializer_list
+      (initializer_list
+        (integer_literal)
+        (integer_literal)
+        (integer_literal))
+      (initializer_list
+        (integer_literal)
+        (integer_literal)
+        (integer_literal))))
+  (const_declaration
+    type: (slice_type
+      element: (primitive_type))
+    name: (identifier)
+    value: (call_expression
+      function: (identifier)
+      arguments: (argument_list
+        (string_literal
+          (string_content)))))
+  (const_assertion
+    arguments: (argument_list
+      (binary_expression
+        left: (identifier)
+        right: (integer_literal))))
+  (const_assertion
+    arguments: (argument_list
+      (binary_expression
+        left: (call_expression
+          function: (member_expression
+            object: (identifier)
+            property: (field_identifier))
+          type_arguments: (type_arguments
+            (type_identifier))
+          arguments: (argument_list))
+        right: (integer_literal))
+      (string_literal
+        (string_content))))
+  (static_declaration
+    type: (type_identifier)
+    name: (identifier)
+    value: (call_expression
+      function: (identifier)
+      arguments: (argument_list)))
+  (static_declaration
+    type: (atomic_type
+      type: (primitive_type))
+    name: (identifier)
+    value: (atomic_expression
+      value: (integer_literal)))
+  (static_declaration
+    type: (type_identifier)
+    name: (identifier)
+    value: (call_expression
+      function: (member_expression
+        object: (identifier)
+        property: (field_identifier))
+      arguments: (argument_list))))
+
+================================================================================
+Extern blocks
+================================================================================
+
+extern {
+    int abs(int value)
+    public int printf(raw byte format, ...)
+    int opterr
+    public nint errno
+}
+
+extern "z", "zlib" {
+    struct z_stream
+    public struct sqlite3
+    int compress(raw byte dest, ref nuint destLength, raw byte source, nuint length)
+    CULong crc32(CULong crc, raw byte data, uint length)
+}
+
+extern "./native.c" {
+    raw raw byte environment()
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (extern_block
+    body: (declaration_list
+      (function_signature
+        return_type: (primitive_type)
+        name: (identifier)
+        parameters: (parameter_list
+          (parameter
+            type: (primitive_type)
+            name: (identifier))))
+      (function_signature
+        return_type: (primitive_type)
+        name: (identifier)
+        parameters: (parameter_list
+          (parameter
+            type: (raw_pointer_type
+              type: (primitive_type))
+            name: (identifier))
+          (variadic_parameter)))
+      (extern_variable_declaration
+        type: (primitive_type)
+        name: (identifier))
+      (extern_variable_declaration
+        type: (primitive_type)
+        name: (identifier))))
+  (extern_block
+    library: (string_literal
+      (string_content))
+    library: (string_literal
+      (string_content))
+    body: (declaration_list
+      (opaque_struct_declaration
+        name: (type_identifier))
+      (opaque_struct_declaration
+        name: (type_identifier))
+      (function_signature
+        return_type: (primitive_type)
+        name: (identifier)
+        parameters: (parameter_list
+          (parameter
+            type: (raw_pointer_type
+              type: (primitive_type))
+            name: (identifier))
+          (parameter
+            type: (reference_type
+              type: (primitive_type))
+            name: (identifier))
+          (parameter
+            type: (raw_pointer_type
+              type: (primitive_type))
+            name: (identifier))
+          (parameter
+            type: (primitive_type)
+            name: (identifier))))
+      (function_signature
+        return_type: (type_identifier)
+        name: (identifier)
+        parameters: (parameter_list
+          (parameter
+            type: (type_identifier)
+            name: (identifier))
+          (parameter
+            type: (raw_pointer_type
+              type: (primitive_type))
+            name: (identifier))
+          (parameter
+            type: (primitive_type)
+            name: (identifier))))))
+  (extern_block
+    library: (string_literal
+      (string_content))
+    body: (declaration_list
+      (function_signature
+        return_type: (raw_pointer_type
+          type: (raw_pointer_type
+            type: (primitive_type)))
+        name: (identifier)
+        parameters: (parameter_list)))))
+
+================================================================================
+Tests
+================================================================================
+
+test "adds two numbers" {
+    assert(add(1, 2) == 3)
+}
+
+test "nothing" {
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (test_declaration
+    name: (string_literal
+      (string_content))
+    body: (block
+      (call_expression
+        function: (identifier)
+        arguments: (argument_list
+          (binary_expression
+            left: (call_expression
+              function: (identifier)
+              arguments: (argument_list
+                (integer_literal)
+                (integer_literal)))
+            right: (integer_literal))))))
+  (test_declaration
+    name: (string_literal
+      (string_content))
+    body: (block)))

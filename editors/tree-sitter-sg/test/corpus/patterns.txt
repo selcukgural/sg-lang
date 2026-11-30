@@ -1,0 +1,398 @@
+================================================================================
+Literals, null, the wildcard and a name for the rest
+================================================================================
+
+void main() {
+    match x {
+        0 => a()
+        -1 => b()
+        0x1F => c()
+        'a' => d()
+        '\n' => e()
+        "if" => f()
+        true => g()
+        false => h()
+        null => i()
+        var other => j(other)
+        _ => k()
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (match_expression
+        value: (identifier)
+        body: (match_block
+          (match_arm
+            pattern: (integer_literal)
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list)))
+          (match_arm
+            pattern: (negative_literal
+              (integer_literal))
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list)))
+          (match_arm
+            pattern: (integer_literal)
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list)))
+          (match_arm
+            pattern: (char_literal)
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list)))
+          (match_arm
+            pattern: (char_literal
+              (escape_sequence))
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list)))
+          (match_arm
+            pattern: (string_literal
+              (string_content))
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list)))
+          (match_arm
+            pattern: (boolean_literal)
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list)))
+          (match_arm
+            pattern: (boolean_literal)
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list)))
+          (match_arm
+            pattern: (null_literal)
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list)))
+          (match_arm
+            pattern: (binding_pattern
+              name: (identifier))
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list
+                (identifier))))
+          (match_arm
+            pattern: (wildcard_pattern)
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list))))))))
+
+================================================================================
+Variants, with what they carry
+================================================================================
+
+void main() {
+    match x {
+        Empty => a()
+        Circle(r) => b(r)
+        Rect(w, _) => c(w)
+        Add(Number(a), Number(b)) => d(a + b)
+        Pair(0, 'x') => e()
+        Named("x", true, null) => f()
+        Some(Limit) => g()
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (match_expression
+        value: (identifier)
+        body: (match_block
+          (match_arm
+            pattern: (identifier)
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list)))
+          (match_arm
+            pattern: (variant_pattern
+              name: (identifier)
+              arguments: (pattern_arguments
+                (identifier)))
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list
+                (identifier))))
+          (match_arm
+            pattern: (variant_pattern
+              name: (identifier)
+              arguments: (pattern_arguments
+                (identifier)
+                (wildcard_pattern)))
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list
+                (identifier))))
+          (match_arm
+            pattern: (variant_pattern
+              name: (identifier)
+              arguments: (pattern_arguments
+                (variant_pattern
+                  name: (identifier)
+                  arguments: (pattern_arguments
+                    (identifier)))
+                (variant_pattern
+                  name: (identifier)
+                  arguments: (pattern_arguments
+                    (identifier)))))
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list
+                (binary_expression
+                  left: (identifier)
+                  right: (identifier)))))
+          (match_arm
+            pattern: (variant_pattern
+              name: (identifier)
+              arguments: (pattern_arguments
+                (integer_literal)
+                (char_literal)))
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list)))
+          (match_arm
+            pattern: (variant_pattern
+              name: (identifier)
+              arguments: (pattern_arguments
+                (string_literal
+                  (string_content))
+                (boolean_literal)
+                (null_literal)))
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list)))
+          (match_arm
+            pattern: (variant_pattern
+              name: (identifier)
+              arguments: (pattern_arguments
+                (identifier)))
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list))))))))
+
+================================================================================
+Several patterns for one arm
+================================================================================
+
+void main() {
+    match c {
+        '+' or '-' => a()
+        Add(_, _) or Multiply(_, _) or Empty => b()
+        ' ' or
+        '\t' => d()
+        Pair(1 or 2, _) => e()
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (match_expression
+        value: (identifier)
+        body: (match_block
+          (match_arm
+            pattern: (or_pattern
+              (char_literal)
+              (char_literal))
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list)))
+          (match_arm
+            pattern: (or_pattern
+              (variant_pattern
+                name: (identifier)
+                arguments: (pattern_arguments
+                  (wildcard_pattern)
+                  (wildcard_pattern)))
+              (variant_pattern
+                name: (identifier)
+                arguments: (pattern_arguments
+                  (wildcard_pattern)
+                  (wildcard_pattern)))
+              (identifier))
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list)))
+          (match_arm
+            pattern: (or_pattern
+              (char_literal)
+              (char_literal
+                (escape_sequence)))
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list)))
+          (match_arm
+            pattern: (variant_pattern
+              name: (identifier)
+              arguments: (pattern_arguments
+                (or_pattern
+                  (integer_literal)
+                  (integer_literal))
+                (wildcard_pattern)))
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list))))))))
+
+================================================================================
+Ranges
+================================================================================
+
+void main() {
+    match c {
+        'a'..='z' => a()
+        '0'..='9' or '_' => b()
+        0..=9 => d()
+        -5..=5 => e()
+        Digit('0'..='9') => f()
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (match_expression
+        value: (identifier)
+        body: (match_block
+          (match_arm
+            pattern: (range_pattern
+              start: (char_literal)
+              end: (char_literal))
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list)))
+          (match_arm
+            pattern: (or_pattern
+              (range_pattern
+                start: (char_literal)
+                end: (char_literal))
+              (char_literal))
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list)))
+          (match_arm
+            pattern: (range_pattern
+              start: (integer_literal)
+              end: (integer_literal))
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list)))
+          (match_arm
+            pattern: (range_pattern
+              start: (negative_literal
+                (integer_literal))
+              end: (integer_literal))
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list)))
+          (match_arm
+            pattern: (variant_pattern
+              name: (identifier)
+              arguments: (pattern_arguments
+                (range_pattern
+                  start: (char_literal)
+                  end: (char_literal))))
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list))))))))
+
+================================================================================
+A condition on an arm
+================================================================================
+
+void main() {
+    match shape {
+        Circle(r) when r > 10 => a()
+        Rect(w, h) when w == h && w > 0 => b()
+        var n when n is Empty => c()
+        Point when p == Point { x = 1 } => d()
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (match_expression
+        value: (identifier)
+        body: (match_block
+          (match_arm
+            pattern: (variant_pattern
+              name: (identifier)
+              arguments: (pattern_arguments
+                (identifier)))
+            guard: (binary_expression
+              left: (identifier)
+              right: (integer_literal))
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list)))
+          (match_arm
+            pattern: (variant_pattern
+              name: (identifier)
+              arguments: (pattern_arguments
+                (identifier)
+                (identifier)))
+            guard: (binary_expression
+              left: (binary_expression
+                left: (identifier)
+                right: (identifier))
+              right: (binary_expression
+                left: (identifier)
+                right: (integer_literal)))
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list)))
+          (match_arm
+            pattern: (binding_pattern
+              name: (identifier))
+            guard: (is_expression
+              value: (identifier)
+              pattern: (identifier))
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list)))
+          (match_arm
+            pattern: (identifier)
+            guard: (binary_expression
+              left: (identifier)
+              right: (struct_expression
+                type: (type_identifier)
+                body: (field_initializer_list
+                  (field_initializer
+                    name: (field_identifier)
+                    value: (integer_literal)))))
+            body: (call_expression
+              function: (identifier)
+              arguments: (argument_list))))))))

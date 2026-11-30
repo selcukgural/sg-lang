@@ -1,0 +1,7 @@
+# What `tree-sitter generate` writes from grammar.js. It is kept in the repository because an
+# editor builds the parser from `src/parser.c` at the revision it is given, without running the
+# generator. The CI step that generates them fails when they are not what the grammar gives.
+src/parser.c linguist-generated=true
+src/grammar.json linguist-generated=true
+src/node-types.json linguist-generated=true
+src/tree_sitter/** linguist-generated=true
