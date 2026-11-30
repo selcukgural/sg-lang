@@ -210,13 +210,13 @@ fn a_debug_build_stops_on_lines_of_sg() {
     assert!(said.contains(&format!("main.sg:{ADD_LINE}")), "no stop at main.sg:{ADD_LINE}:\n{said}");
     assert!(said.contains(&format!("main.sg:{CALL_LINE}")), "the frame of main is not at main.sg:{CALL_LINE}:\n{said}");
     assert!(said.contains("f_sum") && said.contains("f_main"), "the frames do not name sum and main:\n{said}");
-    assert!(said.contains("v_total"), "the variable total is not shown:\n{said}");
+    assert!(said.contains("total = "), "the variable total is not shown:\n{said}");
     // The source is shown, though the debugger runs in another folder: found by its absolute path.
     assert!(said.contains("total += x"), "the line of SG is not shown:\n{said}");
     // The second stop: in the module's file, in its folder.
     assert!(said.contains(&format!("area.sg:{AREA_LINE}")), "no stop at area.sg:{AREA_LINE}:\n{said}");
     assert!(said.contains("var product = width * height"), "the line of the module is not shown:\n{said}");
-    assert!(said.contains("v_width") && said.contains("v_height"), "the parameters of area are not shown:\n{said}");
+    assert!(said.contains("width") && said.contains("height"), "the parameters of area are not shown:\n{said}");
     // The C's own lines name the C file, not a line of SG (choice 1945).
     assert!(!said.contains("main.sg:0"), "a line 0 of SG:\n{said}");
 }
@@ -569,7 +569,12 @@ fn c_name(code: &str, function: &str, name: &str) -> String {
     let defined = |at: &usize| code[*at..].lines().next().is_some_and(|line| line.ends_with('{'));
     let from = code.match_indices(&head).map(|(at, _)| at).find(defined).unwrap_or_else(|| panic!("the C has no function `{function}`"));
     let code = &code[from..];
+    // A variable has the name SG gives it, unless that name is taken in its function: then
+    // it has the back end's, `v_many_12`.
     let start = format!("v_{name}_");
+    if !code.contains(&start) {
+        return name.to_string();
+    }
     for (at, _) in code.match_indices(&start) {
         let digits: String = code[at + start.len()..].chars().take_while(char::is_ascii_digit).collect();
         if !digits.is_empty() {
@@ -586,10 +591,11 @@ fn c_name(code: &str, function: &str, name: &str) -> String {
 fn value_of(said: &str, name: &str) -> String {
     let named = |line: &str| {
         let rest = if cfg!(target_os = "macos") { line.strip_prefix('(').and_then(|line| line.split_once(") ")).map(|(_, rest)| rest) } else { Some(line) };
-        rest.and_then(|rest| rest.strip_prefix(&format!("v_{name}"))).is_some_and(|rest| {
-            let rest = rest.strip_prefix('_').map_or(rest, |rest| rest.trim_start_matches(|c: char| c.is_ascii_digit()));
-            rest.starts_with(" = ")
-        })
+        rest.is_some_and(|rest| rest.starts_with(&format!("{name} = ")))
+            || rest.and_then(|rest| rest.strip_prefix(&format!("v_{name}"))).is_some_and(|rest| {
+                let rest = rest.strip_prefix('_').map_or(rest, |rest| rest.trim_start_matches(|c: char| c.is_ascii_digit()));
+                rest.starts_with(" = ")
+            })
     };
     let mut lines = said.lines().skip_while(|line| !named(line));
     let Some(first) = lines.next() else { panic!("the debugger did not show `{name}`:\n{said}") };
@@ -768,7 +774,7 @@ fn the_formatters_show_the_values_of_sg() {
     assert!(main.contains("sg_t"), "the debugger's own command shows no temporary, so the filter is not tried:\n{main}");
     assert!(!filtered.contains("sg_t"), "`sg-locals` shows a temporary:\n{filtered}");
     // The `i` of the loop above is of a block the program has left.
-    assert!(!filtered.contains("v_i_") && !filtered.contains("out of scope"), "`sg-locals` shows a variable of another block:\n{filtered}");
+    assert!(!filtered.lines().any(|line| line.contains(" i = ") || line.starts_with("i = ")) && !filtered.contains("out of scope"), "`sg-locals` shows a variable of another block:\n{filtered}");
     for variable in ["args", "word", "many", "ages", "shape", "size"] {
         assert_eq!(value_of(filtered, variable), value_of(main, variable), "`{variable}` under `sg-locals`");
     }
@@ -823,7 +829,7 @@ fn the_formatters_stand_what_means_nothing() {
     let mut commands: Vec<String> = all.iter().map(|each| each.to_string()).collect();
     commands.extend([mark("unset"), "continue".to_string()]);
     commands.extend(all.iter().map(|each| each.to_string()));
-    commands.extend([mark("lent"), put("v_items", "0"), show_one("v_items"), mark("null"), "continue".to_string(), mark("main")]);
+    commands.extend([mark("lent"), put("items", "0"), show_one("items"), mark("null"), "continue".to_string(), mark("main")]);
     commands.extend(all.iter().map(|each| each.to_string()));
     for (step, change, shown) in &steps {
         commands.extend([mark(step), change.clone(), show_one(shown)]);
@@ -854,7 +860,7 @@ fn the_formatters_stand_what_means_nothing() {
     assert!(text.ends_with("\"... len=104857600") && text.contains("= \"şşşşşşşş") && text.len() < 1000, "the text of 100 MB:\n{text}");
     assert!(value_of(lent, "items").contains("len=1000000 cap=1048576"), "the list of a million:\n{lent}");
     let null = between(&said, "lent", "null");
-    assert!(null.trim_end().ends_with(if lldb { "v_items = NULL" } else { " = null" }), "a pointer to no list:\n{null}");
+    assert!(null.trim_end().ends_with(if lldb { " items = NULL" } else { " = null" }), "a pointer to no list:\n{null}");
 
     // In `main`: the same, and a map of a million entries.
     let main = between(&said, "main", steps[0].0);
@@ -1073,7 +1079,7 @@ fn the_formatters_show_the_frame_of_an_async_function() {
 
     // Half built: the parameters are there, the variables are not yet.
     let half = &said[..said.find("\nhalf\n").unwrap()];
-    assert!(half.contains("sg_f->v_name = \"fast\"") && half.contains("sg_f->v_ms = 10"), "the parameters of a frame half built:\n{half}");
+    assert!(half.contains("sg_f->name = \"fast\"") && half.contains("sg_f->ms = 10"), "the parameters of a frame half built:\n{half}");
 
     // The stack names the functions of SG, and leaves the runtime's as they are.
     let stack = between(&said, "whole", "stack");
@@ -1084,14 +1090,14 @@ fn the_formatters_show_the_frame_of_an_async_function() {
 
     // In `worker`: its parameters and variables, by the names the C gives them in its frame.
     let own = between(&said, "stack", "own");
-    for line in ["sg_f->v_name = \"fast\"", "sg_f->v_ms = 10", "sg_f->v_count_1 = 20"] {
+    for line in ["sg_f->name = \"fast\"", "sg_f->ms = 10", "sg_f->count = 20"] {
         assert!(own.lines().any(|shown| shown.ends_with(line)), "`sg-locals` in an async function has no `{line}`:\n{own}");
     }
     assert!(!own.contains("sg_t") && !own.contains("sg_state"), "`sg-locals` shows what the C computes on the way:\n{own}");
 
     // In `main`, which awaits it: its own variables, and the frame of `worker` inside its own.
     let caller = between(&said, "above", "caller");
-    assert!(caller.contains("sg_f->v_first_") && caller.contains("sg_f->v_items_"), "the variables of the caller:\n{caller}");
+    assert!(caller.contains("sg_f->first = ") && caller.contains("sg_f->items = "), "the variables of the caller:\n{caller}");
     let awaited = caller.lines().find(|line| line.contains("sg_f->sg_u.")).unwrap_or_else(|| panic!("the frame it awaits is not listed:\n{caller}"));
     let fields = if lldb { "(name = \"fast\", ms = 10, count = 20, total = " } else { "{name = \"fast\", ms = 10, count = 20, total = " };
     assert!(awaited.contains(fields), "the frame it awaits:\n{awaited}");

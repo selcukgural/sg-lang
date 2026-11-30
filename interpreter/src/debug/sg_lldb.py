@@ -708,8 +708,11 @@ def shared_summary(valobj, internal_dict):
 def _sg_field(name):
     """The name SG gives a variable the C has as `v_name` or `v_name_7`; None for what the C
     computes on the way."""
-    if not name.startswith("v_") or len(name) < 3:
+    if name.startswith("sg_") or not name:
         return None
+    if not name.startswith("v_") or len(name) < 3:
+        # The name SG gives it, which the variable has in the C too.
+        return name
     return re.sub(r"_\d+$", "", name[2:]) or name[2:]
 
 
@@ -837,7 +840,7 @@ def locals_command(debugger, command, result, internal_dict):
             awaited = _awaited(held)
             if awaited is not None:
                 names.append("sg_f->sg_u." + awaited.GetName())
-        elif name.startswith("v_") and name not in names:
+        elif name and not name.startswith("sg_") and name not in names:
             names.append(name)
     if names:
         debugger.GetCommandInterpreter().HandleCommand("frame variable " + " ".join(names), result)

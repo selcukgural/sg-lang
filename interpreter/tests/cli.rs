@@ -885,8 +885,8 @@ fn a_call_of_c_gives_the_output_only_where_it_may_be_waiting() {
     let (code, c, err) = ran(&sg(&dir, &["emit-c", "order.sg", "--release"]));
     assert_eq!(code, 0, "{err}");
     let body = |name: &str| c.split(&format!(" {name} {{\n")).nth(1).and_then(|rest| rest.split("\n}\n").next()).unwrap_or_else(|| panic!("no body of {name}")).to_string();
-    assert!(body("f_quiet(int32_t v_n)").contains("sg_xq_say(v_n)"), "{c}");
-    assert!(body("f_sum(int32_t v_n)").contains("sg_xq_twice("), "{c}");
+    assert!(body("f_quiet(int32_t n)").contains("sg_xq_say(n)"), "{c}");
+    assert!(body("f_sum(int32_t n)").contains("sg_xq_twice("), "{c}");
     let main_c = body("f_main(void)");
     assert!(main_c.contains("f_quiet_given(") && main_c.contains("f_deeper_given(") && main_c.contains("sg_xq_say(") && !main_c.contains("sg_x_say("), "{main_c}");
     // A `dispose` that prints is called where no call is written: nothing is quiet.

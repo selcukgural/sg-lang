@@ -17666,6 +17666,7 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
         checked,
         debug: checked,
         tag_words: HashSet::new(),
+        waits: Vec::new(),
         locs: Vec::new(),
         loc_hints: HashMap::new(),
         widened: Vec::new(),
@@ -18109,6 +18110,24 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
         out.push_str(WHEN_TOLD_RUNTIME);
     }
     out.push('\n');
+    // The variables take the names SG gives them (2491, a prototype; `SG_NAMES=0` leaves the
+    // names of the back end, and `SG_NAMES_STATS=file` writes what became of each).
+    let (bodies, hidden) = if std::env::var_os("SG_NAMES").is_some_and(|value| value == "0") {
+        (bodies, (String::new(), String::new()))
+    } else {
+        let stats = std::env::var_os("SG_NAMES_STATS");
+        let mut counts = NameCounts { log: stats.as_ref().map(|_| Vec::new()), ..NameCounts::default() };
+        let before = [out.as_str(), &emitter.types, &emitter.late_types, &asserts, &const_defs, &emitter.glue_protos, &protos, &static_defs, &emitter.glue];
+        let waits = std::mem::take(&mut emitter.waits);
+        let (bodies, taken) = plain_names(&bodies, &waits, &mut emitter.frames, &before, &mut counts);
+        if let (Some(file), Some(log)) = (stats, counts.log.take()) {
+            use std::io::Write as _;
+            if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(file) {
+                let _ = writeln!(file, "counts {} {} {} {} {} {} {} {}\n{}", counts.variables, counts.plain, counts.numbered, counts.word, counts.own, counts.in_body, counts.in_macro, counts.member, log.join("\n"));
+            }
+        }
+        (bodies, hidden_names(&taken))
+    };
     if checked {
         out.push_str(DEBUG_NAMES);
     }
@@ -18143,7 +18162,9 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
         let _ = writeln!(out, "static const sg_site sg_site_{number} = {site};");
     }
     out.push('\n');
+    out.push_str(&hidden.0);
     out.push_str(&bodies);
+    out.push_str(&hidden.1);
     if tests {
         out.push_str(TEST_RUNNER);
     }
@@ -19414,6 +19435,9 @@ struct Emitter<'a> {
     debug: bool,
     /// The names the tags of the enums have taken in C, so that no two meet (2490).
     tag_words: HashSet<String>,
+    /// The `async` functions among the functions written: where each starts and ends, the
+    /// name its frame is kept under, and its parameters (2491, see `plain_names`).
+    waits: Vec<(usize, usize, String, Vec<String>)>,
     /// The place of each line that can panic, as it is printed under the message.
     /// The places panics are shown at, and whether each is a call of the language's own module.
     locs: Vec<(String, bool)>,
@@ -22868,6 +22892,7 @@ impl<'a> Emitter<'a> {
         let init = format!("static inline void a_init_{name}({frame}* f{takes})");
         let start = format!("static {task} a_start_{name}(const sg_site* site{takes})");
         let _ = writeln!(protos, "{poll};\n{init};\n{start};");
+        let wait_from = bodies.len();
         let _ = writeln!(bodies, "{init} {{ f->sg_state = 0;{sets} }}");
         let result = if ret == Ty::Void { "" } else { " j->base.result = j->frame.sg_ret;" };
         let _ = writeln!(bodies, "static bool a_run_{name}(sg_task* t) {{ {job}* j = ({job}*)t; if (!a_poll_{name}(&j->frame)) return false;{result} return true; }}");
@@ -22890,6 +22915,7 @@ impl<'a> Emitter<'a> {
         bodies.push_str(C_LINES);
         bodies.push_str(&undefines);
         bodies.push('\n');
+        self.waits.push((wait_from, bodies.len(), name.clone(), params.iter().map(|(_, cname)| cname.clone()).collect()));
         Ok(())
     }
 
@@ -31415,6 +31441,385 @@ const NET_OP: &str = "sg_netop";
 
 /// Words that start a statement that declares nothing.
 const NOT_TYPES: &[&str] = &["return", "if", "else", "while", "for", "do", "switch", "case", "default", "goto", "break", "continue", "sizeof"];
+
+// ---- the names of the variables of SG in the C (choice 2491, a prototype) ----
+
+/// What a variable of SG may not be named in the C, whatever the function holds: the words of
+/// C11 and of GNU C, `defined` of the preprocessor, and the words of C++, in which lldb reads
+/// what is typed at it (`expr this.x`).
+const C_WORDS: &[&str] = &[
+    "auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else", "enum", "extern", "float", "for", "goto", "if", "inline", "int", "long", "register",
+    "restrict", "return", "short", "signed", "sizeof", "static", "struct", "switch", "typedef", "union", "unsigned", "void", "volatile", "while", "asm", "typeof", "typeof_unqual",
+    "alignas", "alignof", "bool", "true", "false", "nullptr", "static_assert", "thread_local", "constexpr", "defined", "main",
+    "and", "and_eq", "bitand", "bitor", "catch", "char8_t", "char16_t", "char32_t", "class", "compl", "concept", "const_cast", "consteval", "constinit", "co_await", "co_return",
+    "co_yield", "decltype", "delete", "dynamic_cast", "explicit", "export", "friend", "mutable", "namespace", "new", "noexcept", "not", "not_eq", "operator", "or", "or_eq", "private",
+    "protected", "public", "reinterpret_cast", "requires", "static_cast", "template", "this", "throw", "try", "typeid", "typename", "using", "virtual", "wchar_t", "xor", "xor_eq",
+];
+
+/// How the names the back end makes itself start: a variable of SG named so keeps its `v_`.
+const OWN_STARTS: &[&str] = &["sg_", "SG_", "f_", "v_", "m_", "S_", "E_", "F_", "J_", "T_", "a_", "t_", "_"];
+
+/// Why a variable kept the name the back end gave it, counted for the report of the prototype.
+#[derive(Default)]
+pub struct NameCounts {
+    pub variables: usize,
+    pub plain: usize,
+    pub numbered: usize,
+    pub word: usize,
+    pub own: usize,
+    pub in_body: usize,
+    pub in_macro: usize,
+    pub member: usize,
+    /// Each variable with what became of it, when the counts are asked for.
+    pub log: Option<Vec<String>>,
+}
+
+/// One token of the C a function is made of: a name, with whether it is a member (`a.b`,
+/// `a->b`), or a brace.
+#[derive(Clone, Copy, PartialEq)]
+enum CPiece {
+    Name { start: usize, end: usize, member: bool },
+    Open,
+    Close,
+}
+
+/// The names and the braces of a text of C, in order. The lines of the preprocessor are
+/// passed over, as `c_tokens` passes them.
+fn pieces(text: &str) -> Vec<CPiece> {
+    let toks = c_tokens(text);
+    let mut out = Vec::with_capacity(toks.len() / 2);
+    for (at, tok) in toks.iter().enumerate() {
+        match tok.0 {
+            CTok::Ident => {
+                let member = at > 0 && (toks[at - 1].0 == CTok::Punct(b'.') || (at > 1 && toks[at - 1].0 == CTok::Punct(b'>') && toks[at - 2].0 == CTok::Punct(b'-') && toks[at - 2].2 == toks[at - 1].1));
+                out.push(CPiece::Name { start: tok.1, end: tok.2, member });
+            }
+            CTok::Punct(b'{') => out.push(CPiece::Open),
+            CTok::Punct(b'}') => out.push(CPiece::Close),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The names the replacement texts of the macros of `texts` hold, the parameters of each macro
+/// apart: what a function that uses a macro refers to without writing it.
+fn macro_words(texts: &[&str]) -> HashSet<String> {
+    let mut words = HashSet::new();
+    for text in texts {
+        let mut rest = *text;
+        while let Some(at) = rest.find("#define ") {
+            let line_start = rest[..at].rfind('\n').map_or(0, |end| end + 1);
+            let own_line = rest[line_start..at].trim().is_empty();
+            let after = &rest[at + 8..];
+            // The whole macro: its line and the lines it goes on to.
+            let mut end = 0;
+            loop {
+                let more = after[end..].find('\n').map_or(after.len(), |nl| end + nl);
+                if more < after.len() && after[..more].ends_with('\\') {
+                    end = more + 1;
+                    continue;
+                }
+                end = more;
+                break;
+            }
+            let body = &after[..end];
+            rest = &after[end..];
+            if !own_line {
+                continue;
+            }
+            let name_end = body.find(|c: char| !(c == '_' || c.is_ascii_alphanumeric())).unwrap_or(body.len());
+            let mut params: Vec<&str> = Vec::new();
+            let mut replacement = &body[name_end..];
+            if replacement.starts_with('(') {
+                let close = replacement.find(')').unwrap_or(replacement.len());
+                params = replacement[1..close].split(',').map(str::trim).collect();
+                replacement = &replacement[(close + 1).min(replacement.len())..];
+            }
+            let replacement = replacement.replace("\\\n", " ");
+            for piece in pieces(&replacement) {
+                if let CPiece::Name { start, end, member: false } = piece {
+                    let word = &replacement[start..end];
+                    if !params.contains(&word) {
+                        words.insert(word.to_string());
+                    }
+                }
+            }
+        }
+    }
+    words
+}
+
+/// The name SG gives a variable the back end named `v_total_7` (a variable), or `v_total` (a
+/// parameter, one of `params`).
+fn sg_name<'t>(c_name: &'t str, param: bool) -> Option<&'t str> {
+    let rest = c_name.strip_prefix("v_")?;
+    if param {
+        return Some(rest);
+    }
+    let at = rest.rfind('_')?;
+    let digits = &rest[at + 1..];
+    (!digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) && at > 0).then(|| &rest[..at])
+}
+
+/// The names the variables of one function take, as (the name the back end gave, the name of
+/// SG). `text` is the function as it was written, with the names of the back end, which are
+/// its own everywhere; a variable takes the name SG gives it unless that name is a word of C,
+/// starts as a name of the back end does, or is written anywhere else in the function or in a
+/// macro of the runtime (a function, a type, a temporary: the variable would hide it). Two
+/// variables of one name whose blocks meet in the C are told apart by a number (`total_2`),
+/// which no other variable of the function has. In an `async` function, whose variables are
+/// the fields of one frame and are reached through macros, every variable is in one block, and
+/// a name written as a member of anything is kept from them too.
+fn names_of(text: &str, params: Option<&[String]>, frame: Option<&str>, macros: &HashSet<String>, counts: &mut NameCounts) -> Vec<(String, String)> {
+    struct Variable<'t> {
+        old: &'t str,
+        want: &'t str,
+        first: usize,
+        end: usize,
+    }
+    let all = pieces(text);
+    let is_async = frame.is_some();
+    // The head of a function that does not wait: what stands before its first brace.
+    let head_end = all.iter().position(|piece| *piece == CPiece::Open).unwrap_or(all.len());
+    let mut others: HashSet<&str> = HashSet::new();
+    let mut members: HashSet<&str> = HashSet::new();
+    let mut variables: Vec<Variable> = Vec::new();
+    let mut known: HashMap<&str, usize> = HashMap::new();
+    let mut depth = 0usize;
+    let mut depths: Vec<usize> = Vec::with_capacity(all.len());
+    // The macros of an `async` function's variables stand before the function that runs it
+    // (`a_poll_`): a member written before them, in the functions that fill its frame, is
+    // not read through them.
+    let macros_from = if is_async { text.find("\n#define ").unwrap_or(0) } else { 0 };
+    for (at, piece) in all.iter().enumerate() {
+        match *piece {
+            CPiece::Open => depth += 1,
+            CPiece::Close => depth = depth.saturating_sub(1),
+            CPiece::Name { start, end, member } => {
+                let word = &text[start..end];
+                let param = match params {
+                    Some(params) => params.iter().any(|param| param == word),
+                    None => at < head_end,
+                };
+                match sg_name(word, param) {
+                    Some(want) if !known.contains_key(word) => {
+                        known.insert(word, variables.len());
+                        variables.push(Variable { old: word, want, first: at, end: usize::MAX });
+                    }
+                    Some(_) => {}
+                    None if member => {
+                        if start >= macros_from {
+                            members.insert(word);
+                        }
+                    }
+                    None => {
+                        others.insert(word);
+                    }
+                }
+            }
+        }
+        depths.push(depth);
+    }
+    if let Some(frame) = frame {
+        for piece in pieces(frame) {
+            if let CPiece::Name { start, end, .. } = piece {
+                let word = &frame[start..end];
+                if sg_name(word, true).is_none() {
+                    others.insert(word);
+                }
+            }
+        }
+    }
+    // Where the block of each variable ends: at the brace that closes the block it is first
+    // written in. A parameter, written before the first brace, lives to the end.
+    for variable in &mut variables {
+        let own = depths[variable.first];
+        if own == 0 || is_async {
+            continue;
+        }
+        variable.end = (variable.first + 1..all.len()).find(|at| all[*at] == CPiece::Close && depths[*at] < own).unwrap_or(usize::MAX);
+    }
+    let wants: HashSet<&str> = variables.iter().map(|variable| variable.want).collect();
+    let mut taken: Vec<(String, usize, usize)> = Vec::new();
+    let mut out = Vec::new();
+    for variable in &variables {
+        counts.variables += 1;
+        let blocked = |name: &str, counts: Option<&mut NameCounts>| {
+            let why = if C_WORDS.contains(&name) {
+                1
+            } else if OWN_STARTS.iter().any(|start| name.starts_with(start)) {
+                2
+            } else if others.contains(name) {
+                3
+            } else if macros.contains(name) {
+                4
+            } else if is_async && members.contains(name) {
+                5
+            } else {
+                0
+            };
+            if let Some(counts) = counts {
+                match why {
+                    1 => counts.word += 1,
+                    2 => counts.own += 1,
+                    3 => counts.in_body += 1,
+                    4 => counts.in_macro += 1,
+                    5 => counts.member += 1,
+                    _ => {}
+                }
+                if let (true, Some(log)) = (why != 0, counts.log.as_mut()) {
+                    log.push(format!("kept {} {name}", ["", "word", "own", "body", "macro", "member"][why]));
+                }
+            }
+            why != 0
+        };
+        if blocked(variable.want, Some(&mut *counts)) {
+            continue;
+        }
+        let meets = |name: &str, taken: &[(String, usize, usize)]| taken.iter().any(|(other, _, end)| other == name && (is_async || variable.first < *end));
+        let mut name = variable.want.to_string();
+        if meets(&name, &taken) {
+            let mut number = 2;
+            loop {
+                name = format!("{}_{number}", variable.want);
+                if !blocked(&name, None) && !wants.contains(name.as_str()) && !meets(&name, &taken) {
+                    break;
+                }
+                number += 1;
+            }
+            counts.numbered += 1;
+            if let Some(log) = counts.log.as_mut() {
+                log.push(format!("numbered {name}"));
+            }
+        } else {
+            counts.plain += 1;
+            if let Some(log) = counts.log.as_mut() {
+                log.push(format!("plain {name}"));
+            }
+        }
+        taken.push((name.clone(), variable.first, variable.end));
+        out.push((variable.old.to_string(), name));
+    }
+    out
+}
+
+/// `text` with each name of `names` that stands as a name of C replaced; with `directives`,
+/// in the `#define` and `#undef` lines too (the macros of an `async` function's variables).
+fn with_names(text: &str, names: &[(String, String)], directives: bool) -> String {
+    if names.is_empty() {
+        return text.to_string();
+    }
+    let map: HashMap<&str, &str> = names.iter().map(|(old, new)| (old.as_str(), new.as_str())).collect();
+    let mut edits: Vec<(usize, usize, &str)> = Vec::new();
+    for piece in pieces(text) {
+        if let CPiece::Name { start, end, .. } = piece {
+            if let Some(new) = map.get(&text[start..end]) {
+                edits.push((start, end, new));
+            }
+        }
+    }
+    if directives {
+        let mut at = 0;
+        for line in text.split_inclusive('\n') {
+            if line.starts_with("#define ") || line.starts_with("#undef ") {
+                let bytes = line.as_bytes();
+                let mut i = 1;
+                while i < bytes.len() {
+                    if bytes[i] == b'_' || bytes[i].is_ascii_alphabetic() {
+                        let start = i;
+                        while i < bytes.len() && (bytes[i] == b'_' || bytes[i].is_ascii_alphanumeric()) {
+                            i += 1;
+                        }
+                        if let Some(new) = map.get(&line[start..i]) {
+                            edits.push((at + start, at + i, new));
+                        }
+                    } else {
+                        i += 1;
+                    }
+                }
+            }
+            at += line.len();
+        }
+        edits.sort();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut from = 0;
+    for (start, end, new) in edits {
+        out.push_str(&text[from..start]);
+        out.push_str(new);
+        from = end;
+    }
+    out.push_str(&text[from..]);
+    out
+}
+
+/// The functions of a program with the names SG gives their variables (choice 2491, a
+/// prototype). `bodies` is every function as the back end wrote it; `waits` are the parts of
+/// it that are `async` functions (where each starts and ends, the name of its frame, its
+/// parameters), whose frames in `frames` take the same names; `before` is the C that stands
+/// before the functions, whose macros they may use. Gives the functions, and every name a
+/// variable took, in order: a macro of a header that has one of them is put away while the
+/// functions are read (`hidden_names`).
+fn plain_names(bodies: &str, waits: &[(usize, usize, String, Vec<String>)], frames: &mut [(String, String, Vec<String>, String)], before: &[&str], counts: &mut NameCounts) -> (String, std::collections::BTreeSet<String>) {
+    let macros = macro_words(before);
+    let mut out = String::with_capacity(bodies.len());
+    let mut taken = std::collections::BTreeSet::new();
+    let plain = |text: &str, out: &mut String, taken: &mut std::collections::BTreeSet<String>, counts: &mut NameCounts| {
+        // One function after the other: each ends at the brace that closes it.
+        let toks = c_tokens(text);
+        let mut depth = 0usize;
+        let mut from = 0;
+        for tok in &toks {
+            match tok.0 {
+                CTok::Punct(b'{') => depth += 1,
+                CTok::Punct(b'}') => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        let function = &text[from..tok.2];
+                        let names = names_of(function, None, None, &macros, counts);
+                        out.push_str(&with_names(function, &names, false));
+                        taken.extend(names.into_iter().map(|(_, new)| new));
+                        from = tok.2;
+                    }
+                }
+                _ => {}
+            }
+        }
+        out.push_str(&text[from..]);
+    };
+    let mut at = 0;
+    for (start, end, frame, params) in waits {
+        plain(&bodies[at..*start], &mut out, &mut taken, counts);
+        let text = &bodies[*start..*end];
+        let slot = frames.iter().position(|(name, ..)| name == frame);
+        let frame_text = slot.map_or("", |slot| frames[slot].1.as_str());
+        let names = names_of(text, Some(params), Some(frame_text), &macros, counts);
+        out.push_str(&with_names(text, &names, true));
+        if let Some(slot) = slot {
+            frames[slot].1 = with_names(&frames[slot].1, &names, false);
+        }
+        taken.extend(names.into_iter().map(|(_, new)| new));
+        at = *end;
+    }
+    plain(&bodies[at..], &mut out, &mut taken, counts);
+    (out, taken)
+}
+
+/// The lines that put the macros of the names in `names` away before the functions, and
+/// those that give them back after.
+fn hidden_names(names: &std::collections::BTreeSet<String>) -> (String, String) {
+    if names.is_empty() {
+        return (String::new(), String::new());
+    }
+    let mut before = String::from("/* The variables have the names SG gives them. A macro of a header with one of these names is\n   put away while the functions of the program are read, and given back after them. */\n");
+    let mut after = String::new();
+    for name in names {
+        let _ = writeln!(before, "#pragma push_macro(\"{name}\")\n#undef {name}");
+        let _ = writeln!(after, "#pragma pop_macro(\"{name}\")");
+    }
+    (before, after)
+}
 
 /// The body of an async function, made to run from its frame. A variable declared on a
 /// statement of its own becomes a field of the frame, and its declaration an assignment; one

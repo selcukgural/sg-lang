@@ -615,8 +615,11 @@ class SharedPrinter(_Printer):
 def _sg_field(name):
     """The name SG gives a variable the C has as `v_name` or `v_name_7`; None for what the C
     computes on the way."""
-    if not name.startswith("v_") or len(name) < 3:
+    if name.startswith("sg_") or not name:
         return None
+    if not name.startswith("v_") or len(name) < 3:
+        # The name SG gives it, which the variable has in the C too.
+        return name
     return re.sub(r"_\d+$", "", name[2:]) or name[2:]
 
 
@@ -817,17 +820,32 @@ class LocalsCommand(gdb.Command):
                 awaited = _awaited(held)
                 if awaited is not None:
                     gdb.write("sg_f->sg_u.%s = %s\n" % (awaited[0], awaited[1].format_string()))
-                gdb.execute("info locals -q ^v_", from_tty)
+                self.own(frame, False)
                 return
+            self.own(frame, True)
         except gdb.error as error:
             raise gdb.GdbError("sg-locals: %s" % error)
-        try:
-            gdb.execute("info args -q", from_tty)
-            gdb.execute("info locals -q ^v_", from_tty)
-        except gdb.error:
-            # A gdb that takes no pattern after `info locals`: all of them.
-            gdb.execute("info args", from_tty)
-            gdb.execute("info locals", from_tty)
+
+    def own(self, frame, with_parameters):
+        """The parameters, then the variables of the blocks the frame is in, the innermost
+        first, as `info locals` lists them; without the names of the back end (`sg_t4`)."""
+        blocks = []
+        block = frame.block()
+        while block is not None:
+            blocks.append(block)
+            if block.function is not None:
+                break
+            block = block.superblock
+        seen = set()
+        for parameters in (True, False):
+            for block in blocks:
+                for symbol in block:
+                    if symbol.is_argument != parameters or not (symbol.is_argument or symbol.is_variable):
+                        continue
+                    if symbol.name.startswith("sg_") or symbol.name in seen or (parameters and not with_parameters):
+                        continue
+                    seen.add(symbol.name)
+                    gdb.write("%s = %s\n" % (symbol.name, symbol.value(frame).format_string()))
 
 
 # ---- a stop where a debug build panics (`sg_panic_stop`) ----
