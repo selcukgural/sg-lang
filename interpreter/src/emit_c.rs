@@ -5093,6 +5093,54 @@ static void sg_once_run(sg_once* o, void (*find)(const char*), const char* loc) 
 #endif
 "#;
 
+/// What a debug build has before the runtime (choice 2493): the one function every panic calls
+/// before anything else, so that a breakpoint on it stops a program in a debugger where it
+/// panics, with the frames of the program above it. It is never put inside its caller, and the
+/// empty assembly keeps a C compiler that optimises from dropping the call.
+const PANIC_STOP: &str = "/* Every panic calls this first: `break sg_panic_stop` stops a program where it panics. */\n__attribute__((noinline, unused)) static void sg_panic_stop(void) { __asm__(\"\"); }\n";
+
+/// The three ways a panic starts (a machine without a system, a program with threads, any
+/// other), each calling `sg_panic_stop` first in a debug build. A release build has the text
+/// as it is.
+const PANIC_STARTS: [&str; 3] = [
+    "#define SG_PANIC_START() sg_fs_panic_start()\n",
+    "#define SG_PANIC_START() sg_panic_start()\n",
+    "#define SG_PANIC_START() (sg_out_end(), fflush(stdout))\n",
+];
+
+fn stopping(runtime: &'static str, debug: bool) -> std::borrow::Cow<'static, str> {
+    if !debug {
+        return std::borrow::Cow::Borrowed(runtime);
+    }
+    let mut text = runtime.to_string();
+    for start in PANIC_STARTS {
+        let call = start.trim_end().strip_prefix("#define SG_PANIC_START() ").expect("a way a panic starts");
+        text = text.replace(start, &format!("#define SG_PANIC_START() (sg_panic_stop(), {call})\n"));
+    }
+    std::borrow::Cow::Owned(text)
+}
+
+/// What a debug build has before its types (choices 2490 and 2495). A `char` under a name of
+/// its own. Whether the tag of an enum is an enum of C: not where the C compiler makes every
+/// enum an `int`, as MSVC does and Clang with it on Windows, where `packed` does not make it a
+/// byte. And the tag of every `Result`.
+const DEBUG_NAMES: &str = "/* A debug build: the names a debugger shows. */
+typedef uint32_t sg_char;
+#if !defined(SG_TAG_NAMES)
+#if defined(_MSC_VER)
+#define SG_TAG_NAMES 0
+#else
+#define SG_TAG_NAMES 1
+#endif
+#endif
+#if SG_TAG_NAMES
+typedef enum __attribute__((packed)) sg_result_tag { sg_Ok = 0, sg_Error = 1, sg_result_moved = 255 } sg_result_tag;
+_Static_assert(sizeof(sg_result_tag) == 1, \"the tag of a Result is one byte\");
+#else
+typedef uint8_t sg_result_tag;
+#endif
+";
+
 /// What the `test` blocks of a program call: it stands before them.
 const TEST_SUPPORT: &str = r#"
 static int sg_test_error = 0;
@@ -17616,6 +17664,8 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
         enums,
         aliases: prog.aliases.iter().map(|alias| (alias.name.as_str(), alias)).collect(),
         checked,
+        debug: checked,
+        tag_words: HashSet::new(),
         locs: Vec::new(),
         loc_hints: HashMap::new(),
         widened: Vec::new(),
@@ -17957,14 +18007,17 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
         .iter()
         .any(|text| FLOAT_WRITERS.iter().any(|name| text.contains(name)));
     let _ = writeln!(out, "#define SG_FLOATS {}", u8::from(floats));
+    if checked {
+        out.push_str(PANIC_STOP);
+    }
     if prog.freestanding {
         let heap = prog.funcs.iter().any(|func| func.name == "allocate" && func.foreign.is_none());
         let runtime = [RUNTIME, crate::unicode::c_runtime(), RAW_RUNTIME, FFI_RUNTIME, SHARED_RUNTIME, &emitter.glue, &emitter.types, &emitter.late_types];
         freestanding_heap(heap, &runtime, emitter.written_stmts.as_deref().unwrap_or_default(), &emitter.func_bodies)?;
         let _ = writeln!(out, "#define SG_FREESTANDING 1\n#define SG_HEAP {}", u8::from(heap));
-        out.push_str(FREESTANDING_PRELUDE);
+        out.push_str(&stopping(FREESTANDING_PRELUDE, checked));
     }
-    out.push_str(RUNTIME);
+    out.push_str(&stopping(RUNTIME, checked));
     if emitter.made.contains("unicode") {
         out.push_str(crate::unicode::c_runtime());
     }
@@ -18056,6 +18109,9 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
         out.push_str(WHEN_TOLD_RUNTIME);
     }
     out.push('\n');
+    if checked {
+        out.push_str(DEBUG_NAMES);
+    }
     out.push_str(&emitter.types);
     out.push_str(&emitter.late_types);
     out.push_str(&emitter.frame_types());
@@ -19353,6 +19409,11 @@ struct Emitter<'a> {
     aliases: HashMap<&'a str, &'a AliasDecl>,
     /// A debug build: overflow panics. Otherwise it wraps.
     checked: bool,
+    /// A debug build, from the first line of C to the last (`checked` is put down for a part
+    /// that wraps): the C names what a debugger shows (choices 2490 and 2495).
+    debug: bool,
+    /// The names the tags of the enums have taken in C, so that no two meet (2490).
+    tag_words: HashSet<String>,
     /// The place of each line that can panic, as it is printed under the message.
     /// The places panics are shown at, and whether each is a call of the language's own module.
     locs: Vec<(String, bool)>,
@@ -19853,7 +19914,9 @@ impl<'a> Emitter<'a> {
             Ty::Int(ty) => int_ctype(*ty).to_string(),
             Ty::Float(ty) => float_ctype(*ty).to_string(),
             Ty::Bool => "bool".to_string(),
-            Ty::Char => "uint32_t".to_string(),
+            // In a debug build a `char` has a name of its own, which a debugger tells from a
+            // `uint` (choice 2495).
+            Ty::Char => if self.debug { "sg_char" } else { "uint32_t" }.to_string(),
             Ty::TextIter(TextIter::ReadLines) | Ty::Reader(_) | Ty::Writer => {
                 self.made.insert("io".to_string());
                 match ty {
@@ -19938,6 +20001,9 @@ impl<'a> Emitter<'a> {
                 let Some(name) = mangle(ty) else { return Err(not_yet(span, &format!("the type `{ty}`"))) };
                 self.need(ty, span)?;
                 match ty {
+                    // In a debug build a `shared` or a `weak` pointer has a name of its own,
+                    // which a debugger tells from a plain pointer (choice 2495; see `need`).
+                    Ty::Shared(..) | Ty::Weak(..) if self.debug => format!("sg_{name}"),
                     Ty::Ptr(_) | Ty::Shared(..) | Ty::Weak(..) => format!("{}*", self.ctype(inner, span)?),
                     _ if is_option(ty) => format!("sg_{name}"),
                     _ => self.ctype(inner, span)?,
@@ -20121,6 +20187,9 @@ impl<'a> Emitter<'a> {
                 self.made.insert("shared".to_string());
                 let (inner, checked) = held_how(inner, *checked, &mut self.made);
                 let target = self.ctype(inner, span)?;
+                if self.debug {
+                    let _ = writeln!(self.types, "typedef {target}* sg_{name};");
+                }
                 // A value aligned beyond 16 bytes: its alignment goes with `how`.
                 let checked = format!("({checked} | (_Alignof({target}) > 16 ? (int)_Alignof({target}) << 2 : 0))");
                 let drop_inner = match self.droppable(inner) {
@@ -20154,6 +20223,9 @@ impl<'a> Emitter<'a> {
                 self.made.insert("shared".to_string());
                 let (inner, checked) = held_how(inner, *checked, &mut self.made);
                 let target = self.ctype(inner, span)?;
+                if self.debug {
+                    let _ = writeln!(self.types, "typedef {target}* sg_{name};");
+                }
                 // A value aligned beyond 16 bytes: its alignment goes with `how`.
                 let checked = format!("({checked} | (_Alignof({target}) > 16 ? (int)_Alignof({target}) << 2 : 0))");
                 let _ = writeln!(self.glue_protos, "static inline {target}* sg_move_{name}({target}** v);");
@@ -20479,7 +20551,8 @@ impl<'a> Emitter<'a> {
                         drops.push(format!("if (v->tag == {index}) {{ {} }}", self.drop_of(held, &format!("v->u.v{index}.m_{field}"))));
                     }
                 }
-                let _ = writeln!(self.types, "typedef struct {{ uint8_t tag; union {{ {members}}} u; }} sg_{name};");
+                let tag = if self.debug { "sg_result_tag" } else { "uint8_t" };
+                let _ = writeln!(self.types, "typedef struct {{ {tag} tag; union {{ {members}}} u; }} sg_{name};");
                 if !drops.is_empty() {
                     let _ = writeln!(self.glue_protos, "static inline void sg_drop_{name}(sg_{name}* v);\nstatic inline sg_{name} sg_move_{name}(sg_{name}* v);");
                     let _ = writeln!(self.glue, "static inline void sg_drop_{name}(sg_{name}* v) {{ {} }}", drops.join(" else "));
@@ -22348,6 +22421,46 @@ impl<'a> Emitter<'a> {
         self.enum_decl(decl, done)
     }
 
+    /// The C type of the tag of an enum. A release build has the integer, `plain`. A debug
+    /// build has an enum of C of the same size, whose words are the variants (`T_Shape_Circle`
+    /// for `Shape.Circle`), so that a debugger shows a variant by its name (choice 2490): of one
+    /// byte, which `packed` asks for, so only an enum whose tag is one byte has it; with
+    /// `T_Shape_moved`, 255, for the place a value was taken out of, in an enum without
+    /// numbers. Where the C compiler makes every enum an `int` (`SG_TAG_NAMES` 0) the type is
+    /// the integer under the same name. An enum whose words would meet those of another (an
+    /// enum `A_B` beside a variant `B` of an enum `A`) keeps the integer.
+    fn tag_type(&mut self, decl: &EnumDecl, name: &str, plain: &str) -> String {
+        if !self.debug || decl.numbers.is_some_and(|(numbers, _)| numbers.bits() != 8) {
+            return plain.to_string();
+        }
+        let numbers = decl.numbers.map(|_| crate::check::variant_numbers(decl, self.consts));
+        let ty = format!("T_{name}");
+        let mut words = vec![ty.clone()];
+        let mut list = String::new();
+        for (index, variant) in decl.variants.iter().enumerate() {
+            let word = format!("{ty}_{}", variant.name);
+            let value = numbers.as_ref().map_or(index as i128, |numbers| numbers[index]);
+            let _ = write!(list, "{word} = {value}, ");
+            words.push(word);
+        }
+        if numbers.is_none() {
+            let word = format!("{ty}_moved");
+            let _ = write!(list, "{word} = {MOVED_TAG}, ");
+            words.push(word);
+        }
+        let mut seen = HashSet::new();
+        if words.iter().any(|word| self.tag_words.contains(word) || !seen.insert(word.as_str())) {
+            return plain.to_string();
+        }
+        self.tag_words.extend(words);
+        let list = list.trim_end_matches(", ");
+        let _ = writeln!(
+            self.types,
+            "#if SG_TAG_NAMES\ntypedef enum __attribute__((packed)) {ty} {{ {list} }} {ty};\n_Static_assert(sizeof({ty}) == 1, \"the tag of an enum is one byte\");\n#else\ntypedef {plain} {ty};\n#endif"
+        );
+        ty
+    }
+
     /// An enum: a tag that says which variant it is and, for the variants that carry values,
     /// a union with room for the largest of them.
     fn enum_decl(&mut self, decl: &'a EnumDecl, done: &mut Vec<&'a str>) -> Res<()> {
@@ -22384,6 +22497,7 @@ impl<'a> Emitter<'a> {
         let union = if members.is_empty() { String::new() } else { format!("    union {{\n{members}    }} u;\n") };
         // An enum with numbers is the number of its variant, in its integer type.
         let tag = decl.numbers.map_or("uint8_t", |(numbers, _)| int_ctype(numbers));
+        let tag = self.tag_type(decl, name, tag);
         // An `IoError` owns the paths it names, one block after its variant, `NULL` when it names
         // none (choices 2443 to 2447); `==` and `match` do not look at it.
         let io = decl.name == crate::check::IO_ERROR;

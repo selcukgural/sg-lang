@@ -125,6 +125,12 @@ fn debugged(program: &Path, breaks: &[String], commands: &[&str]) -> String {
 /// its path, and loaded from there by its name. gdb writes letters that are not ASCII as they
 /// are only where the terminal is said to take them (`utf8`); lldb always does.
 fn session(program: &Path, formatted: bool, utf8: bool, breaks: &[String], commands: &[&str]) -> String {
+    started(program, formatted, utf8, &[], breaks, commands)
+}
+
+/// The same, with the commands of `before` given once the formatters are loaded and before
+/// the program is started: the words the program is run with, a setting of the formatters.
+fn started(program: &Path, formatted: bool, utf8: bool, before: &[String], breaks: &[String], commands: &[&str]) -> String {
     let above = program.parent().and_then(Path::parent).unwrap();
     let file = if cfg!(target_os = "macos") { "sg_lldb.py" } else { "sg_gdb.py" };
     if formatted {
@@ -136,6 +142,9 @@ fn session(program: &Path, formatted: bool, utf8: bool, breaks: &[String], comma
         command.arg("--batch").arg("--no-lldbinit");
         if formatted {
             command.arg("-o").arg(format!("command script import {file}"));
+        }
+        for each in before {
+            command.arg("-o").arg(each);
         }
         for at in breaks {
             command.arg("-o").arg(format!("breakpoint set --file {at}"));
@@ -152,6 +161,9 @@ fn session(program: &Path, formatted: bool, utf8: bool, breaks: &[String], comma
             command.arg("-iex").arg(format!("source {file}"));
         }
         command.args(["-batch", "-nx", "-ex", "set pagination off", "-ex", "set breakpoint pending on"]);
+        for each in before {
+            command.arg("-ex").arg(each);
+        }
         for at in breaks {
             command.arg("-ex").arg(format!("break {at}"));
         }
@@ -613,6 +625,13 @@ fn put(place: &str, value: &str) -> String {
     if cfg!(target_os = "macos") { format!("expr {place} = {value}") } else { format!("set var {place} = {value}") }
 }
 
+/// The command that puts a byte in a place, whatever type the C gives the place: the tag of
+/// an enum is an enum of C in a debug build, which lldb gives no number to.
+#[cfg(not(windows))]
+fn put_byte(place: &str, value: u8) -> String {
+    if cfg!(target_os = "macos") { format!("expr *(unsigned char*)&{place} = {value}") } else { format!("set var *(unsigned char*)&{place} = {value}") }
+}
+
 /// The command that writes a line of its own, to tell the parts of a session apart.
 #[cfg(not(windows))]
 fn mark(text: &str) -> String {
@@ -657,13 +676,19 @@ fn the_formatters_show_the_values_of_sg() {
     // gdb lists the parameters and the variables with two commands, lldb with one.
     let all = if lldb { vec!["frame variable"] } else { vec!["info args", "info locals"] };
     let (owner, letter, one) = (c_name(&code, "main", "owner"), c_name(&code, "main", "letter"), c_name(&code, "main", "one"));
-    let raw = if lldb { format!("frame variable --raw {one}") } else { format!("print /r {one}") };
+    let (shape, bad) = (c_name(&code, "main", "shape"), c_name(&code, "main", "bad"));
+    let raw = if lldb { format!("frame variable --raw {one} {shape} {bad}") } else { format!("print /r {one}") };
+    let (raw_shape, raw_bad) = (format!("print /r {shape}"), format!("print /r {bad}"));
     let (rc, as_char, lent, stop) = (format!("sg-rc {owner}"), format!("sg-char {letter}"), mark("lent"), mark("main"));
     let mut commands = all.clone();
     commands.extend([lent.as_str(), "continue", stop.as_str()]);
     commands.extend(all.iter().copied());
     let (filtered, counts, character, as_c, end) = (mark("filtered"), mark("counts"), mark("character"), mark("as the C has it"), mark("end"));
-    commands.extend([filtered.as_str(), "sg-locals", counts.as_str(), rc.as_str(), character.as_str(), as_char.as_str(), as_c.as_str(), raw.as_str(), end.as_str()]);
+    commands.extend([filtered.as_str(), "sg-locals", counts.as_str(), rc.as_str(), character.as_str(), as_char.as_str(), as_c.as_str(), raw.as_str()]);
+    if !lldb {
+        commands.extend([raw_shape.as_str(), raw_bad.as_str()]);
+    }
+    commands.push(end.as_str());
     let said = session(&program, true, true, &[place("main.sg", in_measure), place("main.sg", in_main)], &commands);
     none_failed(&said);
 
@@ -696,7 +721,7 @@ fn the_formatters_show_the_values_of_sg() {
         "len=2 cap=4 { [0] = len=2 cap=4 { [0] = \"a\" [1] = \"bç\" } [1] = len=0 cap=0 {} }",
         "len=2 cap=4 = {len=2 cap=4 = {\"a\", \"bç\"}, len=0 cap=0}",
     );
-    shown_as(main, "letters", "len=2 cap=4 { [0] = U+0061 U'a' [1] = U+015F U'ş' }", "len=2 cap=4 = {97 U'a', 351 U'ş'}");
+    shown_as(main, "letters", "len=2 cap=4 { [0] = 'a' [1] = 'ş' }", "len=2 cap=4 = {'a', 'ş'}");
     shown_as(main, "array", "len=3 { [0] = 10 [1] = 20 [2] = 30 }", "len=3 = {10, 20, 30}");
     // A map: each value under its key, in the order they were added. A set: its keys.
     shown_as(
@@ -721,18 +746,21 @@ fn the_formatters_show_the_values_of_sg() {
         "{ name = \"core\" members = len=1 cap=4 { [0] = \"ada\" } }",
         "{name = \"core\", members = len=1 cap=4 = {\"ada\"}}",
     );
-    // An enum: the number of its variant and what that variant carries; `moved` where its
-    // value was taken.
-    shown_as(main, "shape", "tag 2 { text = \"hi\" at = (x = 3, y = 4) }", "tag 2 = {text = \"hi\", at = {x = 3, y = 4}}");
-    shown_as(main, "circle", "tag 1 { radius = 9 }", "tag 1 = {radius = 9}");
-    shown_as(main, "blank", "tag 0", "tag 0");
+    // An enum: its variant by its name, which a debug build has (choice 2490), and what that
+    // variant carries; `moved` where its value was taken.
+    shown_as(main, "shape", "Label { text = \"hi\" at = (x = 3, y = 4) }", "Label = {text = \"hi\", at = {x = 3, y = 4}}");
+    shown_as(main, "circle", "Circle { radius = 9 }", "Circle = {radius = 9}");
+    shown_as(main, "blank", "Empty", "Empty");
     shown_as(main, "gone", "moved", "moved");
     // A `Result`.
     shown_as(main, "good", "Ok(4)", "Ok(4)");
     shown_as(main, "bad", "Error(\"odd\")", "Error(\"odd\")");
     shown_as(main, "fine", "Ok", "Ok");
-    // A `char` by itself is a number, as a `uint` is: the C gives both one type.
-    shown_as(main, "letter", "351", "351");
+    // A `char` by itself, which a debug build names (2495).
+    shown_as(main, "letter", "'ş'", "'ş'");
+    // A `shared` value, which a debug build names too: its owners, and those that look at it.
+    let owner_shown = value_of(main, "owner");
+    assert!(if lldb { owner_shown.ends_with(" owners=2 weak=0") } else { owner_shown.ends_with(" = owners=2 weak=0 = {name = \"shared\", members = len=0 cap=0}") }, "the `shared` value:\n{owner_shown}");
 
     // `sg-locals`: the parameter and the variables, each as it was shown above, without what
     // the C computes on the way, which the debugger's own command lists among them.
@@ -750,6 +778,8 @@ fn the_formatters_show_the_values_of_sg() {
     assert_eq!(between(&said, "character", "as the C has it").lines().last(), Some("'ş' U+015F"), "{said}");
     let as_c = between(&said, "as the C has it", "end");
     assert!(as_c.contains("ptr = 0x") && as_c.contains("len = 1") && as_c.contains("cap = 4"), "the list as the C has it:\n{as_c}");
+    // Without the formatters a debug build still names the variant: the tag is an enum of C.
+    assert!(as_c.contains("tag = T_Shape_Label") && as_c.contains("tag = sg_Error"), "the tags as the C has them:\n{as_c}");
 
     // gdb in a terminal that takes only ASCII: the other letters are written as SG escapes them.
     if !lldb {
@@ -779,9 +809,10 @@ fn the_formatters_stand_what_means_nothing() {
         ("a length beyond memory", put(&format!("{longs}.len"), "1LL << 60"), &longs),
         ("a length below zero", put(&format!("{longs}.len"), "-5"), &longs),
         ("a text nowhere", put(&format!("{big}.ptr"), "(uint8_t*)8"), &big),
-        ("an enum moved out", put(&format!("{shape}.tag"), "255"), &shape),
+        ("an enum moved out", put_byte(&format!("{shape}.tag"), 255), &shape),
+        ("a tag of no variant of the enum", put_byte(&format!("{shape}.tag"), 9), &shape),
         ("a map without entries", put(&format!("{table}.entries"), "0"), &table),
-        ("a tag of no variant", put(&format!("{bad}.tag"), "9"), &bad),
+        ("a tag of no variant", put_byte(&format!("{bad}.tag"), 9), &bad),
         ("a length beyond the room", put(&format!("{marks}.len"), "2000000000"), &marks),
         ("two children", limit("children", 2), &letters),
         ("ten bytes", limit("text", 10), &word),
@@ -833,15 +864,323 @@ fn the_formatters_stand_what_means_nothing() {
 
     // What cannot be is said to be invalid, and what was moved out to be moved.
     let after = |step: usize| between(&said, steps[step].0, steps.get(step + 1).map_or("end", |next| next.0)).trim_end().to_string();
-    for step in [0, 1, 2, 4, 5, 6] {
+    for step in [0, 1, 2, 4, 5, 6, 7] {
         let shown = after(step);
-        let invalid = if lldb && step != 2 && step != 5 { " = <invalid> {}" } else { " = <invalid>" };
+        let invalid = if lldb && [0, 1, 5, 7].contains(&step) { " = <invalid> {}" } else { " = <invalid>" };
         assert!(shown.ends_with(invalid), "{}:\n{shown}", steps[step].0);
     }
     assert!(after(3).ends_with(" = moved"), "an enum moved out:\n{}", after(3));
     // The limits a session sets: two of three characters, and ten bytes of a text, which end
     // in the middle of its `ü`, so nine are shown.
-    let two = after(7);
-    assert!(two.contains("U'a'") && two.contains("U'ş'") && !two.contains("U'\\n'"), "two children:\n{two}");
-    assert!(after(8).ends_with(" = \"merhaba d\"... len=14"), "ten bytes:\n{}", after(8));
+    let two = after(8);
+    assert!(two.contains("'a'") && two.contains("'ş'") && !two.contains("'\\n'"), "two children:\n{two}");
+    assert!(after(9).ends_with(" = \"merhaba d\"... len=14"), "ten bytes:\n{}", after(9));
+}
+
+// ---- what a debug build names: variants, frames of async functions, panics, functions ----
+
+/// Two `async` functions, one awaiting the other, with parameters, variables and a wait.
+#[cfg(not(windows))]
+const ASYNC: &str = r#"async int worker(string name, int ms) {
+    var count = ms * 2
+    var label = $"{name}!"
+    await Task.delay(ms)
+    var total = count + (int)label.toString().length()
+    print(total)
+    return total
+}
+
+async void main() {
+    var first = await worker("fast", 10)
+    var items = List<int> { first }
+    var second = await worker("slow", 20)
+    print(items.length() + second)
+}
+"#;
+
+/// A method with `this`, one without, and two tests.
+#[cfg(not(windows))]
+const TYPED: &str = r#"struct Point : Copyable {
+    int x
+    int y
+
+    public int sum(read this) {
+        return this.x + this.y
+    }
+
+    public Point origin() {
+        return Point { x = 0, y = 0 }
+    }
+}
+
+int twice(int n) {
+    return n * 2
+}
+
+test "twice doubles" {
+    assert(twice(2) == 4)
+}
+
+test "a point sums" {
+    var p = Point { x = 1, y = 2 }
+    assert(p.sum() + Point.origin().x == 3)
+}
+
+void main() {
+    print(twice(3))
+}
+"#;
+
+/// Programs that panic: in `main` of a program with one thread, in a thread of its own, in an
+/// `async` task and in a test.
+#[cfg(not(windows))]
+const PANIC_PLAIN: &str = r#"int pick(read List<int> xs, int at) {
+    var chosen = xs[at]
+    return chosen
+}
+
+void main(List<string> args) {
+    var xs = List<int> { 1, 2, 3 }
+    var at = 7 + (int)args.length()
+    print(pick(read xs, at))
+}
+"#;
+#[cfg(not(windows))]
+const PANIC_THREAD: &str = r#"int pick(int at) {
+    var xs = List<int> { 1, 2, 3 }
+    return xs[at]
+}
+
+void main(List<string> args) {
+    var task = Task.run(pick, 7 + (int)args.length())
+    print(task.wait())
+}
+"#;
+#[cfg(not(windows))]
+const PANIC_TASK: &str = r#"async int pick(int at) {
+    var xs = List<int> { 1, 2, 3 }
+    await Task.delay(1)
+    return xs[at]
+}
+
+async void main(List<string> args) {
+    var picked = await pick(7 + (int)args.length())
+    print(picked)
+}
+"#;
+#[cfg(not(windows))]
+const PANIC_TEST: &str = r#"int pick(int at) {
+    var xs = List<int> { 1, 2, 3 }
+    return xs[at]
+}
+
+test "the first holds" {
+    assert(pick(0) == 1)
+}
+
+test "a pick past the end" {
+    assert(pick(7) == 1)
+}
+
+void main() {
+    print(pick(1))
+}
+"#;
+
+/// The command that gives the program its words, to be given before it is started.
+#[cfg(not(windows))]
+fn words_of_run(words: &str) -> String {
+    if cfg!(target_os = "macos") { format!("settings set -- target.run-args {words}") } else { format!("set args {words}") }
+}
+
+/// A frame of the stack that names `function` as this debugger writes a frame: lldb between
+/// the program and the parameters, gdb at the start of the frame's text.
+#[cfg(not(windows))]
+#[track_caller]
+fn frame_named(said: &str, function: &str) {
+    let found = if cfg!(target_os = "macos") { said.contains(&format!("`{function}(")) || said.contains(&format!("`{function} at ")) } else { said.contains(&format!(" {function} (")) };
+    assert!(found, "no frame is named `{function}`:\n{said}");
+}
+
+#[cfg(not(windows))]
+#[track_caller]
+fn no_frame_named(said: &str, function: &str) {
+    let found = if cfg!(target_os = "macos") { said.contains(&format!("`{function}(")) || said.contains(&format!("`{function} at ")) } else { said.contains(&format!(" {function} (")) };
+    assert!(!found, "a frame is named `{function}`:\n{said}");
+}
+
+/// A release build given `-g` has the C of a release build, which names less (2490, 2495): the
+/// formatters show the number of a variant, a `char` by itself as a number, and a `shared`
+/// value as the pointer it is, and the two commands say the rest. `-O0` keeps the variables
+/// where the debugger finds them.
+#[test]
+#[cfg(not(windows))]
+fn the_formatters_show_a_release_build_given_g() {
+    if !debugger_there() {
+        return;
+    }
+    let dir = written_as("release values", VALUES);
+    let program = built(&dir, "prog", &["--release", "--", "-g", "-O0"]);
+    let out = finished(Command::new(env!("CARGO_BIN_EXE_sg")).args(["emit-c", "main.sg", "--release"]).current_dir(&dir));
+    let code = String::from_utf8_lossy(&out.stdout).into_owned();
+    for word in ["sg_panic_stop", "T_Shape", "typedef uint32_t sg_char", "sg_SH_", "sg_result_tag"] {
+        assert!(!code.contains(word), "the C of a release build has `{word}`");
+    }
+    let lldb = cfg!(target_os = "macos");
+    let all = if lldb { vec!["frame variable"] } else { vec!["info args", "info locals"] };
+    let (owner, letter) = (c_name(&code, "main", "owner"), c_name(&code, "main", "letter"));
+    let (rc, as_char, counts, character, end) = (format!("sg-rc {owner}"), format!("sg-char {letter}"), mark("counts"), mark("character"), mark("end"));
+    let mut commands = all.clone();
+    commands.extend([counts.as_str(), rc.as_str(), character.as_str(), as_char.as_str(), end.as_str()]);
+    let said = session(&program, true, true, &[place("main.sg", line_with(VALUES, "print(size + (int)args.length())"))], &commands);
+    none_failed(&said);
+    let main = &said[..said.find("\ncounts\n").unwrap_or_else(|| panic!("the stop was not met:\n{said}"))];
+    shown_as(main, "shape", "tag 2 { text = \"hi\" at = (x = 3, y = 4) }", "tag 2 = {text = \"hi\", at = {x = 3, y = 4}}");
+    shown_as(main, "blank", "tag 0", "tag 0");
+    shown_as(main, "gone", "moved", "moved");
+    shown_as(main, "bad", "Error(\"odd\")", "Error(\"odd\")");
+    shown_as(main, "letter", "351", "351");
+    shown_as(main, "letters", "len=2 cap=4 { [0] = U+0061 U'a' [1] = U+015F U'ş' }", "len=2 cap=4 = {97 U'a', 351 U'ş'}");
+    assert!(!value_of(main, "owner").contains("owners="), "a `shared` value of a release build is a plain pointer:\n{main}");
+    assert_eq!(between(&said, "counts", "character").lines().last(), Some("owners=2 weak=0"), "{said}");
+    assert_eq!(between(&said, "character", "end").lines().last(), Some("'ş' U+015F"), "{said}");
+}
+
+/// The variables of an `async` function lie in its frame (choice 2492): `sg-locals` lists
+/// them from there, the frame is shown with their names of SG and the frame of the function
+/// it awaits, and the stack names the two functions (2494). On the first line of a function
+/// its frame is half built: what it shows is its parameters and what its memory happens to
+/// hold, and nothing fails.
+#[test]
+#[cfg(not(windows))]
+fn the_formatters_show_the_frame_of_an_async_function() {
+    if !debugger_there() {
+        return;
+    }
+    let dir = written_as("async", ASYNC);
+    let program = built(&dir, "prog", &[]);
+    let lldb = cfg!(target_os = "macos");
+    let frame = if lldb { "frame variable *sg_f" } else { "print *sg_f" };
+    let (half, whole, stack, own, above, caller, shown, end) = (mark("half"), mark("whole"), mark("stack"), mark("own"), mark("above"), mark("caller"), mark("shown"), mark("end"));
+    let commands = ["sg-locals", frame, half.as_str(), "continue", whole.as_str(), self::stack(), stack.as_str(), "sg-locals", own.as_str(), "up", above.as_str(), "sg-locals", caller.as_str(), frame, shown.as_str(), end.as_str()];
+    let breaks = [place("main.sg", line_with(ASYNC, "var count = ms * 2")), place("main.sg", line_with(ASYNC, "var total = count"))];
+    let said = session(&program, true, true, &breaks, &commands);
+    none_failed(&said);
+    assert!(said.contains("\nend\n"), "the session did not reach its end:\n{said}");
+
+    // Half built: the parameters are there, the variables are not yet.
+    let half = &said[..said.find("\nhalf\n").unwrap()];
+    assert!(half.contains("sg_f->v_name = \"fast\"") && half.contains("sg_f->v_ms = 10"), "the parameters of a frame half built:\n{half}");
+
+    // The stack names the functions of SG, and leaves the runtime's as they are.
+    let stack = between(&said, "whole", "stack");
+    frame_named(stack, "worker");
+    frame_named(stack, "main");
+    frame_named(stack, "a_run_main");
+    no_frame_named(stack, "a_poll_worker");
+
+    // In `worker`: its parameters and variables, by the names the C gives them in its frame.
+    let own = between(&said, "stack", "own");
+    for line in ["sg_f->v_name = \"fast\"", "sg_f->v_ms = 10", "sg_f->v_count_1 = 20"] {
+        assert!(own.lines().any(|shown| shown.ends_with(line)), "`sg-locals` in an async function has no `{line}`:\n{own}");
+    }
+    assert!(!own.contains("sg_t") && !own.contains("sg_state"), "`sg-locals` shows what the C computes on the way:\n{own}");
+
+    // In `main`, which awaits it: its own variables, and the frame of `worker` inside its own.
+    let caller = between(&said, "above", "caller");
+    assert!(caller.contains("sg_f->v_first_") && caller.contains("sg_f->v_items_"), "the variables of the caller:\n{caller}");
+    let awaited = caller.lines().find(|line| line.contains("sg_f->sg_u.")).unwrap_or_else(|| panic!("the frame it awaits is not listed:\n{caller}"));
+    let fields = if lldb { "(name = \"fast\", ms = 10, count = 20, total = " } else { "{name = \"fast\", ms = 10, count = 20, total = " };
+    assert!(awaited.contains(fields), "the frame it awaits:\n{awaited}");
+
+    // The frame itself: the names of SG, no `sg_state`, and `awaits`.
+    let shown = between(&said, "caller", "shown");
+    let shown: String = shown.lines().map(str::trim).collect::<Vec<_>>().join(" ");
+    for part in ["first = ", "items = ", "second = ", &format!("awaits = {fields}")] {
+        assert!(shown.contains(part), "the frame of `main` has no `{part}`:\n{shown}");
+    }
+    assert!(!shown.contains("sg_state") && !shown.contains("sg_t") && !shown.contains("v_first"), "the frame of `main` shows the names of the C:\n{shown}");
+}
+
+/// A debug build stops where it panics (choice 2493): on `sg_panic_stop`, which every panic
+/// calls first, with the frames of the program above it; in a program of one thread, in a
+/// thread of its own, in an `async` task and in a test. `sg-panic-stop off` lets the program
+/// end as it does without a debugger.
+#[test]
+#[cfg(not(windows))]
+fn a_debug_build_stops_where_it_panics() {
+    if !debugger_there() {
+        return;
+    }
+    let cases: [(&str, &str, &[&str], Option<&str>, &str); 4] = [
+        ("panic plain", PANIC_PLAIN, &[], None, "pick"),
+        ("panic thread", PANIC_THREAD, &[], None, "pick"),
+        ("panic task", PANIC_TASK, &[], None, "pick"),
+        ("panic test", PANIC_TEST, &["--test"], Some("--only 1"), "pick"),
+    ];
+    for (name, source, how, words, function) in cases {
+        let dir = written_as(name, source);
+        let program = built(&dir, "prog", how);
+        let before: Vec<String> = words.map(words_of_run).into_iter().collect();
+        let said = started(&program, true, true, &before, &[], &[stack(), &mark("end")]);
+        none_failed(&said);
+        assert!(said.contains("\nend\n"), "{name}: the session did not reach its end:\n{said}");
+        // Stopped before the message is written, in the function every panic calls.
+        assert!(said.contains("sg_panic_stop"), "{name}: no stop on `sg_panic_stop`:\n{said}");
+        let ended = if cfg!(target_os = "macos") { "exited with status = 1" } else { "exited with code 01" };
+        assert!(!said.contains(ended), "{name}: the program ended:\n{said}");
+        frame_named(&said, function);
+        let line = line_with(source, "xs[at]");
+        assert!(said.contains(&format!("main.sg:{line}")), "{name}: the stack does not name main.sg:{line}:\n{said}");
+        if source == PANIC_TEST {
+            frame_named(&said, "test \"a pick past the end\"");
+        }
+
+        // Turned off: the program writes its panic and ends with 1.
+        let mut before = before.clone();
+        before.push("sg-panic-stop off".to_string());
+        let said = started(&program, true, true, &before, &[], &[&mark("end")]);
+        none_failed(&said);
+        assert!(said.contains("panic: index 7 is out of range"), "{name}: the panic is not written:\n{said}");
+        assert!(said.contains(ended), "{name}: the program did not end with 1:\n{said}");
+    }
+}
+
+/// The stack names a function as SG does (choice 2494): a function of a module, a method by
+/// its type, with `this` and without, a test by its name; a frame that is not SG's stays as
+/// the debugger writes it, and `sg-frame-names off` gives the names of the C back.
+#[test]
+#[cfg(not(windows))]
+fn the_stack_names_functions_as_sg_does() {
+    if !debugger_there() {
+        return;
+    }
+    // A function of a module.
+    let dir = written("names");
+    let program = built(&dir, "prog", &[]);
+    let (named, plain) = (mark("named"), mark("plain"));
+    let said = session(&program, true, true, &[place("area.sg", AREA_LINE)], &[stack(), &named, "sg-frame-names off", stack(), &plain]);
+    none_failed(&said);
+    let with = &said[..said.find("\nnamed\n").unwrap_or_else(|| panic!("the stop was not met:\n{said}"))];
+    frame_named(with, "shapes.area");
+    frame_named(with, "main");
+    frame_named(with, "sg_main");
+    let without = between(&said, "named", "plain");
+    frame_named(without, "f_6shapes_area");
+    frame_named(without, "f_main");
+    no_frame_named(without, "shapes.area");
+
+    // Methods and a test.
+    let dir = written_as("typed", TYPED);
+    let program = built(&dir, "prog", &["--test"]);
+    let (first, second) = (mark("first"), mark("second"));
+    let breaks = [place("main.sg", line_with(TYPED, "return this.x + this.y")), place("main.sg", line_with(TYPED, "return Point { x = 0, y = 0 }"))];
+    let said = started(&program, true, true, &[words_of_run("--only 1")], &breaks, &[stack(), &first, "continue", stack(), &second]);
+    none_failed(&said);
+    let with_this = &said[..said.find("\nfirst\n").unwrap_or_else(|| panic!("the stop was not met:\n{said}"))];
+    frame_named(with_this, "Point.sum");
+    frame_named(with_this, "test \"a point sums\"");
+    frame_named(with_this, "sg_run_test");
+    let without_this = between(&said, "first", "second");
+    frame_named(without_this, "Point.origin");
 }
