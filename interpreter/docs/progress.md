@@ -749,7 +749,8 @@ Before the preview comes what it needs ([What the preview needs](../../design/de
 and a slice are sorted and searched in the order of a named function, `sortBy`, `binarySearchBy`, `lowerBoundBy` and
 `upperBoundBy` (2430, 2438-2442), and a call that takes a path puts it in its `IoError`, `nope.txt: not found`
 (2431, 2443-2451). `sg fmt` lays out the files as an `sg.format` says, from the command line, in CI and in the
-editor (2432, 2452-2469). The parser's unreachable arm and the notes of the renames of 29 November are gone (2435).
+editor (2432, 2452-2469), and tells of each name written against the naming rule, now written, with the name it
+would be; `--check` fails for it and the editor warns (2470-2475). The parser's unreachable arm and the notes of the renames of 29 November are gone (2435).
 The mended documents and the type under the cursor in the editor follow; `embed`, `Memory.offsetOf` and `(a..b).reversed()` stay (2436 withdrawn).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night, and the time clang

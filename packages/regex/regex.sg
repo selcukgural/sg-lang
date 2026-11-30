@@ -1225,8 +1225,8 @@ Result<bool, RegexError> regexClassEscape(read string pattern, ref nint at, ref 
 // The categories of a short name of Unicode: one letter for its group (`L`), two for one (`Lu`);
 // 0 for a name that is none.
 int regexCategories(read string name) {
-    const byte[30] codes = { 'L', 'L', 'L', 'L', 'L', 'M', 'M', 'M', 'N', 'N', 'N', 'P', 'P', 'P', 'P', 'P', 'P', 'P', 'S', 'S', 'S', 'S', 'Z', 'Z', 'Z', 'C', 'C', 'C', 'C', 'C' }
-    const byte[30] seconds = { 'u', 'l', 't', 'm', 'o', 'n', 'c', 'e', 'd', 'l', 'o', 'c', 'd', 's', 'e', 'i', 'f', 'o', 'm', 'c', 'k', 'o', 's', 'l', 'p', 'c', 'f', 'o', 'n', 's' }
+    const byte[30] Codes = { 'L', 'L', 'L', 'L', 'L', 'M', 'M', 'M', 'N', 'N', 'N', 'P', 'P', 'P', 'P', 'P', 'P', 'P', 'S', 'S', 'S', 'S', 'Z', 'Z', 'Z', 'C', 'C', 'C', 'C', 'C' }
+    const byte[30] Seconds = { 'u', 'l', 't', 'm', 'o', 'n', 'c', 'e', 'd', 'l', 'o', 'c', 'd', 's', 'e', 'i', 'f', 'o', 'm', 'c', 'k', 'o', 's', 'l', 'p', 'c', 'f', 'o', 'n', 's' }
     if name == "Any" {
         return RegexAllCategories
     }
@@ -1235,7 +1235,7 @@ int regexCategories(read string name) {
     }
     int mask = 0
     for i in 0..30 {
-        if name[0] == codes[i] && (name.length() == 1 || name[1] == seconds[i]) {
+        if name[0] == Codes[i] && (name.length() == 1 || name[1] == Seconds[i]) {
             mask = mask | (1 << i)
         }
     }

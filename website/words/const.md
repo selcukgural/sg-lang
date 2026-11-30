@@ -33,7 +33,7 @@ index outside the array is a compile error, not a panic.
 
 Every use reads the one value. `var copy = Table` copies it, and `Table[i]` reads it where it lies. Nothing can
 write into a const. A local cannot take the name of a const it sees, so the name means the const everywhere,
-in a `match` too. By custom the name is in PascalCase.
+in a `match` too. The name is in PascalCase, as the naming rule writes it, and `sg fmt` tells of one that is not.
 
 In compiled code a number is written where it is used, and a table is one `static const` of C, in the data the
 program only reads.

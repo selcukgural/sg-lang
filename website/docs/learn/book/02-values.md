@@ -52,6 +52,11 @@ error: expected `int`, found `double`
 A name means one thing in a function: a block inside it cannot declare a variable with the name of one
 outside it. Blocks side by side can reuse a name.
 
+A variable, like a function, a parameter and a field, is named in camelCase: `count`, `totalSize`, `readLine`.
+A type, a variant, a const and a static are named in PascalCase: `Point`, `MaxSize`. `_` is a name only alone. The
+compiler takes any name, but `sg fmt` tells of one that is not written so, with the name it would be, and
+`sg fmt --check` fails for it.
+
 A variable that is never read is an error too, since it is either a leftover or a mistake:
 
 ```sg error
@@ -368,7 +373,7 @@ true
 ## Consts
 
 A `const` is a value fixed when the program is compiled. It is written at the top of a file, or in a block,
-where it is seen to the end of the block. By custom its name is in PascalCase. It can be computed from numbers, other
+where it is seen to the end of the block. Its name is in PascalCase. It can be computed from numbers, other
 consts and operators:
 
 ```sg

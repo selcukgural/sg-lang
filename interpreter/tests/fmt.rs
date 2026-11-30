@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use sg::fmt::{format, parse_settings, Settings};
+use sg::fmt::{format, keeps_rule, misnamed, named_as, parse_settings, Settings};
 
 fn cases() -> Vec<PathBuf> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("fmt");
@@ -115,4 +115,51 @@ fn keeps_every_file_of_the_repository_as_it_was_meant() {
         workers.into_iter().flat_map(|worker| worker.join().unwrap()).collect()
     });
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The naming rule (2470-2474): what is named in camelCase and what in PascalCase, the name the
+/// rule writes in place of one against it, and the words in capitals it leaves alone.
+#[test]
+fn tells_of_each_name_against_the_rule() {
+    for (name, pascal, wanted) in [
+        ("read_line", false, "readLine"),
+        ("MAX_SIZE", true, "MaxSize"),
+        ("MAX_SIZE", false, "maxSize"),
+        ("point", true, "Point"),
+        ("Point", false, "point"),
+        ("IOError", false, "ioError"),
+        ("URL", false, "url"),
+        ("_x", false, "x"),
+        ("vec_2", false, "vec2"),
+        ("__", false, ""),
+    ] {
+        assert!(!keeps_rule(name, pascal), "{name}");
+        assert_eq!(named_as(name, pascal), wanted, "{name}");
+    }
+    // A word in capitals is not looked at (2474), and `_` alone is a name.
+    for (name, pascal) in [("CULong", true), ("NaN", true), ("pointXYZ", false), ("_", false), ("x", false), ("N", true)] {
+        assert!(keeps_rule(name, pascal), "{name}");
+    }
+    let src = "extern {\n    struct sqlite_db\n    int c_call(int c_arg)\n}\n\nconst int max_size = 1\nstatic int seed_value = 1\nalias node_ref = int\n\nstruct point {\n    int x_pos\n    uint _ : 4\n\n    int Length(int by_how_much) {\n        return by_how_much\n    }\n}\n\nenum shape {\n    circle(int Radius)\n    Square\n}\n\nexport void called_by_c(int c_value) {\n}\n\nvoid main() {\n    for each_one in 0..2 {\n    }\n    shape s = shape.Square\n    match s {\n        circle(the_r) => {}\n        Square => {}\n    }\n    if s is circle(Radius) {\n    }\n}\n";
+    let found: Vec<(String, &str, String)> = misnamed(src).unwrap().into_iter().map(|name| (name.written, name.named.word(), name.wanted)).collect();
+    let wanted: Vec<(String, &str, String)> = [
+        ("max_size", "const", "MaxSize"),
+        ("seed_value", "static", "SeedValue"),
+        ("node_ref", "alias", "NodeRef"),
+        ("point", "struct", "Point"),
+        ("x_pos", "field", "xPos"),
+        ("Length", "method", "length"),
+        ("by_how_much", "parameter", "byHowMuch"),
+        ("shape", "enum", "Shape"),
+        ("circle", "variant", "Circle"),
+        ("Radius", "field", "radius"),
+        ("c_value", "parameter", "cValue"),
+        ("each_one", "variable", "eachOne"),
+        ("the_r", "variable", "theR"),
+    ]
+    .into_iter()
+    .map(|(written, what, wanted)| (written.to_string(), what, wanted.to_string()))
+    .collect();
+    assert_eq!(found, wanted);
+    assert!(misnamed("void main() {\n    print(\n}\n").is_err());
 }

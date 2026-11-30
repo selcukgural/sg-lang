@@ -235,7 +235,9 @@ is, the space between tokens, the empty lines, the comments at the ends of lines
 and, when `removeUnusedUses yes` asks, a `use` that brings no name, which goes. It never splits or joins a line, since a line end ends a statement.
 The layout is the one of the language's own files unless an `sg.format` above the files says otherwise, with
 lines such as `indent 2` or `spaceAroundOperators no`; `sg fmt --init` writes one with every setting and what it
-does. `sg fmt --check` changes nothing and fails when a file would change, for a check before a commit or in CI.
+does. It also tells of each name written against the naming rule, `read_line` where SG writes `readLine`, and never
+renames it. `sg fmt --check` changes nothing and fails when a file would change or a name is against the rule, for a
+check before a commit or in CI.
 The settings, and what each does, are on its page: `sg help sg-fmt`, or `sg fmt --help`.
 
 ## The editor
@@ -244,7 +246,8 @@ The settings, and what each does, are on its page: `sg help sg-fmt`, or `sg fmt 
 belongs to, with its notes, its hint and a link to the second place it names, and reads what the editor has not
 saved. Some hints are fixes applied with one click: a conversion `(int)x`, `.clone()` of a text that is only
 borrowed, `_ = ` before a value dropped on purpose, and a missing `use`. Asked to format a file, or the lines
-picked, it lays them out as `sg fmt` does, with the same `sg.format`. The extension for VS Code
+picked, it lays them out as `sg fmt` does, with the same `sg.format`, and a name against the naming rule is a
+warning on it. The extension for VS Code
 (`editors/vscode`) brings colours, brackets, comments and indentation, starts `sg lsp`, and is the formatter of
 `.sg` files, so formatting on save works once `editor.formatOnSave` is on; how to install it is in
 [Install](../install.md). Another editor starts `sg lsp` the same way, with `--stdio` if its client adds it, or

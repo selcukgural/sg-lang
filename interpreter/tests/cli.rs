@@ -4221,6 +4221,30 @@ fn fmt_writes_what_changes_and_checks() {
     }
 }
 
+/// The naming rule (choices 2470-2475): `sg fmt` tells of each name written against it, with its
+/// place and the name the rule writes, and never renames; `--check` fails for it, `sg fmt` alone
+/// still lays the files out and ends well. The names of an `extern` block and of an exported
+/// function are C's.
+#[test]
+fn fmt_tells_of_names_against_the_rule() {
+    let dir = work("fmt_tells_of_names_against_the_rule");
+    let text = "extern {\n    int abs_value(int some_value)\n}\n\nconst int MAX_SIZE = 4\n\nexport int compare_both(int left_one, int right) {\n    return 0\n}\n\nint read_line(int _) {\n    var IOError = MAX_SIZE\n    return IOError\n}\n\nvoid main() {\n    print(read_line(1))\n}\n";
+    write(&dir, "main.sg", text);
+    let told = "main.sg:5:11: the const `MAX_SIZE` is named `MaxSize` (PascalCase)\nmain.sg:7:29: the parameter `left_one` is named `leftOne` (camelCase)\nmain.sg:11:5: the function `read_line` is named `readLine` (camelCase)\nmain.sg:12:9: the variable `IOError` is named `ioError` (camelCase)\n";
+    assert_eq!(ran(&sg(&dir, &["fmt", "--check"])), (1, String::new(), told.to_string()));
+    assert_eq!(ran(&sg(&dir, &["fmt"])), (0, String::new(), told.to_string()));
+    assert_eq!(std::fs::read_to_string(dir.join("main.sg")).unwrap(), text);
+    // A file laid out anew: the places are those of the text written.
+    write(&dir, "main.sg", "int read_line() {\n        return 1\n}\n\nvoid main() {\n  print(read_line())\n}\n");
+    assert_eq!(ran(&sg(&dir, &["fmt", "main.sg"])), (0, "main.sg\n".to_string(), "main.sg:1:5: the function `read_line` is named `readLine` (camelCase)\n".to_string()));
+    let (code, out, err) = ran(&sg(&dir, &["fmt", "--check", "main.sg"]));
+    assert_eq!((code, out.as_str()), (1, ""));
+    assert!(err.contains("`readLine`"), "{err}");
+    // Names that keep the rule: nothing is said.
+    write(&dir, "main.sg", "struct Point {\n    int x\n}\n\nint readLine() {\n    var _ = 1\n    return 1\n}\n\nvoid main() {\n    print(readLine())\n}\n");
+    assert_eq!(ran(&sg(&dir, &["fmt", "--check"])), (0, String::new(), String::new()));
+}
+
 /// `sg fmt -` (2459): the input written to the output; `--stdin-path` says where the text would
 /// be, for the `sg.format` above it and the `use` lines that bring nothing. CRLF lines come out
 /// as `lineEnd` says, and a text between three quotes keeps its value as its line moves.
