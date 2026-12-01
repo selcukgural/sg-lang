@@ -326,7 +326,7 @@ pub fn serve(mut input: impl BufRead, output: impl Write + Send + 'static) -> i3
             }
             // What is answered from a check goes to the worker, which checks first if a change
             // waits: the fixes are those of the text the editor has now.
-            "textDocument/codeAction" | "codeAction/resolve" | "textDocument/hover" | "textDocument/definition" | "textDocument/typeDefinition" | "textDocument/documentSymbol" | "textDocument/references" | "textDocument/documentHighlight" | "textDocument/prepareRename" | "textDocument/rename" if is_request => {
+            "textDocument/codeAction" | "codeAction/resolve" | "textDocument/hover" | "textDocument/definition" | "textDocument/typeDefinition" | "textDocument/documentSymbol" | "textDocument/references" | "textDocument/documentHighlight" | "textDocument/prepareRename" | "textDocument/rename" | "textDocument/completion" if is_request => {
                 let about = params.get("textDocument").get("uri").as_str().and_then(uri_to_path);
                 let mut locked = lock(&state);
                 let about = about.map(|path| {
@@ -389,7 +389,9 @@ fn work(jobs: &mpsc::Receiver<Job>, state: &Arc<Mutex<State>>, out: &Out) {
             Job::Changed => unchecked = true,
             Job::Ask(ask) => {
                 // The answer is of the texts as they are now: the quiet time is not waited for.
-                if unchecked {
+                // What may be written at the cursor is found by a check of its own (choice
+                // 2527): the one of the change still waits for the quiet time.
+                if unchecked && ask.method != "textDocument/completion" {
                     check_open(state, out);
                     unchecked = false;
                 }
@@ -439,6 +441,10 @@ fn answer(state: &Arc<Mutex<State>>, out: &Out, ask: Ask) {
             let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| at_cursor(state, &ask.method, &ask.params)));
             reply(ask.id, found.ok().flatten().unwrap_or(Json::Null))
         }
+        (false, false, "textDocument/completion") => {
+            let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| completion(state, &ask.params)));
+            reply(ask.id, found.ok().flatten().unwrap_or(Json::Null))
+        }
         (false, false, "textDocument/documentSymbol") => {
             let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| document_symbols(state, &ask.params)));
             reply(ask.id, found.ok().flatten().unwrap_or(Json::Null))
@@ -478,6 +484,7 @@ fn capabilities() -> Json {
                 ("referencesProvider", Json::Bool(true)),
                 ("documentHighlightProvider", Json::Bool(true)),
                 ("renameProvider", Json::obj(vec![("prepareProvider", Json::Bool(true))])),
+                ("completionProvider", Json::obj(vec![("triggerCharacters", Json::Arr(vec![Json::str(".")])), ("resolveProvider", Json::Bool(false))])),
             ]),
         ),
         ("serverInfo", Json::obj(vec![("name", Json::str("sg")), ("version", Json::str(env!("CARGO_PKG_VERSION")))])),
@@ -1038,7 +1045,7 @@ fn at_cursor(state: &Arc<Mutex<State>>, method: &str, params: &Json) -> Option<J
 /// What is shown over a member of a type of the language's own (choice 2480), from the rows of
 /// its page: the signatures, one to a line, and as markdown what each does and where the page
 /// tells of it. `None` for a member no page has a row for.
-fn language_member(full: &str) -> Option<(String, String)> {
+pub(crate) fn language_member(full: &str) -> Option<(String, String)> {
     let (owner, name) = full.rsplit_once('.')?;
     let rows = crate::help::member(owner, name);
     let first = rows.first()?;
@@ -1058,7 +1065,7 @@ fn language_member(full: &str) -> Option<(String, String)> {
 /// The text of a comment as markdown that shows it as written: what is between backticks stays
 /// code, and outside it every sign markdown reads is escaped, so that a comment of a package
 /// shows no image and no link of its own, nor HTML.
-fn markdown_text(text: &str) -> String {
+pub(crate) fn markdown_text(text: &str) -> String {
     let parts: Vec<&str> = text.split('`').collect();
     // A backtick with no other to close it is a sign like the others.
     let closed = if parts.len() % 2 == 1 { parts.len() } else { parts.len() - 1 };
@@ -1079,6 +1086,54 @@ fn markdown_text(text: &str) -> String {
         }
     }
     out
+}
+
+/// What may be written at the cursor (`textDocument/completion`, choices 2527-2535): the text the
+/// editor holds is checked with `check::HOLE` in place of the word the cursor is in, with the
+/// program the file was last checked in, and what that check saw there is offered. Only the
+/// name is written in, over the part of the word before the cursor.
+fn completion(state: &Arc<Mutex<State>>, params: &Json) -> Option<Json> {
+    let path = params.get("textDocument").get("uri").as_str().and_then(uri_to_path)?;
+    let position = params.get("position");
+    let (line, column) = (position.get("line").as_u64()?, position.get("character").as_u64()?);
+    let cache = cache_folders();
+    if is_settings(&path) || in_cache(&path, &cache) {
+        return None;
+    }
+    let (text, mut texts, root) = {
+        let state = lock(state);
+        let text = state.docs.get(&path)?.text.clone();
+        let texts: HashMap<PathBuf, String> = state.docs.iter().map(|(path, doc)| (path.clone(), doc.text.clone())).collect();
+        let root = state.latest.values().filter(|analysis| analysis.open.contains(&path)).max_by_key(|analysis| analysis.generation).map(|analysis| analysis.root.clone());
+        (text, texts, root)
+    };
+    let lines = Lines::of(&text);
+    let at = lines.offset(&text, line, column);
+    let root = root.unwrap_or_else(|| match path.parent() {
+        Some(folder) if crate::source::is_std_source_folder(folder) => folder.to_path_buf(),
+        _ => program_of(&path),
+    });
+    texts.insert(path.clone(), text.clone());
+    let every = reads_every_module(&root);
+    let (start, items) = crate::complete::offered(&root, every, texts, &path, &read_as(&path, &cache), at, &cache)?;
+    let range = range_json(lines.range(&text, Span::new(start, at)));
+    let items = items
+        .into_iter()
+        .map(|item| {
+            let mut fields = vec![
+                ("label", Json::str(item.label.clone())),
+                ("kind", Json::num(item.kind)),
+                ("detail", Json::str(item.detail)),
+                ("sortText", Json::str(item.sort)),
+                ("textEdit", Json::obj(vec![("range", range.clone()), ("newText", Json::str(item.label))])),
+            ];
+            if !item.doc.is_empty() {
+                fields.push(("documentation", Json::obj(vec![("kind", Json::str("markdown")), ("value", Json::str(item.doc))])));
+            }
+            Json::obj(fields)
+        })
+        .collect();
+    Some(Json::obj(vec![("isIncomplete", Json::Bool(false)), ("items", Json::Arr(items))]))
 }
 
 /// The newest check that has an index and read the file, and the file's number in it: the file

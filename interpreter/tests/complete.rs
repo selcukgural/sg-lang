@@ -1,0 +1,151 @@
+//! What holds the completion of the language server true (`src/complete.rs`, choice 2534): over
+//! the programs of the repository, a name written in a program is among what is offered at its
+//! place, with the name taken away as if it were being written: once with the rest of the line
+//! still there, and once with the line cut where the name starts. A name that is not offered is a
+//! place the completion does not know of: no more than `KNOWN` of them are allowed.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
+
+use sg::index::{Index, Origin, SymbolKind, Target};
+
+/// The programs of the repository: each `ok_` case of the tests, each folder with a `main.sg`
+/// and each file that is a program of its own among the examples, the trials and the packages.
+fn programs() -> Vec<PathBuf> {
+    let interpreter = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut found: Vec<PathBuf> = std::fs::read_dir(interpreter.join("tests").join("cases")).unwrap().flatten().map(|entry| entry.path()).filter(|path| path.extension().is_some_and(|ext| ext == "sg") && path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("ok_"))).collect();
+    let mut folders = vec![interpreter.join("examples"), interpreter.join("..").join("trials"), interpreter.join("..").join("packages")];
+    while let Some(folder) = folders.pop() {
+        let Ok(entries) = std::fs::read_dir(&folder) else { continue };
+        let entries: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).collect();
+        if entries.iter().any(|path| path.file_name().is_some_and(|name| name == "main.sg")) {
+            found.push(folder.clone());
+        } else {
+            found.extend(entries.iter().filter(|path| path.is_file() && path.extension().is_some_and(|ext| ext == "sg")).cloned());
+        }
+        folders.extend(entries.into_iter().filter(|path| path.is_dir() && path.file_name().is_some_and(|name| name != "target" && name != "rust" && name != "c" && name != "zig")));
+    }
+    found.sort();
+    found
+}
+
+/// How many names of each program are looked for: spread over what it writes, so that a large
+/// program costs no more than a few small ones.
+const PER_PROGRAM: usize = 8;
+
+/// The places known to be missed, of shapes the completion does not read yet: the value of a
+/// `const` and a `const assert` (read by the evaluator of consts, not the checker), an item of a
+/// `static` array of variants, an arm of a `select` or a `match` and a `when` cut before its
+/// `=>`, a `lock` and a `select` cut inside the token they take, a raw text of three quotes, a
+/// type named in a field of the struct being declared, a variant made with `new` and a field of a
+/// value cut before the next line. Each one closed lowers it.
+const KNOWN: usize = 29;
+
+/// What kind of place a name is written in, for what is told of a miss.
+fn kind_of(index: &Index, target: &Target, after_dot: bool) -> String {
+    let what = match target {
+        Target::Symbol(id) => format!("{:?}", index.symbols[*id].kind),
+        Target::Module(_) => "Module".to_string(),
+        Target::Language(_) => "Language".to_string(),
+    };
+    format!("{}{what}", if after_dot { "." } else { "" })
+}
+
+/// Whether a name of this kind, standing alone, is offered: a variant is written alone in a
+/// pattern, a field in the braces of a value, and what is the language's own is looked for after
+/// its type, not by its name.
+fn offered_alone(index: &Index, target: &Target) -> bool {
+    match target {
+        Target::Symbol(id) => !matches!(index.symbols[*id].kind, SymbolKind::Variant | SymbolKind::Field | SymbolKind::Method),
+        Target::Module(_) => true,
+        Target::Language(_) => false,
+    }
+}
+
+#[test]
+fn a_name_written_is_offered_where_it_is_written() {
+    sg::fetch::fetch_nothing();
+    let programs = programs();
+    let next = AtomicUsize::new(0);
+    let (asked, passed_over) = (AtomicUsize::new(0), AtomicUsize::new(0));
+    let missed: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    let no_row: Mutex<std::collections::BTreeSet<String>> = Mutex::new(Default::default());
+    let threads = std::thread::available_parallelism().map_or(4, |count| count.get());
+    std::thread::scope(|scope| {
+        for _ in 0..threads {
+            scope.spawn(|| loop {
+                let Some(program) = programs.get(next.fetch_add(1, Ordering::Relaxed)) else { return };
+                let Ok(sources) = sg::load_over(program, true, &HashMap::new()) else { continue };
+                let found = sg::examine(&sources, |prog, decls| Index::build(prog, decls, &sources, &[]));
+                let Some(index) = found.seen.filter(|_| found.wrong.is_empty()) else { continue };
+                let mut places: Vec<(usize, usize, usize, Target)> = Vec::new();
+                for (file, known) in index.files.iter().enumerate() {
+                    if !matches!(known.origin, Origin::Program | Origin::LocalPackage) {
+                        continue;
+                    }
+                    // A name where it is declared is the program's to choose, also one the
+                    // checker noted there.
+                    let declared: std::collections::HashSet<(usize, usize)> = index.symbols.iter().filter(|symbol| symbol.file == file).map(|symbol| (symbol.name_span.start, symbol.name_span.end)).collect();
+                    for each in known.refs.iter().filter(|each| !each.declares && !declared.contains(&(each.span.start, each.span.end))) {
+                        places.push((file, each.span.start, each.span.end, each.target.clone()));
+                    }
+                }
+                // `SG_COMPLETE_ALL` looks for every name, as a slower look for holes.
+                let step = if std::env::var_os("SG_COMPLETE_ALL").is_some() { 1 } else { places.len().div_ceil(PER_PROGRAM).max(1) };
+                for (file, start, end, target) in places.into_iter().step_by(step) {
+                    let read = &sources.files[file];
+                    let text = &sources.text[read.start..read.end];
+                    let name = &text[start..end];
+                    let after_dot = text[..start].trim_end_matches([' ', '\t']).ends_with('.');
+                    if !after_dot && !offered_alone(&index, &target) {
+                        passed_over.fetch_add(1, Ordering::Relaxed);
+                        continue;
+                    }
+                    // A member of the language's own is offered from the row its page has for it
+                    // (choice 2480): one with no row is counted apart, as a row the pages lack.
+                    let unwritten = match &target {
+                        Target::Language(full) => full.rsplit_once('.').is_some_and(|(owner, member)| sg::help::member(owner, member).is_empty()),
+                        _ => false,
+                    };
+                    let path = PathBuf::from(&read.path);
+                    let line_end = text[end..].find('\n').map_or(text.len(), |at| end + at);
+                    // After the `.` of a number, `3.equals`, nothing is offered until a letter is
+                    // written (a fraction may be): it is asked for with the first one.
+                    let after_number = after_dot && text[..start].trim_end_matches([' ', '\t']).strip_suffix('.').is_some_and(|front| front.rsplit(|c: char| !(c.is_alphanumeric() || c == '_')).next().is_some_and(|last| last.starts_with(|c: char| c.is_ascii_digit())));
+                    let at = start + if after_number { name.chars().next().map_or(0, char::len_utf8) } else { 0 };
+                    for (way, written) in [("whole line", text.to_string()), ("line cut", format!("{}{}", &text[..at], &text[line_end..]))] {
+                        asked.fetch_add(1, Ordering::Relaxed);
+                        let texts = HashMap::from([(path.clone(), written.clone())]);
+                        let found = sg::complete::offered(program, program.is_dir(), texts, &path, &path, at, &[]);
+                        let offered = found.as_ref().is_some_and(|(_, items)| items.iter().any(|item| item.label == name));
+                        if !offered && unwritten {
+                            no_row.lock().unwrap().insert(match &target {
+                                Target::Language(full) => full.clone(),
+                                _ => unreachable!("a member of the language"),
+                            });
+                        } else if !offered {
+                            let line = text[..start].matches('\n').count() + 1;
+                            let shown: String = text[text[..start].rfind('\n').map_or(0, |at| at + 1)..line_end].trim().chars().take(90).collect();
+                            let count = found.map_or("nothing".to_string(), |(_, items)| format!("{} items", items.len()));
+                            missed.lock().unwrap().push(format!("{}\t{way}\t{count}\t{}:{line}\t`{name}`\t{shown}", kind_of(&index, &target, after_dot), read.path));
+                        }
+                    }
+                }
+            });
+        }
+    });
+    let missed = missed.into_inner().unwrap();
+    let no_row = no_row.into_inner().unwrap();
+    eprintln!("{} places asked, {} names passed over, {} missed, {} members of the language with no row", asked.load(Ordering::Relaxed), passed_over.load(Ordering::Relaxed), missed.len(), no_row.len());
+    if std::env::var_os("SG_COMPLETE_SHOW").is_some() {
+        for each in &no_row {
+            eprintln!("  no row: {each}");
+        }
+    }
+    for each in missed.iter().take(if std::env::var_os("SG_COMPLETE_SHOW").is_some() { usize::MAX } else { 400 }) {
+        eprintln!("  {each}");
+    }
+    assert!(missed.len() <= KNOWN, "{} names were not offered where they are written, {KNOWN} known", missed.len());
+}

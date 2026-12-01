@@ -312,10 +312,10 @@ fn fixes_give_code_that_compiles() {
 #[test]
 fn answers_what_it_does_not_serve_and_ends_as_told() {
     let mut client = Client::start();
-    let reply = client.request("textDocument/completion", Json::obj(vec![]));
+    let reply = client.request("textDocument/inlayHint", Json::obj(vec![]));
     assert_eq!(reply.get("error").get("code"), &Json::num(-32601));
     // A request it serves, asked about no file or no place: no answer, and no error.
-    for method in ["textDocument/hover", "textDocument/definition", "textDocument/typeDefinition"] {
+    for method in ["textDocument/hover", "textDocument/definition", "textDocument/typeDefinition", "textDocument/completion"] {
         let reply = client.request(method, Json::obj(vec![]));
         assert!(reply.get("error").is_null() && reply.get("result").is_null(), "{method}: {reply:?}");
     }
@@ -1712,5 +1712,77 @@ fn makes_a_rename_by_the_rule_when_it_is_chosen() {
     let _ = client.diagnostics(&uri);
     let reply = client.request("codeAction/resolve", actions[0].clone());
     assert!(!reply.get("error").is_null(), "{reply:?}");
+    assert_eq!(client.finish(), 0);
+}
+
+impl Client {
+    /// What is offered at the `|` of `text`, given to the server as the text of `uri`: the names,
+    /// each with what it is.
+    fn offered(&mut self, uri: &str, text: &str) -> Vec<(String, String)> {
+        let at = text.find('|').expect("a cursor");
+        let text = text.replacen('|', "", 1);
+        self.change(uri, &text);
+        let line = text[..at].matches('\n').count();
+        let start = text[..at].rfind('\n').map_or(0, |end| end + 1);
+        let place = Json::obj(vec![("line", Json::num(line as u32)), ("character", Json::num(text[start..at].encode_utf16().count() as u32))]);
+        let found = self.asked_at("textDocument/completion", uri, place);
+        assert!(!found.is_null(), "no list at {at}");
+        let items = found.get("items").as_array();
+        let mut items: Vec<(String, String, String)> = items.iter().map(|item| (item.get("sortText").as_str().unwrap().to_string(), item.get("label").as_str().unwrap().to_string(), item.get("detail").as_str().unwrap_or("").to_string())).collect();
+        items.sort();
+        items.into_iter().map(|(_, label, detail)| (label, detail)).collect()
+    }
+
+    fn offered_names(&mut self, uri: &str, text: &str) -> Vec<String> {
+        self.offered(uri, text).into_iter().map(|(label, _)| label).collect()
+    }
+}
+
+/// `KINDS` with `line` written in `main` after the line that declares `shape`.
+fn in_main(line: &str) -> String {
+    KINDS.replacen("    var shape = Shape.Circle(2)\n", &format!("    var shape = Shape.Circle(2)\n    {line}\n"), 1)
+}
+
+/// What may be written at the cursor (choices 2527-2535): after a dot, the members of what
+/// stands in front of it; a name alone, what is seen there, the innermost first.
+#[test]
+fn offers_what_may_be_written_there() {
+    let (_, uri, _) = kinds("offers_what_may_be_written_there");
+    let mut client = Client::start();
+    client.open(&uri, KINDS);
+    assert!(client.diagnostics(&uri).is_empty());
+    // The fields and the methods of a value, also while the line does not read yet.
+    assert_eq!(client.offered(&uri, &in_main("var a = point.|")), vec![("sum".to_string(), "int sum(read this)".to_string()), ("x".to_string(), "int x".to_string()), ("y".to_string(), "int y".to_string())]);
+    assert_eq!(client.offered_names(&uri, &in_main("var a = point.s|")), ["sum", "x", "y"]);
+    assert_eq!(client.offered_names(&uri, &in_main("print(point.|)")), ["sum", "x", "y"]);
+    // The variants of an enum named, the names of a module, the members of a type of the language.
+    assert_eq!(client.offered_names(&uri, &in_main("var b = Shape.|")), ["Circle", "Empty"]);
+    assert_eq!(client.offered_names(&uri, &in_main("var c = tools.|")), ["twice"]);
+    let of_text = client.offered_names(&uri, &in_main("var d = \"word\".|"));
+    assert!(of_text.iter().any(|name| name == "length") && of_text.iter().any(|name| name == "startsWith"), "{of_text:?}");
+    // A name alone: the variables seen there first, the innermost first, then the program's names,
+    // then the language's.
+    let names = client.offered_names(&uri, &in_main("var e = |"));
+    assert_eq!(names[..3], ["shape", "total", "point"], "{names:?}");
+    for name in ["area", "main", "Point", "Shape", "Limit", "Base", "Count", "twice", "print", "while", "string", "List", "true"] {
+        assert!(names.iter().any(|each| each == name), "`{name}` is not offered: {names:?}");
+    }
+    assert!(!names.iter().any(|each| each == "radius" || each == "x" || each == "sgCompletionHere_7f3a"), "{names:?}");
+    // A line before it that is wrong does not hide what is seen.
+    let names = client.offered_names(&uri, &in_main("int wrong = \"no\"\n    var f = |"));
+    assert_eq!(names[..4], ["wrong", "shape", "total", "point"], "{names:?}");
+    // In a comment, a text or a number nothing is offered; where a name is declared, nothing.
+    for line in ["// point.|", "var g = \"point.|\"", "var h = 1.|", "var po| = 1"] {
+        let text = in_main(line);
+        let at = text.find('|').unwrap();
+        client.change(&uri, &text.replacen('|', "", 1));
+        let line_no = text[..at].matches('\n').count();
+        let start = text[..at].rfind('\n').map_or(0, |end| end + 1);
+        let found = client.asked_at("textDocument/completion", &uri, Json::obj(vec![("line", Json::num(line_no as u32)), ("character", Json::num((at - start) as u32))]));
+        let empty = found.is_null() || found.get("items").as_array().is_empty();
+        assert!(empty, "{line}: {found:?}");
+    }
+    // After `use`, the modules.
+    assert_eq!(client.offered_names(&uri, &KINDS.replacen("use tools", "use t|", 1)), ["tools"]);
     assert_eq!(client.finish(), 0);
 }
