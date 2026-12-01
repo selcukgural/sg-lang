@@ -57,7 +57,10 @@ a missing `use`; and the hints of the syntax that name what to write, such as `c
 for `and`, `5.0` for `5.` and `}}` for a `}` alone in a text with `{ }`; and the hints of the checker that name the
 code for the place of the mistake, such as `read names` for a list given where a borrow goes, `count != 0` for a
 number written as a condition, `x.isNaN()` for `x == double.NaN`, `await` before a call that is awaited where it
-is written, and `readText` for `readAll`. A name that is not known, with one near
+is written, and `readText` for `readAll`; and the hints whose code goes in another place: `Point : Equatable` in
+the definition of a type that lacks it, `ref` for the `read` of a parameter through which a value is changed, the
+`from` a function that returns a borrow leaves out, and the async version of a call that holds the thread, `await
+File.readTextAsync(read path)`. A hint that is an example, or that names two ways, stays a hint. A name that is not known, with one near
 it, comes with that one as a quick fix too, `sg: did you mean `total`?`: a guess, which the editor never makes
 on its own. The fixes are those of the text the editor holds: asked for while a change waits to be
 checked, the server checks first and then answers. A request the editor takes back (`$/cancelRequest`) before

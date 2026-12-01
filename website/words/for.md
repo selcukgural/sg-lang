@@ -472,7 +472,7 @@ error: `..=` is written only in a pattern; a `for` goes up to its end, without i
   --> example.sg:2:15
  2 |     for i in 1..=3 {
    |               ^^^
-  hint: `for i in a..b + 1`
+  hint: `for i in 1..4`
 ```
 
 ### Changing the collection the loop goes over

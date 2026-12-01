@@ -377,7 +377,7 @@ error: `Track` is `Hashable`, so it must be `Equatable` too: a key is found by i
   --> example.sg:1:8
  1 | struct Track : Hashable {
    |        ^^^^^
-  hint: `Track : Equatable, Hashable`
+  hint: add it to the definition: `Track : Hashable, Equatable`
 ```
 
 ### `==` on a type that did not ask for it
