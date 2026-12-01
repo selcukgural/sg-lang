@@ -211,9 +211,8 @@ of the repository; without it the values are shown as the C has them. The SG Boo
 it, [Debugging a program](https://sg-lang.org/learn/book/debugging.html).
 
 What a debugger shows is the C's: a function is named `f_main`, a variable `v_total_1`, and the
-runtime's own variables of a thread (`sg_stack_mark`) may stand among those of `main`. A line whose
-C computes a value in a block of its own, such as a `print` of a sum, may be stopped on twice before
-the next line: lldb sets a breakpoint once in each block. Both are known and wait for a later step.
+runtime's own variables of a thread (`sg_stack_mark`) may stand among those of `main`. Both are
+known and wait for a later step.
 
 ## Snippets
 

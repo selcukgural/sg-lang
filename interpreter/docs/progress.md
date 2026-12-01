@@ -790,7 +790,7 @@ running the tests of one name, and counts the places of each declaration above i
 function and out of it, and goes from an interface of the language to the types that say it (2558-2560).
 In both editors a breakpoint is set on a line of SG and a configuration written by hand builds the program and
 stops it there in CodeLLDB or lldb-dap, which the extension for VS Code is now tested with, in a real VS Code
-(2571-2573).
+(2571-2573). A line of SG is stopped on once in lldb, also where its C computes a value in a block of its own (2575).
 The mended documents follow; `embed`, `Memory.offsetOf` and `(a..b).reversed()` stay (2436 withdrawn).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night, and the time clang
