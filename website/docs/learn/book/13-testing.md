@@ -53,6 +53,11 @@ whose hint is the test command. Each test starts with variables of its own, so o
 another left behind. Two tests with the same name in one file are an error, and so is a `test` inside a
 function.
 
+`sg test example.sg --only "a value outside the range is moved to its end"` runs only the tests of that name:
+the whole name, in its case, and with a folder those of that name in every module. A name no test has is told,
+with the names there are, and the command ends with 2 having run nothing. The editor's **▶ Run test** above a
+test runs it this way ([The editor](./14-building.md#the-editor)).
+
 ## When a test fails
 
 A test fails when an `assert` is false, when it panics, or when a `try` in it meets an error. The others still

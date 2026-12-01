@@ -40,8 +40,18 @@ It is not in Zed's registry yet. It is installed from this folder, as a dev exte
   cannot take shown as a warning. It has no colours: Zed colours by a tree-sitter grammar, and
   this small file has none.
 
-What it does not give: an icon for `.sg` files (see below), snippets, a run button beside a
-`test`, and debugging set up for you (see below).
+- **Run buttons** beside `main` at the top of a file and beside each `test`. Zed cannot tell from
+  one file whether it is a program of its own or a file of a folder that is one (a folder with a
+  `main.sg`, or a module of one), so a button offers both: `sg: run this file` and
+  `sg: run the folder`, and for a test, that test of the file or of the folder
+  (`sg test ... --only "name"`), or all the tests of either. A module's tests run through its
+  folder. A test whose name holds an escape (`\"`) has no button. The buttons come from
+  `languages/sg/runnables.scm` and the tasks of `languages/sg/tasks.json`, which run the `sg` of
+  the `PATH`. With `"code_lens": "on"` in Zed's settings, the counts of the places of each name
+  show above its declaration too, as in VS Code; clicking one does nothing in Zed yet.
+
+What it does not give: an icon for `.sg` files (see below), snippets, and debugging set up for
+you (see below).
 
 ## Installing it
 
@@ -122,7 +132,8 @@ The last line loads the formatters that show a text, a list or an enum as SG wri
 |---|---|
 | `extension.toml` | The manifest: the grammar (this repository, `editors/tree-sitter-sg`, at a commit), the language server, the two languages |
 | `languages/sg/config.toml` | The language: its files, comments, brackets, the size of a step |
-| `languages/sg/*.scm` | The queries Zed reads. Copies of `editors/tree-sitter-sg/queries/`, where they are changed |
+| `languages/sg/*.scm` | The queries Zed reads. Copies of `editors/tree-sitter-sg/queries/`, where they are changed, but `runnables.scm`, which only Zed reads |
+| `languages/sg/tasks.json` | What the run buttons of `runnables.scm` run |
 | `languages/sg-format/config.toml` | `sg.format`, a language without a grammar |
 | `src/lib.rs`, `Cargo.toml`, `Cargo.lock` | The crate that tells Zed how to start `sg lsp`, with the versions it is built from |
 | `LICENSE-APACHE`, `LICENSE-MIT` | Copies of the licences at the root: Zed's registry reads the licence of an extension from its own folder |
@@ -130,7 +141,7 @@ The last line loads the formatters that show a text, a list or an enum as SG wri
 
 ```sh
 cd editors/zed
-node check.js            # the copies, the manifest, the queries, the grammar at `rev`
+node check.js            # the copies, the manifest, the queries, the run buttons, the grammar at `rev`
 node check.js --write    # after a query or a licence changed where it is kept
 rustup target add wasm32-wasip2
 cargo build --locked --release --target wasm32-wasip2

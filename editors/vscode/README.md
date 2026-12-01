@@ -2,8 +2,8 @@
 
 Colours for SG (`.sg` files), with the brackets, `//` comments and indentation of the language,
 the errors of the checker as you type, from `sg lsp`, and files laid out as `sg fmt` lays them
-out, with a warning on each name written against the naming rule, and snippets for the forms
-written most.
+out, with a warning on each name written against the naming rule, lenses that run the program and
+its tests, and snippets for the forms written most.
 
 `.sg` files and `sg.format` have an icon of their own in the file tree and on their tabs: the
 letters `sg` in teal. VS Code shows it when the file icon theme has no icon of its own for the
@@ -91,6 +91,19 @@ word (`var ‹int› count = 3`), and that of the variable of a `for` after `for
 macOS) finds the declarations of every program open by their letters in order: `pnt` finds `Point`,
 and a member is named with its type (`Point.sum`).
 
+## Running and counting
+
+Above `main` a lens **▶ Run** runs the program in a terminal of VS Code, from the folder of the
+program: `sg` with the folder of a program of a folder (one with a `main.sg`), or with the file.
+Above each `test` a lens **▶ Run test** runs that test (`sg test <program> --only "name"`), and
+above the first test of a file **▶ Run all tests** runs every test of the program. A workspace
+that is not trusted runs nothing: trust it first (Workspace Trust), since its code would run.
+
+Above each declaration at the top of a file, but `main`, and above each method, a lens says how
+many places write its name, its declaration left out, in the program and its packages; clicked,
+it lists them where the lens is. The counts are those of the last check that found nothing
+wrong, so they do not drop while a line is half written. `editor.codeLens` turns the lenses off.
+
 ## Laying out a file
 
 The extension is the formatter of `.sg` files: Format Document (Shift+Alt+F, Shift+Option+F on a
@@ -156,7 +169,7 @@ Marketplace yet.
 
 The first line writes `editors/vscode/dist/sg-lang-0.0.1.vsix`, the file VS Code installs an
 extension from; the second installs it, as Extensions: Install from VSIX... does in the editor,
-and every window has the extension from then on. The package (about 366 KB) holds the program,
+and every window has the extension from then on. The package (about 368 KB) holds the program,
 the grammars, the snippets, the icon of `.sg` files (`icons/sg-file.svg`), the extension's own
 icon (`icon.png`, the logo, which a store and the list of extensions show; 40 KB), the licence, and
 `vscode-languageclient` with the packages it loads;
