@@ -3,6 +3,7 @@
 //! Written as a library; the language server will later reuse the same parsing and checking code.
 
 pub mod ast;
+pub mod calls;
 pub mod cc;
 pub mod complete;
 pub mod check;
@@ -515,20 +516,6 @@ fn unit_at(prog: &ast::Program, at: usize) -> Option<Unit> {
     Some(Unit { key, extent, used: false })
 }
 
-/// What a type that writes a method of this name says it is, which asks for that method: the
-/// language calls it by its name.
-fn asks_for(method: &str) -> Option<&'static str> {
-    Some(match method {
-        "format" => "Formattable",
-        "equals" => "Equatable",
-        "hash" => "Hashable",
-        "compare" => "Comparable",
-        "clone" => "Clonable",
-        "dispose" => "Disposable",
-        "close" => "Closable",
-        _ => return None,
-    })
-}
 
 /// Takes a unit out of the program, with the consts and statics of the blocks written in it. A
 /// method the language calls by its name goes with what its type says it is that asks for it, so
@@ -545,7 +532,7 @@ fn leave_out(prog: &mut ast::Program, unit: Unit) {
     let outside = |span: &diag::Span| !(unit.extent.start <= span.start && span.start < unit.extent.end);
     prog.funcs.retain(|func| kept(&func.name_span));
     prog.structs.retain(|decl| kept(&decl.name_span));
-    let said = |methods: &[ast::Func]| methods.iter().find(|method| !kept(&method.name_span)).and_then(|method| asks_for(&method.name));
+    let said = |methods: &[ast::Func]| methods.iter().find(|method| !kept(&method.name_span)).and_then(|method| calls::asking(&method.name));
     for decl in prog.structs.iter_mut() {
         if let Some(interface) = said(&decl.methods) {
             decl.interfaces.retain(|(name, _)| name != interface);

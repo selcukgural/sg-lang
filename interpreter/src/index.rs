@@ -104,6 +104,19 @@ pub struct Symbol {
     /// Of a struct or an enum: the members the language makes for it (choice 2543), by what it
     /// says it is and holds, for completion to offer: `clone` of a `Clonable` one.
     pub made: Vec<&'static str>,
+    /// Of a struct or an enum: the names after `:` in its head, what it says it is, each with
+    /// where it is written in the file (choice 2560).
+    pub interfaces: Vec<(String, Span)>,
+}
+
+/// A `test` block of a file the check read: what the editor runs one at a time (choice 2553),
+/// and what a call in it is shown under (choice 2558).
+pub struct Test {
+    pub name: String,
+    /// Where its name is written, with its quotes.
+    pub name_span: Span,
+    /// The whole of it, from `test` to its `}`.
+    pub range: Span,
 }
 
 /// What a name means.
@@ -136,9 +149,8 @@ pub struct FileIndex {
     pub types: Vec<(Span, Ty)>,
     /// What the file declares outside every body, in the order it is written.
     pub outline: Vec<usize>,
-    /// The `test` blocks of the file the check read, by their names and where those are
-    /// written, in the order they are: what the editor runs one at a time (choice 2553).
-    pub tests: Vec<(String, Span)>,
+    /// The `test` blocks of the file the check read, in the order they are written.
+    pub tests: Vec<Test>,
     /// Whose code the file is.
     pub origin: Origin,
     /// The module the file is of: empty for the root.
@@ -249,7 +261,7 @@ impl<'a> Builder<'a> {
         };
         let id = self.index.symbols.len();
         self.declared.insert(name_span.start);
-        self.index.symbols.push(Symbol { kind, name: name.to_string(), full: full.to_string(), container, file, name_span: span, range, shown: plain(shown), ty, doc, public, origin: self.origin(file), c_name: false, is_static: false, made: Vec::new() });
+        self.index.symbols.push(Symbol { kind, name: name.to_string(), full: full.to_string(), container, file, name_span: span, range, shown: plain(shown), ty, doc, public, origin: self.origin(file), c_name: false, is_static: false, made: Vec::new(), interfaces: Vec::new() });
         self.index.files[file].refs.push(Ref { span, target: Target::Symbol(id), declares: true });
         Some(id)
     }
@@ -330,6 +342,7 @@ impl<'a> Builder<'a> {
             let plain = |ty: &Ty| matches!(ty, Ty::Int(_) | Ty::Float(_)) || matches!(ty, Ty::Array(item, _) if matches!(**item, Ty::Int(_) | Ty::Float(_)));
             let of_numbers = !decl.fields.is_empty() && self.decls.fields(&decl.name).is_some_and(|fields| fields.iter().all(|(_, ty)| plain(ty)));
             self.index.symbols[id].made = made(&decl.interfaces, &decl.methods, of_numbers, None);
+            self.index.symbols[id].interfaces = self.said(&decl.interfaces);
             self.index.globals.insert(decl.name.clone(), id);
             outlined(self, id);
             for field in &decl.fields {
@@ -351,6 +364,7 @@ impl<'a> Builder<'a> {
             let words = if decl.public { "public " } else { "" };
             let Some(id) = self.symbol(SymbolKind::Enum, &decl.name, name, decl.name_span, None, format!("{words}enum {name}"), Some(Ty::Enum(decl.name.clone())), decl.public) else { continue };
             self.index.symbols[id].made = made(&decl.interfaces, &decl.methods, false, Some(decl.numbers.is_some()));
+            self.index.symbols[id].interfaces = self.said(&decl.interfaces);
             self.index.globals.insert(decl.name.clone(), id);
             outlined(self, id);
             for variant in &decl.variants {
@@ -435,6 +449,12 @@ impl<'a> Builder<'a> {
         }
     }
 
+    /// The names after `:` in the head of a type, each placed in its file: those whose text is
+    /// written there (`unsafe Sendable` is two words).
+    fn said(&self, interfaces: &[(String, Span)]) -> Vec<(String, Span)> {
+        interfaces.iter().filter(|(name, span)| self.text(*span) == Some(name.as_str())).map(|(name, span)| (name.clone(), self.in_file(*span).1)).collect()
+    }
+
     /// A span of the whole text as a span of its file.
     fn in_file(&self, span: Span) -> (usize, Span) {
         let file = self.file_of(span.start);
@@ -456,7 +476,7 @@ impl<'a> Builder<'a> {
             if name == "this" {
                 let (file, at) = self.in_file(span);
                 let id = self.index.symbols.len();
-                self.index.symbols.push(Symbol { kind: SymbolKind::Parameter, name, full: "this".to_string(), container: None, file, name_span: at, range: at, shown: plain(format!("{ty} this")), ty: Some(ty), doc: String::new(), public: false, origin: self.origin(file), c_name: false, is_static: false, made: Vec::new() });
+                self.index.symbols.push(Symbol { kind: SymbolKind::Parameter, name, full: "this".to_string(), container: None, file, name_span: at, range: at, shown: plain(format!("{ty} this")), ty: Some(ty), doc: String::new(), public: false, origin: self.origin(file), c_name: false, is_static: false, made: Vec::new(), interfaces: Vec::new() });
                 self.locals.insert(span.start, id);
                 continue;
             }
@@ -582,8 +602,9 @@ impl Index {
         }
         builder.declarations(prog);
         for test in &prog.tests {
-            let (file, span) = builder.in_file(test.name_span);
-            builder.index.files[file].tests.push((test.name.clone(), span));
+            let (file, name_span) = builder.in_file(test.name_span);
+            let (_, range) = builder.in_file(test.range);
+            builder.index.files[file].tests.push(Test { name: test.name.clone(), name_span, range });
         }
         builder.noted(prog);
         builder.ordered();

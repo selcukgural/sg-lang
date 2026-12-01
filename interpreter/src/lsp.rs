@@ -349,8 +349,10 @@ pub fn serve(mut input: impl BufRead, output: impl Write + Send + 'static) -> i3
             }
             // What is answered from a check goes to the worker, which checks first if a change
             // waits: the fixes are those of the text the editor has now.
-            "textDocument/codeAction" | "codeAction/resolve" | "textDocument/hover" | "textDocument/definition" | "textDocument/declaration" | "textDocument/typeDefinition" | "textDocument/documentSymbol" | "textDocument/references" | "textDocument/documentHighlight" | "textDocument/prepareRename" | "textDocument/rename" | "textDocument/completion" | "textDocument/signatureHelp" | "textDocument/semanticTokens/full" | "textDocument/inlayHint" | "textDocument/codeLens" | "workspace/symbol" if is_request => {
-                let about = params.get("textDocument").get("uri").as_str().and_then(uri_to_path);
+            "textDocument/codeAction" | "codeAction/resolve" | "textDocument/hover" | "textDocument/definition" | "textDocument/declaration" | "textDocument/typeDefinition" | "textDocument/documentSymbol" | "textDocument/references" | "textDocument/documentHighlight" | "textDocument/prepareRename" | "textDocument/rename" | "textDocument/completion" | "textDocument/signatureHelp" | "textDocument/semanticTokens/full" | "textDocument/inlayHint" | "textDocument/codeLens" | "textDocument/prepareCallHierarchy" | "callHierarchy/incomingCalls" | "callHierarchy/outgoingCalls" | "textDocument/implementation" | "workspace/symbol" if is_request => {
+                // The calls of a function are asked of an item of the hierarchy, which has a URI.
+                let uri = params.get("textDocument").get("uri").as_str().or_else(|| params.get("item").get("uri").as_str());
+                let about = uri.and_then(uri_to_path);
                 let mut locked = lock(&state);
                 let about = about.map(|path| {
                     let revision = locked.docs.get(&path).map(|doc| doc.revision);
@@ -488,6 +490,14 @@ fn answer(state: &Arc<Mutex<State>>, out: &Out, ask: Ask) {
             let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| inlay_hints(state, &ask.params)));
             reply(ask.id, found.ok().flatten().unwrap_or(Json::Null))
         }
+        (false, false, method @ ("textDocument/prepareCallHierarchy" | "callHierarchy/incomingCalls" | "callHierarchy/outgoingCalls")) => {
+            let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| call_hierarchy(state, method, &ask.params)));
+            reply(ask.id, found.ok().flatten().unwrap_or(Json::Null))
+        }
+        (false, false, "textDocument/implementation") => {
+            let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| implementation(state, &ask.params)));
+            reply(ask.id, found.ok().flatten().unwrap_or(Json::Null))
+        }
         (false, false, "textDocument/codeLens") => {
             let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| code_lenses(state, &ask.params)));
             reply(ask.id, found.ok().flatten().unwrap_or(Json::Null))
@@ -531,6 +541,8 @@ fn capabilities() -> Json {
                 ("hoverProvider", Json::Bool(true)),
                 ("definitionProvider", Json::Bool(true)),
                 ("declarationProvider", Json::Bool(true)),
+                ("implementationProvider", Json::Bool(true)),
+                ("callHierarchyProvider", Json::Bool(true)),
                 ("typeDefinitionProvider", Json::Bool(true)),
                 ("documentSymbolProvider", Json::Bool(true)),
                 ("referencesProvider", Json::Bool(true)),
@@ -1028,22 +1040,44 @@ impl<'a> Seen<'a> {
     /// cache for the editor (choice 2479). `None` when the file has no place on the disk, or when
     /// the span touches what has changed in it since.
     fn location(&self, state: &State, file: usize, span: Span) -> Option<Json> {
+        let (uri, range) = self.placed(state, file, span)?;
+        Some(Json::obj(vec![("uri", Json::str(uri)), ("range", range_json(range))]))
+    }
+
+    /// The URI and the range of a span of a file of the program, as `location` tells them.
+    fn placed(&self, state: &State, file: usize, span: Span) -> Option<(String, Range)> {
+        let (uri, name, _) = self.placed_with(state, file, span, span)?;
+        Some((uri, name))
+    }
+
+    /// Where a file of the program is on the disk.
+    fn on_disk(&self, file: usize) -> Option<PathBuf> {
         let read = &self.sources.files[file];
-        let on_disk = match crate::source::std_file_name(&read.path) {
-            Some(name) => self.std_folder.as_ref()?.join(name),
-            None if read.path.starts_with("<built-in>") => return None,
-            None => PathBuf::from(&read.path),
-        };
+        match crate::source::std_file_name(&read.path) {
+            Some(name) => Some(self.std_folder.as_ref()?.join(name)),
+            None if read.path.starts_with("<built-in>") => None,
+            None => Some(PathBuf::from(&read.path)),
+        }
+    }
+
+    /// The URI of a file of the program, the range of a name in it and that of the whole
+    /// declaration it names: `None` when the name has changed since the check; the whole reaches
+    /// over what was written in it.
+    fn placed_with(&self, state: &State, file: usize, name: Span, whole: Span) -> Option<(String, Range, Range)> {
+        let on_disk = self.on_disk(file)?;
         let path = on_disk.as_path();
         let checked = self.text_of(file);
-        let (uri, range) = match state.docs.get(path) {
+        Some(match state.docs.get(path) {
             Some(doc) => {
-                let span = Shift::between(checked, &doc.text).span_to_new(span)?;
-                (doc.uri.clone(), Lines::of(&doc.text).range(&doc.text, span))
+                let shift = Shift::between(checked, &doc.text);
+                let lines = Lines::of(&doc.text);
+                (doc.uri.clone(), lines.range(&doc.text, shift.span_to_new(name)?), lines.range(&doc.text, shift.span_around_to_new(whole)))
             }
-            None => (path_to_uri(path), Lines::of(checked).range(checked, span)),
-        };
-        Some(Json::obj(vec![("uri", Json::str(uri)), ("range", range_json(range))]))
+            None => {
+                let lines = Lines::of(checked);
+                (path_to_uri(path), lines.range(checked, name), lines.range(checked, whole))
+            }
+        })
     }
 }
 
@@ -1560,19 +1594,35 @@ struct NameAt {
     target: Target,
 }
 
-/// The name under the cursor, when one is there and neither it nor a byte beside it has
-/// changed since the check.
-fn name_at(state: &State, params: &Json) -> Option<NameAt> {
-    let path = params.get("textDocument").get("uri").as_str().and_then(uri_to_path)?;
-    let position = params.get("position");
+/// A place of a file in the newest check with an index that read it: the file, by its number in
+/// the check, how its places lie in the text the editor has now, and the byte, in the file as it
+/// was checked. `None` inside what has changed since.
+struct Cursor {
+    path: PathBuf,
+    analysis: Arc<Analysis>,
+    file: usize,
+    shift: Shift,
+    at: usize,
+}
+
+/// The place `position` of the file `uri` names, in the text the editor has.
+fn cursor(state: &State, uri: &Json, position: &Json) -> Option<Cursor> {
+    let path = uri.as_str().and_then(uri_to_path)?;
     let (line, column) = (position.get("line").as_u64()?, position.get("character").as_u64()?);
     let (analysis, file) = newest_index(state, &path)?;
-    let (index, sources) = (analysis.index.as_ref()?, analysis.sources.as_ref()?);
+    let sources = analysis.sources.as_ref()?;
     let indexed = &sources.text[sources.files[file].start..sources.files[file].end];
     let now = state.docs.get(&path).map_or(indexed, |doc| doc.text.as_str());
     let shift = Shift::between(indexed, now);
     let at = shift.to_old(Lines::of(now).offset(now, line, column))?;
-    let named = index.ref_at(file, at).filter(|named| shift.span_to_new(named.span).is_some())?;
+    Some(Cursor { path, analysis, file, shift, at })
+}
+
+/// The name under the cursor, when one is there and neither it nor a byte beside it has
+/// changed since the check.
+fn name_at(state: &State, params: &Json) -> Option<NameAt> {
+    let Cursor { path, analysis, file, shift, at } = cursor(state, params.get("textDocument").get("uri"), params.get("position"))?;
+    let named = analysis.index.as_ref()?.ref_at(file, at).filter(|named| shift.span_to_new(named.span).is_some())?;
     let (span, target) = (named.span, named.target.clone());
     Some(NameAt { path, analysis, file, shift, span, target })
 }
@@ -1609,6 +1659,94 @@ fn references(state: &Arc<Mutex<State>>, params: &Json, highlight: bool) -> Opti
         }
     }
     Some(Json::Arr(places))
+}
+
+/// The calls of a function (choices 2558 and 2559): the item of the hierarchy of the function,
+/// the method or the function of C whose name is under the cursor
+/// (`textDocument/prepareCallHierarchy`), and the calls into an item or out of it
+/// (`callHierarchy/incomingCalls`, `callHierarchy/outgoingCalls`), each by what it is in or what
+/// it calls, with its places. An item is found again by the place of its name, in the newest
+/// check with an index that read its file; a test, which is shown as what a call is in, by the
+/// place of its name. What has changed since that check is left out.
+fn call_hierarchy(state: &Arc<Mutex<State>>, method: &str, params: &Json) -> Option<Json> {
+    use crate::calls::{self, Caller};
+    let mut state = lock(state);
+    let (uri, position) = match method {
+        "textDocument/prepareCallHierarchy" => (params.get("textDocument").get("uri"), params.get("position")),
+        _ => (params.get("item").get("uri"), params.get("item").get("selectionRange").get("start")),
+    };
+    let found = cursor(&state, uri, position)?;
+    let (index, sources) = (found.analysis.index.as_ref()?, found.analysis.sources.as_ref()?);
+    let named = index.ref_at(found.file, found.at).filter(|named| found.shift.span_to_new(named.span).is_some());
+    let asked = match named {
+        Some(named) => match &named.target {
+            Target::Symbol(id) => Caller::Symbol(*id),
+            _ => return None,
+        },
+        None => Caller::Test(found.file, index.files[found.file].tests.iter().position(|test| test.name_span.start <= found.at && found.at <= test.name_span.end)?),
+    };
+    let callable = match asked {
+        Caller::Symbol(id) => calls::callable(index, &Target::Symbol(id)),
+        Caller::Test(..) => None,
+    };
+    // What is asked, as callers or callees with their places, each place in the file of
+    // `place_file`.
+    let (asked_file, _) = calls::range_of(index, asked)?;
+    let found_calls: Vec<(Caller, usize, Vec<Span>)> = match method {
+        "textDocument/prepareCallHierarchy" => vec![(Caller::Symbol(callable?), asked_file, Vec::new())],
+        "callHierarchy/incomingCalls" => callable.map(|id| calls::incoming(index, id)).unwrap_or_default(),
+        _ => calls::outgoing(index, asked).into_iter().map(|(id, places)| (Caller::Symbol(id), asked_file, places)).collect(),
+    };
+    // A place may lie in the language's own module, whose files are then written for the editor.
+    let in_std = found_calls.iter().any(|(each, file, _)| index.files[*file].origin == Origin::Std || calls::range_of(index, *each).is_some_and(|(file, _)| index.files[file].origin == Origin::Std));
+    let std_folder = if in_std { std_folder(&mut state) } else { None };
+    let indexed = &sources.text[sources.files[found.file].start..sources.files[found.file].end];
+    let seen = Seen { sources, indexed, shift: found.shift, std_folder };
+    let item = |each: Caller| -> Option<Json> {
+        let (file, whole) = calls::range_of(index, each)?;
+        let (name, kind, detail, name_span) = match each {
+            Caller::Symbol(id) => {
+                let symbol = &index.symbols[id];
+                // A method is shown with its type, which the list of calls would not tell.
+                let name = match symbol.container.map(|owner| &index.symbols[owner]) {
+                    Some(owner) if symbol.kind == SymbolKind::Method => format!("{}.{}", owner.name, symbol.name),
+                    _ => symbol.name.clone(),
+                };
+                (name, symbol_kind(symbol.kind), symbol.shown.clone(), symbol.name_span)
+            }
+            Caller::Test(file, number) => {
+                let test = &index.files[file].tests[number];
+                (format!("test {}", seen.text_of(file).get(test.name_span.start..test.name_span.end)?), symbol_kind(SymbolKind::Function), "test".to_string(), test.name_span)
+            }
+        };
+        let (uri, selection, range) = seen.placed_with(&state, file, name_span, whole)?;
+        Some(Json::obj(vec![("name", Json::str(name)), ("kind", Json::num(kind)), ("detail", Json::str(detail)), ("uri", Json::str(uri)), ("range", range_json(range)), ("selectionRange", range_json(selection))]))
+    };
+    let answers = found_calls.into_iter().filter_map(|(each, file, places)| {
+        let shown = item(each)?;
+        if method == "textDocument/prepareCallHierarchy" {
+            return Some(shown);
+        }
+        let ranges: Vec<Json> = places.into_iter().filter_map(|span| seen.placed(&state, file, span)).map(|(_, range)| range_json(range)).collect();
+        let key = if method == "callHierarchy/incomingCalls" { "from" } else { "to" };
+        (!ranges.is_empty()).then(|| Json::obj(vec![(key, shown), ("fromRanges", Json::Arr(ranges))]))
+    });
+    Some(Json::Arr(answers.collect()))
+}
+
+/// Where the name under the cursor is made real (`textDocument/implementation`, choice 2560): the
+/// types of the program and its packages that say the interface of the language under the
+/// cursor, or the methods those types write that it asks for, or the type when the language
+/// makes the method. Placed in the texts the editor has now.
+fn implementation(state: &Arc<Mutex<State>>, params: &Json) -> Option<Json> {
+    let state = lock(state);
+    let found = cursor(&state, params.get("textDocument").get("uri"), params.get("position"))?;
+    let (index, sources) = (found.analysis.index.as_ref()?, found.analysis.sources.as_ref()?);
+    let named = index.ref_at(found.file, found.at).filter(|named| found.shift.span_to_new(named.span).is_some());
+    let places = crate::calls::implementations(index, found.file, found.at, named.map(|named| &named.target));
+    let indexed = &sources.text[sources.files[found.file].start..sources.files[found.file].end];
+    let seen = Seen { sources, indexed, shift: found.shift, std_folder: None };
+    Some(Json::Arr(places.into_iter().filter_map(|(file, span)| seen.location(&state, file, span)).collect()))
 }
 
 /// Whether what a check found may be edited from: it is the newest check of its program, the

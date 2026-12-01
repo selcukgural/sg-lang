@@ -1119,11 +1119,12 @@ impl<'a> Parser<'a> {
             if public {
                 return Err(Diag::error(public_span, "a test is not `public`: only the test command runs it"));
             }
-            self.bump();
+            let start = self.bump().span.start;
             let Tok::Str(name) = self.peek().clone() else { unreachable!("checked above") };
             let name_span = self.bump().span;
             let body = self.block()?;
-            program.tests.push(TestDecl { name, name_span, body });
+            let range = Span::new(start, self.prev_end());
+            program.tests.push(TestDecl { name, name_span, body, range });
         } else if self.at_word("using") {
             // The word an alias was written with before choice 1920.
             let start = self.span().start;

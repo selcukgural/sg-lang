@@ -144,3 +144,58 @@ fn every_name_is_known_or_of_a_kind_the_index_does_not_hold() {
     let all: usize = counts.values().sum();
     assert!(counts["known"] * 10 > all * 7, "{counts:?}");
 }
+
+/// What holds the call hierarchy true (`src/calls.rs`, choices 2558 and 2559): over the programs
+/// of the repository that check, every place that writes the name of a function or a method
+/// is shown under what it is in, and what a caller is shown to call from a place is what that
+/// place is shown as calling into.
+#[test]
+fn every_call_is_shown_under_what_it_is_in() {
+    use sg::calls::{self, Caller};
+    sg::fetch::fetch_nothing();
+    let (mut programs_read, mut places, mut slowest) = (0, 0, (std::time::Duration::ZERO, String::new()));
+    let mut outside: Vec<String> = Vec::new();
+    for program in programs() {
+        let Ok(sources) = sg::load_over(&program, true, &HashMap::new()) else { continue };
+        let found = sg::examine(&sources, |prog, decls| Index::build(prog, decls, &sources, &[]));
+        let Some(index) = found.seen.filter(|_| found.wrong.is_empty()) else { continue };
+        programs_read += 1;
+        let started = std::time::Instant::now();
+        let mut into: HashSet<(Caller, usize, usize, usize, usize)> = HashSet::new();
+        for id in 0..index.symbols.len() {
+            if calls::callable(&index, &Target::Symbol(id)).is_none() {
+                continue;
+            }
+            let symbol = &index.symbols[id];
+            let written: Vec<(usize, Span)> = index.files.iter().enumerate().flat_map(|(file, known)| known.refs.iter().filter(move |each| each.target == Target::Symbol(id) && !each.declares && !(symbol.file == file && symbol.name_span == each.span)).map(move |each| (file, each.span))).collect();
+            let shown: Vec<(usize, Span)> = calls::incoming(&index, id).into_iter().flat_map(|(caller, file, spans)| {
+                spans.iter().for_each(|span| {
+                    into.insert((caller, id, file, span.start, span.end));
+                });
+                spans.into_iter().map(move |span| (file, span))
+            }).collect();
+            places += written.len();
+            for place in written.iter().filter(|place| !shown.contains(place)) {
+                let file = &sources.files[place.0];
+                outside.push(format!("{}: `{}` at {:?}", file.path, symbol.name, place.1));
+            }
+        }
+        // Each caller's calls out, from the places the calls in were shown from.
+        let callers: HashSet<Caller> = into.iter().map(|(caller, ..)| *caller).collect();
+        let mut out: HashSet<(Caller, usize, usize, usize, usize)> = HashSet::new();
+        for caller in callers {
+            let (file, _) = calls::range_of(&index, caller).unwrap();
+            for (id, spans) in calls::outgoing(&index, caller) {
+                out.extend(spans.into_iter().map(|span| (caller, id, file, span.start, span.end)));
+            }
+        }
+        assert_eq!(into, out, "{}: the calls in and the calls out differ", program.display());
+        let took = started.elapsed();
+        if took > slowest.0 {
+            slowest = (took, program.display().to_string());
+        }
+    }
+    eprintln!("{programs_read} programs, {places} places of calls; the slowest program took {:?} for all its functions: {}", slowest.0, slowest.1);
+    assert!(programs_read > 100, "{programs_read}");
+    assert!(outside.is_empty(), "{} places under no caller:\n{}", outside.len(), outside.join("\n"));
+}

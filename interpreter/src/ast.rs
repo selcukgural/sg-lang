@@ -434,6 +434,8 @@ pub struct TestDecl {
     pub name: String,
     pub name_span: Span,
     pub body: Block,
+    /// The whole of the test, from `test` to its `}`: what the editor shows a call from it under.
+    pub range: Span,
 }
 
 /// `alias NodeRef = shared Node`: a second name for a type, not a new type.
