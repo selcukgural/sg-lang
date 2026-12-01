@@ -84,7 +84,11 @@ Once a file has been checked, its names take the colours of what they mean, over
 grammar: a variant as a variant, a const as a const, a field as a field, and what the language
 has as part of its library, in the colours of the theme (`editor.semanticHighlighting.enabled`
 turns them off). A file folds by its brackets, its raw texts, its comments and its `use` lines,
-also while it has a mistake.
+also while it has a mistake. The type of a variable declared with `var` is shown right after the
+word (`var ‹int› count = 3`), and that of the variable of a `for` after `for`
+(`editor.inlayHints.enabled` turns them off). **Go to Symbol in Workspace** (`Ctrl+T`, `Cmd+T` on
+macOS) finds the declarations of every program open by their letters in order: `pnt` finds `Point`,
+and a member is named with its type (`Point.sum`).
 
 ## Laying out a file
 
