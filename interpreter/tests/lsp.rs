@@ -21,6 +21,8 @@ struct Client {
     input: ChildStdin,
     output: BufReader<ChildStdout>,
     next_id: u64,
+    /// What the server said it can do, in its reply to `initialize`.
+    capabilities: Json,
 }
 
 impl Client {
@@ -70,9 +72,10 @@ impl Client {
                 let _ = child.lock().unwrap().kill();
             });
         }
-        let mut client = Client { child, done, input, output, next_id: 1 };
+        let mut client = Client { child, done, input, output, next_id: 1, capabilities: Json::Null };
         let reply = client.request("initialize", initialize);
         assert_eq!(reply.get("result").get("capabilities").get("positionEncoding").as_str(), Some("utf-16"));
+        client.capabilities = reply.get("result").get("capabilities").clone();
         client.notify("initialized", Json::obj(vec![]));
         client
     }
@@ -930,6 +933,122 @@ fn kinds(name: &str) -> (PathBuf, String, String) {
     std::fs::write(dir.join("tools").join("math.sg"), "public int twice(int x) {\n    return x * 2\n}\n").unwrap();
     std::fs::write(dir.join("main.sg"), KINDS).unwrap();
     (dir.clone(), sg::lsp::path_to_uri(&dir.join("main.sg")), sg::lsp::path_to_uri(&dir.join("tools").join("math.sg")))
+}
+
+/// The colours of the names of a file (choice 2546), as `word kind modifiers`, in the order of
+/// the text.
+fn colours(client: &mut Client, uri: &str, text: &str) -> Vec<String> {
+    let reply = client.request("textDocument/semanticTokens/full", Json::obj(vec![("textDocument", Json::obj(vec![("uri", Json::str(uri))]))]));
+    assert!(reply.get("error").is_null(), "{reply:?}");
+    let legend = client.capabilities.get("semanticTokensProvider").get("legend");
+    let types: Vec<&str> = legend.get("tokenTypes").as_array().iter().map(|name| name.as_str().unwrap()).collect();
+    let modifiers: Vec<&str> = legend.get("tokenModifiers").as_array().iter().map(|name| name.as_str().unwrap()).collect();
+    let data: Vec<u64> = reply.get("result").get("data").as_array().iter().map(|number| number.as_u64().unwrap()).collect();
+    assert_eq!(data.len() % 5, 0);
+    let (mut line, mut column) = (0, 0);
+    let mut shown = Vec::new();
+    for token in data.chunks(5) {
+        line += token[0];
+        column = if token[0] == 0 { column + token[1] } else { token[1] };
+        let at = |column: u64| offset(text, &Json::obj(vec![("line", Json::num(line as f64)), ("character", Json::num(column as f64))]));
+        let said: Vec<&str> = (0..modifiers.len()).filter(|bit| token[4] & (1 << bit) != 0).map(|bit| modifiers[bit]).collect();
+        shown.push(format!("{} {} {}", &text[at(column)..at(column + token[2])], types[token[3] as usize], said.join(",")).trim_end().to_string());
+    }
+    shown
+}
+
+/// The parts of a file that fold (choice 2549), as `first-last kind`.
+fn folds(client: &mut Client, uri: &str) -> Vec<String> {
+    let reply = client.request("textDocument/foldingRange", Json::obj(vec![("textDocument", Json::obj(vec![("uri", Json::str(uri))]))]));
+    assert!(reply.get("error").is_null(), "{reply:?}");
+    reply.get("result").as_array().iter().map(|each| format!("{}-{} {}", each.get("startLine").as_u64().unwrap(), each.get("endLine").as_u64().unwrap(), each.get("kind").as_str().unwrap_or("region"))).collect()
+}
+
+#[test]
+fn colours_the_names_of_a_file() {
+    let (_, uri, module_uri) = kinds("colours_the_names_of_a_file");
+    let mut client = Client::start();
+    let provider = client.capabilities.get("semanticTokensProvider").clone();
+    assert_eq!(provider.get("full"), &Json::Bool(true));
+    assert_eq!(provider.get("legend").get("tokenTypes").as_array().len(), sg::semantic::TYPES.len());
+    client.open(&uri, KINDS);
+    assert!(client.diagnostics(&uri).is_empty());
+    let expected = [
+        "tools namespace",
+        "Count type declaration",
+        "Limit variable declaration,readonly",
+        "Base variable declaration,static",
+        "Limit variable readonly",
+        "Point struct declaration",
+        "x property declaration",
+        "y property declaration",
+        "sum method declaration",
+        "x property",
+        "y property",
+        "Shape enum declaration",
+        "Circle enumMember declaration",
+        "radius property declaration",
+        "Empty enumMember declaration",
+        "area function declaration",
+        "Shape enum",
+        "shape parameter declaration",
+        "shape parameter",
+        "Circle enumMember",
+        "r variable declaration",
+        "r variable",
+        "r variable",
+        "Limit variable readonly",
+        "Empty enumMember",
+        "Base variable static",
+        "main function declaration",
+        "point variable declaration",
+        "Point struct",
+        "x property",
+        "y property",
+        "Count type",
+        "total variable declaration",
+        "point variable",
+        "sum method",
+        "twice function",
+        "shape variable declaration",
+        "Shape enum",
+        "Circle enumMember",
+        "print function defaultLibrary",
+        "total variable",
+        "area function",
+        "shape variable",
+    ];
+    assert_eq!(colours(&mut client, &uri, KINDS), expected);
+    // A file of a module that is not open is coloured from the check of the program.
+    let module = "public int twice(int x) {\n    return x * 2\n}\n";
+    assert_eq!(colours(&mut client, &module_uri, module), ["twice function declaration", "x parameter declaration", "x parameter"]);
+    // A line written above everything, with a mistake: what is shown comes from the check that
+    // left the wrong declaration out (choice 2523), placed a line down, and every name shown
+    // has the colour it had.
+    let moved = format!("int broken(\n{KINDS}");
+    assert!(!client.diagnostics_after(&uri, &moved).is_empty());
+    let shown = colours(&mut client, &uri, &moved);
+    assert!(shown.contains(&"Point struct declaration".to_string()) && shown.iter().all(|each| expected.contains(&each.as_str())), "{shown:#?}");
+}
+
+#[test]
+fn folds_a_file_by_its_tokens() {
+    let (_, uri, module_uri) = kinds("folds_a_file_by_its_tokens");
+    let mut client = Client::start();
+    assert_eq!(client.capabilities.get("foldingRangeProvider"), &Json::Bool(true));
+    client.open(&uri, KINDS);
+    assert_eq!(folds(&mut client, &uri), ["8-14 region", "12-13 region", "17-19 region", "22-26 region", "23-25 region", "29-33 region"]);
+    // A file that is not open is read from the disk.
+    assert_eq!(folds(&mut client, &module_uri), ["0-1 region"]);
+    // A text with a mistake folds as it is, with no check: `use` lines and comments too.
+    let text = "use tools\nuse std\n\n// one\n// two\nvoid main() {\n    var a = (\n        1\n";
+    client.change(&uri, text);
+    assert_eq!(folds(&mut client, &uri), ["0-1 imports", "3-4 comment"]);
+    // No more parts than the editor shows.
+    let told = Json::obj(vec![("capabilities", Json::obj(vec![("textDocument", Json::obj(vec![("foldingRange", Json::obj(vec![("rangeLimit", Json::num(2))]))]))]))]);
+    let mut limited = Client::start_told(&[], &["lsp"], told);
+    limited.open(&uri, KINDS);
+    assert_eq!(folds(&mut limited, &uri), ["8-14 region", "12-13 region"]);
 }
 
 /// The type under the cursor: of each kind of name, as SG writes the line that declares it.
