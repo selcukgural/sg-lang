@@ -40,6 +40,7 @@ use crate::diag::{Diag, Span};
 use crate::index::{Index, Origin, Ref, Symbol, SymbolKind, Target};
 use crate::json::{self, Json};
 use crate::rename::{self, Edits};
+use crate::semantic;
 use crate::source::Sources;
 use crate::text::{Lines, Shift};
 
@@ -173,6 +174,8 @@ struct State {
     /// Whether the editor reads where a parameter is in a signature by its place in it
     /// (`labelOffsetSupport`), not by its text.
     parameter_places: bool,
+    /// The most parts of a file the editor shows folded (`rangeLimit`), when it says.
+    folding_limit: Option<usize>,
 }
 
 impl State {
@@ -273,6 +276,9 @@ pub fn serve(mut input: impl BufRead, output: impl Write + Send + 'static) -> i3
                 let mut locked = lock(&state);
                 locked.resolves_edits = properties.as_array().iter().any(|property| property.as_str() == Some("edit"));
                 locked.parameter_places = matches!(places, Json::Bool(true));
+                // The most parts an editor shows folded, when it says (choice 2549).
+                let folds = params.get("capabilities").get("textDocument").get("foldingRange").get("rangeLimit").as_u64();
+                locked.folding_limit = folds.map(|limit| usize::try_from(limit).unwrap_or(usize::MAX));
                 drop(locked);
                 send(&out, &reply(id, capabilities()));
             }
@@ -333,7 +339,7 @@ pub fn serve(mut input: impl BufRead, output: impl Write + Send + 'static) -> i3
             }
             // What is answered from a check goes to the worker, which checks first if a change
             // waits: the fixes are those of the text the editor has now.
-            "textDocument/codeAction" | "codeAction/resolve" | "textDocument/hover" | "textDocument/definition" | "textDocument/typeDefinition" | "textDocument/documentSymbol" | "textDocument/references" | "textDocument/documentHighlight" | "textDocument/prepareRename" | "textDocument/rename" | "textDocument/completion" | "textDocument/signatureHelp" if is_request => {
+            "textDocument/codeAction" | "codeAction/resolve" | "textDocument/hover" | "textDocument/definition" | "textDocument/typeDefinition" | "textDocument/documentSymbol" | "textDocument/references" | "textDocument/documentHighlight" | "textDocument/prepareRename" | "textDocument/rename" | "textDocument/completion" | "textDocument/signatureHelp" | "textDocument/semanticTokens/full" if is_request => {
                 let about = params.get("textDocument").get("uri").as_str().and_then(uri_to_path);
                 let mut locked = lock(&state);
                 let about = about.map(|path| {
@@ -343,6 +349,11 @@ pub fn serve(mut input: impl BufRead, output: impl Write + Send + 'static) -> i3
                 locked.waiting.insert(id.to_string());
                 drop(locked);
                 let _ = changed.send(Job::Ask(Ask { id, method, params: params.clone(), about }));
+            }
+            // The parts that fold are found by the tokens of the text, with no check (choice 2549).
+            "textDocument/foldingRange" if is_request => {
+                let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| folding_ranges(&state, params)));
+                send(&out, &reply(id, found.ok().flatten().unwrap_or(Json::Null)));
             }
             "textDocument/formatting" | "textDocument/rangeFormatting" => {
                 let lines = (method == "textDocument/rangeFormatting").then(|| {
@@ -456,6 +467,10 @@ fn answer(state: &Arc<Mutex<State>>, out: &Out, ask: Ask) {
             let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| signature_help(state, &ask.params)));
             reply(ask.id, found.ok().flatten().unwrap_or(Json::Null))
         }
+        (false, false, "textDocument/semanticTokens/full") => {
+            let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| semantic_tokens(state, &ask.params)));
+            reply(ask.id, found.ok().flatten().unwrap_or(Json::Null))
+        }
         (false, false, "textDocument/documentSymbol") => {
             let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| document_symbols(state, &ask.params)));
             reply(ask.id, found.ok().flatten().unwrap_or(Json::Null))
@@ -497,6 +512,16 @@ fn capabilities() -> Json {
                 ("renameProvider", Json::obj(vec![("prepareProvider", Json::Bool(true))])),
                 ("completionProvider", Json::obj(vec![("triggerCharacters", Json::Arr(vec![Json::str(".")])), ("resolveProvider", Json::Bool(false))])),
                 ("signatureHelpProvider", Json::obj(vec![("triggerCharacters", Json::Arr(vec![Json::str("("), Json::str(",")])), ("retriggerCharacters", Json::Arr(vec![Json::str(")")]))])),
+                // The colours of the names, of a whole file at a time (choice 2546).
+                (
+                    "semanticTokensProvider",
+                    Json::obj(vec![
+                        ("legend", Json::obj(vec![("tokenTypes", Json::Arr(semantic::TYPES.iter().map(|name| Json::str(*name)).collect())), ("tokenModifiers", Json::Arr(semantic::MODIFIERS.iter().map(|name| Json::str(*name)).collect()))])),
+                        ("full", Json::Bool(true)),
+                        ("range", Json::Bool(false)),
+                    ]),
+                ),
+                ("foldingRangeProvider", Json::Bool(true)),
             ]),
         ),
         ("serverInfo", Json::obj(vec![("name", Json::str("sg")), ("version", Json::str(env!("CARGO_PKG_VERSION")))])),
@@ -1277,6 +1302,47 @@ fn document_symbols(state: &Arc<Mutex<State>>, params: &Json) -> Option<Json> {
     }
     let outline = index.files.get(file)?.outline.iter().filter_map(|id| shown(*id, index, &inside, &shift, &lines, now)).collect();
     Some(Json::Arr(outline))
+}
+
+/// The colours of the names of a file (`textDocument/semanticTokens/full`, choice 2546): of the
+/// newest check that read it, placed in the text the editor has now. A file no check has read
+/// has none, and keeps the colours of the grammar.
+fn semantic_tokens(state: &Arc<Mutex<State>>, params: &Json) -> Option<Json> {
+    let path = params.get("textDocument").get("uri").as_str().and_then(uri_to_path)?;
+    let state = lock(state);
+    let (analysis, file) = newest_index(&state, &path)?;
+    let (index, sources) = (analysis.index.as_ref()?, analysis.sources.as_ref()?);
+    let indexed = &sources.text[sources.files[file].start..sources.files[file].end];
+    let now = state.docs.get(&path).map_or(indexed, |doc| doc.text.as_str());
+    let data = semantic::encoded(&semantic::names(index, file), &Shift::between(indexed, now), now);
+    Some(Json::obj(vec![("data", Json::Arr(data.into_iter().map(|number| Json::num(number as f64)).collect()))]))
+}
+
+/// The parts of a file that fold (`textDocument/foldingRange`, choice 2549), of the text the
+/// editor has, or of the file on the disk when it is not open, no larger than a message may be;
+/// no more than the editor asks for.
+fn folding_ranges(state: &Arc<Mutex<State>>, params: &Json) -> Option<Json> {
+    let path = params.get("textDocument").get("uri").as_str().and_then(uri_to_path)?;
+    let text = {
+        let state = lock(state);
+        state.docs.get(&path).map(|doc| doc.text.clone())
+    };
+    let text = match text {
+        Some(text) => text,
+        None if std::fs::metadata(&path).ok()?.len() > MAX_MESSAGE as u64 => return None,
+        None => std::fs::read_to_string(&path).ok()?,
+    };
+    let limit = lock(state).folding_limit.unwrap_or(usize::MAX);
+    let ranges = crate::folding::ranges(&text).into_iter().take(limit).map(|folded| {
+        let mut fields = vec![("startLine", Json::num(folded.first as f64)), ("endLine", Json::num(folded.last as f64))];
+        match folded.kind {
+            crate::folding::Fold::Region => {}
+            crate::folding::Fold::Comment => fields.push(("kind", Json::str("comment"))),
+            crate::folding::Fold::Imports => fields.push(("kind", Json::str("imports"))),
+        }
+        Json::obj(fields)
+    });
+    Some(Json::Arr(ranges.collect()))
 }
 
 /// Where a symbol is declared, for the editor to go to: in the language's own module, the file
