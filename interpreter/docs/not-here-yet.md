@@ -45,13 +45,16 @@
   to come. The reducer takes statements and blocks away, not parts of an expression.
 - **Of editor support (1369-1376)**: one error at a time where the mistake is in what is declared, since the
   reading of the declarations stops at the first (the bodies tell one each, 2477, and the syntax one for each
-  declaration and method, 2519); inside a body, a declaration or a method only its first mistake; a `lock` or an async function that waits, and a static that needs
+  declaration and method, 2519; the editor answers about the names from the program checked without it, 2523,
+  but for a mistake found before the check: a file of `embed` or a C file not there, the libraries of an `extern`
+  block); inside a body, a declaration or a method only its first mistake; a `lock` or an async function that waits, and a static that needs
   itself, told only once every body is right; what is shown over the `write` of a `Formatter`, a constant of
   the language (`int.MaxValue`) and a member of a socket or of `Memory`, whose pages have no table of them; a
   rename while the program has a mistake, and of a name the index does not know of (a loop's label, a borrow
   source that is not a parameter), which the check after the edits refuses; and completion as you
-  type, which needs a parser that goes on after an error (part 4). Four hints have a fix so far; the others are
-  shown as text and get theirs one by one. Not published to the Marketplace or Open VSX: that comes with the
+  type, which needs a parser that goes on after an error (part 4). The hints of the lexer and the parser that
+  are certain have a fix (2526), and a name not known its nearest as a guess (2525); those of the checker are
+  shown as text but six, and get theirs in batches. Not published to the Marketplace or Open VSX: that comes with the
   preview. A panic of the checker is caught and shown as one error, but no program is known that makes one, so
   that way is not tested.
 - **Of the hundred-and-fourteenth slice**: the offset of the system's time zone is read again at each call

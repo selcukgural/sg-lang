@@ -767,7 +767,12 @@ means what it meant (2482); a name against the naming rule is renamed by a quick
 name of the file or the program (2485). The sixth reads a file to its end whatever is wrong in its syntax: a line
 that went wrong is passed over with the lines written further right than it, a bracket or a body not closed is
 closed by the line under it, and the first mistake of each declaration and method is told; the editor checks what
-could be read for the outline and the names (2516-2520).
+could be read for the outline and the names (2516-2520). The seventh, on 1 December, checks a program whose
+declarations are wrong again without the part each mistake is in, for what the editor shows of the names, while
+the first mistake alone is still told (2523, 2524); offers the nearest name to one that is not known as a guess,
+a quick fix that is not preferred (2525); and makes the hints of the lexer and the parser whose code and place are
+certain into fixes, held by a test that makes each and checks again (2526). On the way, a line of many brackets
+after the first mistake of a file no longer takes the lexer a time that grows with its square.
 The mended documents follow; `embed`, `Memory.offsetOf` and `(a..b).reversed()` stay (2436 withdrawn).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night, and the time clang

@@ -32,7 +32,11 @@ each declaration and method, and the outline and what is shown of the names stil
 could be read. A second place an error
 names (where a value was moved) is a link. A hint whose code is certain comes as a
 quick fix (the light bulb, or Ctrl+. / Cmd+.): a conversion `(int)x`, `.clone()` of a text that is
-only borrowed, `_ = ` before a value dropped on purpose, and a missing `use` line. When the program
+only borrowed, `_ = ` before a value dropped on purpose, a missing `use` line, and the hints of the
+syntax that name what to write (`count += 1` for `count++`, `&&` for `and`). A name that is not known
+comes with the nearest one as a quick fix that is not the preferred one: `sg: did you mean `total`?`.
+While a declaration is wrong, what is shown of the names comes from the program checked without it.
+When the program
 has no error, a `use` line that brings no name the file uses is shown dimmed.
 
 ## What a name is

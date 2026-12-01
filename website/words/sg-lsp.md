@@ -53,7 +53,10 @@ program is shown in that file, open in the editor or not.
 
 A hint whose code is certain is a fix: the editor offers it as a quick fix, and one click writes it. Those are a
 conversion, `(int)seats`; `.clone()` of a text that is only borrowed; `_ = ` before a value dropped on purpose;
-and a missing `use`. The fixes are those of the text the editor holds: asked for while a change waits to be
+a missing `use`; and the hints of the syntax that name what to write, such as `count += 1` for `count++`, `&&`
+for `and`, `5.0` for `5.` and `}}` for a `}` alone in a text with `{ }`. A name that is not known, with one near
+it, comes with that one as a quick fix too, `sg: did you mean `total`?`: a guess, which the editor never makes
+on its own. The fixes are those of the text the editor holds: asked for while a change waits to be
 checked, the server checks first and then answers. A request the editor takes back (`$/cancelRequest`) before
 the server reaches it gets the error `-32800`, and one whose text has changed since it was asked gets `-32801`;
 an editor asks again by itself.
@@ -96,8 +99,10 @@ then; another gets each with the action, and no action whose rename cannot be ma
 
 These are answered from the last check, so they are there while a function has a mistake: each body is read as
 far as its first, and what stands before it is known. While the syntax is wrong, what could be read is checked
-for them, the line that went wrong left out. While a declaration is wrong, the check tells of that and learns
-nothing more; a name is then answered from the last check that did, at the place it
+for them, the line that went wrong left out. While a declaration is wrong, the check tells of that alone, and the
+program is checked again without the part it is in (a method, a field, a variant, the declaration), for what
+the editor shows of the names. When a mistake is found before the check (a file of `embed` that is not there),
+a name is answered from the last check that read, at the place it
 has now, where its text and the letter on each side of it are as they were, and not answered where it touches
 what has changed. The places of a name are answered so too; a rename is not. There is no completion yet: such a
 request gets the error `-32601` and its name.
