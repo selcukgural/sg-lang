@@ -96,7 +96,19 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.875em; }
 }
 :root[data-theme="dark"] .logo .for-light { display: none; }
 :root[data-theme="dark"] .logo .for-dark { display: block; }
-.menu { display: flex; flex-wrap: wrap; gap: 0.3rem 1.3rem; flex: 1 1 auto; min-width: 0; font-size: 0.93rem; }
+.menu { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.3rem 1.3rem; flex: 1 1 auto; min-width: 0; font-size: 0.93rem; }
+.tools { display: flex; align-items: center; gap: 0.6rem 1.8rem; flex: 0 1 auto; min-width: 0; }
+/* On a wide screen the menu stands in the middle of the bar, whatever is on either side of it: the mark on the
+   left, the search and the theme on the right. */
+/* On a narrower one the mark and the tools share the first line, and the menu has a line of its own under them. */
+@media (max-width: 61.99rem) {
+  .menu { order: 3; flex-basis: 100%; }
+  .tools { margin-left: auto; }
+}
+@media (min-width: 62rem) {
+  .bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+  .tools { justify-self: end; }
+}
 .menu a { color: var(--soft); text-decoration: none; }
 .menu a:hover, .menu a[aria-current="page"] { color: var(--fg); }
 .menu a[aria-current="page"] { font-weight: 600; }
@@ -119,8 +131,16 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.875em; }
 #found span { grid-column: 1 / -1; min-width: 0; }
 #found li.on a, #found a:hover { background: var(--panel); }
 #found .none { padding: 0.5rem 0.6rem; color: var(--faint); font-size: 0.88rem; }
-.theme { font: inherit; font-size: 0.85rem; color: var(--soft); background: none; border: 1px solid var(--line); border-radius: 8px;
-         padding: 0.38rem 0.7rem; cursor: pointer; }
+.theme { display: inline-flex; align-items: center; justify-content: center; width: 2.2rem; height: 2.2rem; padding: 0;
+         color: var(--soft); background: none; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; flex: none; }
+.theme svg { display: block; }
+.theme .for-dark { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .theme .for-light { display: none; }
+  :root:not([data-theme="light"]) .theme .for-dark { display: block; }
+}
+:root[data-theme="dark"] .theme .for-light { display: none; }
+:root[data-theme="dark"] .theme .for-dark { display: block; }
 .theme:hover { color: var(--fg); border-color: var(--faint); }
 
 /* The body of a page: the pages of its part on the left, the text, its headings on the right. */
@@ -141,6 +161,14 @@ code, pre, kbd { font-family: var(--mono); font-size: 0.875em; }
 .side a[aria-current="page"] { color: var(--fg); background: var(--panel); font-weight: 600; }
 .side .group > span { display: block; margin: 0.9rem 0 0.3rem; padding: 0 0.5rem; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em;
                       text-transform: uppercase; color: var(--faint); }
+.side .fold summary { display: flex; align-items: center; gap: 0.45rem; margin: 0.15rem 0; padding: 0.3rem 0.5rem; border-radius: 6px;
+                      cursor: pointer; list-style: none; color: var(--fg); font-weight: 600; font-size: 0.86rem; }
+.side .fold summary::-webkit-details-marker { display: none; }
+.side .fold summary::before { content: ''; width: 0.4rem; height: 0.4rem; border: solid var(--faint); border-width: 0 1.5px 1.5px 0;
+                              transform: rotate(-45deg); transition: transform 0.15s; flex: none; }
+.side .fold details[open] > summary::before { transform: rotate(45deg); }
+.side .fold summary:hover { background: var(--panel); }
+.side .fold ul { margin: 0 0 0.5rem 0.9rem; }
 .side-title { margin: 0 0 0.6rem; font-weight: 600; }
 .side-title a { color: var(--fg); padding-left: 0.5rem; }
 .onpage p { margin: 0 0 0.5rem; padding-left: 0.5rem; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
@@ -238,37 +266,28 @@ dl.pages dd { margin: 0.15rem 0 0; color: var(--soft); font-size: 0.94rem; }
 .pager span { display: block; font-size: 0.78rem; color: var(--faint); }
 .pager .next { text-align: right; grid-column: 2; }
 
-/* The front page. */
-.hero { margin-bottom: 2.4rem; }
-.hero .tag { color: var(--accent); font-size: 0.95rem; font-weight: 500; margin: 0 0 0.9rem; }
+/* The front page: one column in the middle, as wide as the text of a page. Under the logo, the tagline and the
+   two ways in: the first paragraph, Small, Fast and Safe side by side, then each program over what it gives, and
+   the links to read on. Nothing is made taller than it is to line up with its neighbour. */
+.hero { margin-bottom: 2.4rem; text-align: center; }
+.hero .logo.big { margin: 0 auto 1.2rem; }
 .hero h1 { font-size: clamp(1.75rem, 3.5vw, 2.7rem); margin: 0; }
-.split { display: grid; gap: 2.5rem; }
-.split > * { min-width: 0; }
-.intro .lead { margin-top: 0; }
-.go { display: flex; flex-wrap: wrap; gap: 0.5rem 1.4rem; margin-top: 1.4rem; font-weight: 500; }
-.go a { text-decoration: none; }
-.go a:hover { text-decoration: underline; }
-.three { display: grid; gap: 1.5rem; margin-top: 2.6rem; }
+.start { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.8rem; margin: 1.8rem 0 0; }
+.button { display: inline-block; padding: 0.6rem 1.4rem; border-radius: 8px; border: 1px solid var(--line); color: var(--fg);
+          font-weight: 600; text-decoration: none; }
+.button:hover { border-color: var(--accent); }
+.button.main { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.button.main:hover { background: color-mix(in srgb, var(--accent) 85%, var(--fg)); }
+.column, .wide > .doc > .three { max-width: 48rem; margin-inline: auto; }
+/* The text of the front page is set flush on both sides, as a column of a printed page. */
+.column > .lead { margin: 0; }
+.column > p, .three p { text-align: justify; hyphens: auto; text-wrap: pretty; }
+.column > p a, .three p a { hyphens: none; }
+.three { display: grid; gap: 1.5rem 2.5rem; margin-top: 3rem; }
+@media (min-width: 48rem) { .three { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .three h3 { margin: 0 0 0.3rem; font-size: 1rem; }
 .three p { margin: 0; color: var(--soft); font-size: 0.94rem; }
-.cap { color: var(--faint); font-size: 0.85rem; margin: 0 0 0.4rem; }
-.pair-lead { max-width: 44rem; color: var(--soft); }
-.pair { display: grid; gap: 0 2rem; }
-.pair > * { min-width: 0; }
-@media (min-width: 62rem) { .pair { grid-template-columns: minmax(0, 0.84fr) minmax(0, 1.16fr); gap: 4.5rem; align-items: start; } }
-.get-title { margin: 2.6rem 0 0.5rem; font-size: 1rem; }
-.get { font-size: 0.82rem; }
-.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1.6rem 4rem; }
-.cols > div { min-width: 0; }
-.cols h3 { margin: 0 0 0.5rem; font-size: 0.72rem; letter-spacing: 0.09em; text-transform: uppercase; color: var(--faint); }
-.cols ul { list-style: none; padding: 0; margin: 0; font-size: 0.94rem; }
-.cols li { margin: 0.35rem 0; }
-.cols a { text-decoration: none; }
-.cols a:hover { text-decoration: underline; }
-@media (min-width: 62rem) {
-  .split { grid-template-columns: minmax(0, 0.84fr) minmax(0, 1.16fr); gap: 4.5rem; align-items: start; }
-  .intro .lead, .intro .three p { text-align: justify; hyphens: auto; text-wrap: pretty; }
-}
+.column pre.out { margin-top: 0.6rem; }
 
 .foot {
   max-width: 84rem; margin: 5rem auto 0; color: var(--faint); font-size: 0.85rem; border-top: 1px solid var(--line);
@@ -288,7 +307,7 @@ dl.pages dd { margin: 0.15rem 0 0; color: var(--soft); font-size: 0.94rem; }
 @media (max-width: 30rem) {
   h1 { font-size: 1.75rem; }
   table.idx td:first-child { width: 7rem; white-space: normal; }
-  .menu { flex-basis: 100%; order: 3; }
+  .tools { flex: 1 1 0; min-width: 0; }
   .find { flex: 1 1 6rem; min-width: 0; }
   .bar { gap: 0.6rem 0.8rem; }
 }

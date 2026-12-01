@@ -390,6 +390,12 @@ const LOGO = (cls, to) => {
   return `<span class="logo ${cls}"><img class="for-light" src="${to(`${file}-light.webp`)}" width="${w}" height="${h}" alt="SG"><img class="for-dark" src="${to(`${file}-dark.webp`)}" width="${w}" height="${h}" alt=""></span>`;
 };
 
+// The button for light or dark shows what a click turns the page to: a moon on a light page, a sun on a dark one.
+// The stylesheet shows the one that fits, as it does the logo; site.js says it in words for a reader of the screen.
+const THEME_ICONS =
+  '<svg class="for-light" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>' +
+  '<svg class="for-dark" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+
 const NAV = [
   ['Learn', 'learn/index.html', 'learn'],
   ['Reference', 'reference/index.html', 'reference'],
@@ -432,7 +438,7 @@ function frame({ url, title, description, section, work, main, wide = false, sid
 <meta property="og:image" content="https://sg-lang.org/social-card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="SG, with a wildcat's head over the G: Small enough to know by heart. Safe and fast by construction.">
+<meta property="og:image:alt" content="SG, with a wildcat's head over the G: A small, memory-safe systems programming language.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="${to('style.css')}">
 <link rel="icon" href="${to('favicon.png')}" type="image/png">
@@ -448,12 +454,14 @@ function frame({ url, title, description, section, work, main, wide = false, sid
     <nav class="menu" aria-label="Site">
       ${nav}
     </nav>
-    <form class="find" role="search" action="${to('reference/index.html')}">
-      <input id="q" name="q" type="search" placeholder="Search" aria-label="Search the site" autocomplete="off">
-      <kbd class="key">/</kbd>
-      <ul id="found" hidden></ul>
-    </form>
-    <button id="theme" type="button" class="theme" hidden>Dark</button>
+    <div class="tools">
+      <form class="find" role="search" action="${to('reference/index.html')}">
+        <input id="q" name="q" type="search" placeholder="Search" aria-label="Search the site" autocomplete="off">
+        <kbd class="key">/</kbd>
+        <ul id="found" hidden></ul>
+      </form>
+      <button id="theme" type="button" class="theme" aria-label="Dark" title="Dark" hidden>${THEME_ICONS}</button>
+    </div>
   </div>
 </header>
 <div class="${wide ? 'wide' : side ? 'layout' : 'single'}">
@@ -474,8 +482,13 @@ function sideNav(page) {
   if (!page.section) return '';
   const section = sectionOf[page.section];
   const item = (p) => `<li><a href="${link(page.url, p.url)}"${p === page ? ' aria-current="page"' : ''}>${escape(p.navTitle || p.title)}</a></li>`;
+  // A group that folds is a <details>, open when the page shown is in it; it needs no script.
+  const group = (entry) =>
+    entry.fold
+      ? `<li class="group fold"><details${entry.pages.includes(page) ? ' open' : ''}><summary>${escape(entry.group)}</summary><ul>${entry.pages.map(item).join('')}</ul></details></li>`
+      : `<li class="group"><span>${escape(entry.group)}</span><ul>${entry.pages.map(item).join('')}</ul></li>`;
   const list = sectionPages[page.section]
-    .map((entry) => (entry.group ? `<li class="group"><span>${escape(entry.group)}</span><ul>${entry.pages.map(item).join('')}</ul></li>` : item(entry)))
+    .map((entry) => (entry.group ? group(entry) : item(entry)))
     .join('\n');
   return `<nav class="side" aria-label="${escape(section.title)}">
 <p class="side-title"><a href="${link(page.url, `${page.section}/index.html`)}">${escape(section.title)}</a></p>
@@ -713,9 +726,41 @@ for (const section of SECTIONS) {
 const manCommand = (page) =>
   `man ${wordPages.some((q) => q !== page && q.manName === page.manName) ? `${page.manSection} ` : ''}${page.manName}`;
 
-// The pages of the words.
-sectionPages.reference = [{ url: 'reference/index.html', title: 'The index', navTitle: 'The index' }, ...wordPages];
-sectionPages.reference[0].section = 'reference';
+// The pages of the words, beside each of them in groups by what they are for (choice 2568): the groups in the
+// order a program meets them, the ones most programs use first, and the names of a group in the order of the
+// alphabet. A group folds; the one of the page shown is open. Each page is in one group: a page in none, or in
+// two, or a name here with no page, stops the build.
+const REFERENCE_GROUPS = [
+  ['Variables and values', ['const', 'false', 'interpolation', 'null', 'static', 'this', 'true', 'var']],
+  ['Control flow', ['break', 'conditional', 'continue', 'else', 'for', 'if', 'in', 'is', 'match', 'not', 'or', 'range', 'return', 'when', 'while']],
+  ['Built-in types', ['array', 'bool', 'byte', 'char', 'double', 'float', 'index-from-end', 'int', 'list', 'long', 'nint', 'nuint', 'sbyte', 'short', 'slice', 'string', 'uint', 'ulong', 'ushort', 'void']],
+  ['Your own types', ['alias', 'enum', 'interface', 'readonly', 'struct', 'union', 'with']],
+  ['Ownership and borrowing', ['as', 'checked', 'new', 'read', 'ref', 'share', 'shared', 'swap', 'weak']],
+  ['Errors and null', ['null-coalescing', 'null-conditional', 'nullable', 'try']],
+  ['Modules', ['public', 'use']],
+  ['Testing', ['assert', 'test']],
+  ['Tasks', ['async', 'atomic', 'await', 'lock', 'locked']],
+  ['C and the machine', ['align', 'embed', 'export', 'extern', 'packed', 'pointer', 'raw', 'unsafe', 'vector']],
+  ['Commands', ['sg', 'sg-add', 'sg-build', 'sg-emit-c', 'sg-fmt', 'sg-help', 'sg-lsp', 'sg-test']],
+];
+{
+  const bySlug = new Map(wordPages.map((page) => [page.url.replace(/^reference\/|\.html$/g, ''), page]));
+  const placed = new Map();
+  sectionPages.reference = [{ url: 'reference/index.html', title: 'The index', navTitle: 'The index', section: 'reference' }];
+  for (const [group, slugs] of REFERENCE_GROUPS) {
+    const list = slugs.map((slug) => {
+      const page = bySlug.get(slug);
+      if (!page) throw new Error(`build.mjs: the group ${group} of the reference names ${slug}, which has no page in ../words/`);
+      if (placed.has(slug)) throw new Error(`build.mjs: ${slug} is in two groups of the reference, ${placed.get(slug)} and ${group}`);
+      placed.set(slug, group);
+      return page;
+    });
+    list.sort((a, b) => a.title.localeCompare(b.title, 'en', { sensitivity: 'base' }));
+    sectionPages.reference.push({ group, fold: true, pages: list });
+  }
+  const left = [...bySlug.keys()].filter((slug) => !placed.has(slug));
+  if (left.length) throw new Error(`build.mjs: no group of the reference has ${left.join(', ')}: put each in one of REFERENCE_GROUPS`);
+}
 for (const page of wordPages) {
   const body = render(page, page.body);
   const kind = KIND[page.meta.kind];
