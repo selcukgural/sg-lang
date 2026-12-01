@@ -1,7 +1,7 @@
 ---
 name: sg lsp
 kind: command
-summary: The language server an editor starts: the mistakes of a program as you type, fixes applied with one click, what the name under the cursor is and where it is declared, the places it is used and renaming it, what may be written at the cursor, the outline of a file, and the file laid out as sg fmt lays it out.
+summary: The language server an editor starts: the mistakes of a program as you type, fixes applied with one click, what the name under the cursor is and where it is declared, the places it is used and renaming it, what may be written at the cursor, the parameters of the call it is in, the outline of a file, and the file laid out as sg fmt lays it out.
 see: sg, sg help, sg fmt, sg emit-c, sg test, use
 learn: ../docs/learn/book/14-building.md#the-editor
 ---
@@ -127,6 +127,17 @@ part of the word before the cursor, with what it is (`int row`, `Seat seat`) and
 declaration or its line of the library. A member of the language that its page has no row for is not offered
 yet, nor a name in the value of a `const`.
 
+The editor can ask for the parameters of the call the cursor is in, as `(` and `,` are typed. The server finds
+the `(` the cursor is in from what is written before it, and counts the commas of the call itself, not those of
+a call, a list or a text inside it; to know what is called, it checks the text again as for what may be written
+there, so a call being written, with too few arguments yet, is known. The answer is the line that declares what
+is called, a function, a method or a variant, with the comment above it; for a member of a type of the language,
+each way its page writes it, with what it does and a link to the page. The parameter being written is the one
+after as many commas: the editor marks it. A `this` is not a parameter there, since the call does not write it
+in the parentheses. In brackets, in braces and in parentheses with no name in front, nothing is shown; nor for
+`print` and the other functions of the language, which the pages have no row for yet, nor in the value of a
+`const`.
+
 The editor can ask for a file to be laid out, the whole of it or the lines picked, and the server answers with
 what `sg fmt` would write, with the settings of the `sg.format` above the file: an edit for each run of lines
 that changes, whole lines, and none for a line that stays, so the cursor and what the editor marks on the other
@@ -146,8 +157,9 @@ It says it counts the columns of a line in UTF-16, as the protocol does by defau
 whole text; that it wants to know when a file is opened, closed and saved; that it gives quick fixes; that
 it lays out a file and lines of one, and makes the edit of a quick fix when it is chosen; that it tells what a
 name is, where it is declared and where its type is; that it finds the places of a name, marks them, and
-renames it, telling first what is renamed; and that it offers what may be written at the cursor, asked again
-after a `.`, with each item whole. A
+renames it, telling first what is renamed; that it offers what may be written at the cursor, asked again
+after a `.`, with each item whole; and that it shows the parameters of a call, asked after `(` and `,` and again
+after `)`. A
 header line takes at most 8 KB and a message at most 64 MB; a `Content-Length` past that, or one too long for a
 number, is told as a message too large. The exit code is 0 when the editor asked to
 `shutdown` and then to `exit`, and 1 when the input ends before that or a message cannot be read, which is
@@ -220,8 +232,8 @@ done < "$1"
 $ cd talk
 $ sh frame.sh session.txt | sg lsp > replies.txt; echo $?
 0
-$ grep -o '"capabilities":{[^}]*{[^}]*}[^}]*{[^}]*}[^}]*{[^}]*}[^}]*{[^}]*}}' replies.txt
-"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1,"save":true},"codeActionProvider":{"codeActionKinds":["quickfix"],"resolveProvider":true},"documentFormattingProvider":true,"documentRangeFormattingProvider":true,"hoverProvider":true,"definitionProvider":true,"typeDefinitionProvider":true,"documentSymbolProvider":true,"referencesProvider":true,"documentHighlightProvider":true,"renameProvider":{"prepareProvider":true},"completionProvider":{"triggerCharacters":["."],"resolveProvider":false}}
+$ grep -o '"capabilities":{[^}]*{[^}]*}[^}]*{[^}]*}[^}]*{[^}]*}[^}]*{[^}]*}[^}]*{[^}]*}}' replies.txt
+"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1,"save":true},"codeActionProvider":{"codeActionKinds":["quickfix"],"resolveProvider":true},"documentFormattingProvider":true,"documentRangeFormattingProvider":true,"hoverProvider":true,"definitionProvider":true,"typeDefinitionProvider":true,"documentSymbolProvider":true,"referencesProvider":true,"documentHighlightProvider":true,"renameProvider":{"prepareProvider":true},"completionProvider":{"triggerCharacters":["."],"resolveProvider":false},"signatureHelpProvider":{"triggerCharacters":["(",","],"retriggerCharacters":[")"]}}
 $ tr -d '\r' < replies.txt | sed 's/Content-Length: [0-9]*$//' | grep . | grep -v '"id":1,'
 {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///home/ada/seats/main.sg","diagnostics":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"severity":1,"source":"sg","message":"expected `int`, found `long`\nhint: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build"}]}}
 {"jsonrpc":"2.0","id":2,"result":[{"title":"sg: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build","kind":"quickfix","diagnostics":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"severity":1,"source":"sg","message":"expected `int`, found `long`\nhint: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build"}],"isPreferred":true,"edit":{"changes":{"file:///home/ada/seats/main.sg":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"newText":"(int)seats"}]}}}]}
@@ -337,11 +349,37 @@ a field in the protocol's words. The text of each is only the name, written over
 so its `.` is escaped. `sortText` keeps the members of the value before the language's own, and the variables of
 a name alone before the names of the program.
 
+### The parameters of a call
+
+```text title="talk/call.txt"
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg","languageId":"sg","version":1,"text":"// The seats each guest gets, rounded down.\nint perGuest(int seats, int guests) {\n    return seats / guests\n}\n\nvoid main() {\n    print(perGuest(120, )\n}\n"}}}
+
+{"jsonrpc":"2.0","id":2,"method":"textDocument/signatureHelp","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"},"position":{"line":6,"character":24}}}
+
+{"jsonrpc":"2.0","id":3,"method":"shutdown"}
+{"jsonrpc":"2.0","method":"exit"}
+```
+
+```text
+$ cd talk
+$ sh frame.sh call.txt | sg lsp | tr -d '\r' | sed 's/Content-Length: [0-9]*$//' | grep . | grep -v '"id":1,' | grep -v publishDiagnostics
+{"jsonrpc":"2.0","id":2,"result":{"signatures":[{"label":"int perGuest(int seats, int guests)","parameters":[{"label":"int seats"},{"label":"int guests"}],"documentation":{"kind":"markdown","value":"The seats each guest gets\\, rounded down\\."}}],"activeSignature":0,"activeParameter":1}}
+{"jsonrpc":"2.0","id":3,"result":null}
+```
+
+The last line but one is being written, `print(perGuest(120, )`, with the cursor before its `)` (line 6, column 24,
+counted from 0), so the file does not check and the diagnostics are left out above. Asked for the parameters of
+the call there (`signatureHelp`), the server answers with the head of `perGuest` and the comment above it, and with
+its two parameters; `activeParameter` 1 is the second, `int guests`, after one comma of the call. This editor
+said nothing of what it reads, so each parameter is named by its text; an editor that says it reads places
+(`labelOffsetSupport`) gets where each one is in the label, in UTF-16 units: `[13, 22]` for `int seats`.
+
 ### What it does not serve
 
 ```text title="talk/ask.txt"
 {"jsonrpc":"2.0","id":1,"method":"textDocument/inlayHint","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"},"range":{"start":{"line":0,"character":0},"end":{"line":6,"character":0}}}}
-{"jsonrpc":"2.0","id":2,"method":"textDocument/signatureHelp","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"},"position":{"line":6,"character":15}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/foldingRange","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"}}}
 {"jsonrpc":"2.0","method":"$/setTrace","params":{"value":"off"}}
 this is not JSON
 {"jsonrpc":"2.0","id":3,"method":"shutdown"}
@@ -352,7 +390,7 @@ this is not JSON
 $ cd talk
 $ sh frame.sh ask.txt | sg lsp | tr -d '\r' | sed 's/Content-Length: [0-9]*$//' | grep .
 {"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"`textDocument/inlayHint` is not served"}}
-{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"`textDocument/signatureHelp` is not served"}}
+{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"`textDocument/foldingRange` is not served"}}
 {"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"the message is not JSON"}}
 {"jsonrpc":"2.0","id":3,"result":null}
 ```

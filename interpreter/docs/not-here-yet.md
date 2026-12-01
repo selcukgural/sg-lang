@@ -51,8 +51,9 @@
   itself, told only once every body is right; what is shown over the `write` of a `Formatter`, a constant of
   the language (`int.MaxValue`) and a member of a socket or of `Memory`, whose pages have no table of them; a
   rename while the program has a mistake, and of a name the index does not know of (a loop's label, a borrow
-  source that is not a parameter), which the check after the edits refuses; signature help; and in
-  completion, a name in the value of a `const`, an arm of a `select` or a `match` cut before its `=>`, a raw
+  source that is not a parameter), which the check after the edits refuses; the parameters of `print` and the
+  other functions of the language, which no page has a row for; and in completion and the parameters of a
+  call, a name in the value of a `const`, an arm of a `select` or a `match` cut before its `=>`, a raw
   text of three quotes, and the members of the language's own whose page has no row for them yet (2536). The hints of the lexer and the parser that
   are certain have a fix (2526), and a name not known its nearest as a guess (2525); the checker's most met
   have theirs too, and those whose code goes in another place (the definition, the signature); a hint that is
