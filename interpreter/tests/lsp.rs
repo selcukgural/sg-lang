@@ -1743,6 +1743,88 @@ fn in_main(line: &str) -> String {
     KINDS.replacen("    var shape = Shape.Circle(2)\n", &format!("    var shape = Shape.Circle(2)\n    {line}\n"), 1)
 }
 
+/// A signature shown: its label, and the parameters in it as written there.
+type Shown = (String, Vec<String>);
+
+/// The signatures shown at the cursor, the active signature and the active parameter; `None` when
+/// nothing is shown.
+fn signatures_at(client: &mut Client, uri: &str, text: &str) -> Option<(Vec<Shown>, u64, u64)> {
+    let at = text.find('|').expect("a cursor");
+    let text = text.replacen('|', "", 1);
+    client.change(uri, &text);
+    let line = text[..at].matches('\n').count();
+    let start = text[..at].rfind('\n').map_or(0, |end| end + 1);
+    let place = Json::obj(vec![("line", Json::num(line as u32)), ("character", Json::num(text[start..at].encode_utf16().count() as u32))]);
+    let found = client.asked_at("textDocument/signatureHelp", uri, place);
+    if found.is_null() {
+        return None;
+    }
+    let signatures = found
+        .get("signatures")
+        .as_array()
+        .iter()
+        .map(|signature| {
+            let label = signature.get("label").as_str().unwrap().to_string();
+            let units: Vec<u16> = label.encode_utf16().collect();
+            let parameters = signature
+                .get("parameters")
+                .as_array()
+                .iter()
+                .map(|parameter| match parameter.get("label") {
+                    Json::Arr(place) => String::from_utf16(&units[place[0].as_u64().unwrap() as usize..place[1].as_u64().unwrap() as usize]).unwrap(),
+                    written => written.as_str().unwrap().to_string(),
+                })
+                .collect();
+            (label, parameters)
+        })
+        .collect();
+    Some((signatures, found.get("activeSignature").as_u64().unwrap(), found.get("activeParameter").as_u64().unwrap()))
+}
+
+/// The parameters of the call the cursor is in (choice 2532): of a function, a method, a variant
+/// and a member of the language's own, counted by the commas of the call itself.
+#[test]
+fn shows_the_parameters_of_a_call() {
+    let (_, uri, _) = kinds("shows_the_parameters_of_a_call");
+    // An editor that reads where a parameter is by its place in the signature.
+    let places = Json::obj(vec![("labelOffsetSupport", Json::Bool(true))]);
+    let capabilities = Json::obj(vec![("textDocument", Json::obj(vec![("signatureHelp", Json::obj(vec![("signatureInformation", Json::obj(vec![("parameterInformation", places)]))]))]))]);
+    let mut client = Client::start_told(&[], &["lsp"], Json::obj(vec![("capabilities", capabilities)]));
+    client.open(&uri, KINDS);
+    assert!(client.diagnostics(&uri).is_empty());
+    let one = |label: &str, parameters: &[&str]| vec![(label.to_string(), parameters.iter().map(|each| each.to_string()).collect::<Vec<_>>())];
+    // A function of another module, right after the `(`, and with the `)` the editor wrote.
+    assert_eq!(signatures_at(&mut client, &uri, &in_main("var a = twice(|")), Some((one("public int twice(int x)", &["int x"]), 0, 0)));
+    assert_eq!(signatures_at(&mut client, &uri, &in_main("var a = twice(|)")), Some((one("public int twice(int x)", &["int x"]), 0, 0)));
+    // The commas of the call itself, not those of a call or a text in it.
+    let area = one("int area(read Shape shape)", &["read Shape shape"]);
+    assert_eq!(signatures_at(&mut client, &uri, &in_main("var a = area(read shape, |")), Some((area.clone(), 0, 1)));
+    assert_eq!(signatures_at(&mut client, &uri, &in_main("var a = twice(area(read sh|")), Some((area, 0, 0)));
+    assert_eq!(signatures_at(&mut client, &uri, &in_main("var a = twice(twice(1) + 2, \"a, b\".length(), |")).map(|(found, _, at)| (found[0].0.clone(), at)), Some(("public int twice(int x)".to_string(), 2)));
+    // A method, whose `this` the call does not write; a variant.
+    assert_eq!(signatures_at(&mut client, &uri, &in_main("var a = point.sum(|")), Some((one("int sum(read this)", &[]), 0, 0)));
+    assert_eq!(signatures_at(&mut client, &uri, &in_main("var b = Shape.Circle(|")), Some((one("Shape.Circle(int radius)", &["int radius"]), 0, 0)));
+    // A member of the language's own, from the row of its page.
+    assert_eq!(signatures_at(&mut client, &uri, &in_main("var c = \"a b\".split(|")), Some((one("split(read this, x)", &["x"]), 0, 0)));
+    // With fewer arguments than the call takes yet: a function, a method, a function of a type,
+    // a member of the language's own.
+    let more = "struct Pair {\n    int a\n    int b\n\n    int put(ref this, int a, int b) {\n        this.a = a\n        this.b = b\n        return a + b\n    }\n\n    Pair make(int a, int b) {\n        return Pair { a = a, b = b }\n    }\n}\n\nint add(int a, int b) {\n    return a + b\n}\n";
+    let with_more = |line: &str| format!("{}{more}", in_main(line));
+    let add = one("int add(int a, int b)", &["int a", "int b"]);
+    assert_eq!(signatures_at(&mut client, &uri, &with_more("var a = add(|")), Some((add.clone(), 0, 0)));
+    assert_eq!(signatures_at(&mut client, &uri, &with_more("var a = add(1,|")), Some((add, 0, 1)));
+    assert_eq!(signatures_at(&mut client, &uri, &with_more("var p = Pair.make(1, |")), Some((one("Pair make(int a, int b)", &["int a", "int b"]), 0, 1)));
+    assert_eq!(signatures_at(&mut client, &uri, &with_more("var q = Pair.make(1, 2)\n    var r = q.put(|")), Some((one("int put(ref this, int a, int b)", &["int a", "int b"]), 0, 0)));
+    let write = one("Result<void, IoError> File.writeText(read string path, read string text)", &["read string path", "read string text"]);
+    assert_eq!(signatures_at(&mut client, &uri, &in_main("var w = File.writeText(|")), Some((write, 0, 0)));
+    // Not in a call: after it, in brackets, in parentheses with no name, where a function is declared.
+    for line in ["var a = twice(1)|", "var a = (1 + |", "var a = [twice(1), |]"] {
+        assert_eq!(signatures_at(&mut client, &uri, &in_main(line)), None, "{line}");
+    }
+    assert_eq!(signatures_at(&mut client, &uri, &format!("{KINDS}\nint other(int a, |")), None);
+    assert_eq!(client.finish(), 0);
+}
+
 /// What may be written at the cursor (choices 2527-2535): after a dot, the members of what
 /// stands in front of it; a name alone, what is seen there, the innermost first.
 #[test]

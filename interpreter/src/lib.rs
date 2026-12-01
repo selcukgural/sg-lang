@@ -27,6 +27,7 @@ pub mod reach;
 pub mod rename;
 pub mod root;
 pub mod shortest;
+pub mod signature;
 #[cfg(unix)]
 pub mod signals;
 #[cfg(windows)]
