@@ -84,6 +84,7 @@ CancellationSource	library type	Types of the library	a type of the library, in T
 Channel	library type	Types of the library	a type of the library, in Tasks		https://sg-lang.org/library/tasks#channelt-and-sendert
 Clock	library type	Types of the library	a type of the library, in Time		https://sg-lang.org/library/time#clock
 Command	library type	Types of the library	a type of the library, in Programs and the system		https://sg-lang.org/library/process#command
+CString	library type	Types of the library	a type of the library, in Memory and C		https://sg-lang.org/library/memory#cstring
 DateError	library type	Types of the library	a type of the library, in Time		https://sg-lang.org/library/time#dateerror
 DateTime	library type	Types of the library	a type of the library, in Time		https://sg-lang.org/library/time#datetime
 DateTimeOffset	library type	Types of the library	a type of the library, in Time		https://sg-lang.org/library/time#datetimeoffset
@@ -101,7 +102,9 @@ HttpRequest	library type	Types of the library	a type of the library, in HTTP		ht
 Instant	library type	Types of the library	a type of the library, in Time		https://sg-lang.org/library/time#instant
 IoError	library type	Types of the library	a type of the library, in Files and folders		https://sg-lang.org/library/files#ioerror
 List	library type	Types of the library	a list of items that grows, kept in one block of memory	list	https://sg-lang.org/reference/list
+Memory	library type	Types of the library	a type of the library, in Memory and C		https://sg-lang.org/library/memory#memory
 Multicast	library type	Types of the library	a type of the library, in Socket options		https://sg-lang.org/library/packages/netoptions#multicast
+OperatingSystem	library type	Types of the library	a type of the library, in Programs and the system		https://sg-lang.org/library/process#operatingsystem
 Path	library type	Types of the library	a type of the library, in Files and folders		https://sg-lang.org/library/files#path
 Percent	library type	Types of the library	a type of the library, in Hex, Base64 and percent		https://sg-lang.org/library/packages/encoding#percent
 Pipeline	library type	Types of the library	a type of the library, in Programs and the system		https://sg-lang.org/library/process#pipeline
@@ -110,12 +113,18 @@ Random	library type	Types of the library	a type of the library, in Random number
 Result	library type	Types of the library	a type of the library, in What every type has		https://sg-lang.org/library/types#resultt-e
 SecureRandom	library type	Types of the library	a type of the library, in Random numbers		https://sg-lang.org/library/random#securerandom
 Signals	library type	Types of the library	a type of the library, in Programs and the system		https://sg-lang.org/library/process#signals
+SocketAddress	library type	Types of the library	a type of the library, in The network		https://sg-lang.org/library/network#socketaddress
 Stdin	library type	Types of the library	a type of the library, in Files and folders		https://sg-lang.org/library/files#stdin-stdout-and-stderr
 StreamReader	library type	Types of the library	a type of the library, in Files and folders		https://sg-lang.org/library/files#streamreader
 StreamWriter	library type	Types of the library	a type of the library, in Files and folders		https://sg-lang.org/library/files#streamwriter
 Task	library type	Types of the library	a type of the library, in Tasks		https://sg-lang.org/library/tasks#taskr
 TaskGroup	library type	Types of the library	a type of the library, in Tasks		https://sg-lang.org/library/tasks#taskgroup
+TcpListener	library type	Types of the library	a type of the library, in The network		https://sg-lang.org/library/network#tcplistener
+TcpStream	library type	Types of the library	a type of the library, in The network		https://sg-lang.org/library/network#tcpstream
 UdpOptions	library type	Types of the library	a type of the library, in Socket options		https://sg-lang.org/library/packages/netoptions#udpoptions
+UdpSocket	library type	Types of the library	a type of the library, in The network		https://sg-lang.org/library/network#udpsocket
+UnixListener	library type	Types of the library	a type of the library, in The network		https://sg-lang.org/library/network#unixlistener
+UnixStream	library type	Types of the library	a type of the library, in The network		https://sg-lang.org/library/network#unixstream
 Collections	module	Modules of the library	arrays, slices, List, HashMap and HashSet, with all their methods		https://sg-lang.org/library/collections
 Compression	module	Modules of the library	deflate, Zlib and Gzip, both ways, at once or as a stream; zlib's bytes at every level, and a limit on what is opened		https://sg-lang.org/library/packages/compression
 CRC-32 and Adler-32	module	Modules of the library	crc32, the checksum of gzip, PNG and ZIP, and Adler32, the checksum of zlib, at once or piece by piece		https://sg-lang.org/library/checksum
@@ -124,9 +133,10 @@ Hex, Base64 and percent	module	Modules of the library	hex, Base64 and the percen
 HTTP	module	Modules of the library	HttpConnection, the server's side of HTTP/1.1, a request pulled and answered at a time, read where it lies, with the limits a server on the internet needs on from the start		https://sg-lang.org/library/packages/http
 JSON	module	Modules of the library	json, JsonValue and JsonObject, JSON read strictly into values, looked into, built, changed and written back		https://sg-lang.org/library/packages/json
 Log	module	Modules of the library	log and LogLevel, lines of a log written to the standard error, a level that is off costing almost nothing, and a message never read for anything in it		https://sg-lang.org/library/log
+Memory and C	module	Modules of the library	memory for raw memory, the address of the items of a list for C, CString and string.fromCString for text, and C for errno and the last error of the system		https://sg-lang.org/library/memory
 Normal forms of Unicode	module	Modules of the library	unicode.normalize and Unicode.isNormalized, a text in NFC, NFD, NFKC or NFKD		https://sg-lang.org/library/packages/unicode
 Numbers	module	Modules of the library	the integer and fractional types, their constants, conversions, arithmetic that cannot panic, bits, math and parsing		https://sg-lang.org/library/numbers
-Programs and the system	module	Modules of the library	command, Process, Pipeline and ExitStatus to run other programs, a raw terminal, Environment, and Signals		https://sg-lang.org/library/process
+Programs and the system	module	Modules of the library	command, Process, Pipeline and ExitStatus to run other programs, a raw terminal, OperatingSystem, Environment, and Signals		https://sg-lang.org/library/process
 Random numbers	module	Modules of the library	random, a fast generator that a seed sets, and SecureRandom, the random bytes of the system		https://sg-lang.org/library/random
 Regular expressions	module	Modules of the library	regex, Match and Captures, patterns matched in a time that grows with the text and no more, in the official package regex		https://sg-lang.org/library/packages/regex
 SHA-256 and HMAC	module	Modules of the library	sha256, Hmac.sha256 and Bytes.equalInConstantTime, the hash and the keyed tag of the standards		https://sg-lang.org/library/hash
@@ -135,6 +145,7 @@ Socket options	module	Modules of the library	UdpOptions and Multicast, broadcast
 Tasks	module	Modules of the library	task, TaskGroup, Channel and Sender, shared locked values, atomics and cancellation, with their signatures		https://sg-lang.org/library/tasks
 Text	module	Modules of the library	string, read string and char, with every method they have		https://sg-lang.org/library/string
 The command line	module	Modules of the library	CommandLine and Arguments, the flags, options and words a program takes, read the GNU way		https://sg-lang.org/library/packages/commandline
+The network	module	Modules of the library	TcpListener and TcpStream, UnixListener and UnixStream for sockets of the machine, UdpSocket for datagrams, and SocketAddress		https://sg-lang.org/library/network
 Time	module	Modules of the library	duration, Instant, DateTime and DateTimeOffset, and the clocks under them		https://sg-lang.org/library/time
 What every type has	module	Modules of the library	the methods the language gives a struct, an enum, a T?, a shared T and any value, the variants of Result, and the functions of the language		https://sg-lang.org/library/types
 Zip archives	module	Modules of the library	ZipReader and ZipWriter, archives read and written as Go reads and writes them, checked for Zip Slip and bombs before anything is read		https://sg-lang.org/library/packages/zip

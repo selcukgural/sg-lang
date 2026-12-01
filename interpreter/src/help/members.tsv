@@ -54,16 +54,18 @@ char	equals	method	int compare(read this, char other), bool equals(read this, ch
 char	toString	method	string toString(read this)	The character as a new string	https://sg-lang.org/library/string#char
 char	utf8Length	method	nint utf8Length(read this)	How many bytes the character takes in UTF-8	https://sg-lang.org/library/string#char
 char	category	method	UnicodeCategory category(read this)	Its general category in Unicode 17.0: UppercaseLetter, DecimalNumber, CurrencySymbol, ... Unassigned; abbreviation() gives the short name, Lu	https://sg-lang.org/library/string#char
-number	tryToByte	method	U? tryToU()	tryToInt(), tryToByte() and the others: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
-number	tryToSbyte	method	U? tryToU()	tryToInt(), tryToByte() and the others: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
-number	tryToShort	method	U? tryToU()	tryToInt(), tryToByte() and the others: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
-number	tryToUshort	method	U? tryToU()	tryToInt(), tryToByte() and the others: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
-number	tryToInt	method	U? tryToU()	tryToInt(), tryToByte() and the others: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
-number	tryToUint	method	U? tryToU()	tryToInt(), tryToByte() and the others: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
-number	tryToLong	method	U? tryToU()	tryToInt(), tryToByte() and the others: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
-number	tryToUlong	method	U? tryToU()	tryToInt(), tryToByte() and the others: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
-number	tryToNint	method	U? tryToU()	tryToInt(), tryToByte() and the others: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
-number	tryToNuint	method	U? tryToU()	tryToInt(), tryToByte() and the others: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
+number	tryToByte	method	U? tryToU()	tryToInt(), tryToByte() and the others, tryToCLong() and tryToCULong() too: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
+number	tryToSbyte	method	U? tryToU()	tryToInt(), tryToByte() and the others, tryToCLong() and tryToCULong() too: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
+number	tryToShort	method	U? tryToU()	tryToInt(), tryToByte() and the others, tryToCLong() and tryToCULong() too: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
+number	tryToUshort	method	U? tryToU()	tryToInt(), tryToByte() and the others, tryToCLong() and tryToCULong() too: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
+number	tryToInt	method	U? tryToU()	tryToInt(), tryToByte() and the others, tryToCLong() and tryToCULong() too: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
+number	tryToUint	method	U? tryToU()	tryToInt(), tryToByte() and the others, tryToCLong() and tryToCULong() too: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
+number	tryToLong	method	U? tryToU()	tryToInt(), tryToByte() and the others, tryToCLong() and tryToCULong() too: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
+number	tryToUlong	method	U? tryToU()	tryToInt(), tryToByte() and the others, tryToCLong() and tryToCULong() too: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
+number	tryToNint	method	U? tryToU()	tryToInt(), tryToByte() and the others, tryToCLong() and tryToCULong() too: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
+number	tryToNuint	method	U? tryToU()	tryToInt(), tryToByte() and the others, tryToCLong() and tryToCULong() too: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
+number	tryToCLong	method	U? tryToU()	tryToInt(), tryToByte() and the others, tryToCLong() and tryToCULong() too: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
+number	tryToCULong	method	U? tryToU()	tryToInt(), tryToByte() and the others, tryToCLong() and tryToCULong() too: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
 number	wrappingToByte	method	U wrappingToU()	the bits that fit: wrappingToInt(), on integers only	https://sg-lang.org/library/numbers#conversions
 number	wrappingToSbyte	method	U wrappingToU()	the bits that fit: wrappingToInt(), on integers only	https://sg-lang.org/library/numbers#conversions
 number	wrappingToShort	method	U wrappingToU()	the bits that fit: wrappingToInt(), on integers only	https://sg-lang.org/library/numbers#conversions
@@ -74,6 +76,8 @@ number	wrappingToLong	method	U wrappingToU()	the bits that fit: wrappingToInt(),
 number	wrappingToUlong	method	U wrappingToU()	the bits that fit: wrappingToInt(), on integers only	https://sg-lang.org/library/numbers#conversions
 number	wrappingToNint	method	U wrappingToU()	the bits that fit: wrappingToInt(), on integers only	https://sg-lang.org/library/numbers#conversions
 number	wrappingToNuint	method	U wrappingToU()	the bits that fit: wrappingToInt(), on integers only	https://sg-lang.org/library/numbers#conversions
+number	wrappingToCLong	method	U wrappingToU()	the bits that fit: wrappingToInt(), on integers only	https://sg-lang.org/library/numbers#conversions
+number	wrappingToCULong	method	U wrappingToU()	the bits that fit: wrappingToInt(), on integers only	https://sg-lang.org/library/numbers#conversions
 number	saturatingToByte	method	U saturatingToU()	the nearest end of U where the value does not fit; on fractional numbers too	https://sg-lang.org/library/numbers#conversions
 number	saturatingToSbyte	method	U saturatingToU()	the nearest end of U where the value does not fit; on fractional numbers too	https://sg-lang.org/library/numbers#conversions
 number	saturatingToShort	method	U saturatingToU()	the nearest end of U where the value does not fit; on fractional numbers too	https://sg-lang.org/library/numbers#conversions
@@ -84,6 +88,8 @@ number	saturatingToLong	method	U saturatingToU()	the nearest end of U where the 
 number	saturatingToUlong	method	U saturatingToU()	the nearest end of U where the value does not fit; on fractional numbers too	https://sg-lang.org/library/numbers#conversions
 number	saturatingToNint	method	U saturatingToU()	the nearest end of U where the value does not fit; on fractional numbers too	https://sg-lang.org/library/numbers#conversions
 number	saturatingToNuint	method	U saturatingToU()	the nearest end of U where the value does not fit; on fractional numbers too	https://sg-lang.org/library/numbers#conversions
+number	saturatingToCLong	method	U saturatingToU()	the nearest end of U where the value does not fit; on fractional numbers too	https://sg-lang.org/library/numbers#conversions
+number	saturatingToCULong	method	U saturatingToU()	the nearest end of U where the value does not fit; on fractional numbers too	https://sg-lang.org/library/numbers#conversions
 number	tryToChar	method	char? tryToChar()	the character of a code, or null	https://sg-lang.org/library/numbers#conversions
 number	toString	method	string toString()	the number as text, as print writes it	https://sg-lang.org/library/numbers#conversions
 number	toAsciiUpper	method	byte toAsciiUpper(), toAsciiLower on a byte	a-z to A-Z and back, as on a char	https://sg-lang.org/library/numbers#conversions
@@ -446,6 +452,64 @@ CancellationSource	check	method	Result<void, Cancelled> check(read this) on a to
 CancellationToken	check	method	Result<void, Cancelled> check(read this) on a token	Error(Cancelled { }) once it is cancelled	https://sg-lang.org/library/tasks#cancellationsource-and-cancellationtoken
 CancellationSource	clone	method	CancellationToken clone(read this)	One more token	https://sg-lang.org/library/tasks#cancellationsource-and-cancellationtoken
 CancellationToken	clone	method	CancellationToken clone(read this)	One more token	https://sg-lang.org/library/tasks#cancellationsource-and-cancellationtoken
+OperatingSystem	isWindows	static	bool OperatingSystem.isWindows(), bool OperatingSystem.isLinux(), bool OperatingSystem.isMacOS()	Whether the program is built for that system	https://sg-lang.org/library/process#operatingsystem
+OperatingSystem	isLinux	static	bool OperatingSystem.isWindows(), bool OperatingSystem.isLinux(), bool OperatingSystem.isMacOS()	Whether the program is built for that system	https://sg-lang.org/library/process#operatingsystem
+OperatingSystem	isMacOS	static	bool OperatingSystem.isWindows(), bool OperatingSystem.isLinux(), bool OperatingSystem.isMacOS()	Whether the program is built for that system	https://sg-lang.org/library/process#operatingsystem
+TcpListener	bind	static	Result<TcpListener, IoError> TcpListener.bind(read string address)	Listens at host:port: a number ("127.0.0.1:8080", "[::1]:8080"), localhost, or no host (":8080") for every address of the machine; port 0 lets the system choose	https://sg-lang.org/library/network#tcplistener
+TcpListener	accept	method	Result<TcpStream, IoError> accept(read this)	Waits for the next connection and gives it	https://sg-lang.org/library/network#tcplistener
+TcpListener	port	method	int port(read this)	The port it listens at, the one the system chose for port 0	https://sg-lang.org/library/network#tcplistener
+TcpListener	acceptAsync	method	acceptAsync(read this)	In an async function, awaited: what accept gives, with a token that may come last	https://sg-lang.org/library/network#tcplistener
+TcpStream	connect	static	Result<TcpStream, IoError> TcpStream.connect(read string address)	Connects to host:port; a name is looked up and each of its addresses tried in turn	https://sg-lang.org/library/network#tcpstream
+TcpStream	receive	method	Result<nint, IoError> receive(ref this, ref byte[] buffer)	What has come, at most what the buffer holds: how many bytes, 0 once the other side has closed its sending	https://sg-lang.org/library/network#tcpstream
+TcpStream	send	method	Result<void, IoError> send(read this, read byte[] bytes)	Sends all the bytes	https://sg-lang.org/library/network#tcpstream
+TcpStream	sendPieces	method	Result<void, IoError> sendPieces(read this, read List<read byte[]> pieces)	Sends the pieces one after another, in as few calls of the system as it can (writev)	https://sg-lang.org/library/network#tcpstream
+TcpStream	reader	method	StreamReader reader(read this), reader(read this, nint limit)	A reader of what comes, with a block of its own: readLine, lines(), readText and the rest of a StreamReader	https://sg-lang.org/library/network#tcpstream
+TcpStream	closeSending	method	Result<void, IoError> closeSending(read this)	Closes the side that sends: the other side reads the end, and this one still receives	https://sg-lang.org/library/network#tcpstream
+TcpStream	setNoDelay	method	Result<void, IoError> setNoDelay(read this, bool on)	Whether a small send goes out at once (TCP_NODELAY), as on every connection when it is made; false asks for Nagle's wait	https://sg-lang.org/library/network#tcpstream
+TcpStream	setKeepAlive	method	Result<void, IoError> setKeepAlive(read this, Duration? idle)	After idle with no byte either way, the system asks whether the other side is still there, and again as often; null turns it off	https://sg-lang.org/library/network#tcpstream
+TcpStream	localAddress	method	SocketAddress localAddress(read this)	The address of this side	https://sg-lang.org/library/network#tcpstream
+TcpStream	remoteAddress	method	Result<SocketAddress, IoError> remoteAddress(read this)	The address of the other side; ConnectionReset once it has broken the connection off	https://sg-lang.org/library/network#tcpstream
+TcpStream	connectAsync	static	TcpStream.connectAsync(read string address)	What connect gives	https://sg-lang.org/library/network#tcpstream
+TcpStream	receiveAsync	method	receiveAsync(ref this, ref byte[] buffer), sendAsync(read this, read byte[] bytes), sendPiecesAsync(read this, read List<read byte[]> pieces)	What receive, send and sendPieces give	https://sg-lang.org/library/network#tcpstream
+TcpStream	sendAsync	method	receiveAsync(ref this, ref byte[] buffer), sendAsync(read this, read byte[] bytes), sendPiecesAsync(read this, read List<read byte[]> pieces)	What receive, send and sendPieces give	https://sg-lang.org/library/network#tcpstream
+TcpStream	sendPiecesAsync	method	receiveAsync(ref this, ref byte[] buffer), sendAsync(read this, read byte[] bytes), sendPiecesAsync(read this, read List<read byte[]> pieces)	What receive, send and sendPieces give	https://sg-lang.org/library/network#tcpstream
+UnixListener	bind	static	Result<UnixListener, IoError> UnixListener.bind(read string path)	Listens at a path of the machine, where it makes the file of the socket	https://sg-lang.org/library/network#unixlistener
+UnixListener	accept	method	Result<UnixStream, IoError> accept(read this)	Waits for the next connection and gives it	https://sg-lang.org/library/network#unixlistener
+UnixListener	acceptAsync	method	acceptAsync(read this)	In an async function, awaited: what accept gives, with a token that may come last	https://sg-lang.org/library/network#unixlistener
+UnixStream	connect	static	Result<UnixStream, IoError> UnixStream.connect(read string path)	Connects to the path a UnixListener listens at	https://sg-lang.org/library/network#unixstream
+UnixStream	receive	method	Result<nint, IoError> receive(ref this, ref byte[] buffer)	What has come, as for a TcpStream	https://sg-lang.org/library/network#unixstream
+UnixStream	send	method	Result<void, IoError> send(read this, read byte[] bytes)	Sends all the bytes	https://sg-lang.org/library/network#unixstream
+UnixStream	sendPieces	method	Result<void, IoError> sendPieces(read this, read List<read byte[]> pieces)	Sends the pieces one after another	https://sg-lang.org/library/network#unixstream
+UnixStream	reader	method	StreamReader reader(read this), reader(read this, nint limit)	A reader of what comes	https://sg-lang.org/library/network#unixstream
+UnixStream	closeSending	method	Result<void, IoError> closeSending(read this)	Closes the side that sends	https://sg-lang.org/library/network#unixstream
+UnixStream	connectAsync	static	UnixStream.connectAsync(read string path)	In an async function, awaited: what connect gives	https://sg-lang.org/library/network#unixstream
+UnixStream	receiveAsync	method	receiveAsync(ref this, ref byte[] buffer), sendAsync(read this, read byte[] bytes), sendPiecesAsync(read this, read List<read byte[]> pieces)	In an async function, awaited: what receive, send and sendPieces give	https://sg-lang.org/library/network#unixstream
+UnixStream	sendAsync	method	receiveAsync(ref this, ref byte[] buffer), sendAsync(read this, read byte[] bytes), sendPiecesAsync(read this, read List<read byte[]> pieces)	In an async function, awaited: what receive, send and sendPieces give	https://sg-lang.org/library/network#unixstream
+UnixStream	sendPiecesAsync	method	receiveAsync(ref this, ref byte[] buffer), sendAsync(read this, read byte[] bytes), sendPiecesAsync(read this, read List<read byte[]> pieces)	In an async function, awaited: what receive, send and sendPieces give	https://sg-lang.org/library/network#unixstream
+Memory	allocate	static	raw T Memory.allocate<T>(nint count)	Room for count items, all zero, as C's calloc gives it	https://sg-lang.org/library/memory#memory
+Memory	reallocate	static	raw T Memory.reallocate(raw T p, nint oldCount, nint newCount)	Makes the block of p, which holds oldCount items, hold newCount: the first items kept, the new ones zero; gives where it is now (unsafe)	https://sg-lang.org/library/memory#memory
+Memory	free	static	void Memory.free(raw T p)	Gives the block back, or memory C gave with malloc (unsafe)	https://sg-lang.org/library/memory#memory
+Memory	copy	static	void Memory.copy(raw T source, raw T target, nint count)	Copies count items, also when the two overlap (unsafe)	https://sg-lang.org/library/memory#memory
+Memory	view	static	read T[] Memory.view(raw T p, nint count)	The count items at p as a slice, looked at where they lie (unsafe)	https://sg-lang.org/library/memory#memory
+Memory	viewRef	static	ref T[] Memory.viewRef(raw T p, nint count)	The same, written to: a buffer C wants filled (unsafe)	https://sg-lang.org/library/memory#memory
+Memory	readUnaligned	static	T Memory.readUnaligned(raw T p)	The item at p, at an address that need not be aligned for its type (unsafe)	https://sg-lang.org/library/memory#memory
+Memory	writeUnaligned	static	void Memory.writeUnaligned(raw T p, T value)	Writes the item there the same way (unsafe)	https://sg-lang.org/library/memory#memory
+Memory	readVolatile	static	T Memory.readVolatile(T place)	A place in raw memory read once, where it is written: a register of a device (unsafe)	https://sg-lang.org/library/memory#memory
+Memory	writeVolatile	static	void Memory.writeVolatile(T place, T value)	The place written once, where it is written (unsafe)	https://sg-lang.org/library/memory#memory
+Memory	addressOf	static	raw void Memory.addressOf(ref T place)	The address of a variable or a field, for the void* that C hands back to a callback (unsafe)	https://sg-lang.org/library/memory#memory
+Memory	sizeOf	static	nint Memory.sizeOf<T>(), nint Memory.alignOf<T>()	The size and the alignment C has for a type of plain data	https://sg-lang.org/library/memory#memory
+Memory	alignOf	static	nint Memory.sizeOf<T>(), nint Memory.alignOf<T>()	The size and the alignment C has for a type of plain data	https://sg-lang.org/library/memory#memory
+Memory	offsetOf	static	nint Memory.offsetOf<T>(field)	The byte a field of a struct or a union starts at; header.length goes through a field	https://sg-lang.org/library/memory#memory
+Memory	zeroSecurely	static	void Memory.zeroSecurely(ref T[] items)	Writes zeros over a list, an array or a slice of plain data in a way the C compiler keeps, though nothing reads them again; for a key or a password, with no unsafe	https://sg-lang.org/library/memory#memory
+List	pointer	method	raw T pointer(read this)	The address of the items, for a function of C, as long as the call lasts	https://sg-lang.org/library/memory#pointer-of-listt-tn-and-t
+T[N]	pointer	method	raw T pointer(read this)	The address of the items, for a function of C, as long as the call lasts	https://sg-lang.org/library/memory#pointer-of-listt-tn-and-t
+T[]	pointer	method	raw T pointer(read this)	The address of the items, for a function of C, as long as the call lasts	https://sg-lang.org/library/memory#pointer-of-listt-tn-and-t
+CString	from	static	Result<CString, TextError> CString.from(read string text)	The text with a zero byte after it, as C reads it; a zero byte inside is an error	https://sg-lang.org/library/memory#cstring
+string	fromCString	static	Result<string, TextError> string.fromCString(raw byte p)	A copy of the text C ended with a zero byte, if it is UTF-8 (unsafe); a read CString is copied the same way, with no unsafe	https://sg-lang.org/library/memory#cstring
+C	errno	static	int C.errno()	What the last call of C left in errno, read right after it	https://sg-lang.org/library/memory#c
+C	setErrno	static	void C.setErrno(int code)	What the next call of C finds in errno	https://sg-lang.org/library/memory#c
+C	lastError	static	int C.lastError()	The last error of the system: errno on Linux and macOS, GetLastError() on Windows	https://sg-lang.org/library/memory#c
+C	setLastError	static	void C.setLastError(int code)	Sets it the same way	https://sg-lang.org/library/memory#c
 struct	clone	method	T clone(read this)	For a Clonable struct: a copy that owns its own memory, each field cloned, unless the struct writes its own clone	https://sg-lang.org/library/types#struct
 struct	equals	method	bool equals(read this, read T other)	For an Equatable struct: field by field, what == is short for, unless the struct writes its own equals	https://sg-lang.org/library/types#struct
 struct	fromBytes	static	T T.fromBytes(read byte[] bytes)	For a struct that every pattern of bits is a value of (numbers, arrays of them, such structs): the value those bytes are, with no unsafe; bytes of another length are a panic	https://sg-lang.org/library/types#struct

@@ -15715,6 +15715,7 @@ impl<'a> Checker<'a> {
         match name {
             "allocate" => Err(Diag::error(name_span, "`Memory.allocate` names the type of what it makes room for").hint("`Memory.allocate<int>(count)`")),
             "sizeOf" | "alignOf" => Err(Diag::error(name_span, format!("`Memory.{name}` names the type it measures")).hint(format!("`Memory.{name}<int>()`"))),
+            "offsetOf" => Err(Diag::error(name_span, "`Memory.offsetOf` names the struct whose field it measures").hint("`Memory.offsetOf<Header>(length)`")),
             "free" => {
                 if args.len() != 1 {
                     return Err(Diag::error(span, format!("`free` takes 1 argument, {} given", args.len())));
@@ -15950,9 +15951,10 @@ impl<'a> Checker<'a> {
             }
             _ => {
                 let diag = Diag::error(name_span, format!("`Memory` has no function `{name}`"));
-                let all = ["allocate", "free", "copy", "addressOf", "view", "viewRef", "readUnaligned", "writeUnaligned", "readVolatile", "writeVolatile", "sizeOf", "alignOf", "zeroSecurely"];
+                let all = ["allocate", "reallocate", "free", "copy", "addressOf", "view", "viewRef", "readUnaligned", "writeUnaligned", "readVolatile", "writeVolatile", "sizeOf", "alignOf", "offsetOf", "zeroSecurely"];
                 Err(match nearest(name, all.into_iter()) {
                     Some(close @ ("sizeOf" | "alignOf")) => diag.hint(format!("`Memory.{close}<int>()`")),
+                    Some("offsetOf") => diag.hint("`Memory.offsetOf<Header>(length)`"),
                     Some(close) => diag.meant(close),
                     None => diag.note(format!("functions for now: {}", all.join(", "))),
                 })
