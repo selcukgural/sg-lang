@@ -258,7 +258,9 @@ A name against the naming rule has a quick fix that renames it as the rule write
 every such name of the file or of the program. As you write, it offers what may be written at the cursor and
 shows the parameters of the call you are in; it colours the names by what they mean, tells which parts of a file
 fold, and shows the type of each variable declared with `var` right after the word (`var ‹int› count = 3`); and
-the editor finds the declarations of every program open by a few of their letters. Some hints are fixes applied with one click: a conversion `(int)x`, `.clone()` of a text that is only
+the editor finds the declarations of every program open by a few of their letters. Above `main` a lens runs the
+program in a terminal of the editor, above each test one runs that test, and above each declaration one tells how
+many places write its name, and lists them when clicked. Some hints are fixes applied with one click: a conversion `(int)x`, `.clone()` of a text that is only
 borrowed, `_ = ` before a value dropped on purpose, a missing `use`, and the hints of the syntax that name what to
 write (`count += 1` for `count++`). A name that is not known comes with the nearest one as a quick fix the editor
 never makes on its own. Asked to format a file, or the lines
@@ -269,7 +271,8 @@ forms written most,
 starts `sg lsp`, and is the formatter of
 `.sg` files, so formatting on save works once `editor.formatOnSave` is on; how to install it is in
 [Install](../install.md). The extension for Zed (`editors/zed`) brings colours, the outline, brackets and
-indentation from a tree-sitter grammar of SG, and starts `sg lsp` too, through which Zed lays a file out.
+indentation from a tree-sitter grammar of SG, a run button beside `main` and each test that offers the file or
+its folder, and starts `sg lsp` too, through which Zed lays a file out.
 Another editor starts `sg lsp` the same way, with `--stdio` if its client adds it, or
 runs `sg fmt --stdin-path file.sg -` to lay out what it holds.
 

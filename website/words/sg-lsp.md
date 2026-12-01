@@ -1,7 +1,7 @@
 ---
 name: sg lsp
 kind: command
-summary: The language server an editor starts: the mistakes of a program as you type, fixes applied with one click, what the name under the cursor is and where it is declared, the places it is used and renaming it, what may be written at the cursor, the parameters of the call it is in, the names coloured by what they mean, the parts of a file that fold, the types of variables, the names of every program, the outline of a file, and the file laid out as sg fmt lays it out.
+summary: The language server an editor starts: the mistakes of a program as you type, fixes applied with one click, what the name under the cursor is and where it is declared, the places it is used and renaming it, what may be written at the cursor, the parameters of the call it is in, the names coloured by what they mean, the parts of a file that fold, the types of variables, the names of every program, lenses that run the program and its tests and count the places of names, the outline of a file, and the file laid out as sg fmt lays it out.
 see: sg, sg help, sg fmt, sg emit-c, sg test, use
 learn: ../docs/learn/book/14-building.md#the-editor
 ---
@@ -173,6 +173,19 @@ what the programs and their `local` packages declare; a query that is not empty,
 (the files of it a program reads) and the packages of the cache declare too. No more than 200 are given, a name
 that starts with the letters first.
 
+The editor can ask for the lenses of a file, what it shows above a line and does when it is clicked. Above `main`
+one runs the program (`sg.run`), and above each test one runs that test and, above the first test of a file, one
+runs every test of the program (`sg.test`, which runs `sg test <program> --only "name"`): each gives the
+program, a folder or a file as `sg` reads it, and the folder it is run from. Only a file of the program has
+them, not one of a package or of the language's own module. Above each declaration of the top of a file but
+`main`, and above each method, one tells how many places write its name, its declaration left out
+(`sg.showReferences`, with the file and the place of the name). The places are counted in the newest check that
+found nothing wrong, since one that found a mistake may have stopped a body before a name; each lens is placed
+where its name is now, and one whose name has changed is left out. The commands are the editor's: the extension
+for VS Code runs the program in a terminal of the editor, in a workspace it trusts, and lists the places. An
+editor that says it fetches the lenses again (`workspace/codeLens/refresh`) is told to after each check, since a
+change of another file moves the counts; its answer needs nothing more.
+
 The editor can ask for a file to be laid out, the whole of it or the lines picked, and the server answers with
 what `sg fmt` would write, with the settings of the `sg.format` above the file: an edit for each run of lines
 that changes, whole lines, and none for a line that stays, so the cursor and what the editor marks on the other
@@ -195,8 +208,8 @@ name is, where it is defined and declared (the same place) and where its type is
 renames it, telling first what is renamed; that it offers what may be written at the cursor, asked again
 after a `.`, with each item whole; that it shows the parameters of a call, asked after `(` and `,` and again
 after `)`; that it colours the names of a whole file, with the kinds and what may be said of them, in that order;
-that it tells the parts that fold; that it shows the types of variables; and that it finds the names of every
-program. A
+that it tells the parts that fold; that it shows the types of variables; that it gives lenses, whole; and that
+it finds the names of every program. A
 header line takes at most 8 KB and a message at most 64 MB; a `Content-Length` past that, or one too long for a
 number, is told as a message too large. The exit code is 0 when the editor asked to
 `shutdown` and then to `exit`, and 1 when the input ends before that or a message cannot be read, which is
@@ -214,7 +227,7 @@ written on the standard error after `sg lsp:`.
 
 The extension starts `sg lsp` from the `sg` on the `PATH`; `sg.path` names another, such as one built from the
 repository. A folder that VS Code does not trust cannot set it, so a folder cannot choose the program the editor
-runs. How to install the extension is in [Install](../docs/learn/install.md#an-editor). Another editor is told
+runs, and its lenses run no program, since its code would run. How to install the extension is in [Install](../docs/learn/install.md#an-editor). Another editor is told
 the same three things: the command `sg lsp`, the files `*.sg`, and the language `sg`.
 
 ### In Zed
@@ -270,7 +283,7 @@ $ cd talk
 $ sh frame.sh session.txt | sg lsp > replies.txt; echo $?
 0
 $ grep -o '"capabilities":.*},"serverInfo"' replies.txt | sed 's/,"serverInfo"$//'
-"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1,"save":true},"codeActionProvider":{"codeActionKinds":["quickfix"],"resolveProvider":true},"documentFormattingProvider":true,"documentRangeFormattingProvider":true,"hoverProvider":true,"definitionProvider":true,"declarationProvider":true,"typeDefinitionProvider":true,"documentSymbolProvider":true,"referencesProvider":true,"documentHighlightProvider":true,"renameProvider":{"prepareProvider":true},"completionProvider":{"triggerCharacters":["."],"resolveProvider":false},"signatureHelpProvider":{"triggerCharacters":["(",","],"retriggerCharacters":[")"]},"semanticTokensProvider":{"legend":{"tokenTypes":["namespace","type","struct","enum","enumMember","property","function","method","parameter","variable"],"tokenModifiers":["declaration","readonly","static","defaultLibrary"]},"full":true,"range":false},"foldingRangeProvider":true,"inlayHintProvider":true,"workspaceSymbolProvider":true}
+"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1,"save":true},"codeActionProvider":{"codeActionKinds":["quickfix"],"resolveProvider":true},"documentFormattingProvider":true,"documentRangeFormattingProvider":true,"hoverProvider":true,"definitionProvider":true,"declarationProvider":true,"typeDefinitionProvider":true,"documentSymbolProvider":true,"referencesProvider":true,"documentHighlightProvider":true,"renameProvider":{"prepareProvider":true},"completionProvider":{"triggerCharacters":["."],"resolveProvider":false},"signatureHelpProvider":{"triggerCharacters":["(",","],"retriggerCharacters":[")"]},"semanticTokensProvider":{"legend":{"tokenTypes":["namespace","type","struct","enum","enumMember","property","function","method","parameter","variable"],"tokenModifiers":["declaration","readonly","static","defaultLibrary"]},"full":true,"range":false},"foldingRangeProvider":true,"inlayHintProvider":true,"codeLensProvider":{"resolveProvider":false},"workspaceSymbolProvider":true}
 $ tr -d '\r' < replies.txt | sed 's/Content-Length: [0-9]*$//' | grep . | grep -v '"id":1,'
 {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///home/ada/seats/main.sg","diagnostics":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"severity":1,"source":"sg","message":"expected `int`, found `long`\nhint: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build"}]}}
 {"jsonrpc":"2.0","id":2,"result":[{"title":"sg: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build","kind":"quickfix","diagnostics":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"severity":1,"source":"sg","message":"expected `int`, found `long`\nhint: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build"}],"isPreferred":true,"edit":{"changes":{"file:///home/ada/seats/main.sg":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"newText":"(int)seats"}]}}}]}
@@ -480,11 +493,37 @@ finds the struct `Table` (kind 23) and its field, named with its type, `Table.se
 cache declare too. A name that starts with what is asked comes first, the shorter first, and no more than 200
 are given.
 
+### Lenses that run and count
+
+```text title="talk/lenses.txt"
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg","languageId":"sg","version":1,"text":"int half(int value) {\n    return value / 2\n}\n\nvoid main() {\n    print(half(120))\n}\n\ntest \"half of an even number\" {\n    assert(half(8) == 4)\n}\n"}}}
+
+{"jsonrpc":"2.0","id":2,"method":"textDocument/codeLens","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"}}}
+
+{"jsonrpc":"2.0","id":3,"method":"shutdown"}
+{"jsonrpc":"2.0","method":"exit"}
+```
+
+```text
+$ cd talk
+$ sh frame.sh lenses.txt | sg lsp | tr -d '\r' | sed 's/Content-Length: [0-9]*$//' | grep . | grep -v '"id":1,' | grep -v publishDiagnostics
+{"jsonrpc":"2.0","id":2,"result":[{"range":{"start":{"line":0,"character":4},"end":{"line":0,"character":8}},"command":{"title":"2 references","command":"sg.showReferences","arguments":["file:///home/ada/seats/main.sg",{"line":0,"character":4}]}},{"range":{"start":{"line":4,"character":5},"end":{"line":4,"character":9}},"command":{"title":"▶ Run","command":"sg.run","arguments":[{"program":"/home/ada/seats/main.sg","folder":"/home/ada/seats"}]}},{"range":{"start":{"line":8,"character":5},"end":{"line":8,"character":29}},"command":{"title":"▶ Run all tests","command":"sg.test","arguments":[{"program":"/home/ada/seats/main.sg","folder":"/home/ada/seats"}]}},{"range":{"start":{"line":8,"character":5},"end":{"line":8,"character":29}},"command":{"title":"▶ Run test","command":"sg.test","arguments":[{"program":"/home/ada/seats/main.sg","folder":"/home/ada/seats","test":"half of an even number"}]}}]}
+{"jsonrpc":"2.0","id":3,"result":null}
+```
+
+Four lenses, each with the range of the name it is above and the command the editor runs when it is clicked.
+`half` is written twice besides its declaration, in `main` and in the test, so its lens says `2 references`, and
+gives the place of its name for the editor to ask for them. `main` has `▶ Run`, and the test, the first of the
+file, `▶ Run all tests` and `▶ Run test`, its name given as the test command takes it after `--only`. The file
+is not in a folder with a `main.sg`, so it is a program of its own: the program is the file, and the folder it is
+run from is the one it is in.
+
 ### What it does not serve
 
 ```text title="talk/ask.txt"
 {"jsonrpc":"2.0","id":1,"method":"textDocument/prepareCallHierarchy","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"},"position":{"line":0,"character":4}}}
-{"jsonrpc":"2.0","id":2,"method":"textDocument/codeLens","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/documentLink","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"}}}
 {"jsonrpc":"2.0","method":"$/setTrace","params":{"value":"off"}}
 this is not JSON
 {"jsonrpc":"2.0","id":3,"method":"shutdown"}
@@ -495,7 +534,7 @@ this is not JSON
 $ cd talk
 $ sh frame.sh ask.txt | sg lsp | tr -d '\r' | sed 's/Content-Length: [0-9]*$//' | grep .
 {"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"`textDocument/prepareCallHierarchy` is not served"}}
-{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"`textDocument/codeLens` is not served"}}
+{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"`textDocument/documentLink` is not served"}}
 {"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"the message is not JSON"}}
 {"jsonrpc":"2.0","id":3,"result":null}
 ```

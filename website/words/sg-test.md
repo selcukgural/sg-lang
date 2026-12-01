@@ -13,6 +13,7 @@ learn: ../docs/learn/book/13-testing.md#test-and-assert
 | `sg test file.sg` | runs the tests of the file and of the modules it uses |
 | `sg test folder` | runs the tests of the folder and of every module under it |
 | `sg test path --compiled` | the same tests, built through C as a debug build and run, each in a process of its own |
+| `sg test path --only "name"` | only the tests of that name, in every module whose tests it runs; with `--compiled` too |
 | `sg test path -L folder`, `-Lfolder` | looks for the libraries of `extern` blocks in that folder first; given once for each folder |
 | `sg test --help` | prints this page |
 
@@ -39,12 +40,17 @@ then runs in a process of its own, so a test that crashes cannot take the others
 same, except for a stack overflow, which compiled code tells without the call it was making. `sg build path
 --test` keeps that program ([sg build](sg-build.md)).
 
+`--only "name"` keeps the tests of that name and runs only them: the whole name, in its case, as the test writes
+it, and in every module whose tests the command runs, so `sg test shop --only "name"` may run one of the root and
+one of a module. The rest of the program is checked as before. A name no test has is told, with the names there
+are (the first ten), and nothing runs. The editor's lens above a test runs it this way.
+
 `-L folder` is for a program whose `extern` blocks name a library that is not where the C compiler looks; the
 interpreter and the compiled tests both look there first. It may come before or after the path.
 
 The exit code is 0 when every test passed, a program with no tests too (`0 test(s) passed`); 1 when a test
 failed, or when the checker refused the program, whose error goes to the standard error; 2 when the command
-line is not one of the forms, or a path or a folder of `-L` is not there.
+line is not one of the forms, a path or a folder of `-L` is not there, or `--only` names no test.
 
 ## Examples
 
@@ -197,6 +203,13 @@ $ sg test shop/stock
 ok    the sum of nothing is 0
 ok    a new shelf is empty
 2 test(s) passed
+$ sg test shop --only "a new shelf is empty"
+ok    stock: a new shelf is empty
+1 test(s) passed
+$ sg test shop --only "a new shelf"; echo $?
+error: no test is named `a new shelf`
+  its tests are `what is put is counted`, `the sum of nothing is 0`, `a new shelf is empty`
+2
 $ sg test shop/stock/tests.sg
 error: there is no function named `sum`
   --> shop/stock/tests.sg:2:12
@@ -214,7 +227,8 @@ error: there is no function named `Shelf`
 The tests in `stock` reach `sum` and the field `counts`, which are not public, since they are in its module;
 the test in `main.sg` sees what is public. `sg test shop/main.sg` runs the same three tests, the module's
 because `main.sg` uses it. `tests.sg` given alone is a program of one file, without `shelf.sg` beside it: each
-of its two tests lacks a name of that file, and each says so.
+of its two tests lacks a name of that file, and each says so. `--only` runs the test of the module by its own
+name, without `stock: `, and a part of a name is no name.
 
 ### Compiled, and a leak
 
@@ -345,5 +359,6 @@ error: -L lone/vendor: no such folder
 2
 ```
 
-`-L` with nothing after it is told too: `` error: -L names a folder: `-L folder` ``. A second path, or a word
-the command does not know, is not one of the forms: `sg test` then writes its usage and ends with 2.
+`-L` with nothing after it is told too: `` error: -L names a folder: `-L folder` ``, and so is `--only`:
+`` error: --only names a test: `--only "name"` ``. A second path, `--only` twice, or a word the command does not
+know, is not one of the forms: `sg test` then writes its usage and ends with 2.
