@@ -35,7 +35,8 @@
     "vscode:prepublish": "node scripts/license.mjs",
     "package": "node -e \"fs.mkdirSync('dist', { recursive: true })\" && vsce package --out dist/",
     "test": "node test/snippets.mjs && node test/grammar.mjs",
-    "test:package": "node test/package.mjs"
+    "test:package": "node test/package.mjs",
+    "test:editor": "node test/editor/run.mjs"
   },
   "activationEvents": [
     "onLanguage:sg",
@@ -123,6 +124,11 @@
         "type": "sg",
         "properties": {}
       }
+    ],
+    "breakpoints": [
+      {
+        "language": "sg"
+      }
     ]
   },
   "dependencies": {
@@ -132,6 +138,7 @@
     "minimatch": "11.0.9"
   },
   "devDependencies": {
+    "@vscode/test-electron": "3.1.0",
     "@vscode/vsce": "4.1.1",
     "vscode-oniguruma": "2.0.1",
     "vscode-textmate": "9.3.2"

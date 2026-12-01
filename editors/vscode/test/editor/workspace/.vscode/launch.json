@@ -1,0 +1,41 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "sums (CodeLLDB)",
+            "type": "lldb",
+            "request": "launch",
+            "program": "${workspaceFolder}/sums/sums",
+            "cwd": "${workspaceFolder}/sums",
+            "preLaunchTask": "sg build sums",
+            "initCommands": ["command script import ${env:SG_DEBUG_FILES}/sg_lldb.py"]
+        },
+        {
+            "name": "sums (lldb-dap)",
+            "type": "lldb-dap",
+            "request": "launch",
+            "program": "${workspaceFolder}/sums/sums",
+            "cwd": "${workspaceFolder}/sums",
+            "preLaunchTask": "sg build sums",
+            "initCommands": ["command script import ${env:SG_DEBUG_FILES}/sg_lldb.py"]
+        },
+        {
+            "name": "panics (CodeLLDB)",
+            "type": "lldb",
+            "request": "launch",
+            "program": "${workspaceFolder}/panics/panics",
+            "cwd": "${workspaceFolder}/panics",
+            "preLaunchTask": "sg build panics",
+            "initCommands": ["command script import ${env:SG_DEBUG_FILES}/sg_lldb.py"]
+        },
+        {
+            "name": "panics (lldb-dap)",
+            "type": "lldb-dap",
+            "request": "launch",
+            "program": "${workspaceFolder}/panics/panics",
+            "cwd": "${workspaceFolder}/panics",
+            "preLaunchTask": "sg build panics",
+            "initCommands": ["command script import ${env:SG_DEBUG_FILES}/sg_lldb.py"]
+        }
+    ]
+}

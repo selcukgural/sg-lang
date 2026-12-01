@@ -1,0 +1,8 @@
+int pick(read List<int> xs, int at) {
+    return xs[at]
+}
+
+void main() {
+    var xs = List<int> { 3, 4 }
+    print(pick(read xs, 5))
+}
