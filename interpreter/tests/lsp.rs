@@ -318,7 +318,7 @@ fn answers_what_it_does_not_serve_and_ends_as_told() {
     let reply = client.request("textDocument/codeLens", Json::obj(vec![]));
     assert_eq!(reply.get("error").get("code"), &Json::num(-32601));
     // A request it serves, asked about no file or no place: no answer, and no error.
-    for method in ["textDocument/hover", "textDocument/definition", "textDocument/typeDefinition", "textDocument/completion"] {
+    for method in ["textDocument/hover", "textDocument/definition", "textDocument/declaration", "textDocument/typeDefinition", "textDocument/completion"] {
         let reply = client.request(method, Json::obj(vec![]));
         assert!(reply.get("error").is_null() && reply.get("result").is_null(), "{method}: {reply:?}");
     }
@@ -1239,6 +1239,11 @@ fn goes_to_where_a_name_is_declared() {
     assert_eq!(goes("print", 0), None);
     // The type of a value: of a variable, of `this`, of an expression; by its alias when it
     // was written by one; a number has none to go to.
+    // Where a name is declared is where it is defined (choice 2522).
+    for (word, nth) in [("point", 1), ("x +", 0), ("sum", 1), ("Point", 1), ("Circle", 2), ("Count", 1), ("Limit", 2), ("Base", 1), ("twice", 0), ("tools", 0), ("print", 0)] {
+        let defined = client.goes("textDocument/definition", &uri, KINDS, word, nth);
+        assert_eq!(client.goes("textDocument/declaration", &uri, KINDS, word, nth), defined, "{word} ({nth})");
+    }
     let mut type_of = |word: &str, nth: usize| client.goes("textDocument/typeDefinition", &uri, KINDS, word, nth);
     assert_eq!(type_of("point", 1), here("struct Point", "Point"));
     assert_eq!(type_of("this", 1), here("struct Point", "Point"));
@@ -1246,6 +1251,26 @@ fn goes_to_where_a_name_is_declared() {
     assert_eq!(type_of("Shape.Circle(2)", 0), here("enum Shape", "Shape"));
     assert_eq!(type_of("total}", 0), here("alias Count", "Count"));
     assert_eq!(type_of("x +", 0), None);
+    assert_eq!(client.finish(), 0);
+}
+
+/// A function and a type of C are declared, and as far as SG knows defined, by the lines of their
+/// `extern` block (choice 2522): both requests go there.
+#[test]
+fn goes_to_the_extern_line_of_a_function_of_c() {
+    let dir = folder("goes_to_the_extern_line");
+    let text = "extern {\n    struct FILE\n    int abs(int x)\n    raw FILE tmpfile()\n}\n\nvoid main() {\n    unsafe {\n        print(abs(-3))\n        raw FILE file = tmpfile()\n        print(file == null)\n    }\n}\n";
+    std::fs::write(dir.join("main.sg"), text).unwrap();
+    let uri = sg::lsp::path_to_uri(&dir.join("main.sg"));
+    let mut client = Client::start();
+    client.open(&uri, text);
+    let told = client.diagnostics(&uri);
+    assert!(told.is_empty(), "{told:?}");
+    for method in ["textDocument/definition", "textDocument/declaration"] {
+        assert_eq!(client.goes(method, &uri, text, "abs", 1), Some((uri.clone(), 2, 8, 11)), "{method}");
+        assert_eq!(client.goes(method, &uri, text, "tmpfile", 1), Some((uri.clone(), 3, 13, 20)), "{method}");
+        assert_eq!(client.goes(method, &uri, text, "FILE", 2), Some((uri.clone(), 1, 11, 15)), "{method}");
+    }
     assert_eq!(client.finish(), 0);
 }
 

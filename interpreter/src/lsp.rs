@@ -339,7 +339,7 @@ pub fn serve(mut input: impl BufRead, output: impl Write + Send + 'static) -> i3
             }
             // What is answered from a check goes to the worker, which checks first if a change
             // waits: the fixes are those of the text the editor has now.
-            "textDocument/codeAction" | "codeAction/resolve" | "textDocument/hover" | "textDocument/definition" | "textDocument/typeDefinition" | "textDocument/documentSymbol" | "textDocument/references" | "textDocument/documentHighlight" | "textDocument/prepareRename" | "textDocument/rename" | "textDocument/completion" | "textDocument/signatureHelp" | "textDocument/semanticTokens/full" | "textDocument/inlayHint" | "workspace/symbol" if is_request => {
+            "textDocument/codeAction" | "codeAction/resolve" | "textDocument/hover" | "textDocument/definition" | "textDocument/declaration" | "textDocument/typeDefinition" | "textDocument/documentSymbol" | "textDocument/references" | "textDocument/documentHighlight" | "textDocument/prepareRename" | "textDocument/rename" | "textDocument/completion" | "textDocument/signatureHelp" | "textDocument/semanticTokens/full" | "textDocument/inlayHint" | "workspace/symbol" if is_request => {
                 let about = params.get("textDocument").get("uri").as_str().and_then(uri_to_path);
                 let mut locked = lock(&state);
                 let about = about.map(|path| {
@@ -455,7 +455,7 @@ fn answer(state: &Arc<Mutex<State>>, out: &Out, ask: Ask) {
             }
         }
         // A mistake in what answers must not end the worker: such a request has no answer.
-        (false, false, "textDocument/hover" | "textDocument/definition" | "textDocument/typeDefinition") => {
+        (false, false, "textDocument/hover" | "textDocument/definition" | "textDocument/declaration" | "textDocument/typeDefinition") => {
             let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| at_cursor(state, &ask.method, &ask.params)));
             reply(ask.id, found.ok().flatten().unwrap_or(Json::Null))
         }
@@ -513,6 +513,7 @@ fn capabilities() -> Json {
                 ("documentRangeFormattingProvider", Json::Bool(true)),
                 ("hoverProvider", Json::Bool(true)),
                 ("definitionProvider", Json::Bool(true)),
+                ("declarationProvider", Json::Bool(true)),
                 ("typeDefinitionProvider", Json::Bool(true)),
                 ("documentSymbolProvider", Json::Bool(true)),
                 ("referencesProvider", Json::Bool(true)),
@@ -1019,7 +1020,8 @@ impl<'a> Seen<'a> {
 }
 
 /// The answer to a request about the place of the cursor: the type under it
-/// (`textDocument/hover`), where the name under it is declared (`textDocument/definition`), or
+/// (`textDocument/hover`), where the name under it is declared (`textDocument/definition`, and
+/// `textDocument/declaration`, which is the same place), or
 /// where the type of what is under it is declared (`textDocument/typeDefinition`). `None`: the
 /// request has no answer, which the editor is told as `null`.
 fn at_cursor(state: &Arc<Mutex<State>>, method: &str, params: &Json) -> Option<Json> {
@@ -1073,7 +1075,9 @@ fn at_cursor(state: &Arc<Mutex<State>>, method: &str, params: &Json) -> Option<J
             let contents = Json::obj(vec![("kind", Json::str("markdown")), ("value", Json::str(value))]);
             Some(Json::obj(vec![("contents", contents), ("range", range_json(lines.range(now, span)))]))
         }
-        "textDocument/definition" => {
+        // In SG a name is declared where it is defined; a function of C is declared, and defined
+        // as far as SG knows it, by the line of its `extern` block (choice 2522).
+        "textDocument/definition" | "textDocument/declaration" => {
             let symbol = index.symbol(&named?.target)?;
             defined(&state, &seen, symbol)
         }
