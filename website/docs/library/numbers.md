@@ -66,7 +66,7 @@ A constant is a value of its type: `uint u = int.MaxValue` needs `(uint)`.
 | Signature | What it gives |
 |---|---|
 | `(U)x` | `x` as the type `U`, a fraction cut toward zero; when it does not fit, a panic, and in a release build the low bits (from an integer) or the nearest value, 0 for `NaN` (from a fraction); `(char)n` panics in every build |
-| `U? tryToU()` | `tryToInt()`, `tryToByte()` and the others: `null` where the cast would panic |
+| `U? tryToU()` | `tryToInt()`, `tryToByte()` and the others, `tryToCLong()` and `tryToCULong()` too: `null` where the cast would panic |
 | `U wrappingToU()` | the bits that fit: `wrappingToInt()`, on integers only |
 | `U saturatingToU()` | the nearest end of `U` where the value does not fit; on fractional numbers too |
 | `char? tryToChar()` | the character of a code, or `null` |
