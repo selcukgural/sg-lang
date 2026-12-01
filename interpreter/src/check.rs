@@ -116,6 +116,10 @@ struct Names {
     public: HashSet<String>,
     /// Where each type and function is defined.
     spans: HashMap<String, Span>,
+    /// What the definition of each struct and enum of the program says of it before its `{`, as
+    /// written (`Token<from source> : Copyable`), and whether it names an interface: an
+    /// interface it lacks is added there (choice 2526).
+    heads: HashMap<String, (Span, bool)>,
     /// What each alias names, by full name: `alias NodeRef = shared Node`.
     aliases: HashMap<String, TypeExpr>,
     /// The types of C declared in `extern` blocks (`struct sqlite3`), by full name: they are
@@ -368,11 +372,32 @@ fn internal_diag(at: Span, map: &crate::ast::ModuleMap, module: &str, parent: &s
     Diag::error(at, format!("`{module}` is in a folder `internal`: only {holder} name it")).note("a folder `internal` keeps what is inside it for the folder that holds it")
 }
 
+/// A type that holds a borrow and names no source: `<from source>` after its name, as a hint and its
+/// fix (choice 2526). The type names no other source, so the name cannot clash.
+fn name_a_source(diag: Diag, src: &str, kind: &str, name_span: Span) -> Diag {
+    let written = format!("{}<from source>", &src[name_span.start..name_span.end]);
+    diag.hint(format!("`{kind} {written}`")).fix(name_span, written)
+}
+
+/// The interface a type of the program lacks, added to its definition: the hint shows what the
+/// definition says then, and its fix writes it there (choice 2526).
+fn add_to_definition(diag: Diag, names: &Names, src: &str, name: &str, interface: &str) -> Diag {
+    let Some(&(head, listed)) = names.heads.get(name) else {
+        return diag.hint(format!("add it to the definition: `{name} : {interface}`"));
+    };
+    let written = &src[head.start..head.end];
+    let code = match listed {
+        true => format!("{written}, {interface}"),
+        false => format!("{written} : {interface}"),
+    };
+    diag.hint(format!("add it to the definition: `{code}`")).fix(head, code)
+}
+
 /// What to say about a type that lacks an interface: a type of the program can have it added, a
 /// type of the language's own module cannot.
-fn lacks(diag: Diag, name: &str, interface: &str) -> Diag {
+fn lacks(diag: Diag, names: &Names, src: &str, name: &str, interface: &str) -> Diag {
     if module_of(name) != STD_MODULE {
-        return diag.hint(format!("add it to the definition: `{name} : {interface}`"));
+        return add_to_definition(diag, names, src, name, interface);
     }
     match (short_name(name), interface) {
         ("Instant", "Formattable") => diag
@@ -1044,7 +1069,7 @@ fn func_sig(func: &Func, names: &Names, owner: Option<&str>) -> Res<FuncSig> {
                 match ty.and_then(|ty| carrier(ty, names)) {
                     Some((_, source)) if source == field => Source { param: name.clone(), held: true },
                     Some((ty, source)) => {
-                        return Err(Diag::error(span, format!("`{ty}` has no source named `{field}`")).hint(format!("`from {name}.{source}`")));
+                        return Err(Diag::error(span, format!("`{ty}` has no source named `{field}`")).hint(format!("`from {name}.{source}`")).fix(span, format!("{name}.{source}")));
                     }
                     None => {
                         return Err(Diag::error(span, format!("`{name}` is not a parameter whose type carries a borrow"))
@@ -1338,6 +1363,17 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
             return Err(Diag::error(span, format!("`{}` is already the name of a static", short_name(name))).related(names.spans[name], "the static"));
         }
     }
+    let heads = prog.structs.iter().map(|decl| (&decl.name, decl.name_span, &decl.sources, &decl.interfaces)).chain(prog.enums.iter().map(|decl| (&decl.name, decl.name_span, &decl.sources, &decl.interfaces)));
+    for (name, span, sources, interfaces) in heads {
+        let end = match (interfaces.last(), sources.last()) {
+            (Some((_, last)), _) => Some(last.end),
+            (None, Some((_, last))) => src[last.end..].find('>').map(|at| last.end + at + 1),
+            (None, None) => Some(span.end),
+        };
+        if let Some(end) = end.filter(|end| !src[span.start..*end].contains('\n')) {
+            names.heads.insert(name.clone(), (Span::new(span.start, end), !interfaces.is_empty()));
+        }
+    }
     for decl in &prog.statics {
         let short = decl.local.as_deref().unwrap_or_else(|| short_name(&decl.name));
         if BUILTINS.contains(&short) || is_reserved_type(short) || std_stream(short).is_some() {
@@ -1457,8 +1493,8 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
                 return Err(Diag::error(field.span, format!("field `{}` is declared twice", field.name)));
             }
             if field.ty.mode.is_some() && decl.sources.is_empty() {
-                return Err(Diag::error(field.ty.span, format!("`{}` borrows, so `{}` names where the borrow comes from", field.name, decl.name))
-                    .hint(format!("`struct {}<from source>`", decl.name)));
+                let diag = Diag::error(field.ty.span, format!("`{}` borrows, so `{}` names where the borrow comes from", field.name, decl.name));
+                return Err(name_a_source(diag, src, "struct", decl.name_span));
             }
             let field_ty = resolve_type(&field.ty, &names, false)?;
             if keeps_tasks(&field_ty) {
@@ -1492,7 +1528,7 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
             fields.push((field.name.clone(), field_ty));
         }
         let taken = fields.iter().map(|(name, _)| name.as_str());
-        let methods = type_methods(&decl.name, &decl.methods, taken, "a field", &names, &formattable)?;
+        let methods = type_methods(&decl.name, &decl.methods, taken, "a field", &names, src, &formattable)?;
         let open = decl.fields.iter().map(|field| field.public).collect();
         let readonly = decl.fields.iter().map(|field| field.readonly).collect();
         let defaults = decl.fields.iter().map(|field| field.default.clone()).collect();
@@ -1532,8 +1568,8 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
                     return Err(Diag::error(field.span, format!("field `{}` is declared twice", field.name)));
                 }
                 if field.ty.mode.is_some() && decl.sources.is_empty() {
-                    return Err(Diag::error(field.ty.span, format!("`{}` borrows, so `{}` names where the borrow comes from", field.name, decl.name))
-                        .hint(format!("`enum {}<from source>`", decl.name)));
+                    let diag = Diag::error(field.ty.span, format!("`{}` borrows, so `{}` names where the borrow comes from", field.name, decl.name));
+                    return Err(name_a_source(diag, src, "enum", decl.name_span));
                 }
                 let field_ty = resolve_type(&field.ty, &names, false)?;
                 if keeps_tasks(&field_ty) {
@@ -1547,7 +1583,7 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
             return Err(Diag::error(decl.name_span, format!("enum `{}` has no variants, so it can never have a value", decl.name)));
         }
         let taken = variants.iter().map(|(name, _)| name.as_str());
-        let methods = type_methods(&decl.name, &decl.methods, taken, "a variant", &names, &formattable)?;
+        let methods = type_methods(&decl.name, &decl.methods, taken, "a variant", &names, src, &formattable)?;
         // `Block.fromValue(b)` is made by the language for an enum with numbers.
         if let (Some(_), Some(func)) = (decl.numbers, decl.methods.iter().find(|func| func.name == "fromValue")) {
             return Err(Diag::error(func.name_span, format!("`{}` has numbers, and the language gives it `fromValue`", short_name(&decl.name))));
@@ -1600,19 +1636,23 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
         let lender = fields.iter().find(|(_, (_, ty))| lends(ty, &names));
         match (lender, names.carriers.contains_key(name)) {
             (Some((field, (_, ty))), false) => {
-                return Err(Diag::error(field.ty.span, format!("`{}` is a `{ty}`, which carries a borrow, so `{name}` names where the borrow comes from", field.name))
-                    .hint(format!("`{kind} {name}<from source>`")));
+                let diag = Diag::error(field.ty.span, format!("`{}` is a `{ty}`, which carries a borrow, so `{name}` names where the borrow comes from", field.name));
+                return Err(name_a_source(diag, src, kind, name_span));
             }
             (None, true) => {
-                return Err(Diag::error(name_span, format!("`{name}` names a source, but nothing in it borrows"))
-                    .hint(format!("`{kind} {name}`")));
+                let diag = Diag::error(name_span, format!("`{name}` names a source, but nothing in it borrows"));
+                let written = &src[name_span.start..name_span.end];
+                return Err(match names.heads.get(name) {
+                    Some(&(head, false)) => diag.hint(format!("`{kind} {written}`")).fix(head, written),
+                    _ => diag.hint(format!("`{kind} {name}`")),
+                });
             }
             _ => {}
         }
     }
 
     // What a type promises after `:` must hold for everything it carries.
-    let sets = Promised { copyable: &copyable, formattable: &formattable, equatable: &equatable, keys: &names.keys, comparable: &comparable, clonable: &names.clonable };
+    let sets = Promised { names: &names, src, copyable: &copyable, formattable: &formattable, equatable: &equatable, keys: &names.keys, comparable: &comparable, clonable: &names.clonable };
     for decl in &prog.structs {
         let info = &structs[&decl.name];
         let fields = || decl.fields.iter().zip(&info.fields);
@@ -1882,7 +1922,7 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
                 if !written {
                     let diag = Diag::error(main.ret.args[1].span, format!("the error `main` ends with is printed, so `{error}` must be `Formattable`"));
                     return Err(match &**error {
-                        Ty::Struct(name) | Ty::Enum(name) => diag.hint(format!("add it to the definition: `{name} : Formattable`")),
+                        Ty::Struct(name) | Ty::Enum(name) => add_to_definition(diag, &names, src, name, "Formattable"),
                         _ => diag,
                     });
                 }
@@ -1966,6 +2006,7 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
             ret: Ty::Void,
             sources: Vec::new(),
             from_this_by_default: false,
+            from_place: None,
             func_name: decl.name.clone(),
             in_test: false,
             is_names: Vec::new(),
@@ -1983,6 +2024,7 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
             writing: false,
             written: Vec::new(),
             extern_arg: false,
+            read_words: HashMap::new(),
             seen: crate::unread::Seen::default(),
         };
         let default_of = defaults.get(&decl.name).copied();
@@ -2049,7 +2091,7 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
 /// statics, a program without an operating system) waits until every body is whole.
 fn bodies(prog: &mut Program, decls: &Decls, src: &str, tests: bool) -> Vec<Diag> {
     let Decls { names, copyable, formattable, equatable, comparable, structs, enums, sigs, consts: const_table } = decls;
-    let sets = Promised { copyable, formattable, equatable, keys: &names.keys, comparable, clonable: &names.clonable };
+    let sets = Promised { names, src, copyable, formattable, equatable, keys: &names.keys, comparable, clonable: &names.clonable };
     // What gives the value of a static of a block sees the consts and statics of the blocks
     // around it.
     let sees: HashMap<String, Scope> = prog.statics.iter().map(|decl| (decl.init.clone(), Scope { consts: decl.consts.clone(), statics: decl.statics.clone(), ..Scope::default() })).collect();
@@ -2076,6 +2118,7 @@ fn bodies(prog: &mut Program, decls: &Decls, src: &str, tests: bool) -> Vec<Diag
             ret: sig.ret.clone(),
             sources: sig.sources.clone(),
             from_this_by_default: func.from.is_empty() && matches!(func.this, Some(This::Read | This::Ref)),
+            from_place: from_place(src, func),
             func_name: func.name.clone(),
             in_test: false,
             is_names: Vec::new(),
@@ -2093,6 +2136,7 @@ fn bodies(prog: &mut Program, decls: &Decls, src: &str, tests: bool) -> Vec<Diag
             writing: false,
             written: Vec::new(),
             extern_arg: false,
+            read_words: HashMap::new(),
             seen: crate::unread::Seen::default(),
         };
         if let (Some(this), Some(owner)) = (func.this, owner) {
@@ -2109,6 +2153,13 @@ fn bodies(prog: &mut Program, decls: &Decls, src: &str, tests: bool) -> Vec<Diag
             };
             checker.declare("this", ty, func.name_span)?;
             checker.find("this").expect("just declared").param = true;
+            if this == This::Read {
+                let after = func.name_span.end + src[func.name_span.end..].find('(').map_or(0, |at| at + 1);
+                let blank = src[after..].len() - src[after..].trim_start().len();
+                if src[after + blank..].starts_with("read this") {
+                    checker.read_words.insert("this".to_string(), Span::new(after + blank, after + blank + 4));
+                }
+            }
         }
         for (param, ty) in func.params.iter().zip(&sig.params) {
             // A default written as it is, `Options {}` above all, is checked once here, where it
@@ -2122,6 +2173,9 @@ fn bodies(prog: &mut Program, decls: &Decls, src: &str, tests: bool) -> Vec<Diag
             checker.not_a_const(&param.name, param.span)?;
             checker.declare(&param.name, ty.clone(), param.span)?;
             checker.find(&param.name).expect("just declared").param = true;
+            if param.ty.mode == Some(Mode::Read) && src[param.ty.span.start..].starts_with("read") {
+                checker.read_words.insert(param.name.clone(), Span::new(param.ty.span.start, param.ty.span.start + 4));
+            }
         }
         if func.is_async {
             checker.async_returns(func, &sig.ret)?;
@@ -3095,6 +3149,7 @@ fn check_tests(
             ret: Ty::Void,
             sources: Vec::new(),
             from_this_by_default: false,
+            from_place: None,
             func_name: "test".to_string(),
             in_test: true,
             is_names: Vec::new(),
@@ -3112,6 +3167,7 @@ fn check_tests(
             writing: false,
             written: Vec::new(),
             extern_arg: false,
+            read_words: HashMap::new(),
             seen: crate::unread::Seen::default(),
         };
         checker.declare_streams(test_span)?;
@@ -4565,6 +4621,7 @@ fn type_methods<'t>(
     taken: impl Iterator<Item = &'t str> + Clone,
     what: &str,
     names: &Names,
+    src: &str,
     formattable: &HashSet<String>,
 ) -> Res<HashMap<String, FuncSig>> {
     let mut methods: HashMap<String, FuncSig> = HashMap::new();
@@ -4583,8 +4640,8 @@ fn type_methods<'t>(
             let sig = &methods["format"];
             let fits = sig.this == Some(This::Read) && sig.ret == Ty::Void && sig.params == [Ty::Ref(Box::new(Ty::Formatter))];
             if !fits {
-                return Err(Diag::error(method.name_span, "this is not the `format` that `Formattable` asks for")
-                    .hint("`void format(read this, ref Formatter f)`"));
+                let diag = Diag::error(method.name_span, "this is not the `format` that `Formattable` asks for");
+                return Err(asked_for(diag, src, method, |param| format!("void format(read this, ref Formatter {param})"), "f"));
             }
         }
     }
@@ -4593,12 +4650,54 @@ fn type_methods<'t>(
 
 /// The types that said each interface after `:`.
 struct Promised<'s> {
+    names: &'s Names,
+    src: &'s str,
     clonable: &'s HashSet<String>,
     copyable: &'s HashSet<String>,
     formattable: &'s HashSet<String>,
     equatable: &'s HashSet<String>,
     keys: &'s HashSet<String>,
     comparable: &'s HashSet<String>,
+}
+
+/// Where the `)` that closes the parameters of a function is, and the place right after it.
+fn params_end(src: &str, func: &Func) -> Option<usize> {
+    let open = func.name_span.end + src[func.name_span.end..].find('(')?;
+    let mut depth = 0usize;
+    src[open..].char_indices().find_map(|(at, c)| {
+        match c {
+            '(' => depth += 1,
+            ')' if depth == 1 => return Some(open + at + 1),
+            ')' => depth -= 1,
+            _ => {}
+        }
+        None
+    })
+}
+
+/// What a function says after its `)` of where a returned borrow comes from: `from` and the names
+/// after it, or the empty place right after the `)` when it says nothing.
+fn from_place(src: &str, func: &Func) -> Option<Span> {
+    match (func.from.first(), func.from.last()) {
+        (Some(first), Some(last)) => {
+            let before = src[..first.span.start].trim_end();
+            before.ends_with("from").then(|| Span::new(before.len() - 4, last.span.end))
+        }
+        _ => params_end(src, func).map(|end| Span::new(end, end)),
+    }
+}
+
+/// The method an interface asks for, as a hint: `bool equals(read this, read Point other)`. A
+/// method written with one parameter keeps its name, and the hint is its fix, written over what
+/// the method says from its type to its `)` (choice 2526); with no parameter or several, the
+/// name is made up, and the hint is only a hint.
+fn asked_for(diag: Diag, src: &str, func: &Func, asked: impl Fn(&str) -> String, made_up: &str) -> Diag {
+    let [param] = func.params.as_slice() else { return diag.hint(format!("`{}`", asked(made_up))) };
+    let code = asked(&param.name);
+    match params_end(src, func) {
+        Some(end) if func.this_ty.is_none() && !func.is_async && func.ret.span.start < func.name_span.start => diag.hint_fix(Span::new(func.ret.span.start, end), code),
+        _ => diag.hint(format!("`{code}`")),
+    }
 }
 
 /// What a struct or an enum promises after `:` holds for everything it carries, and the
@@ -4631,8 +4730,8 @@ where
     if sets.equatable.contains(name) {
         match own("equals") {
             Some(func) if !takes_other("equals") || methods["equals"].ret != Ty::Bool => {
-                return Err(Diag::error(func.name_span, "this is not the `equals` that `Equatable` asks for")
-                    .hint(format!("`bool equals(read this, read {name} other)`")));
+                let diag = Diag::error(func.name_span, "this is not the `equals` that `Equatable` asks for");
+                return Err(asked_for(diag, sets.src, func, |param| format!("bool equals(read this, read {} {param})", short_name(name)), "other"));
             }
             Some(_) => {}
             None => all_have(name, fields(), "Equatable", sets.equatable)?,
@@ -4652,8 +4751,8 @@ where
     }
     if sets.keys.contains(name) {
         if !sets.equatable.contains(name) {
-            return Err(Diag::error(name_span, format!("`{name}` is `Hashable`, so it must be `Equatable` too: a key is found by its hash and then compared"))
-                .hint(format!("`{name} : Equatable, Hashable`")));
+            let diag = Diag::error(name_span, format!("`{name}` is `Hashable`, so it must be `Equatable` too: a key is found by its hash and then compared"));
+            return Err(add_to_definition(diag, sets.names, sets.src, name, "Equatable"));
         }
         if let Some(func) = own("hash").or_else(|| own("equals")) {
             return Err(Diag::error(func.name_span, "a `Hashable` type with its own `equals` or `hash` is not in the interpreter yet")
@@ -4668,8 +4767,8 @@ where
                     .hint(format!("`int compare(read this, read {name} other)`: negative if this one comes first, 0 if they are equal")));
             }
             Some(func) if !takes_other("compare") || methods["compare"].ret != Ty::Int(IntTy::Int) => {
-                return Err(Diag::error(func.name_span, "this is not the `compare` that `Comparable` asks for")
-                    .hint(format!("`int compare(read this, read {name} other)`")));
+                let diag = Diag::error(func.name_span, "this is not the `compare` that `Comparable` asks for");
+                return Err(asked_for(diag, sets.src, func, |param| format!("int compare(read this, read {} {param})", short_name(name)), "other"));
             }
             Some(_) => {}
         }
@@ -5296,6 +5395,9 @@ struct Checker<'a> {
     sources: Vec<Source>,
     /// The sources are `this` because a method that borrows it wrote no `from` (choice 2303).
     from_this_by_default: bool,
+    /// Where the function says where a returned borrow comes from: its `from` and the names
+    /// after it, or the place right after its `)` when it says nothing (choice 2526).
+    from_place: Option<Span>,
     func_name: String,
     /// A `test` block is being checked: `try` passes any error on, and the test fails with it.
     in_test: bool,
@@ -5325,6 +5427,9 @@ struct Checker<'a> {
     /// The expression being checked is an argument of a function of C: `buffer.pointer()` may
     /// be written there.
     extern_arg: bool,
+    /// Where the word `read` is written in front of each parameter that borrows to read, `this`
+    /// too: a hint to take it as `ref` writes `ref` there (choice 2526).
+    read_words: HashMap<String, Span>,
     /// The local variables and what each use of a name was found to be, for the rule of
     /// values that are never read (`unread`).
     seen: crate::unread::Seen,
@@ -6523,6 +6628,16 @@ impl<'a> Checker<'a> {
             if this_read && diag.hint.as_deref() == Some("take the value as `ref` instead of `read`") {
                 diag.hint = Some(format!("make `{}` take `ref this` instead of `read this`", short_name(&self.func_name)));
             }
+            // The parameter it is reached through, taken as `ref` where it is declared; a hint
+            // that names the type taken (`ref TcpStream`) only when it is that parameter itself.
+            let whole = diag.hint.as_deref().is_some_and(|hint| hint == "take the value as `ref` instead of `read`" || hint.starts_with("make `") && hint.ends_with("` take `ref this` instead of `read this`"))
+                || diag.hint.as_deref().is_some_and(|hint| hint.starts_with("take it as `ref ")) && std::ptr::eq(root, place);
+            if let (true, ExprKind::Var(name)) = (whole, &root.kind) {
+                let param = self.var_named(name).is_some_and(|var| var.param && matches!(var.declared, Ty::Read(_)));
+                if let (true, Some(word)) = (param, self.read_words.get(name)) {
+                    diag = diag.fix(*word, "ref");
+                }
+            }
             return diag;
         }
         diag.msg = diag.msg.replace("a `read` borrow", "a `shared` value, which is only read");
@@ -7218,7 +7333,12 @@ impl<'a> Checker<'a> {
                     false if self.from_this_by_default => Diag::error(value.span, format!("this returns a borrow that comes from `{wanted}`, and a method that borrows `this` with no `from` gives a borrow of `this`")),
                     false => Diag::error(value.span, format!("this returns a borrow that comes from `{wanted}`, and `from` names only {}", said.join(", "))),
                 };
-                return Err(diag.hint(format!("`from {}`", all.join(", "))));
+                let code = format!("from {}", all.join(", "));
+                return Err(match self.from_place {
+                    Some(place) if place.start == place.end => diag.hint(format!("`{code}`")).fix(place, format!(" {code}")),
+                    Some(place) => diag.hint_fix(place, code),
+                    None => diag.hint(format!("`{code}`")),
+                });
             }
             if var.declared.is_borrow() {
                 // A local that holds a borrow: what it borrowed is in the list too.
@@ -8144,7 +8264,7 @@ impl<'a> Checker<'a> {
                         self.typed(value, &target_ty).map_err(|diag| match &value.ty {
                             found if !matches!(found.strip_borrow(), Ty::Atomic(_)) && !matches!(value.kind, ExprKind::Atomic(_)) => {
                                 let (text, value_text) = (&self.src[target.span.start..target.span.end], &self.src[value.span.start..value.span.end]);
-                                Diag::error(value.span, format!("an `{target_ty}` is written with `store`, and this is `{found}`")).hint(format!("`{text}.store({value_text})`"))
+                                Diag::error(value.span, format!("an `{target_ty}` is written with `store`, and this is `{found}`")).hint_fix(target.span.to(value.span), format!("{text}.store({value_text})"))
                             }
                             _ => diag,
                         })?;
@@ -8748,7 +8868,7 @@ impl<'a> Checker<'a> {
                     self.lock_blocks.pop();
                     checked.map_err(|mut diag| {
                         if diag.hint.as_deref() == Some("take the value as `ref` instead of `read`") {
-                            diag.hint = Some("the condition only looks at what is locked; change it in the block".to_string());
+                            diag = diag.hint("the condition only looks at what is locked; change it in the block");
                         }
                         diag
                     })?;
@@ -12135,7 +12255,7 @@ impl<'a> Checker<'a> {
                 if !written {
                     let diag = Diag::error(span, format!("an error that fails a test is printed, so `{error}` must be `Formattable`"));
                     return Err(match &*error {
-                        Ty::Struct(name) | Ty::Enum(name) => diag.hint(format!("add it to the definition: `{name} : Formattable`")),
+                        Ty::Struct(name) | Ty::Enum(name) => add_to_definition(diag, self.names, self.src, name, "Formattable"),
                         _ => diag,
                     });
                 }
@@ -13528,7 +13648,7 @@ impl<'a> Checker<'a> {
             if !has(&inner, self.equatable, true) {
                 let diag = Diag::error(span, format!("`{}` compares the values, and `{inner}` is not `Equatable`", op.symbol()));
                 return Err(match lacking(&inner, self.equatable) {
-                    Some(name) => diag.hint(format!("add it to the definition: `{name} : Equatable`")),
+                    Some(name) => add_to_definition(diag, self.names, self.src, name, "Equatable"),
                     None => diag,
                 });
             }
@@ -13554,14 +13674,14 @@ impl<'a> Checker<'a> {
                 if self.structs.get(name).is_some_and(|info| info.shape.union) {
                     return Err(diag.note("a union does not know which of its fields it holds, so it is not compared by them").hint("read the field it holds inside `unsafe` and compare that"));
                 }
-                return Err(diag.hint(format!("add it to the definition: `{name} : Equatable`")));
+                return Err(add_to_definition(diag, self.names, self.src, name, "Equatable"));
             }
             if self.comparable.contains(name) {
                 return Ok(Ty::Bool);
             }
             let diag = Diag::error(span, format!("`{symbol}` puts the values in order, and `{name}` is not `Comparable`"));
             if module_of(name) == STD_MODULE {
-                return Err(lacks(diag, name, "Comparable"));
+                return Err(lacks(diag, self.names, self.src, name, "Comparable"));
             }
             return Err(diag.hint(format!("add `: Comparable` to the definition and write `int compare(read this, read {name} other)`")));
         }
@@ -13577,7 +13697,7 @@ impl<'a> Checker<'a> {
             }
             let diag = Diag::error(span, format!("`{symbol}` compares what the collections hold, and a `{collection}` is not `Equatable`"));
             return Err(match lacking(collection, self.equatable) {
-                Some(inner) => diag.hint(format!("add it to the definition: `{inner} : Equatable`")),
+                Some(inner) => add_to_definition(diag, self.names, self.src, inner, "Equatable"),
                 None => diag,
             });
         }
@@ -13882,7 +14002,7 @@ impl<'a> Checker<'a> {
             Ty::Group => Err(Diag::error(span, "a `TaskGroup` cannot be written as text").hint("`group.count()` is how many of its tasks run")),
             Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char | Ty::Str | Ty::Fmt => Ok(()),
             Ty::Struct(name) | Ty::Enum(name) if self.formattable.contains(name) => Ok(()),
-            Ty::Struct(name) | Ty::Enum(name) => Err(lacks(Diag::error(span, format!("`{name}` cannot be written as text: it is not `Formattable`")), name, "Formattable")),
+            Ty::Struct(name) | Ty::Enum(name) => Err(lacks(Diag::error(span, format!("`{name}` cannot be written as text: it is not `Formattable`")), self.names, self.src, name, "Formattable")),
             Ty::Void => Err(Diag::error(span, "this call does not return a value, and one is needed here")),
             // Inside a list or a struct a missing value is written `null` (`[90, null, 75]`);
             // a `T?` alone is opened first, so that a missing value is not printed by mistake.
@@ -15466,8 +15586,11 @@ impl<'a> Checker<'a> {
                     let text = &self.src[args[0].span.start..args[0].span.end];
                     let diag = Diag::error(args[0].span, "`Memory.addressOf` takes a variable or a field lent with `ref`");
                     return Err(match &args[0].kind {
-                        ExprKind::Var(_) | ExprKind::Field { .. } => diag.hint(format!("`Memory.addressOf(ref {text})`")),
-                        ExprKind::Borrow { mutable: false, expr } if named(expr) => diag.hint(format!("`Memory.addressOf(ref {})`", &self.src[expr.span.start..expr.span.end])),
+                        ExprKind::Var(_) | ExprKind::Field { .. } => diag.hint(format!("`Memory.addressOf(ref {text})`")).fix(args[0].span, format!("ref {text}")),
+                        ExprKind::Borrow { mutable: false, expr } if named(expr) => {
+                            let place = &self.src[expr.span.start..expr.span.end];
+                            diag.hint(format!("`Memory.addressOf(ref {place})`")).fix(args[0].span, format!("ref {place}"))
+                        }
                         _ => diag.note("the address must stay where the value is: a variable or a field keeps it, a value made in the call does not"),
                     });
                 }
@@ -16512,7 +16635,7 @@ impl<'a> Checker<'a> {
                         let text = &self.src[args[0].span.start..args[0].span.end];
                         return Err(Diag::error(args[0].span, what)
                             .note("the two are the same on Linux and macOS and differ on Windows")
-                            .hint(format!("`IoError.{right}({text})`")));
+                            .hint_fix(span, format!("IoError.{right}({text})")));
                     }
                     *callee = Callee::Memory(if name == "fromCode" { MemoryCall::IoErrorOf } else { MemoryCall::IoErrorOfErrno });
                     return Ok(Ty::Enum(IO_ERROR.to_string()));
@@ -16801,9 +16924,12 @@ impl<'a> Checker<'a> {
         if name == "clone" {
             if let Ty::Shared(..) = recv_ty.strip_borrow() {
                 let text = &self.src[recv.span.start..recv.span.end];
-                return Err(Diag::error(name_span, format!("`.clone()` of a `{}` would not copy what it points to, only add an owner", recv_ty.strip_borrow()))
-                    .note("one more owner of a `shared` value is written with `share`, so that the count going up is seen")
-                    .hint(format!("`share {text}`")));
+                let diag = Diag::error(name_span, format!("`.clone()` of a `{}` would not copy what it points to, only add an owner", recv_ty.strip_borrow()))
+                    .note("one more owner of a `shared` value is written with `share`, so that the count going up is seen");
+                return Err(match is_simple(recv) {
+                    true => diag.hint_fix(span, format!("share {text}")),
+                    false => diag.hint(format!("`share {text}`")),
+                });
             }
         }
         // `x.makeUnique()` of a `shared T` (choice 1813): `ref T`, the value itself when `x` is its
@@ -17800,7 +17926,7 @@ impl<'a> Checker<'a> {
         let compares = |item: &Ty, needs: &str| match item {
             _ if needs == "Equatable" && can_equal => Ok(()),
             _ if needs == "Comparable" && can_order => Ok(()),
-            Ty::Struct(inner) | Ty::Enum(inner) => Err(lacks(Diag::error(name_span, format!("`{name}` compares the items, and `{inner}` is not `{needs}`")), inner, needs)),
+            Ty::Struct(inner) | Ty::Enum(inner) => Err(lacks(Diag::error(name_span, format!("`{name}` compares the items, and `{inner}` is not `{needs}`")), self.names, self.src, inner, needs)),
             Ty::List(_) | Ty::Set(_) | Ty::Map(..) if needs == "Comparable" => Err(Diag::error(name_span, format!("`{name}` {} the items in order, and a collection has no order of its own", if name == "sort" { "puts" } else { "looks for a place among" }))),
             other => Err(Diag::error(name_span, format!("`{name}` compares the items, and `{other}` is not `{needs}`"))
                 .note(format!("`{needs}`: numbers{}, `char`, `string` and the types written with `: {needs}`", if needs == "Equatable" { ", `bool`" } else { "" }))),

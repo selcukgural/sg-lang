@@ -12,7 +12,7 @@
 //! when any function whose address the program takes, with as many parameters and the same
 //! return type, waits.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::ast::*;
 use crate::diag::{Diag, Span};
@@ -230,12 +230,26 @@ pub fn check(prog: &Program) -> Res<()> {
 /// Refuses what holds the thread in the body of an async function.
 fn held_in(body: &Block, holds: &HashMap<String, Why>, taken: &[(String, usize, Ty)], exports: &[String]) -> Res<()> {
     let mut error: Option<Diag> = None;
+    // The calls a `.name`, `[i]` or `[a..b]` follows: `await` takes all of what follows it, so
+    // one of them is awaited in parentheses.
+    let mut followed: HashSet<(usize, usize)> = HashSet::new();
     walk_block(
         body,
         &mut |expr| {
             if error.is_some() {
                 return;
             }
+            if let ExprKind::Field { recv, .. } | ExprKind::Method { recv, .. } | ExprKind::Index { recv, .. } | ExprKind::Slice { recv, .. } = &expr.kind {
+                followed.insert((recv.span.start, recv.span.end));
+            }
+            // The async version of a call, awaited, as a hint and as its fix (choice 2526).
+            let instead = |diag: Diag, version: String| {
+                let code = match followed.contains(&(expr.span.start, expr.span.end)) {
+                    true => format!("(await {version})"),
+                    false => format!("await {version}"),
+                };
+                diag.hint(format!("`{code}` does the same work without holding the thread")).fix(expr.span, code)
+            };
             let call = |name: &str, span: Span| {
                 holds.get(name)?;
                 let diag = Diag::error(span, format!("`{}` holds the thread until it is done, and an async function does not hold its thread", shown(name)));
@@ -248,7 +262,7 @@ fn held_in(body: &Block, holds: &HashMap<String, Why>, taken: &[(String, usize, 
                     let (span, what) = holding(expr).expect("just seen");
                     let diag = Diag::error(span, format!("{what} holds the thread until it is done, and an async function does not hold its thread")).note(NO_HOLD);
                     Some(match async_version(expr) {
-                        Some(version) => diag.hint(format!("`await {version}` does the same work without holding the thread")),
+                        Some(version) => instead(diag, version),
                         None => diag.hint(RUN_APART),
                     })
                 }
@@ -258,7 +272,7 @@ fn held_in(body: &Block, holds: &HashMap<String, Why>, taken: &[(String, usize, 
                     call(&full, *name_span).map(|diag| match (ASYNC_METHODS.contains(&full.as_str()), short_reader(recv)) {
                         (true, Some(recv)) => {
                             let shown: Vec<String> = args.iter().map(written_arg).collect();
-                            diag.hint(format!("`await {recv}.{name}Async({})` does the same work without holding the thread", shown.join(", ")))
+                            instead(diag, format!("{recv}.{name}Async({})", shown.join(", ")))
                         }
                         _ => diag,
                     })
@@ -272,9 +286,8 @@ fn held_in(body: &Block, holds: &HashMap<String, Why>, taken: &[(String, usize, 
                     holds.get(&full).map(|_| {
                         let shown: Vec<String> = args.iter().map(written_arg).collect();
                         let unsafe_word = if alias == "mapRead" { "unsafe " } else { "" };
-                        Diag::error(*name_span, format!("`File.{alias}` holds the thread until it is done, and an async function does not hold its thread"))
-                            .note(NO_HOLD)
-                            .hint(format!("`await {unsafe_word}File.{alias}Async({})` does the same work without holding the thread", shown.join(", ")))
+                        let diag = Diag::error(*name_span, format!("`File.{alias}` holds the thread until it is done, and an async function does not hold its thread")).note(NO_HOLD);
+                        instead(diag, format!("{unsafe_word}File.{alias}Async({})", shown.join(", ")))
                     })
                 }
                 ExprKind::Call { callee: Callee::Static { owner, name }, name_span, args, .. } | ExprKind::Method { callee: Callee::Static { owner, name }, name_span, args, .. } => {
@@ -282,7 +295,7 @@ fn held_in(body: &Block, holds: &HashMap<String, Why>, taken: &[(String, usize, 
                     call(&full, *name_span).map(|diag| match ASYNC_FUNCTIONS.contains(&full.as_str()) {
                         true => {
                             let shown: Vec<String> = args.iter().map(written_arg).collect();
-                            diag.hint(format!("`await {}.{name}Async({})` does the same work without holding the thread", short_name(owner), shown.join(", ")))
+                            instead(diag, format!("{}.{name}Async({})", short_name(owner), shown.join(", ")))
                         }
                         false => diag,
                     })
