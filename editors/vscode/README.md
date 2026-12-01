@@ -69,6 +69,12 @@ program with a mistake are not renamed. A name written against the naming rule h
 (Ctrl+., Cmd+. on a Mac) that renames it as the rule writes it, and one that renames every such
 name of the file or of the program.
 
+What may be written at the cursor is offered as you type, and with Ctrl+Space: after a dot the
+fields and methods of a value, the variants and functions of a type, the names of a module, the
+members of a type of the language; where a name stands alone, the variables seen there first,
+then the names of the program and the language's; after `use`, the modules. Only the name is
+written in, and what it is shows beside it.
+
 ## Laying out a file
 
 The extension is the formatter of `.sg` files: Format Document (Shift+Alt+F, Shift+Option+F on a

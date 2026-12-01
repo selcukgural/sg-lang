@@ -1,7 +1,7 @@
 ---
 name: sg lsp
 kind: command
-summary: The language server an editor starts: the mistakes of a program as you type, fixes applied with one click, what the name under the cursor is and where it is declared, the places it is used and renaming it, the outline of a file, and the file laid out as sg fmt lays it out.
+summary: The language server an editor starts: the mistakes of a program as you type, fixes applied with one click, what the name under the cursor is and where it is declared, the places it is used and renaming it, what may be written at the cursor, the outline of a file, and the file laid out as sg fmt lays it out.
 see: sg, sg help, sg fmt, sg emit-c, sg test, use
 learn: ../docs/learn/book/14-building.md#the-editor
 ---
@@ -110,8 +110,22 @@ program is checked again without the part it is in (a method, a field, a variant
 the editor shows of the names. When a mistake is found before the check (a file of `embed` that is not there),
 a name is answered from the last check that read, at the place it
 has now, where its text and the letter on each side of it are as they were, and not answered where it touches
-what has changed. The places of a name are answered so too; a rename is not. There is no completion yet: such a
-request gets the error `-32601` and its name.
+what has changed. The places of a name are answered so too; a rename is not.
+
+The editor can ask what may be written at the cursor, as a name is typed and after a dot. The server checks the
+text the editor holds again, with a name no program writes in the place of the word the cursor is in, and offers
+what the check sees there; the line is closed first as an editor that closes what is opened would have closed it,
+so `print(point.` reads. After a dot it offers the fields and the methods of the value in front, of another
+module only those that are public; the variants and the functions of a type named there; the public names of a
+module; and the members of a type of the language, from the rows of its page. Where a name stands alone, the
+variables and the parameters seen there come first, the innermost first; then the names the file sees, those of
+its own module before the others; then the functions, the types and the words of the language. After `use`, the
+modules: those of the program, its packages, and the folders beside it that hold code. Nothing is offered in a
+comment, a text or a number, right after the `.` of a number (`1.`, a fraction being written), nor where a
+name is being declared. Each item is only the name, written over the
+part of the word before the cursor, with what it is (`int row`, `Seat seat`) and the comment above its
+declaration or its line of the library. A member of the language that its page has no row for is not offered
+yet, nor a name in the value of a `const`.
 
 The editor can ask for a file to be laid out, the whole of it or the lines picked, and the server answers with
 what `sg fmt` would write, with the settings of the `sg.format` above the file: an edit for each run of lines
@@ -131,8 +145,9 @@ program's file, with the place in the package as a link.
 It says it counts the columns of a line in UTF-16, as the protocol does by default; that each change sends the
 whole text; that it wants to know when a file is opened, closed and saved; that it gives quick fixes; that
 it lays out a file and lines of one, and makes the edit of a quick fix when it is chosen; that it tells what a
-name is, where it is declared and where its type is; and that it finds the places of a name, marks them, and
-renames it, telling first what is renamed. A
+name is, where it is declared and where its type is; that it finds the places of a name, marks them, and
+renames it, telling first what is renamed; and that it offers what may be written at the cursor, asked again
+after a `.`, with each item whole. A
 header line takes at most 8 KB and a message at most 64 MB; a `Content-Length` past that, or one too long for a
 number, is told as a message too large. The exit code is 0 when the editor asked to
 `shutdown` and then to `exit`, and 1 when the input ends before that or a message cannot be read, which is
@@ -205,8 +220,8 @@ done < "$1"
 $ cd talk
 $ sh frame.sh session.txt | sg lsp > replies.txt; echo $?
 0
-$ grep -o '"capabilities":{[^}]*{[^}]*}[^}]*{[^}]*}[^}]*{[^}]*}}' replies.txt
-"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1,"save":true},"codeActionProvider":{"codeActionKinds":["quickfix"],"resolveProvider":true},"documentFormattingProvider":true,"documentRangeFormattingProvider":true,"hoverProvider":true,"definitionProvider":true,"typeDefinitionProvider":true,"documentSymbolProvider":true,"referencesProvider":true,"documentHighlightProvider":true,"renameProvider":{"prepareProvider":true}}
+$ grep -o '"capabilities":{[^}]*{[^}]*}[^}]*{[^}]*}[^}]*{[^}]*}[^}]*{[^}]*}}' replies.txt
+"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1,"save":true},"codeActionProvider":{"codeActionKinds":["quickfix"],"resolveProvider":true},"documentFormattingProvider":true,"documentRangeFormattingProvider":true,"hoverProvider":true,"definitionProvider":true,"typeDefinitionProvider":true,"documentSymbolProvider":true,"referencesProvider":true,"documentHighlightProvider":true,"renameProvider":{"prepareProvider":true},"completionProvider":{"triggerCharacters":["."],"resolveProvider":false}}
 $ tr -d '\r' < replies.txt | sed 's/Content-Length: [0-9]*$//' | grep . | grep -v '"id":1,'
 {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///home/ada/seats/main.sg","diagnostics":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"severity":1,"source":"sg","message":"expected `int`, found `long`\nhint: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build"}]}}
 {"jsonrpc":"2.0","id":2,"result":[{"title":"sg: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build","kind":"quickfix","diagnostics":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"severity":1,"source":"sg","message":"expected `int`, found `long`\nhint: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build"}],"isPreferred":true,"edit":{"changes":{"file:///home/ada/seats/main.sg":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"newText":"(int)seats"}]}}}]}
@@ -295,10 +310,37 @@ checked with that name, the program declares `places` twice, and the error tells
 answer is the edit of each place, which the editor makes. On `print` there is nothing to rename: it is the
 language's.
 
+### What may be written there
+
+```text title="talk/offer.txt"
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg","languageId":"sg","version":1,"text":"struct Seat {\n    int row\n    // Counted from the aisle.\n    int number\n}\n\nvoid main() {\n    var seat = Seat { row = 3, number = 12 }\n    print(seat.n)\n}\n"}}}
+
+{"jsonrpc":"2.0","id":2,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"},"position":{"line":8,"character":16}}}
+
+{"jsonrpc":"2.0","id":3,"method":"shutdown"}
+{"jsonrpc":"2.0","method":"exit"}
+```
+
+```text
+$ cd talk
+$ sh frame.sh offer.txt | sg lsp | tr -d '\r' | sed 's/Content-Length: [0-9]*$//' | grep . | grep -v '"id":1,' | grep -v publishDiagnostics
+{"jsonrpc":"2.0","id":2,"result":{"isIncomplete":false,"items":[{"label":"row","kind":5,"detail":"int row","sortText":"0row","textEdit":{"range":{"start":{"line":8,"character":15},"end":{"line":8,"character":16}},"newText":"row"}},{"label":"number","kind":5,"detail":"int number","sortText":"0number","textEdit":{"range":{"start":{"line":8,"character":15},"end":{"line":8,"character":16}},"newText":"number"},"documentation":{"kind":"markdown","value":"Counted from the aisle\\."}}]}}
+{"jsonrpc":"2.0","id":3,"result":null}
+```
+
+The file is being written: the last line but one is `print(seat.n)`, with the cursor after the `n` (line 8,
+column 16, counted from 0), and it does not check yet, so the diagnostics are left out above. Asked what may be
+written there (`completion`), the server answers with the two fields of `Seat`, each with what it is: `kind` 5 is
+a field in the protocol's words. The text of each is only the name, written over the `n` already typed (columns
+15 to 16), and the editor shows the ones that start with it. The comment above `number` goes with it, as markdown,
+so its `.` is escaped. `sortText` keeps the members of the value before the language's own, and the variables of
+a name alone before the names of the program.
+
 ### What it does not serve
 
 ```text title="talk/ask.txt"
-{"jsonrpc":"2.0","id":1,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"},"position":{"line":6,"character":15}}}
+{"jsonrpc":"2.0","id":1,"method":"textDocument/inlayHint","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"},"range":{"start":{"line":0,"character":0},"end":{"line":6,"character":0}}}}
 {"jsonrpc":"2.0","id":2,"method":"textDocument/signatureHelp","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"},"position":{"line":6,"character":15}}}
 {"jsonrpc":"2.0","method":"$/setTrace","params":{"value":"off"}}
 this is not JSON
@@ -309,7 +351,7 @@ this is not JSON
 ```text
 $ cd talk
 $ sh frame.sh ask.txt | sg lsp | tr -d '\r' | sed 's/Content-Length: [0-9]*$//' | grep .
-{"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"`textDocument/completion` is not served"}}
+{"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"`textDocument/inlayHint` is not served"}}
 {"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"`textDocument/signatureHelp` is not served"}}
 {"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"the message is not JSON"}}
 {"jsonrpc":"2.0","id":3,"result":null}
