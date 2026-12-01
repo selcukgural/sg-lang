@@ -40,6 +40,7 @@ pub mod fetch;
 pub mod fmt;
 pub mod folding;
 pub mod inlay;
+pub mod lens;
 pub mod semantic;
 pub mod sha256;
 pub mod opening;
@@ -67,7 +68,8 @@ pub use source::{load, load_over, Sources};
 pub(crate) const STACK_BYTES: usize = 1 << 30;
 
 /// Parses the files of the program into one tree. With `tests`, the test command: only the
-/// `test` blocks of the files it was pointed at are kept.
+/// `test` blocks of the files it was pointed at are kept, and of those only the ones `--only`
+/// names, when it names one (choice 2554).
 fn parse(sources: &Sources, tests: bool) -> Result<ast::Program, Diags> {
     let (prog, wrong) = parse_all(sources, tests);
     if !wrong.is_empty() {
@@ -82,7 +84,7 @@ fn parse(sources: &Sources, tests: bool) -> Result<ast::Program, Diags> {
 fn parse_all(sources: &Sources, tests: bool) -> (ast::Program, Vec<Diag>) {
     let files: Vec<parser::FileIn> = sources.files.iter().map(|file| (file.start, file.end, file.module.clone(), file.map.clone())).collect();
     let (mut prog, wrong) = parser::parse_all(&sources.text, &files);
-    prog.tests.retain(|test| !tests || sources.file_at(test.name_span.start).tested);
+    prog.tests.retain(|test| !tests || (sources.file_at(test.name_span.start).tested && sources.only_test.as_ref().is_none_or(|only| test.name == *only)));
     (prog, wrong)
 }
 
@@ -393,6 +395,14 @@ pub fn run_sources_in(sources: &Sources, out: &mut (dyn Write + Send), world: Wo
 /// The test command for a program that is one text; `path` names it in the messages.
 pub fn run_tests(src: &str, path: &str, out: &mut (dyn Write + Send)) -> Result<bool, Stop> {
     test_sources(&Sources::single(src, path), out)
+}
+
+/// The names of the tests the test command would run, in the order they are written, when the
+/// program reads, before `Sources::only_test` keeps some of them; `None` when its syntax is
+/// wrong, which the command then tells.
+pub fn test_names(sources: &Sources) -> Option<Vec<String>> {
+    let (prog, wrong) = parse_all(sources, true);
+    wrong.is_empty().then(|| prog.tests.into_iter().map(|test| test.name).collect())
 }
 
 /// The test command: parses and checks the program with its `test` blocks and runs each of

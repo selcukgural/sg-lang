@@ -136,6 +136,9 @@ pub struct FileIndex {
     pub types: Vec<(Span, Ty)>,
     /// What the file declares outside every body, in the order it is written.
     pub outline: Vec<usize>,
+    /// The `test` blocks of the file the check read, by their names and where those are
+    /// written, in the order they are: what the editor runs one at a time (choice 2553).
+    pub tests: Vec<(String, Span)>,
     /// Whose code the file is.
     pub origin: Origin,
     /// The module the file is of: empty for the root.
@@ -578,6 +581,10 @@ impl Index {
             }
         }
         builder.declarations(prog);
+        for test in &prog.tests {
+            let (file, span) = builder.in_file(test.name_span);
+            builder.index.files[file].tests.push((test.name.clone(), span));
+        }
         builder.noted(prog);
         builder.ordered();
         builder.index

@@ -57,7 +57,7 @@ pub fn is_std_source_folder(folder: &Path) -> bool {
 /// holds it, all in the module `std`, so that the calls only the module may make are allowed and
 /// its files see what each other keep to the module.
 pub fn load_std_over(folder: &Path, open: &HashMap<PathBuf, String>) -> Result<Sources, String> {
-    let mut sources = Sources { text: String::new(), files: Vec::new(), root: Some(folder.to_path_buf()), lib_dirs: Vec::new(), map: Arc::default(), packages: Vec::new(), name: STD_MODULE.to_string() };
+    let mut sources = Sources { text: String::new(), files: Vec::new(), root: Some(folder.to_path_buf()), lib_dirs: Vec::new(), map: Arc::default(), packages: Vec::new(), name: STD_MODULE.to_string(), only_test: None };
     for file in sg_files(folder) {
         let text = match open.get(&file) {
             Some(text) => text.clone(),
@@ -205,6 +205,8 @@ pub struct Sources {
     /// The name of the program: its file without `.sg`, or its folder. The C of a build is
     /// written to a file of this name, and a library takes it.
     pub name: String,
+    /// The test command keeps only the tests of this name (`sg test --only`, choice 2554).
+    pub only_test: Option<String>,
 }
 
 impl Sources {
@@ -218,7 +220,7 @@ impl Sources {
     pub fn single(src: &str, path: &str) -> Sources {
         let file = SourceFile { path: path.to_string(), module: String::new(), start: 0, end: src.len(), tested: true, map: Arc::default() };
         let name = Path::new(path).file_stem().map_or_else(|| "program".to_string(), |stem| stem.to_string_lossy().into_owned());
-        let mut sources = Sources { text: src.to_string(), files: vec![file], root: None, lib_dirs: Vec::new(), map: Arc::default(), packages: Vec::new(), name };
+        let mut sources = Sources { text: src.to_string(), files: vec![file], root: None, lib_dirs: Vec::new(), map: Arc::default(), packages: Vec::new(), name, only_test: None };
         sources.add_std();
         sources
     }
@@ -323,7 +325,7 @@ impl Sources {
             return None;
         }
         let files = self.files.iter().map(|file| SourceFile { path: file.path.clone(), module: file.module.clone(), map: file.map.clone(), ..*file }).collect();
-        let mut all = Sources { text: self.text.clone(), files, root: None, lib_dirs: self.lib_dirs.clone(), map: self.map.clone(), packages: Vec::new(), name: self.name.clone() };
+        let mut all = Sources { text: self.text.clone(), files, root: None, lib_dirs: self.lib_dirs.clone(), map: self.map.clone(), packages: Vec::new(), name: self.name.clone(), only_test: self.only_test.clone() };
         // Named as `load` names them: without `./` in front.
         let base = if root == Path::new(".") { PathBuf::new() } else { root.clone() };
         for module in modules {
@@ -569,7 +571,7 @@ pub fn load_over(path: &Path, every_module: bool, open: &HashMap<PathBuf, String
         Some(text) => Ok(text.clone()),
         None => std::fs::read_to_string(path).map_err(|error| format!("cannot read {}: {error}", shown(path))),
     };
-    let mut sources = Sources { text: String::new(), files: Vec::new(), root: None, lib_dirs: Vec::new(), map: Arc::default(), packages: Vec::new(), name: program_name(path) };
+    let mut sources = Sources { text: String::new(), files: Vec::new(), root: None, lib_dirs: Vec::new(), map: Arc::default(), packages: Vec::new(), name: program_name(path), only_test: None };
     let (root, root_files) = if path.is_dir() {
         let files = sg_files(path);
         if files.is_empty() {

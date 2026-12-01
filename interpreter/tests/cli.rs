@@ -584,6 +584,51 @@ fn runs_tests() {
     assert_eq!(left, ["fails.sg", "tests.sg"]);
 }
 
+/// `sg test --only name` (choice 2554): the tests of that name in every module, in the
+/// interpreter and compiled; a name no test has is told with the names there are, and nothing runs.
+#[test]
+fn runs_the_tests_of_a_name() {
+    let dir = work("runs_the_tests_of_a_name");
+    std::fs::create_dir_all(dir.join("shop/stock")).unwrap();
+    write(&dir, "shop/main.sg", "use stock\n\nvoid main() {\n    print(twice(2))\n}\n\ntest \"doubles\" {\n    assert(twice(2) == 4)\n}\n\ntest \"fails\" {\n    print(\"ran\")\n    assert(twice(1) == 3)\n}\n");
+    write(&dir, "shop/stock/stock.sg", "public int twice(int x) {\n    return x * 2\n}\n\ntest \"doubles\" {\n    assert(twice(0) == 0)\n}\n\ntest \"is \\\"quoted\\\"\" {\n    assert(true)\n}\n");
+    let mut forms: Vec<Vec<&str>> = vec![vec!["test", "shop", "--only", "doubles"], vec!["test", "--only", "doubles", "shop"]];
+    if has_compiler() {
+        forms.push(vec!["test", "--compiled", "shop", "--only", "doubles"]);
+    }
+    for words in &forms {
+        let (code, out, err) = ran(&sg(&dir, words));
+        assert_eq!((code, out.as_str(), err.as_str()), (0, "ok    doubles\nok    stock: doubles\n2 test(s) passed\n", ""), "{words:?}");
+    }
+    // A name as the test writes it, a quote in it too.
+    let (code, out, _) = ran(&sg(&dir, &["test", "shop", "--only", "is \"quoted\""]));
+    assert_eq!((code, out.as_str()), (0, "ok    stock: is \"quoted\"\n1 test(s) passed\n"));
+    let (code, out, _) = ran(&sg(&dir, &["test", "shop", "--only", "fails"]));
+    assert_eq!(code, 1);
+    assert!(out.starts_with("ran\nFAIL  fails\n") && out.ends_with("1 of 1 test(s) failed\n"), "{out}");
+    // The whole name, not a part of it, and its case.
+    for name in ["double", "Doubles", ""] {
+        let (code, out, err) = ran(&sg(&dir, &["test", "shop", "--only", name]));
+        assert_eq!((code, out.as_str()), (2, ""), "{name}");
+        assert_eq!(err, format!("error: no test is named `{name}`\n  its tests are `doubles`, `fails`, `doubles`, `is \"quoted\"`\n"));
+    }
+    write(&dir, "none.sg", "void main() {\n}\n");
+    let (code, _, err) = ran(&sg(&dir, &["test", "none.sg", "--only", "x"]));
+    assert_eq!((code, err.as_str()), (2, "error: no test is named `x`\n  the program has no test\n"));
+    // A program whose syntax is wrong is told as before.
+    write(&dir, "broken.sg", "test \"a\" {\n    assert(\n}\n");
+    let (code, _, err) = ran(&sg(&dir, &["test", "broken.sg", "--only", "x"]));
+    assert_eq!(code, 1);
+    assert!(err.starts_with("error: ") && !err.contains("no test is named"), "{err}");
+    let (code, _, err) = ran(&sg(&dir, &["test", "shop", "--only"]));
+    assert_eq!((code, err.as_str()), (2, "error: --only names a test: `--only \"name\"`\n"));
+    for words in [&["test", "shop", "--only", "a", "--only", "b"][..], &["test", "--only", "a"], &["test", "shop", "--olny", "a"]] {
+        let (code, _, err) = ran(&sg(&dir, words));
+        assert_eq!(code, 2, "{words:?}");
+        assert!(err.starts_with("usage: sg "), "{words:?}: {err}");
+    }
+}
+
 #[test]
 fn builds_a_program() {
     if !has_compiler() {
