@@ -114,7 +114,7 @@ def social_card():
     font = os.path.join(HERE, "..", "src", "Outfit.ttf")
     draw = ImageDraw.Draw(card)
     for text, size, colour, y in (
-        ("Small enough to know by heart. Safe and fast by construction.", 38, (226, 232, 240), 482),
+        ("A small, memory-safe systems programming language.", 38, (226, 232, 240), 482),
         ("sg-lang.org", 30, (34, 211, 238), 552),
     ):
         face = ImageFont.truetype(font, size)

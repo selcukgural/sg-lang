@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<p align="center"><strong>Small enough to know by heart. Safe and fast by construction.</strong></p>
+<p align="center"><strong>A small, memory-safe systems programming language.</strong></p>
 
 <p align="center">
   <a href="https://sg-lang.org">Web site</a> ·
@@ -17,7 +17,7 @@
 </p>
 
 SG is a small systems language that makes fast software safe by construction: memory safe with no
-collector, compiled through C with no runtime to carry. It is before its preview; nothing is
+collector, compiled through C. It is before its preview; nothing is
 released yet and everything can still change.
 
 ```sg

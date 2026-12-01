@@ -20,7 +20,12 @@
     if (set) return set;
     return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   }
-  function label() { themeButton.textContent = shown() === 'dark' ? 'Light' : 'Dark'; }
+  // The button shows a moon or a sun (the stylesheet picks it); its name says the same in words.
+  function label() {
+    var name = shown() === 'dark' ? 'Light' : 'Dark';
+    themeButton.setAttribute('aria-label', name);
+    themeButton.setAttribute('title', name);
+  }
   if (themeButton) {
     themeButton.hidden = false;
     label();
