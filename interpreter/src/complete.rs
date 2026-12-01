@@ -315,14 +315,46 @@ fn peeled(ty: &Ty) -> &Ty {
 /// a program of a folder, read with all its modules): where the word there starts, and the
 /// items. `texts`: what the editor holds, `path` among them; `read`: the name the check gives the
 /// file; `cache`: the folders of the cache of packages. `None` where nothing is offered.
-pub fn offered(root: &Path, every: bool, mut texts: HashMap<PathBuf, String>, path: &Path, read: &Path, at: usize, cache: &[PathBuf]) -> Option<(usize, Vec<Item>)> {
-    let text = texts.get(path)?.clone();
+pub fn offered(root: &Path, every: bool, texts: HashMap<PathBuf, String>, path: &Path, read: &Path, at: usize, cache: &[PathBuf]) -> Option<(usize, Vec<Item>)> {
+    let text = texts.get(path)?;
     let at = at.min(text.len());
-    let (start, end) = word_around(&text, at);
-    let context = context(&text, start, at)?;
+    let (start, end) = word_around(text, at);
+    let context = context(text, start, at)?;
+    let Holed { index, file, text: checked, visible, mut modules, sources } = holed(root, every, texts, path, read, (start, end, HOLE), cache)?;
+    if context == Context::Module {
+        modules.extend(sources.files[file].map.packages.iter().map(|(written, _)| written.clone()));
+        if sources.files[file].map.prefix.is_empty() {
+            let folder = if root.is_dir() { root.to_path_buf() } else { root.parent().map(Path::to_path_buf).unwrap_or_default() };
+            folders(&folder, "", 0, &mut modules);
+        }
+        modules.sort_unstable();
+        modules.dedup();
+    }
+    Some((start, items(&index, file, &context, &visible, &modules, &checked)))
+}
+
+/// What the check of the text with `HOLE` in place of a word found.
+pub(crate) struct Holed {
+    pub(crate) index: Index,
+    /// The file the cursor is in, as the check counts the files.
+    pub(crate) file: usize,
+    /// That file as it was checked.
+    pub(crate) text: String,
+    /// The symbols the file sees by a name alone.
+    pub(crate) visible: Vec<usize>,
+    /// The modules of the program.
+    pub(crate) modules: Vec<String>,
+    pub(crate) sources: crate::source::Sources,
+}
+
+/// Checks the program with `put` in place of the word from `start` to `end` of the file `path`,
+/// `HOLE` or nothing, and what is open on its line closed (choice 2527). `None` when the program
+/// cannot be read.
+pub(crate) fn holed(root: &Path, every: bool, mut texts: HashMap<PathBuf, String>, path: &Path, read: &Path, (start, end, put): (usize, usize, &str), cache: &[PathBuf]) -> Option<Holed> {
+    let text = texts.get(path)?.clone();
     let line_end = text[end..].find('\n').map_or(text.len(), |at| end + at);
     let closed = closers(&text, start, end, line_end);
-    texts.insert(path.to_path_buf(), format!("{}{HOLE}{}{closed}{}", &text[..start], &text[end..line_end], &text[line_end..]));
+    texts.insert(path.to_path_buf(), format!("{}{put}{}{closed}{}", &text[..start], &text[end..line_end], &text[line_end..]));
     let sources = std::panic::catch_unwind(|| match crate::source::is_std_source_folder(root) {
         true => crate::source::load_std_over(root, &texts),
         false => crate::load_over(root, every, &texts),
@@ -350,18 +382,8 @@ pub fn offered(root: &Path, every: bool, mut texts: HashMap<PathBuf, String>, pa
     };
     let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::examine(&sources, seen))).ok()?;
     let (index, visible, modules) = found.seen?;
-    let checked = &sources.text[sources.files[file].start..sources.files[file].end];
-    let mut modules = modules;
-    if context == Context::Module {
-        modules.extend(sources.files[file].map.packages.iter().map(|(written, _)| written.clone()));
-        if sources.files[file].map.prefix.is_empty() {
-            let folder = if root.is_dir() { root.to_path_buf() } else { root.parent().map(Path::to_path_buf).unwrap_or_default() };
-            folders(&folder, "", 0, &mut modules);
-        }
-        modules.sort_unstable();
-        modules.dedup();
-    }
-    Some((start, items(&index, file, &context, &visible, &modules, checked)))
+    let text = sources.text[sources.files[file].start..sources.files[file].end].to_string();
+    Some(Holed { index, file, text, visible, modules, sources })
 }
 
 /// The modules of the folders in `folder`, each a folder with a `.sg` file in it, by the name

@@ -202,6 +202,11 @@ impl Names {
         }
     }
 
+    /// Whether a name was noted at `span` already.
+    fn noted_at(&self, span: Span) -> bool {
+        self.record.as_ref().is_some_and(|record| record.borrow().refs.iter().rev().any(|(at, _)| *at == span))
+    }
+
     fn note_local(&self, span: Span, name: &str, ty: &Ty) {
         if let Some(record) = &self.record {
             record.borrow_mut().locals.push((span, name.to_string(), ty.clone()));
@@ -11128,7 +11133,8 @@ impl<'a> Checker<'a> {
             }
             ExprKind::Method { recv, name, name_span, args, .. } => {
                 // `jobs.sender()` gives the channel its first sender: from here it may be used (1860).
-                if name == "sender" && args.is_empty() {
+                // `jobs.sender(` being written, with `HOLE` in it (choice 2532), is the same call.
+                if name == "sender" && args.iter().all(|arg| matches!(&arg.kind, ExprKind::Var(written) if written == HOLE)) {
                     let channel = match &recv.kind {
                         ExprKind::Borrow { expr, .. } => &expr.kind,
                         kind => kind,
@@ -11147,6 +11153,7 @@ impl<'a> Checker<'a> {
                 if let Some(owner) = self.enum_named(recv).filter(|owner| !built_in && !self.methods_of(owner).contains_key(name.as_str()) && !from_value(owner)) {
                     // `await Shape.Circle(f())` awaits no call in it.
                     self.awaiting = false;
+                    self.hole_in(args);
                     let (index, ty) = self.variant(owner, name, *name_span, Some(args), span)?;
                     let args = std::mem::take(args);
                     expr.kind = ExprKind::Variant { owner: owner.to_string(), index, args };
@@ -11155,6 +11162,7 @@ impl<'a> Checker<'a> {
             }
             ExprKind::Call { name, args, .. } if name == "Ok" || name == "Error" => {
                 self.awaiting = false;
+                self.hole_in(args);
                 let (index, ty) = self.result_value(name == "Ok", args, expected, span)?;
                 let args = std::mem::take(args);
                 expr.kind = ExprKind::Variant { owner: "Result".to_string(), index, args };
@@ -11663,7 +11671,16 @@ impl<'a> Checker<'a> {
                         self.names.note_type(recv.span, &ty);
                     }
                 }
-                let ty = self.method(recv, name, *name_span, args, callee, span)?;
+                let found = self.method(recv, name, *name_span, args, callee, span);
+                // A member of the language's own in a call being written, refused for the
+                // arguments it does not have yet: what the language server shows the parameters
+                // of (choice 2532).
+                if found.is_err() && self.names.record.is_some() && !self.names.noted_at(*name_span) {
+                    if let Some(owner) = self.language_owner(recv).filter(|owner| !crate::help::member(owner, name).is_empty()) {
+                        self.names.note(*name_span, || Meant::Member { owner, name: name.clone() });
+                    }
+                }
+                let ty = found?;
                 match &*callee {
                     Callee::Method { owner, .. } | Callee::Static { owner, .. } => self.names.note(*name_span, || Meant::Member { owner: owner.clone(), name: name.clone() }),
                     // A member of the language's own, by the type it is of, as its page names it
@@ -14707,6 +14724,9 @@ impl<'a> Checker<'a> {
         if !sig.public && !self.inside(owner) {
             return Err(self.not_public(name, owner, name_span));
         }
+        // Noted before its arguments are counted: a call being written has too few, and the
+        // language server shows the parameters of what it calls (choice 2532).
+        self.names.note(name_span, || Meant::Member { owner: owner.to_string(), name: name.to_string() });
         if sig.this.is_some() {
             return Err(Diag::error(name_span, format!("`{name}` works on a value, not on the type `{owner}`"))
                 .hint(format!("call it on a `{owner}` value: `value.{name}(...)`")));
@@ -15947,6 +15967,8 @@ impl<'a> Checker<'a> {
                 let owner = format!("{STD_MODULE}.MappedFile");
                 let inner = if is_async { "openAsync" } else { "open" };
                 let Some(sig) = self.methods_of(&owner).get(inner) else { unreachable!("a program that names `File.mapRead` gets the file of `MappedFile`") };
+                // Noted before its arguments are counted (choice 2532), as a function of a type is.
+                self.names.note(name_span, || Meant::Member { owner: owner.clone(), name: inner.to_string() });
                 self.fill_defaults(name, sig, args, span)?;
                 self.args(name, args, &sig.params, span)?;
                 *callee = Callee::Static { owner, name: inner.to_string() };
@@ -15970,6 +15992,8 @@ impl<'a> Checker<'a> {
                     (_, true) => "makeTempAsync",
                 };
                 let Some(sig) = self.methods_of(&owner).get(inner) else { unreachable!("a program that names `File.{base}` gets the file of `FileInfo`") };
+                // Noted before its arguments are counted (choice 2532), as a function of a type is.
+                self.names.note(name_span, || Meant::Member { owner: owner.clone(), name: inner.to_string() });
                 self.fill_defaults(name, sig, args, span)?;
                 self.args(name, args, &sig.params, span)?;
                 *callee = Callee::Static { owner, name: inner.to_string() };
@@ -17209,6 +17233,8 @@ impl<'a> Checker<'a> {
                 if !sig.public && !self.inside(owner) {
                     return Err(self.not_public(name, owner, name_span));
                 }
+                // Noted before its arguments are counted (choice 2532), as a function of a type is.
+                self.names.note(name_span, || Meant::Member { owner: owner.clone(), name: name.to_string() });
                 let Some(this) = sig.this else {
                     return Err(Diag::error(name_span, format!("`{name}` does not take `this`, so it is called on the type"))
                         .hint(format!("`{owner}.{name}(...)`")));
