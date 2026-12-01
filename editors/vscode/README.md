@@ -133,6 +133,88 @@ project whose `sg.format` sets another `indent` gets it at the next layout.
 `sg.path` in the settings names the `sg` program; without it, `sg` is looked for on the `PATH`. A
 workspace that is not trusted cannot set it.
 
+## Debugging
+
+A breakpoint can be set in a `.sg` file, in the gutter or with F9. `sg build` makes a debug build
+whose lines are those of the `.sg` files, and a debugger for C runs it: the extension brings none,
+and has no configuration of its own yet. A task builds the program, in `.vscode/tasks.json`:
+
+```json
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "sg build",
+            "type": "process",
+            "command": "sg",
+            "args": ["build", "."],
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
+        }
+    ]
+}
+```
+
+`sg build .` in a folder that holds a program writes it beside the files, named as the folder.
+A configuration in `.vscode/launch.json` builds it with that task and starts it, in one of three
+debuggers:
+
+```json
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Debug (CodeLLDB)",
+            "type": "lldb",
+            "request": "launch",
+            "program": "${workspaceFolder}/${workspaceFolderBasename}",
+            "cwd": "${workspaceFolder}",
+            "preLaunchTask": "sg build",
+            "initCommands": ["command script import /path/to/sg_lldb.py"]
+        },
+        {
+            "name": "Debug (lldb-dap)",
+            "type": "lldb-dap",
+            "request": "launch",
+            "program": "${workspaceFolder}/${workspaceFolderBasename}",
+            "cwd": "${workspaceFolder}",
+            "preLaunchTask": "sg build",
+            "initCommands": ["command script import /path/to/sg_lldb.py"]
+        },
+        {
+            "name": "Debug (gdb)",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/${workspaceFolderBasename}",
+            "cwd": "${workspaceFolder}",
+            "preLaunchTask": "sg build",
+            "MIMode": "gdb",
+            "setupCommands": [{ "text": "source /path/to/sg_gdb.py" }]
+        }
+    ]
+}
+```
+
+- **CodeLLDB** (`vadimcn.vscode-lldb`) brings its own lldb, on Linux, macOS and Windows (where the
+  program's name ends in `.exe`).
+- **lldb-dap** (`llvm-vs-code-extensions.lldb-dap`) runs the `lldb-dap` of LLVM, which Xcode has on
+  a Mac (`xcrun -f lldb-dap`).
+- **The C/C++ extension of Microsoft** (`ms-vscode.cpptools`) runs gdb (`cppdbg`, Linux), and on
+  Windows the debugger of Visual Studio (`"type": "cppvsdbg"`, with
+  `"visualizerFile": "/path/to/sg.natvis"` and the program's `.exe`). Its licence lets it run only
+  in Microsoft's own VS Code. This one has not been tried.
+
+The last line of each loads the file that shows a text, a list, a map, an enum or a `Result` as SG
+writes it, and stops the program where it panics: `sg_lldb.py`, `sg_gdb.py` and `sg.natvis` are in
+[`interpreter/src/debug`](https://github.com/sg-language/sg-lang/tree/main/interpreter/src/debug)
+of the repository; without it the values are shown as the C has them. The SG Book has a chapter on
+it, [Debugging a program](https://sg-lang.org/learn/book/debugging.html).
+
+What a debugger shows is the C's: a function is named `f_main`, a variable `v_total_1`, and the
+runtime's own variables of a thread (`sg_stack_mark`) may stand among those of `main`. A line whose
+C computes a value in a block of its own, such as a `print` of a sum, may be stopped on twice before
+the next line: lldb sets a breakpoint once in each block. Both are known and wait for a later step.
+
 ## Snippets
 
 In a `.sg` file, one of the words below and Tab (or the snippet picked from the list of
@@ -180,7 +262,7 @@ Marketplace yet.
 
 The first line writes `editors/vscode/dist/sg-lang-0.0.1.vsix`, the file VS Code installs an
 extension from; the second installs it, as Extensions: Install from VSIX... does in the editor,
-and every window has the extension from then on. The package (about 368 KB) holds the program,
+and every window has the extension from then on. The package (about 370 KB) holds the program,
 the grammars, the snippets, the icon of `.sg` files (`icons/sg-file.svg`), the extension's own
 icon (`icon.png`, the logo, which a store and the list of extensions show; 40 KB), the licence, and
 `vscode-languageclient` with the packages it loads;
@@ -194,6 +276,7 @@ they are, so that the extension stays plain JavaScript with nothing to build.
     cd editors/vscode
     SG=../../interpreter/target/release/sg npm test
     npm run package && npm run test:package
+    SG=../../interpreter/target/release/sg npm run test:editor
 
 `SG` names the `sg` program; without it, `sg` is looked for on the `PATH`.
 
@@ -210,6 +293,18 @@ they are, so that the extension stays plain JavaScript with nothing to build.
   it reaches must be in the package, and beside those the package may hold only the files its
   `package.json` names (the two icons among them), the licences, and the `package.json` of each
   package; a folder of JavaScript that nothing loads fails it.
+- `test/editor/run.mjs` runs the extension in a real VS Code, 1.148.0, which `@vscode/test-electron`
+  downloads once into `.vscode-test/`; the user's settings and the workspace, a copy of
+  `test/editor/workspace`, are made new each time. `test/editor/suite/index.js` asks the editor
+  through its own commands, the ones a click or a key reaches: the error of a file and its fix,
+  layout, hover, definition, implementation, references, rename, completion, the parameters of a
+  call, the hints, the colours, folding, the symbols, the lenses with what Run and Run test run, the
+  calls in and out. Then a breakpoint is set on a line of SG, and the program is built and stopped
+  there in CodeLLDB and in lldb-dap, by the configurations of `test/editor/workspace/.vscode`, with
+  `sg_lldb.py` loaded: the values must be shown as SG writes them, and a program that panics must
+  stop with its line of SG in the stack. The two debuggers, each at a pinned version, are installed
+  once from the Marketplace into `.vscode-test/extensions`; `npm run test:editor -- --no-debug`
+  leaves them and their checks out. About 90 seconds; a window of VS Code opens while it runs.
 
 The icons are not drawn here: `brand/icon/make.py` writes `icons/sg-file.svg` and
 `brand/wildcat/make.py` writes `icon.png` (see `brand/README.md`).

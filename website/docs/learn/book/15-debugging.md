@@ -395,6 +395,18 @@ Each line of `sg-locals` is a variable under the name that reads it, `print sg_f
 The frame itself, `print *sg_f`, has the parameters and the variables by their names of SG and that frame as
 `awaits`, without what the C computes on the way.
 
+## In an editor
+
+VS Code and Zed stop a program on a line of a `.sg` file too: a breakpoint is set in the gutter, and a
+configuration of the editor runs `sg build` first, then starts the program in a debugger with the file of the
+formatters loaded. In VS Code the debugger is CodeLLDB, lldb-dap or the C/C++ extension of Microsoft, set up in
+`.vscode/tasks.json` and `.vscode/launch.json`; Zed carries CodeLLDB, set up in `.zed/debug.json`. The README of
+each extension, in [`editors/vscode`](https://github.com/sg-language/sg-lang/tree/main/editors/vscode) and
+[`editors/zed`](https://github.com/sg-language/sg-lang/tree/main/editors/zed), gives the configuration to copy.
+The Variables of the editor show a value as the formatters do, under the names of the C, as above. A line whose C
+computes a value in a block of its own, such as a `print` of a sum, may be stopped on twice before the next line:
+lldb sets the breakpoint once in each block.
+
 ## An optimised build
 
 `sg build --release -- -g` debugs a program as it runs at full speed, with what that costs in any language

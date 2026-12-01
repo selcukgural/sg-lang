@@ -112,8 +112,9 @@ None is opened yet.
 ## Debugging
 
 `sg build` makes a debug build by default, whose lines are those of the `.sg` files, and Zed
-carries CodeLLDB. Nothing is set up by the extension yet; a project says it itself, in
-`.zed/debug.json`:
+carries CodeLLDB. A breakpoint is set in a `.sg` file as in any other, in the gutter or with
+`editor: toggle breakpoint`. Nothing else is set up by the extension yet; a project says it itself,
+in `.zed/debug.json`:
 
 ```json
 [
@@ -129,8 +130,14 @@ carries CodeLLDB. Nothing is set up by the extension yet; a project says it itse
 ]
 ```
 
-The last line loads the formatters that show a text, a list or an enum as SG writes them
-(`interpreter/src/debug/sg_lldb.py`). This has not been tried in Zed.
+The last line loads the formatters that show a text, a list or an enum as SG writes them, and stop
+the program where it panics (`interpreter/src/debug/sg_lldb.py`). `debugger: start` offers the
+configuration; its `build` runs first. Tried in Zed 1.31 on macOS: the program stops on the line, the
+Variables show a list as `len=2 cap=4` with its items and a struct as `{x:1, y:2}`, and it runs to its
+end. What the debugger shows is the C's: a function is named `f_main`, a variable `v_total_1`, and
+the runtime's own variables of a thread (`sg_stack_mark`) stand among those of `main`; a line whose C
+computes a value in a block of its own, such as a `print` of a sum, may be stopped on twice. The
+README of the extension for VS Code tells more of the debuggers.
 
 ## Working on it
 
