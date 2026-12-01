@@ -60,7 +60,12 @@
   an example or names two ways stays a hint. The colours of the names are asked for a whole file only (no
   `delta`, no `range`), the server does not ask the editor to ask again when a check of another file changes
   them, and a type of the language (`int`, `File`) and an interface named after `:` keep the colours of the
-  grammar, since the check does not note them as names (2546). Not published to the Marketplace or Open VSX: that comes with the
+  grammar, since the check does not note them as names (2546). The type of a `var` is shown only as text: it
+  is not written in with a click, since SG declares a variable with a type without `var`, and the type of a
+  `for` variable cannot be written; nothing says where a type shown is declared (2547). `workspace/symbol`
+  finds only what the checks of the open files read: a file of the language's own module that no program reads,
+  and a program no file of which is open, are not looked in, and the case of a letter outside ASCII is not
+  folded (2550). Not published to the Marketplace or Open VSX: that comes with the
   preview. A panic of the checker is caught and shown as one error, but no program is known that makes one, so
   that way is not tested.
 - **Of the hundred-and-fourteenth slice**: the offset of the system's time zone is read again at each call

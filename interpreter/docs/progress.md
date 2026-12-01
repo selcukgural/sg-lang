@@ -781,8 +781,10 @@ call the language does for a type is shown as the type written, the math of the 
 the files are tables, and a new page holds what the language makes for every struct and enum, `Result`, and
 `print` and the other functions of the language (2537-2540, 2543-2545); then to 537, with a page of the network,
 one of `Memory` and C, and `OperatingSystem` on the page of programs (2541, 2542). The ninth colours the names
-by what they mean, from the index (2546), and folds a file by its tokens, also one with a mistake (2549); the
-type of a `var` at its name and the names of every program checked come next (2547, 2550).
+by what they mean, from the index (2546), and folds a file by its tokens, also one with a mistake (2549); then
+shows the type of a `var` right after the word, of every one whose type a program may write, which all 5,288 of
+the repository write in place of `var` and still check (2547), and finds the declarations of every program
+checked by their letters in order (2550).
 The mended documents follow; `embed`, `Memory.offsetOf` and `(a..b).reversed()` stay (2436 withdrawn).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night, and the time clang

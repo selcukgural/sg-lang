@@ -1,7 +1,7 @@
 ---
 name: sg lsp
 kind: command
-summary: The language server an editor starts: the mistakes of a program as you type, fixes applied with one click, what the name under the cursor is and where it is declared, the places it is used and renaming it, what may be written at the cursor, the parameters of the call it is in, the names coloured by what they mean, the parts of a file that fold, the outline of a file, and the file laid out as sg fmt lays it out.
+summary: The language server an editor starts: the mistakes of a program as you type, fixes applied with one click, what the name under the cursor is and where it is declared, the places it is used and renaming it, what may be written at the cursor, the parameters of the call it is in, the names coloured by what they mean, the parts of a file that fold, the types of variables, the names of every program, the outline of a file, and the file laid out as sg fmt lays it out.
 see: sg, sg help, sg fmt, sg emit-c, sg test, use
 learn: ../docs/learn/book/14-building.md#the-editor
 ---
@@ -156,6 +156,22 @@ check, so a file with a mistake folds too: what is between brackets that open an
 raw text over lines, lines of comments one after the other, and `use` lines one after the other. A part ends on
 the line before its closing bracket when that bracket starts its line, so the `}` stays in sight.
 
+The editor can ask for the types it shows where none is written. The server gives the type of each variable
+declared with `var` right after the word, where SG writes a type (`var ‹int› count = 3`), and that of the
+variable of a `for` loop after `for`; never after the name, where `:` tells what a type is, and no names of
+parameters at a call, since SG has none. Only a type a program may write as it is shown is given: not the text
+`$"..."` makes, an entry of a map, what goes over a text, or a type of the language whose name the program has
+given a type of its own. A variable that borrows is shown with its word (`read string`). In a text changed since
+the check, a type is placed where its name is now, and a name a change touches, or that no longer has `var` or
+`for` before it, has none.
+
+The editor can ask for the declarations of every program the server has checked, the programs of the files open,
+by a few letters: those whose names hold them in their order, whatever their case, with no parameters and no
+variables; a member named with its type (`Point.sum`), and the module of a file beside it. An empty query gives
+what the programs and their `local` packages declare; a query that is not empty, what the language's own module
+(the files of it a program reads) and the packages of the cache declare too. No more than 200 are given, a name
+that starts with the letters first.
+
 The editor can ask for a file to be laid out, the whole of it or the lines picked, and the server answers with
 what `sg fmt` would write, with the settings of the `sg.format` above the file: an edit for each run of lines
 that changes, whole lines, and none for a line that stays, so the cursor and what the editor marks on the other
@@ -178,7 +194,8 @@ name is, where it is declared and where its type is; that it finds the places of
 renames it, telling first what is renamed; that it offers what may be written at the cursor, asked again
 after a `.`, with each item whole; that it shows the parameters of a call, asked after `(` and `,` and again
 after `)`; that it colours the names of a whole file, with the kinds and what may be said of them, in that order;
-and that it tells the parts that fold. A
+that it tells the parts that fold; that it shows the types of variables; and that it finds the names of every
+program. A
 header line takes at most 8 KB and a message at most 64 MB; a `Content-Length` past that, or one too long for a
 number, is told as a message too large. The exit code is 0 when the editor asked to
 `shutdown` and then to `exit`, and 1 when the input ends before that or a message cannot be read, which is
@@ -252,7 +269,7 @@ $ cd talk
 $ sh frame.sh session.txt | sg lsp > replies.txt; echo $?
 0
 $ grep -o '"capabilities":.*},"serverInfo"' replies.txt | sed 's/,"serverInfo"$//'
-"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1,"save":true},"codeActionProvider":{"codeActionKinds":["quickfix"],"resolveProvider":true},"documentFormattingProvider":true,"documentRangeFormattingProvider":true,"hoverProvider":true,"definitionProvider":true,"typeDefinitionProvider":true,"documentSymbolProvider":true,"referencesProvider":true,"documentHighlightProvider":true,"renameProvider":{"prepareProvider":true},"completionProvider":{"triggerCharacters":["."],"resolveProvider":false},"signatureHelpProvider":{"triggerCharacters":["(",","],"retriggerCharacters":[")"]},"semanticTokensProvider":{"legend":{"tokenTypes":["namespace","type","struct","enum","enumMember","property","function","method","parameter","variable"],"tokenModifiers":["declaration","readonly","static","defaultLibrary"]},"full":true,"range":false},"foldingRangeProvider":true}
+"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1,"save":true},"codeActionProvider":{"codeActionKinds":["quickfix"],"resolveProvider":true},"documentFormattingProvider":true,"documentRangeFormattingProvider":true,"hoverProvider":true,"definitionProvider":true,"typeDefinitionProvider":true,"documentSymbolProvider":true,"referencesProvider":true,"documentHighlightProvider":true,"renameProvider":{"prepareProvider":true},"completionProvider":{"triggerCharacters":["."],"resolveProvider":false},"signatureHelpProvider":{"triggerCharacters":["(",","],"retriggerCharacters":[")"]},"semanticTokensProvider":{"legend":{"tokenTypes":["namespace","type","struct","enum","enumMember","property","function","method","parameter","variable"],"tokenModifiers":["declaration","readonly","static","defaultLibrary"]},"full":true,"range":false},"foldingRangeProvider":true,"inlayHintProvider":true,"workspaceSymbolProvider":true}
 $ tr -d '\r' < replies.txt | sed 's/Content-Length: [0-9]*$//' | grep . | grep -v '"id":1,'
 {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///home/ada/seats/main.sg","diagnostics":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"severity":1,"source":"sg","message":"expected `int`, found `long`\nhint: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build"}]}}
 {"jsonrpc":"2.0","id":2,"result":[{"title":"sg: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build","kind":"quickfix","diagnostics":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"severity":1,"source":"sg","message":"expected `int`, found `long`\nhint: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build"}],"isPreferred":true,"edit":{"changes":{"file:///home/ada/seats/main.sg":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"newText":"(int)seats"}]}}}]}
@@ -426,10 +443,46 @@ language (8); `perGuest` called; and `Seats` used, `readonly` (2). `int`, `const
 among them: the grammar of the editor colours those. The parts that fold are the two bodies, each from the line
 of its `{` to the line before its `}`; one line of comment folds nothing.
 
+### The types of variables, and the names of every program
+
+```text title="talk/types.txt"
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg","languageId":"sg","version":1,"text":"struct Table {\n    int seats\n}\n\nvoid main() {\n    var tables = List<Table>()\n    tables.add(Table { seats = 8 })\n    for table in tables {\n        var half = table.seats / 2\n        print(half)\n    }\n}\n"}}}
+
+{"jsonrpc":"2.0","id":2,"method":"textDocument/inlayHint","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"},"range":{"start":{"line":0,"character":0},"end":{"line":12,"character":0}}}}
+{"jsonrpc":"2.0","id":3,"method":"workspace/symbol","params":{"query":"tab"}}
+
+{"jsonrpc":"2.0","id":4,"method":"shutdown"}
+{"jsonrpc":"2.0","method":"exit"}
+```
+
+```text
+$ cd talk
+$ sh frame.sh types.txt | sg lsp | tr -d '\r' | sed 's/Content-Length: [0-9]*$//' | grep . | grep -v '"id":1,' | grep -v publishDiagnostics
+{"jsonrpc":"2.0","id":2,"result":[{"position":{"line":5,"character":8},"label":"List<Table>","kind":1,"paddingRight":true},{"position":{"line":7,"character":8},"label":"Table","kind":1,"paddingRight":true},{"position":{"line":8,"character":12},"label":"int","kind":1,"paddingRight":true}]}
+{"jsonrpc":"2.0","id":3,"result":[{"name":"Table","kind":23,"location":{"uri":"file:///home/ada/seats/main.sg","range":{"start":{"line":0,"character":7},"end":{"line":0,"character":12}}}},{"name":"Table.seats","kind":8,"location":{"uri":"file:///home/ada/seats/main.sg","range":{"start":{"line":1,"character":8},"end":{"line":1,"character":13}}}}]}
+{"jsonrpc":"2.0","id":4,"result":null}
+```
+
+The types (`inlayHint`) are those of the three variables declared with `var` or `for`, each at the column where
+its name starts, so that the editor shows it right after the word, where SG writes a type: `var List<Table>
+tables`, `for Table table`, `var int half`. Kind 1 is a type, and `paddingRight` puts a space between it and the
+name. A variable declared with its type, `int seats = 8`, has none, and neither has one whose type a program
+could not write as it is shown, such as the text `$"..."` makes or what `text.split(',')` gives. A variable that
+borrows is shown with its word, `var ‹read string› first = names[0]`.
+
+The names of every program (`workspace/symbol`) are the declarations of the programs the server has checked,
+here the one of the file open, whose names hold the letters asked for in their order, whatever their case: `tab`
+finds the struct `Table` (kind 23) and its field, named with its type, `Table.seats` (kind 8); the variable
+`tables` is not one, since no parameter and no variable is. An empty query lists what the program and its
+`local` packages declare; a query that is not empty finds what the language's own module and the packages of the
+cache declare too. A name that starts with what is asked comes first, the shorter first, and no more than 200
+are given.
+
 ### What it does not serve
 
 ```text title="talk/ask.txt"
-{"jsonrpc":"2.0","id":1,"method":"textDocument/inlayHint","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"},"range":{"start":{"line":0,"character":0},"end":{"line":6,"character":0}}}}
+{"jsonrpc":"2.0","id":1,"method":"textDocument/prepareCallHierarchy","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"},"position":{"line":0,"character":4}}}
 {"jsonrpc":"2.0","id":2,"method":"textDocument/codeLens","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"}}}
 {"jsonrpc":"2.0","method":"$/setTrace","params":{"value":"off"}}
 this is not JSON
@@ -440,7 +493,7 @@ this is not JSON
 ```text
 $ cd talk
 $ sh frame.sh ask.txt | sg lsp | tr -d '\r' | sed 's/Content-Length: [0-9]*$//' | grep .
-{"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"`textDocument/inlayHint` is not served"}}
+{"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"`textDocument/prepareCallHierarchy` is not served"}}
 {"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"`textDocument/codeLens` is not served"}}
 {"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"the message is not JSON"}}
 {"jsonrpc":"2.0","id":3,"result":null}
