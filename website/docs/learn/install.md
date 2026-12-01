@@ -45,7 +45,8 @@ The extension for VS Code is in the repository (`editors/vscode`): colours, an i
 mistakes of the program as you type, with a fix applied with one click for some hints, what a name is with the
 pointer over it and where it is declared (Go to Definition, Go to Declaration), every place a name is used (Find All References)
 and renaming it (Rename Symbol), the outline of a file, a lens above `main` and each test that runs it and one
-above each declaration that counts the places of its name, a file laid out as
+above each declaration that counts the places of its name, who calls a function and what it calls (Show Call
+Hierarchy), the types that say an interface (Go to Implementations), a file laid out as
 `sg fmt` lays it out (Format Document, or on each save with `"editor.formatOnSave": true`), and snippets for
 the forms you write most: type `main`, `fn`, `struct`, `enum`, `match`, `for` or `test` and pick the form. It
 starts `sg lsp`, the language server built into `sg`. It is not on the Marketplace yet; until then:

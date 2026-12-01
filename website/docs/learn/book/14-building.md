@@ -260,7 +260,8 @@ shows the parameters of the call you are in; it colours the names by what they m
 fold, and shows the type of each variable declared with `var` right after the word (`var ‹int› count = 3`); and
 the editor finds the declarations of every program open by a few of their letters. Above `main` a lens runs the
 program in a terminal of the editor, above each test one runs that test, and above each declaration one tells how
-many places write its name, and lists them when clicked. Some hints are fixes applied with one click: a conversion `(int)x`, `.clone()` of a text that is only
+many places write its name, and lists them when clicked. The editor lists who calls a function and what it calls
+(its call hierarchy), and goes from an interface after `:`, such as `Equatable`, to the types that say it. Some hints are fixes applied with one click: a conversion `(int)x`, `.clone()` of a text that is only
 borrowed, `_ = ` before a value dropped on purpose, a missing `use`, and the hints of the syntax that name what to
 write (`count += 1` for `count++`). A name that is not known comes with the nearest one as a quick fix the editor
 never makes on its own. Asked to format a file, or the lines

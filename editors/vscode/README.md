@@ -104,6 +104,17 @@ many places write its name, its declaration left out, in the program and its pac
 it lists them where the lens is. The counts are those of the last check that found nothing
 wrong, so they do not drop while a line is half written. `editor.codeLens` turns the lenses off.
 
+## Calls and implementations
+
+**Show Call Hierarchy** (Shift+Alt+H) on the name of a function, a method or a function of C, at
+its declaration or where it is called, lists who calls it, each under the function, the method
+or the test the call is in, and turns to list what it calls; a name taken as a `Func` counts as a
+call. **Go to Implementations** (Ctrl+F12, Cmd+F12 on a Mac) on an interface of the language after
+`:` (`struct Point : Equatable`) lists the structs and enums of the program and its packages that
+say it; on a method an interface asks for (`format`, `equals`, `hash`, `compare`, `clone`,
+`dispose`, `close`), the methods of that name of those types, or the type where the language makes
+the method. As for the rest, the extension has no code for these.
+
 ## Laying out a file
 
 The extension is the formatter of `.sg` files: Format Document (Shift+Alt+F, Shift+Option+F on a
