@@ -765,8 +765,14 @@ fn checks_first_when_a_change_waits() {
 
 /// A request the editor takes back before the worker starts it is refused as cancelled, and
 /// one whose text has changed since it was asked is refused as modified.
+///
+/// The server reads the next message while the worker checks, and a check of a small program
+/// can end first on a busy machine; then the request is answered, as the protocol allows. So
+/// each is tried again, up to `TRIES` times, until the refusal is seen, and every other reply
+/// must be an answer.
 #[test]
 fn refuses_what_was_taken_back_and_what_has_changed() {
+    const TRIES: u32 = 20;
     let dir = folder("taken_back");
     let path = dir.join("count.sg");
     std::fs::write(&path, RIGHT).unwrap();
@@ -774,18 +780,41 @@ fn refuses_what_was_taken_back_and_what_has_changed() {
     let mut client = Client::start();
     client.open(&uri, RIGHT);
     assert!(client.diagnostics(&uri).is_empty());
+    let mut version = 1;
+    let mut id = 100;
     // The change makes the worker check before it answers; the editor takes the request back
     // meanwhile.
-    let cancel = notification("$/cancelRequest", Json::obj(vec![("id", Json::num(71))]));
-    client.write_together(&[changed(&uri, 2, DROPPED), fixes_asked(71, &uri), cancel]);
-    let reply = client.reply_to(71);
-    assert_eq!(reply.get("error").get("code"), &Json::num(-32800), "{reply:?}");
+    let mut refused = None;
+    for round in 0..TRIES {
+        version += 1;
+        id += 1;
+        let text = if round % 2 == 0 { DROPPED } else { RIGHT };
+        let cancel = notification("$/cancelRequest", Json::obj(vec![("id", Json::num(id as f64))]));
+        client.write_together(&[changed(&uri, version, text), fixes_asked(id, &uri), cancel]);
+        let reply = client.reply_to(id);
+        if reply.get("error").get("code") == &Json::num(-32800) {
+            refused = Some(id);
+            break;
+        }
+        assert!(matches!(reply.get("result"), Json::Arr(_)), "{reply:?}");
+    }
+    let refused = refused.unwrap_or_else(|| panic!("no request was refused as taken back in {TRIES} tries"));
     // A change after the request: what it asked about is gone.
-    client.write_together(&[changed(&uri, 3, RIGHT), fixes_asked(72, &uri), changed(&uri, 4, DROPPED)]);
-    let reply = client.reply_to(72);
-    assert_eq!(reply.get("error").get("code"), &Json::num(-32801), "{reply:?}");
+    let mut modified = false;
+    for _ in 0..TRIES {
+        id += 1;
+        client.write_together(&[changed(&uri, version + 1, RIGHT), fixes_asked(id, &uri), changed(&uri, version + 2, DROPPED)]);
+        version += 2;
+        let reply = client.reply_to(id);
+        if reply.get("error").get("code") == &Json::num(-32801) {
+            modified = true;
+            break;
+        }
+        assert!(matches!(reply.get("result"), Json::Arr(_)), "{reply:?}");
+    }
+    assert!(modified, "no request was refused as asked of a text that changed in {TRIES} tries");
     // Taking back what was answered, or what was never asked, is nothing.
-    client.notify("$/cancelRequest", Json::obj(vec![("id", Json::num(71))]));
+    client.notify("$/cancelRequest", Json::obj(vec![("id", Json::num(refused as f64))]));
     client.notify("$/cancelRequest", Json::obj(vec![("id", Json::str("never"))]));
     client.write_together(&[fixes_asked(73, &uri)]);
     assert_eq!(client.reply_to(73).get("result").as_array().len(), 1);
