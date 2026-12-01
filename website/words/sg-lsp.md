@@ -451,6 +451,7 @@ said nothing of what it reads, so each parameter is named by its text; an editor
 {"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg","languageId":"sg","version":1,"text":"const int Seats = 120\n\n// The seats each guest gets.\nint perGuest(int seats, int guests) {\n    return seats / guests\n}\n\nvoid main() {\n    print(perGuest(Seats, 8))\n}\n"}}}
 
 {"jsonrpc":"2.0","id":2,"method":"textDocument/semanticTokens/full","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"}}}
+
 {"jsonrpc":"2.0","id":3,"method":"textDocument/foldingRange","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"}}}
 
 {"jsonrpc":"2.0","id":4,"method":"shutdown"}
@@ -474,6 +475,8 @@ down, a function declared; then its two parameters, declared and then used; `mai
 language (8); `perGuest` called; and `Seats` used, `readonly` (2). `int`, `const`, `return` and `120` are not
 among them: the grammar of the editor colours those. The parts that fold are the two bodies, each from the line
 of its `{` to the line before its `}`; one line of comment folds nothing.
+The parts that fold are found from the text, with no check, and answered at once, so their reply can come
+before that of a request asked just before them; the empty line between the two asks keeps the order here.
 
 ### The types of variables, and the names of every program
 
