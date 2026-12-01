@@ -780,7 +780,9 @@ parameters of the call the cursor is in (2532). Then the rows of the library the
 call the language does for a type is shown as the type written, the math of the numbers and the async calls of
 the files are tables, and a new page holds what the language makes for every struct and enum, `Result`, and
 `print` and the other functions of the language (2537-2540, 2543-2545); then to 537, with a page of the network,
-one of `Memory` and C, and `OperatingSystem` on the page of programs (2541, 2542).
+one of `Memory` and C, and `OperatingSystem` on the page of programs (2541, 2542). The ninth colours the names
+by what they mean, from the index (2546), and folds a file by its tokens, also one with a mistake (2549); the
+type of a `var` at its name and the names of every program checked come next (2547, 2550).
 The mended documents follow; `embed`, `Memory.offsetOf` and `(a..b).reversed()` stay (2436 withdrawn).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night, and the time clang

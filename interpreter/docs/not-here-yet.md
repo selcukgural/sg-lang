@@ -57,7 +57,10 @@
   a struct of numbers and arrays of them, not one that holds another such struct. The hints of the lexer and the parser that
   are certain have a fix (2526), and a name not known its nearest as a guess (2525); the checker's most met
   have theirs too, and those whose code goes in another place (the definition, the signature); a hint that is
-  an example or names two ways stays a hint. Not published to the Marketplace or Open VSX: that comes with the
+  an example or names two ways stays a hint. The colours of the names are asked for a whole file only (no
+  `delta`, no `range`), the server does not ask the editor to ask again when a check of another file changes
+  them, and a type of the language (`int`, `File`) and an interface named after `:` keep the colours of the
+  grammar, since the check does not note them as names (2546). Not published to the Marketplace or Open VSX: that comes with the
   preview. A panic of the checker is caught and shown as one error, but no program is known that makes one, so
   that way is not tested.
 - **Of the hundred-and-fourteenth slice**: the offset of the system's time zone is read again at each call
