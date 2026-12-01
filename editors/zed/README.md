@@ -49,6 +49,12 @@ It is not in Zed's registry yet. It is installed from this folder, as a dev exte
   `languages/sg/runnables.scm` and the tasks of `languages/sg/tasks.json`, which run the `sg` of
   the `PATH`. With `"code_lens": "on"` in Zed's settings, the counts of the places of each name
   show above its declaration too, as in VS Code; clicking one does nothing in Zed yet.
+- **Calls and implementations**: `call hierarchy: show incoming calls` and
+  `call hierarchy: show outgoing calls` on the name of a function, a method or a function of C list
+  who calls it, by the function, method or test each call is in, and what it calls;
+  `editor: go to implementation` goes from an interface of the language after `:` to the types that
+  say it, and from a method it asks for (`equals`, `format`, ...) to those types' methods. Not looked
+  at in a window yet.
 
 What it does not give: an icon for `.sg` files (see below), snippets, and debugging set up for
 you (see below).

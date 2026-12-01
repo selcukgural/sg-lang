@@ -786,7 +786,8 @@ shows the type of a `var` right after the word, of every one whose type a progra
 the repository write in place of `var` and still check (2547), and finds the declarations of every program
 checked by their letters in order (2550); and goes to the declaration of a name as to its definition, which in
 SG is one place (2522). The tenth runs the program and each of its tests from a lens above it, `sg test --only`
-running the tests of one name, and counts the places of each declaration above it (2552-2557, 2562, 2563).
+running the tests of one name, and counts the places of each declaration above it (2552-2557, 2562, 2563); then it shows the calls into a
+function and out of it, and goes from an interface of the language to the types that say it (2558-2560).
 The mended documents follow; `embed`, `Memory.offsetOf` and `(a..b).reversed()` stay (2436 withdrawn).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night, and the time clang

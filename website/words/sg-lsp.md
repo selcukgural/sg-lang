@@ -1,7 +1,7 @@
 ---
 name: sg lsp
 kind: command
-summary: The language server an editor starts: the mistakes of a program as you type, fixes applied with one click, what the name under the cursor is and where it is declared, the places it is used and renaming it, what may be written at the cursor, the parameters of the call it is in, the names coloured by what they mean, the parts of a file that fold, the types of variables, the names of every program, lenses that run the program and its tests and count the places of names, the outline of a file, and the file laid out as sg fmt lays it out.
+summary: The language server an editor starts: the mistakes of a program as you type, fixes applied with one click, what the name under the cursor is and where it is declared, the places it is used and renaming it, what may be written at the cursor, the parameters of the call it is in, the names coloured by what they mean, the parts of a file that fold, the types of variables, the names of every program, lenses that run the program and its tests and count the places of names, the calls into a function and out of it, the types that say an interface, the outline of a file, and the file laid out as sg fmt lays it out.
 see: sg, sg help, sg fmt, sg emit-c, sg test, use
 learn: ../docs/learn/book/14-building.md#the-editor
 ---
@@ -186,6 +186,24 @@ for VS Code runs the program in a terminal of the editor, in a workspace it trus
 editor that says it fetches the lenses again (`workspace/codeLens/refresh`) is told to after each check, since a
 change of another file moves the counts; its answer needs nothing more.
 
+The editor can ask for the calls of a function, a method or a function of C, from its name where it is declared
+or written (`textDocument/prepareCallHierarchy`): the server gives it as an item, a method named with its type
+(`Point.twice`), with its signature, the range of the whole declaration and that of its name. Asked for the
+calls into an item (`callHierarchy/incomingCalls`), it gives each function, method or test that writes the name
+in its body, once, with the places it writes it; a name taken as a `Func` counts as a call, and a place outside
+every body, as the value of a `static`, is given under the declaration it is in. Asked for the calls out of one
+(`callHierarchy/outgoingCalls`), it gives the functions and methods the body writes the names of, in the
+program, its packages and the language's own module, in the order of their first calls; what no file declares,
+as `print`, is left out. An item is found again by the place of its name, and the places are those of the text
+the editor has now.
+
+The editor can ask where the name under the cursor is made real (`textDocument/implementation`). From an
+interface of the language after `:` in the head of a type (`struct Point : Equatable`), the server goes to the
+structs and enums of the program and its packages that say it. From a method an interface asks for (`format`,
+`equals`, `hash`, `compare`, `clone`, `dispose`, `close`), of a type that says that interface, or one the
+language makes for it, it goes to the methods of that name of those types, or to the type where the language
+makes the method. From anything else, nowhere.
+
 The editor can ask for a file to be laid out, the whole of it or the lines picked, and the server answers with
 what `sg fmt` would write, with the settings of the `sg.format` above the file: an edit for each run of lines
 that changes, whole lines, and none for a line that stays, so the cursor and what the editor marks on the other
@@ -208,8 +226,8 @@ name is, where it is defined and declared (the same place) and where its type is
 renames it, telling first what is renamed; that it offers what may be written at the cursor, asked again
 after a `.`, with each item whole; that it shows the parameters of a call, asked after `(` and `,` and again
 after `)`; that it colours the names of a whole file, with the kinds and what may be said of them, in that order;
-that it tells the parts that fold; that it shows the types of variables; that it gives lenses, whole; and that
-it finds the names of every program. A
+that it tells the parts that fold; that it shows the types of variables; that it gives lenses, whole; that it shows the calls
+into a function and out of it; that it goes to the implementation; and that it finds the names of every program. A
 header line takes at most 8 KB and a message at most 64 MB; a `Content-Length` past that, or one too long for a
 number, is told as a message too large. The exit code is 0 when the editor asked to
 `shutdown` and then to `exit`, and 1 when the input ends before that or a message cannot be read, which is
@@ -283,7 +301,7 @@ $ cd talk
 $ sh frame.sh session.txt | sg lsp > replies.txt; echo $?
 0
 $ grep -o '"capabilities":.*},"serverInfo"' replies.txt | sed 's/,"serverInfo"$//'
-"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1,"save":true},"codeActionProvider":{"codeActionKinds":["quickfix"],"resolveProvider":true},"documentFormattingProvider":true,"documentRangeFormattingProvider":true,"hoverProvider":true,"definitionProvider":true,"declarationProvider":true,"typeDefinitionProvider":true,"documentSymbolProvider":true,"referencesProvider":true,"documentHighlightProvider":true,"renameProvider":{"prepareProvider":true},"completionProvider":{"triggerCharacters":["."],"resolveProvider":false},"signatureHelpProvider":{"triggerCharacters":["(",","],"retriggerCharacters":[")"]},"semanticTokensProvider":{"legend":{"tokenTypes":["namespace","type","struct","enum","enumMember","property","function","method","parameter","variable"],"tokenModifiers":["declaration","readonly","static","defaultLibrary"]},"full":true,"range":false},"foldingRangeProvider":true,"inlayHintProvider":true,"codeLensProvider":{"resolveProvider":false},"workspaceSymbolProvider":true}
+"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1,"save":true},"codeActionProvider":{"codeActionKinds":["quickfix"],"resolveProvider":true},"documentFormattingProvider":true,"documentRangeFormattingProvider":true,"hoverProvider":true,"definitionProvider":true,"declarationProvider":true,"implementationProvider":true,"callHierarchyProvider":true,"typeDefinitionProvider":true,"documentSymbolProvider":true,"referencesProvider":true,"documentHighlightProvider":true,"renameProvider":{"prepareProvider":true},"completionProvider":{"triggerCharacters":["."],"resolveProvider":false},"signatureHelpProvider":{"triggerCharacters":["(",","],"retriggerCharacters":[")"]},"semanticTokensProvider":{"legend":{"tokenTypes":["namespace","type","struct","enum","enumMember","property","function","method","parameter","variable"],"tokenModifiers":["declaration","readonly","static","defaultLibrary"]},"full":true,"range":false},"foldingRangeProvider":true,"inlayHintProvider":true,"codeLensProvider":{"resolveProvider":false},"workspaceSymbolProvider":true}
 $ tr -d '\r' < replies.txt | sed 's/Content-Length: [0-9]*$//' | grep . | grep -v '"id":1,'
 {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///home/ada/seats/main.sg","diagnostics":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"severity":1,"source":"sg","message":"expected `int`, found `long`\nhint: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build"}]}}
 {"jsonrpc":"2.0","id":2,"result":[{"title":"sg: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build","kind":"quickfix","diagnostics":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"severity":1,"source":"sg","message":"expected `int`, found `long`\nhint: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build"}],"isPreferred":true,"edit":{"changes":{"file:///home/ada/seats/main.sg":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"newText":"(int)seats"}]}}}]}
@@ -519,10 +537,38 @@ file, `▶ Run all tests` and `▶ Run test`, its name given as the test command
 is not in a folder with a `main.sg`, so it is a program of its own: the program is the file, and the folder it is
 run from is the one it is in.
 
+### The calls of a function
+
+```text title="talk/calls.txt"
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg","languageId":"sg","version":1,"text":"int half(int value) {\n    return value / 2\n}\n\nvoid main() {\n    print(half(120))\n}\n\ntest \"half of an even number\" {\n    assert(half(8) == 4)\n}\n"}}}
+
+{"jsonrpc":"2.0","id":2,"method":"textDocument/prepareCallHierarchy","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"},"position":{"line":5,"character":11}}}
+{"jsonrpc":"2.0","id":3,"method":"callHierarchy/incomingCalls","params":{"item":{"name":"half","kind":12,"detail":"int half(int value)","uri":"file:///home/ada/seats/main.sg","range":{"start":{"line":0,"character":0},"end":{"line":2,"character":1}},"selectionRange":{"start":{"line":0,"character":4},"end":{"line":0,"character":8}}}}}
+{"jsonrpc":"2.0","id":4,"method":"callHierarchy/outgoingCalls","params":{"item":{"name":"main","kind":12,"detail":"void main()","uri":"file:///home/ada/seats/main.sg","range":{"start":{"line":4,"character":0},"end":{"line":6,"character":1}},"selectionRange":{"start":{"line":4,"character":5},"end":{"line":4,"character":9}}}}}
+
+{"jsonrpc":"2.0","id":5,"method":"shutdown"}
+{"jsonrpc":"2.0","method":"exit"}
+```
+
+```text
+$ cd talk
+$ sh frame.sh calls.txt | sg lsp | tr -d '\r' | sed 's/Content-Length: [0-9]*$//' | grep . | grep -v '"id":1,' | grep -v publishDiagnostics
+{"jsonrpc":"2.0","id":2,"result":[{"name":"half","kind":12,"detail":"int half(int value)","uri":"file:///home/ada/seats/main.sg","range":{"start":{"line":0,"character":0},"end":{"line":2,"character":1}},"selectionRange":{"start":{"line":0,"character":4},"end":{"line":0,"character":8}}}]}
+{"jsonrpc":"2.0","id":3,"result":[{"from":{"name":"main","kind":12,"detail":"void main()","uri":"file:///home/ada/seats/main.sg","range":{"start":{"line":4,"character":0},"end":{"line":6,"character":1}},"selectionRange":{"start":{"line":4,"character":5},"end":{"line":4,"character":9}}},"fromRanges":[{"start":{"line":5,"character":10},"end":{"line":5,"character":14}}]},{"from":{"name":"test \"half of an even number\"","kind":12,"detail":"test","uri":"file:///home/ada/seats/main.sg","range":{"start":{"line":8,"character":0},"end":{"line":10,"character":1}},"selectionRange":{"start":{"line":8,"character":5},"end":{"line":8,"character":29}}},"fromRanges":[{"start":{"line":9,"character":11},"end":{"line":9,"character":15}}]}]}
+{"jsonrpc":"2.0","id":4,"result":[{"to":{"name":"half","kind":12,"detail":"int half(int value)","uri":"file:///home/ada/seats/main.sg","range":{"start":{"line":0,"character":0},"end":{"line":2,"character":1}},"selectionRange":{"start":{"line":0,"character":4},"end":{"line":0,"character":8}}},"fromRanges":[{"start":{"line":5,"character":10},"end":{"line":5,"character":14}}]}]}
+{"jsonrpc":"2.0","id":5,"result":null}
+```
+
+The cursor on `half` where `main` calls it gives the item of `half`: its signature, the range of the whole
+function and that of its name. The editor sends the item back to ask who calls it: `main` and the test, each with
+the place of the call in it, the test named as it is written. Asked what `main` calls, the server gives `half`
+once, with the place of the call; `print`, which no file declares, is not given.
+
 ### What it does not serve
 
 ```text title="talk/ask.txt"
-{"jsonrpc":"2.0","id":1,"method":"textDocument/prepareCallHierarchy","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"},"position":{"line":0,"character":4}}}
+{"jsonrpc":"2.0","id":1,"method":"textDocument/prepareTypeHierarchy","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"},"position":{"line":0,"character":4}}}
 {"jsonrpc":"2.0","id":2,"method":"textDocument/documentLink","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"}}}
 {"jsonrpc":"2.0","method":"$/setTrace","params":{"value":"off"}}
 this is not JSON
@@ -533,7 +579,7 @@ this is not JSON
 ```text
 $ cd talk
 $ sh frame.sh ask.txt | sg lsp | tr -d '\r' | sed 's/Content-Length: [0-9]*$//' | grep .
-{"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"`textDocument/prepareCallHierarchy` is not served"}}
+{"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"`textDocument/prepareTypeHierarchy` is not served"}}
 {"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"`textDocument/documentLink` is not served"}}
 {"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"the message is not JSON"}}
 {"jsonrpc":"2.0","id":3,"result":null}
