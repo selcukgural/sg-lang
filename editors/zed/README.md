@@ -137,9 +137,8 @@ the program where it panics (`interpreter/src/debug/sg_lldb.py`). `debugger: sta
 configuration; its `build` runs first. Tried in Zed 1.31 on macOS: the program stops on the line, the
 Variables show a list as `len=2 cap=4` with its items and a struct as `{x:1, y:2}`, and it runs to its
 end. What the debugger shows is the C's: a function is named `f_main`, a variable `v_total_1`, and
-the runtime's own variables of a thread (`sg_stack_mark`) stand among those of `main`; a line whose C
-computes a value in a block of its own, such as a `print` of a sum, may be stopped on twice. The
-README of the extension for VS Code tells more of the debuggers.
+the runtime's own variables of a thread (`sg_stack_mark`) stand among those of `main`. The README of
+the extension for VS Code tells more of the debuggers.
 
 ## Working on it
 

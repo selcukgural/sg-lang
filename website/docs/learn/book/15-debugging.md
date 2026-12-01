@@ -92,7 +92,7 @@ The debugger shows the names of the C, which keep the names of SG inside them:
 | a variable `total` | `v_total_1` | a number after it, since two blocks may each have a `total` |
 | a field `x` | `m_x` | `print v_p.m_x` |
 | a variant `Shape.Label` | `T_Shape_Label` | what the `tag` of an enum holds, in a debug build |
-| what a statement computes on the way | `sg_t2`, `sg_t3` | the place in a list a `for` is at, for one |
+| what a statement computes on the way | `sg_t2`, `sg_t3` | the place in a list a `for` is at, for one; a build compiled by clang (on macOS, or with `CC=clang`) does not show them |
 
 They are not given the names of SG themselves, since those would meet the names of C and of its headers (a
 variable `errno`, `stdout` or `int`). A `List<int>` is a struct of C with `ptr`, `len` and `cap`: `print
@@ -216,7 +216,7 @@ sg_t15 = {x = 0, y = 0}
 | `v_spot_7 = {x = 1, y = 2}` | A `T?` that holds a value is shown as the value; a struct, with its fields by the names SG gives them |
 | `v_shape_8 = Label = {text = ...}` | An enum: the variant it is, and what that variant carries |
 | `v_odd_9 = Error("odd")` | A `Result`: `Ok(...)` or `Error(...)` |
-| `sg_t10`, `sg_t16`, `sg_t15` | What the lines below compute on the way, before they have a value: they show what their memory happens to hold |
+| `sg_t10`, `sg_t16`, `sg_t15` | What the lines below compute on the way, before they have a value: they show what their memory happens to hold. A build compiled by clang leaves them out |
 
 `sg-locals` lists the parameters and the variables without those last three:
 
@@ -403,9 +403,7 @@ formatters loaded. In VS Code the debugger is CodeLLDB, lldb-dap or the C/C++ ex
 `.vscode/tasks.json` and `.vscode/launch.json`; Zed carries CodeLLDB, set up in `.zed/debug.json`. The README of
 each extension, in [`editors/vscode`](https://github.com/sg-language/sg-lang/tree/main/editors/vscode) and
 [`editors/zed`](https://github.com/sg-language/sg-lang/tree/main/editors/zed), gives the configuration to copy.
-The Variables of the editor show a value as the formatters do, under the names of the C, as above. A line whose C
-computes a value in a block of its own, such as a `print` of a sum, may be stopped on twice before the next line:
-lldb sets the breakpoint once in each block.
+The Variables of the editor show a value as the formatters do, under the names of the C, as above.
 
 ## An optimised build
 

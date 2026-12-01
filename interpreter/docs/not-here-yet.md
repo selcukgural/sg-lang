@@ -182,10 +182,9 @@
 - **Of debugging in an editor (2571, 2573)**: a type of debugging of `sg`'s own in VS Code, which would build the
   program and hand it to the debugger that is installed, with a lens "Debug" beside "Run", and a locator in Zed; until
   then a configuration is written by hand. The tests of the extension in a real VS Code (`npm run test:editor`) are not
-  run in CI. A line whose C computes a value in a block of its own (a `print` of a sum) is a breakpoint at two places
-  in lldb, one for each block, so it is stopped on twice; the drops at the end of a block carry the line of its last
-  statement, since a block of the parser keeps no place for its closing brace. CodeLLDB lists the runtime's variables
-  of a thread (`sg_stack_mark`) among those of `main`.
+  run in CI. The drops at the end of a block carry the line of its last statement, since a block of the parser keeps
+  no place for its closing brace (2577). CodeLLDB lists the runtime's variables of a thread (`sg_stack_mark`) among
+  those of `main`.
 - **Of the debugger (1943-1949, 2487-2495)**: the names of SG in place of those of the C: of variables (`total` for
   `v_total_1`; how is left open, 2491), and of a function where a breakpoint is set by its name (`break f_pick`)
   and in the line gdb writes when it stops; the formatters of `src/debug` loaded without a line typed by hand,
