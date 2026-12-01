@@ -1855,7 +1855,12 @@ impl<'a> Parser<'a> {
                             .hint(format!("`{name_text}()`"))
                             .fix(ty.span, ""));
                     }
-                    let (name, span) = self.ident("a parameter name")?;
+                    // The language server asks what type may be written at `HOLE` (choice 2527),
+                    // and the name is not written yet.
+                    let (name, span) = match ty.name == crate::check::HOLE && matches!(self.peek(), Tok::Comma | Tok::RParen) {
+                        true => (format!("{}Name", crate::check::HOLE), Span::new(ty.span.end, ty.span.end)),
+                        false => self.ident("a parameter name")?,
+                    };
                     self.declares(span, Named::Parameter);
                     let default = match *self.peek() == Tok::Assign {
                         true => Some(self.param_default(&name_text, &name, span, &ty)?),
@@ -2438,6 +2443,10 @@ impl<'a> Parser<'a> {
                 } else if tail_ok(self) {
                     return Ok(Err(expr));
                 } else if is_statement(&expr) {
+                    StmtKind::Expr(expr)
+                } else if self.src[expr.span.start..expr.span.end].contains(crate::check::HOLE) {
+                    // The language server asks what may be written at `p.` (choice 2527): the
+                    // checker reads what is in front, and tells that the value is not used.
                     StmtKind::Expr(expr)
                 } else if let ExprKind::Cond { cond, .. } = &expr.kind {
                     let text = &self.src[cond.span.start..cond.span.end];

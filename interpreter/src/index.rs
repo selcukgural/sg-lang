@@ -79,6 +79,8 @@ pub struct Symbol {
     /// Its name is C's, and C calls it or is called by it: a function or a variable of an
     /// `extern` block, a type of C written there, a function written with `export`.
     pub c_name: bool,
+    /// A method that takes no `this`: it is called on its type, `Point.create(1, 2)`.
+    pub is_static: bool,
 }
 
 /// What a name means.
@@ -113,6 +115,8 @@ pub struct FileIndex {
     pub outline: Vec<usize>,
     /// Whose code the file is.
     pub origin: Origin,
+    /// The module the file is of: empty for the root.
+    pub module: String,
 }
 
 #[derive(Default)]
@@ -122,6 +126,11 @@ pub struct Index {
     pub symbols: Vec<Symbol>,
     /// The types, functions, consts, statics and aliases, by full name.
     pub globals: HashMap<String, usize>,
+    /// The variables and parameters seen where `check::HOLE` is read as a name (choice 2527),
+    /// the innermost first.
+    pub hole_scope: Option<Vec<(String, Ty)>>,
+    /// The consts and statics of the blocks seen there, the innermost first.
+    pub hole_globals: Vec<usize>,
 }
 
 /// The `//` lines right above the line a declaration starts on, with no empty line between
@@ -214,7 +223,7 @@ impl<'a> Builder<'a> {
         };
         let id = self.index.symbols.len();
         self.declared.insert(name_span.start);
-        self.index.symbols.push(Symbol { kind, name: name.to_string(), full: full.to_string(), container, file, name_span: span, range, shown: plain(shown), ty, doc, public, origin: self.origin(file), c_name: false });
+        self.index.symbols.push(Symbol { kind, name: name.to_string(), full: full.to_string(), container, file, name_span: span, range, shown: plain(shown), ty, doc, public, origin: self.origin(file), c_name: false, is_static: false });
         self.index.files[file].refs.push(Ref { span, target: Target::Symbol(id), declares: true });
         Some(id)
     }
@@ -243,6 +252,7 @@ impl<'a> Builder<'a> {
         };
         let Some(id) = self.symbol(kind, &full, name, func.name_span, owner.map(|(_, id)| id), shown, ret, func.public) else { return };
         self.index.symbols[id].c_name = func.foreign.is_some() || func.export;
+        self.index.symbols[id].is_static = owner.is_some() && self.decls.signature(owner.map(|(owner, _)| owner), name).is_some_and(|signature| signature.this.is_none());
         match owner {
             Some((owner, _)) => {
                 self.members.insert((owner.to_string(), name.to_string()), id);
@@ -403,6 +413,8 @@ impl<'a> Builder<'a> {
 
     fn noted(&mut self, prog: &Program) {
         let recorded = self.decls.recorded();
+        self.index.hole_scope = recorded.scope;
+        let scope_globals = recorded.scope_globals;
         // The parameters and the variables, each once: a body read twice declares them twice.
         for (span, name, ty) in recorded.locals {
             if self.locals.contains_key(&span.start) {
@@ -413,7 +425,7 @@ impl<'a> Builder<'a> {
             if name == "this" {
                 let (file, at) = self.in_file(span);
                 let id = self.index.symbols.len();
-                self.index.symbols.push(Symbol { kind: SymbolKind::Parameter, name, full: "this".to_string(), container: None, file, name_span: at, range: at, shown: plain(format!("{ty} this")), ty: Some(ty), doc: String::new(), public: false, origin: self.origin(file), c_name: false });
+                self.index.symbols.push(Symbol { kind: SymbolKind::Parameter, name, full: "this".to_string(), container: None, file, name_span: at, range: at, shown: plain(format!("{ty} this")), ty: Some(ty), doc: String::new(), public: false, origin: self.origin(file), c_name: false, is_static: false });
                 self.locals.insert(span.start, id);
                 continue;
             }
@@ -466,6 +478,7 @@ impl<'a> Builder<'a> {
             let (file, span) = self.in_file(span);
             self.index.files[file].refs.push(Ref { span, target, declares: false });
         }
+        self.index.hole_globals = scope_globals.iter().filter_map(|full| self.index.globals.get(full).copied()).collect();
         // The modules the `use` lines name.
         for file in &prog.files {
             for (module, span) in &file.uses {
@@ -516,6 +529,15 @@ impl Index {
         let mut builder = Builder { sources, decls, cache, extents: &prog.extents, index, members: HashMap::new(), locals: HashMap::new(), params: HashSet::new(), declared: HashSet::new() };
         for file in 0..sources.files.len() {
             builder.index.files[file].origin = builder.origin(file);
+        }
+        for scope in &prog.files {
+            let file = builder.file_of(scope.start);
+            builder.index.files[file].module = scope.module.clone();
+        }
+        for file in &mut builder.index.files {
+            if file.origin == Origin::Std && file.module.is_empty() {
+                file.module = crate::source::STD_MODULE.to_string();
+            }
         }
         builder.declarations(prog);
         builder.noted(prog);

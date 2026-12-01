@@ -25,6 +25,13 @@ fn names() -> impl Iterator<Item = Name<'static>> {
     })
 }
 
+/// A word of the language a program writes, as the index of the pages gives it: a keyword, a
+/// type, a type of the library or a value (`true`), with its kind, what it is in a line, and where
+/// its page is. What the language server offers where a name may be written (choice 2529).
+pub fn words() -> impl Iterator<Item = (&'static str, &'static str, &'static str, &'static str)> {
+    names().filter(|name| matches!(name.kind, "keyword" | "type" | "library type" | "value")).map(|name| (name.name, name.kind, name.summary, name.address))
+}
+
 /// A member of a type of the language's own, as a row of a table of its page of the library
 /// gives it (choice 2480): what the language server shows over a call of it.
 pub struct Member {

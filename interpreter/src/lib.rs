@@ -4,6 +4,7 @@
 
 pub mod ast;
 pub mod cc;
+pub mod complete;
 pub mod check;
 pub mod static_reads;
 pub mod diag;

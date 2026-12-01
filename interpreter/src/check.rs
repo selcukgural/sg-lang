@@ -27,7 +27,12 @@ const INTERFACES_NOT_YET: &[&str] = &["Iterator"];
 
 const INTERFACES: &[&str] = &["Copyable", "Clonable", "Formattable", "Equatable", "Hashable", "Comparable", "Disposable", "Closable"];
 
-const BUILTINS: &[&str] = &["print", "printError", "assert", "panic", "exit", "same", "swap", "Ok", "Error", "embed"];
+pub const BUILTINS: &[&str] = &["print", "printError", "assert", "panic", "exit", "same", "swap", "Ok", "Error", "embed"];
+
+/// The name the language server writes where the cursor is when it is asked what may be written
+/// there (choice 2527): the text is checked with it, and the checker notes what it sees at it.
+/// No program writes it.
+pub const HOLE: &str = "sgCompletionHere_7f3a";
 
 /// Types the language itself defines, which the checker, the interpreter and the C back end
 /// know by these names. Only those of `RESERVED_TYPES` keep them: for the others a type of the
@@ -165,6 +170,15 @@ pub struct Recorder {
     pub locals: Vec<(Span, String, Ty)>,
     /// The type of each expression.
     pub types: Vec<(Span, Ty)>,
+    /// Where `HOLE` is written, when the text was given with it (choice 2527).
+    pub hole: Option<usize>,
+    /// The variables and parameters seen where `HOLE` is read as a name, the innermost first,
+    /// each name once.
+    pub scope: Option<Vec<(String, Ty)>>,
+    /// The consts and statics of the blocks seen there, by their full names, the innermost first.
+    pub scope_globals: Vec<String>,
+    /// The parts holding `HOLE` read ahead of what they are in, by where they are written.
+    pub pre_read: HashSet<(usize, usize)>,
 }
 
 /// What a name written in a program means.
@@ -198,6 +212,11 @@ impl Names {
         if let Some(record) = &self.record {
             record.borrow_mut().types.push((span, ty.clone()));
         }
+    }
+
+    /// Where `HOLE` is written, when the language server asked what may be written there.
+    fn hole(&self) -> Option<usize> {
+        self.record.as_ref().and_then(|record| record.borrow().hole)
     }
 }
 
@@ -462,7 +481,7 @@ fn exposes(what: &str, span: Span, ty: &Ty, names: &Names) -> Res<()> {
 /// The name the pages of the library give the type of a value, for its members of the
 /// language's own (choice 2480): `List` for every `List<T>`, `number` for every number, `T[N]`
 /// for an array; through what lends, holds or may be `null`. A struct or an enum by its name.
-fn language_type(ty: &Ty) -> Option<String> {
+pub fn language_type(ty: &Ty) -> Option<String> {
     let name = match ty {
         Ty::Read(inner) | Ty::Ref(inner) | Ty::Ptr(inner) | Ty::Nullable(inner) => return language_type(inner),
         Ty::Int(_) | Ty::Float(_) => "number",
@@ -1082,6 +1101,13 @@ fn func_sig(func: &Func, names: &Names, owner: Option<&str>) -> Res<FuncSig> {
             None => match borrowed.iter().find(|source| source.param == *name) {
                 Some(source) => source.clone(),
                 None => {
+                    // Asked what may be written at `HOLE` here (choice 2527): what lends. The
+                    // declaration is kept, for the rest of the program to be read with it.
+                    if let Some(record) = names.record.as_ref().filter(|_| name == HOLE) {
+                        let lending = borrowed.iter().filter(|source| source.param != "this").filter_map(|source| param_names.iter().position(|param| *param == source.param).map(|at| (source.param.clone(), params[at].clone())));
+                        record.borrow_mut().scope = Some(lending.collect());
+                        continue;
+                    }
                     let diag = Diag::error(span, format!("`{name}` is not a borrowed parameter of `{}`", func.name));
                     let by_value = param_names.contains(name) || (name == "this" && func.this == Some(This::Value));
                     return Err(match by_value {
@@ -1141,6 +1167,17 @@ impl Decls {
     /// to be noted.
     pub fn recorded(&self) -> Recorder {
         self.names.record.as_ref().map(|record| record.take()).unwrap_or_default()
+    }
+
+    /// The full name of the type, function, const, static or variable of C that `written`, a name
+    /// without a module, stands for in the file at `at`, as the checker finds it.
+    pub fn sees(&self, written: &str, at: usize) -> Option<String> {
+        self.names.full(written, Span::new(at, at)).ok().flatten()
+    }
+
+    /// The modules of the program besides the root.
+    pub fn modules(&self) -> impl Iterator<Item = &str> {
+        self.names.modules.iter().map(String::as_str)
     }
 
     /// The fields of a struct, each with its type.
@@ -1240,7 +1277,7 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
     RAW.with(|found| found.borrow_mut().clear());
     CFUNCS.with(|found| found.borrow_mut().clear());
     WINDOWS.with(|found| found.borrow_mut().clear());
-    let mut names = Names { files: prog.files.clone(), record: record.then(Default::default), ..Names::default() };
+    let mut names = Names { files: prog.files.clone(), record: record.then(|| std::cell::RefCell::new(Recorder { hole: src.find(HOLE), ..Recorder::default() })), ..Names::default() };
     names.modules = prog.files.iter().filter(|file| !file.module.is_empty()).map(|file| file.module.clone()).collect();
     for file in &prog.files {
         for (module, span) in &file.uses {
@@ -6082,6 +6119,7 @@ impl<'a> Checker<'a> {
     }
 
     fn find(&mut self, name: &str) -> Option<&mut Var> {
+        self.at_hole(name);
         self.scopes.iter_mut().rev().find_map(|scope| scope.vars.iter_mut().rev().find(|var| var.name == name))
     }
 
@@ -6095,7 +6133,40 @@ impl<'a> Checker<'a> {
         Ok(self.find(name).expect("just found"))
     }
 
+    /// Notes the variables seen here when `name` is `HOLE` (choice 2527).
+    fn at_hole(&self, name: &str) {
+        let Some(record) = self.names.record.as_ref().filter(|_| name.ends_with(HOLE) && short_name(name) == HOLE) else { return };
+        let mut seen: HashSet<&str> = HashSet::new();
+        let mut scope = Vec::new();
+        for var in self.scopes.iter().rev().flat_map(|scope| scope.vars.iter().rev()) {
+            if var.name != HOLE && seen.insert(&var.name) {
+                scope.push((var.name.clone(), var.declared.clone()));
+            }
+        }
+        let globals = self.scopes.iter().rev().flat_map(|scope| scope.consts.iter().rev().chain(scope.statics.iter().rev())).map(|(_, full)| full.clone()).collect();
+        let mut record = record.borrow_mut();
+        record.scope = Some(scope);
+        record.scope_globals = globals;
+    }
+
+    /// Asked what may be written at `HOLE` (choice 2527) in an argument of a call: the argument
+    /// is read first, on a copy, since a call cut short where it is being written has too few
+    /// arguments, and is refused before they are read.
+    fn hole_in(&mut self, args: &[Expr]) {
+        let Some(hole) = self.names.hole() else { return };
+        if let Some(arg) = args.iter().find(|arg| arg.span.start <= hole && hole <= arg.span.end) {
+            // Each part once: a part in a part is read again with the one around it.
+            let first = self.names.record.as_ref().is_some_and(|record| record.borrow_mut().pre_read.insert((arg.span.start, arg.span.end)));
+            if !first {
+                return;
+            }
+            let mut copy = arg.clone();
+            let _ = self.expr(&mut copy, None);
+        }
+    }
+
     fn unknown_var(&mut self, name: &str, span: Span) -> Diag {
+        self.at_hole(name);
         let has_this = self.find("this").is_some();
         if name == "this" {
             return Diag::error(span, "there is no `this` here")
@@ -6732,6 +6803,7 @@ impl<'a> Checker<'a> {
     }
 
     fn var_named(&self, name: &str) -> Option<&Var> {
+        self.at_hole(name);
         self.scopes.iter().rev().find_map(|scope| scope.vars.iter().rev().find(|var| var.name == name))
     }
 
@@ -7805,7 +7877,25 @@ impl<'a> Checker<'a> {
             self.narrow(name);
         }
         self.declare_binds(binds)?;
+        let hole = self.names.hole();
         for index in 0..block.len() {
+            // Asked what may be written at `HOLE` (choice 2527), a line before it that is wrong
+            // is passed over, so that what is seen there is still found. A const or a static
+            // whose only use was where `HOLE` is now is not refused as never used.
+            if hole.is_some_and(|hole| block[index].span.end < hole) {
+                let depth = self.scopes.len();
+                if self.stmt(&mut block[index]).is_err() {
+                    self.scopes.truncate(depth.max(1));
+                    // A variable whose type is written is seen after its line all the same.
+                    if let StmtKind::Let { ty: Some(written), name, name_span, .. } = &block[index].kind {
+                        let declared = self.scopes.last().is_some_and(|scope| scope.vars.iter().any(|var| var.name == *name));
+                        if let (false, Ok(ty)) = (declared, resolve_type(written, self.names, false)) {
+                            let _ = self.declare(name, ty, *name_span);
+                        }
+                    }
+                }
+                continue;
+            }
             self.used_later(block, index)?;
             self.stmt(&mut block[index])?;
             // A line after one that always leaves is never run: an error, as an arm of a
@@ -9125,6 +9215,11 @@ impl<'a> Checker<'a> {
                 }
             }
             _ => {
+                // Asked what may be written at `HOLE` in it (`p.` being written, choice 2527):
+                // what is in front is read first, for its type to be seen.
+                if self.names.hole().is_some_and(|hole| span.start <= hole && hole <= span.end) {
+                    let _ = self.expr(expr, None);
+                }
                 return Err(Diag::error(span, "the value of this expression is not used")
                     .hint("only a call, an assignment or a declaration can be a statement"));
             }
@@ -10023,6 +10118,10 @@ impl<'a> Checker<'a> {
                     Some(base) => base,
                     None => (self.expr(recv, None)?, true),
                 };
+                // What `HOLE` is written after (choice 2527): `xs[1].` is a place, read here.
+                if self.names.record.is_some() && name == HOLE {
+                    self.names.note_type(recv.span, &ty);
+                }
                 // Field access looks through pointers and borrows on its own.
                 let struct_name = loop {
                     ty = match ty {
@@ -10667,6 +10766,18 @@ impl<'a> Checker<'a> {
 
     /// Checks an expression whose value is used. A variable of a non-copyable type is moved.
     fn expr(&mut self, expr: &mut Expr, expected: Option<&Ty>) -> Res<Ty> {
+        // Asked what may be written at `HOLE` (choice 2527) in a part of a value being written,
+        // which may be refused before its parts are read: too few items, a field left out.
+        if self.names.hole().is_some_and(|hole| expr.span.start <= hole && hole <= expr.span.end) {
+            let parts: Vec<Expr> = match &expr.kind {
+                ExprKind::StructLit { fields, .. } | ExprKind::With { fields, .. } => fields.iter().map(|field| field.value.clone()).collect(),
+                ExprKind::Variant { args, .. } => args.clone(),
+                ExprKind::Array { args, items, .. } => args.iter().chain(items.iter().flatten()).cloned().collect(),
+                ExprKind::Collection { args, items, .. } => args.iter().chain(items.iter().flatten().flat_map(|item| &item.values)).cloned().collect(),
+                _ => Vec::new(),
+            };
+            self.hole_in(&parts);
+        }
         let mark = self.borrows.touched.len();
         let ty = self.expr_untyped(expr, expected)?;
         expr.ty = ty.clone();
@@ -11529,6 +11640,7 @@ impl<'a> Checker<'a> {
                 Ok(ty.clone())
             }
             ExprKind::Call { name, name_span, args, callee } => {
+                self.hole_in(args);
                 let ty = self.call(name, *name_span, args, callee, span)?;
                 // A function of the type the code is in, called by its name alone.
                 if let Callee::Static { owner, name } = &*callee {
@@ -11537,6 +11649,20 @@ impl<'a> Checker<'a> {
                 Ok(ty)
             }
             ExprKind::Method { recv, name, name_span, args, callee } => {
+                self.hole_in(args);
+                // What `HOLE` is called on (choice 2527) is read first, on a copy, for its type
+                // to be noted: the call itself is refused before it is read, in some ways.
+                if self.names.record.is_some() && name == HOLE {
+                    // A place is looked at, not read: `item.key` of a borrowed entry moves nothing.
+                    let mut copy = (**recv).clone();
+                    let ty = match copy.is_place() {
+                        true => self.place_unchecked(&mut copy).ok().flatten().map(|(ty, _)| ty),
+                        false => self.expr(&mut copy, None).ok(),
+                    };
+                    if let Some(ty) = ty {
+                        self.names.note_type(recv.span, &ty);
+                    }
+                }
                 let ty = self.method(recv, name, *name_span, args, callee, span)?;
                 match &*callee {
                     Callee::Method { owner, .. } | Callee::Static { owner, .. } => self.names.note(*name_span, || Meant::Member { owner: owner.clone(), name: name.clone() }),
@@ -13273,6 +13399,13 @@ impl<'a> Checker<'a> {
                 .note("a task is waited for with `Task.whenAny`, and a time limit is a token: `select (read token) { ... cancelled => ... }`")
         };
         if !matches!(&call.kind, ExprKind::Method { name, .. } if matches!(name.as_str(), "receive" | "send" | "receiveAsync" | "sendAsync")) {
+            // `jobs.` being written (choice 2527): the type of what is in front is noted.
+            if let ExprKind::Method { name, .. } = &call.kind {
+                if self.names.record.is_some() && name == HOLE {
+                    let mut copy = call.clone();
+                    let _ = self.expr(&mut copy, None);
+                }
+            }
             return Err(not_channel(call.span));
         }
         if let ExprKind::Method { name, name_span, .. } = &call.kind {
@@ -14249,6 +14382,7 @@ impl<'a> Checker<'a> {
             _ => {
                 let sigs = self.sigs;
                 let Some(sig) = sigs.get(name) else {
+                    self.at_hole(name);
                     let diag = Diag::error(name_span, format!("there is no function named `{name}`"));
                     if self.static_named(name, name_span).ok().flatten().is_some() {
                         return Err(diag.note(format!("`{name}` is a static, which a call does not read")).hint(format!("copy the function it holds to a local first: `var f = {name}`, then `f(...)`")));
