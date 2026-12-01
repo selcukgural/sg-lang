@@ -66,6 +66,10 @@ What it makes, and from what:
   when a word has no page there, or its first line differs from its Markdown.
 - **Search.** `build/search-index.js` lists every name, page and heading; the search runs in the page, with
   nothing sent anywhere.
+- **Files asked for by their content.** A page asks for `style.css`, `site.js`, `theme.js` and `search-index.js`
+  with a part of the hash of what is in each (`style.css?v=1a2b3c4d5e`): Cloudflare lets a browser keep such a
+  file for hours, and without it a page made anew was drawn with the old stylesheet. `build.mjs` makes the
+  addresses (`ASSET`, `SEARCH_VERSION`), and its check of links reads a link without its `?`.
 - **Headers.** `assets/_headers` allows the site only its own files: no script or style is written into a page,
   and `build.mjs` fails if one is.
 - **Old addresses.** `assets/_redirects` sends the addresses of the old Docusaurus site (`/docs/learn/tour`) to the
