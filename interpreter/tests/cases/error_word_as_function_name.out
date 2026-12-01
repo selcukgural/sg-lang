@@ -3,3 +3,9 @@ error: expected a function name, found `read`
   --> error_word_as_function_name.sg:1:6
  1 | void read(read string text) {
    |      ^^^^
+
+error: the value of this expression is not used
+  --> error_word_as_function_name.sg:6:5
+ 6 |     read("a")
+   |     ^^^^^^^^^
+  hint: only a call, an assignment or a declaration can be a statement

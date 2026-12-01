@@ -2,7 +2,7 @@
 
 use crate::ast::*;
 use crate::diag::{Diag, Span};
-use crate::lexer::{lex, Part, Tok, Token};
+use crate::lexer::{lex, lex_all, Part, Tok, Token};
 use crate::types::{FloatTy, IntTy, Ty};
 
 /// Words of the language that are read where they stand, not names: `shared T`, `weak T`,
@@ -25,13 +25,37 @@ pub type FileIn = (usize, usize, String, std::sync::Arc<crate::ast::ModuleMap>);
 /// belongs to. What a module defines gets its full name here: `Product` in the folder `stock`
 /// is `stock.Product`.
 pub fn parse_files(src: &str, files: &[FileIn]) -> Res<Program> {
+    let (program, mut wrong) = parse_all(src, files);
+    match wrong.is_empty() {
+        true => Ok(program),
+        false => Err(wrong.remove(0)),
+    }
+}
+
+/// Parses the files of a program as `parse_files` does, and reads each file to its end
+/// whatever is wrong in it (choices 2516-2520): the tree of what could be read, and the first
+/// mistake of each declaration, and of each method, in the order of the places. A file with
+/// no mistake is read as `parse_files` reads it; in one with a mistake, what comes before the
+/// first is read the same way, and the first is the one `parse_files` finds.
+pub fn parse_all(src: &str, files: &[FileIn]) -> (Program, Vec<Diag>) {
+    let mut wrong = Vec::new();
     let mut program = Program { structs: Vec::new(), enums: Vec::new(), funcs: Vec::new(), tests: Vec::new(), aliases: Vec::new(), files: Vec::new(), plain: Default::default(), foreign: Default::default(), cvars: Vec::new(), cvar_types: Default::default(), blocks: Vec::new(), exported: Default::default(), variadic: Default::default(), library: false, freestanding: false, other_machine: false, left_out: Default::default(), lib_dirs: Vec::new(), home: None, consts: Vec::new(), const_values: Default::default(), embeds: Vec::new(), sizes: Default::default(), statics: Vec::new(), value_layouts: Default::default(), windows: Default::default(), extents: Default::default() };
     for (start, end, module, map) in files {
-        let toks = lex(src, Span::new(*start, *end), false)?;
-        let mut parser = Parser { embed_base: program.embeds.len(), ..Parser::new(src, map.clone(), toks) };
+        let range = Span::new(*start, *end);
+        let (toks, lex_wrong) = match lex(src, range, false) {
+            Ok(toks) => (toks, Vec::new()),
+            Err(_) => lex_all(src, range, None),
+        };
+        let after = lex_wrong.first().map_or(usize::MAX, |first| first.span.start);
+        let lex_wrong = lex_wrong.into_iter().map(Some).collect();
+        let mut parser = Parser { embed_base: program.embeds.len(), recovering: true, range, after, lex_wrong, ..Parser::new(src, map.clone(), toks) };
         let (structs, enums, funcs, aliases) = (program.structs.len(), program.enums.len(), program.funcs.len(), program.aliases.len());
         let (cvars, blocks, consts, statics) = (program.cvars.len(), program.blocks.len(), program.consts.len(), program.statics.len());
-        let uses = parser.file(&mut program)?;
+        let uses = parser.file(&mut program).unwrap_or_else(|first| {
+            parser.wrong.push(first);
+            Vec::new()
+        });
+        wrong.append(&mut parser.wrong);
         program.embeds.append(&mut parser.embeds);
         program.blocks[blocks..].iter_mut().for_each(|(of, _)| *of = module.clone());
         if !module.is_empty() {
@@ -56,7 +80,8 @@ pub fn parse_files(src: &str, files: &[FileIn]) -> Res<Program> {
         }
         program.files.push(FileScope { start: *start, end: *end, module: module.clone(), uses, map: map.clone() });
     }
-    Ok(program)
+    wrong.sort_by_key(|diag| diag.span.start);
+    (program, wrong)
 }
 
 /// How deep a program may nest blocks, expressions, the operators of a chain (`a + b + c`),
@@ -104,6 +129,42 @@ struct Parser<'a> {
     names: Vec<(Span, Named)>,
     /// Where each declaration is written, by where its name starts (`Program::extents`).
     extents: Vec<(usize, Span)>,
+    /// Reading the file to its end whatever is wrong in it (`parse_all`): a line that is wrong
+    /// is told and passed over (choice 2517).
+    recovering: bool,
+    /// How many readings are under way whose mistake is not one of the program, as it is
+    /// read again another way: nothing is told or passed over inside them.
+    trying: usize,
+    /// The first mistake of each declaration and method read so far (choice 2519).
+    wrong: Vec<Diag>,
+    /// The declaration or method being read has told its mistake.
+    told: bool,
+    /// The token the declaration or method being read starts at.
+    unit_from: usize,
+    /// A method told its mistake as it gave it back to the struct or enum it is in.
+    told_by_method: bool,
+    /// Where the first mistake of the file is: after it a line written further left than the
+    /// lines of its list closes the list, and a line no further right than the one that
+    /// opened a bracket closes the bracket (choices 2517-2518). Before it the file is read as
+    /// one with no mistake.
+    after: usize,
+    /// The text of the file, read again when a mistake comes before `after`.
+    range: Span,
+    /// What the lexer could not read, by the number of each `Tok::Broken`, until it is told.
+    lex_wrong: Vec<Option<Diag>>,
+}
+
+/// What reading a line sets and gives back when it ends, taken before a line that may be
+/// wrong and put back after it.
+struct Kept {
+    depth: usize,
+    visible: usize,
+    visible_statics: usize,
+    struct_literals: bool,
+    condition: bool,
+    in_text: bool,
+    in_const: bool,
+    declaring: Option<String>,
 }
 
 /// What a token is, beside its kind, for `sg fmt`: the signs of a type (`List<int>`, `int?`,
@@ -157,6 +218,18 @@ impl Named {
     }
 }
 
+/// The mistake a file of one text has, read as it was read before choice 2516: by the lexer
+/// over the whole file first, then by the parser up to its first mistake. `parse_all` is held
+/// to it (`tests/recover.rs`).
+pub fn first_mistake(src: &str) -> Option<Diag> {
+    let toks = match lex(src, Span::new(0, src.len()), false) {
+        Ok(toks) => toks,
+        Err(wrong) => return Some(wrong),
+    };
+    let mut program = parse_all(src, &[]).0;
+    Parser::new(src, Default::default(), toks).file(&mut program).err()
+}
+
 /// What `roles` gives: the tokens, the role of each, and the names declared.
 pub struct Marked {
     pub toks: Vec<Token>,
@@ -180,8 +253,179 @@ impl<'a> Parser<'a> {
     /// A parser at the first of the tokens of a file, with nothing read yet: the embeds counted
     /// from zero, outside a text, at no depth, and keeping nothing for `sg fmt`.
     fn new(src: &'a str, map: std::sync::Arc<crate::ast::ModuleMap>, toks: Vec<Token>) -> Self {
-        Parser { src, map, toks, i: 0, struct_literals: true, condition: false, visible: Vec::new(), embed_base: 0, embeds: Vec::new(), in_text: false, consts_found: Vec::new(), in_const: false, visible_statics: Vec::new(), statics_found: Vec::new(), depth: 0, declaring: None, roles: Vec::new(), names: Vec::new(), extents: Vec::new() }
+        Parser { src, map, toks, i: 0, struct_literals: true, condition: false, visible: Vec::new(), embed_base: 0, embeds: Vec::new(), in_text: false, consts_found: Vec::new(), in_const: false, visible_statics: Vec::new(), statics_found: Vec::new(), depth: 0, declaring: None, roles: Vec::new(), names: Vec::new(), extents: Vec::new(), recovering: false, trying: 0, wrong: Vec::new(), told: false, unit_from: 0, told_by_method: false, after: usize::MAX, range: Span::new(0, 0), lex_wrong: Vec::new() }
     }
+
+    /// A mistake is told and passed over, not given back: the file is read for all its
+    /// mistakes, and not in a reading that is tried.
+    fn catching(&self) -> bool {
+        self.recovering && self.trying == 0
+    }
+
+    /// Reads `read` as a try, whose mistake is not told: what comes of it decides how the text
+    /// is read.
+    fn trial<T>(&mut self, read: impl FnOnce(&mut Self) -> Res<T>) -> Res<T> {
+        self.trying += 1;
+        let found = read(self);
+        self.trying -= 1;
+        found
+    }
+
+    /// Tells a mistake, if it is the first of its declaration or method. A mistake before
+    /// `after` is the first of the file: the tokens after it are made again by the rules of a
+    /// file with a mistake. Text the lexer could not read, met on the way to the mistake, is
+    /// what is told.
+    fn record(&mut self, wrong: Diag) {
+        let here = self.span().start;
+        if here < self.after {
+            self.after = here;
+            let (toks, lex_wrong) = lex_all(self.src, self.range, Some(here));
+            debug_assert!(toks.len() > self.i && toks[..=self.i].iter().zip(&self.toks).all(|(new, old)| new.span == old.span && new.tok == old.tok || matches!(new.tok, Tok::Broken(_))));
+            self.toks = toks;
+            self.lex_wrong = lex_wrong.into_iter().map(Some).collect();
+        }
+        if std::mem::replace(&mut self.told, true) {
+            return;
+        }
+        let end = self.i.min(self.toks.len() - 1);
+        let lexed = self.toks[self.unit_from.min(end)..=end].iter().find_map(|token| match token.tok {
+            Tok::Broken(at) => Some(at),
+            _ => None,
+        });
+        let lexed = lexed.and_then(|at| self.lex_wrong.get_mut(at)?.take());
+        self.wrong.push(lexed.unwrap_or(wrong));
+    }
+
+    fn kept(&self) -> Kept {
+        Kept {
+            depth: self.depth,
+            visible: self.visible.len(),
+            visible_statics: self.visible_statics.len(),
+            struct_literals: self.struct_literals,
+            condition: self.condition,
+            in_text: self.in_text,
+            in_const: self.in_const,
+            declaring: self.declaring.clone(),
+        }
+    }
+
+    fn put_back(&mut self, kept: Kept) {
+        self.depth = kept.depth;
+        self.visible.truncate(kept.visible);
+        self.visible_statics.truncate(kept.visible_statics);
+        self.struct_literals = kept.struct_literals;
+        self.condition = kept.condition;
+        self.in_text = kept.in_text;
+        self.in_const = kept.in_const;
+        self.declaring = kept.declaring;
+    }
+
+    /// How far right the token at `at` stands, when it is the first of its line: the spaces
+    /// and tabs before it.
+    fn line_column(&self, at: usize) -> Option<usize> {
+        let bytes = self.src.as_bytes();
+        let mut i = at;
+        while i > self.range.start && matches!(bytes[i - 1], b' ' | b'\t') {
+            i -= 1;
+        }
+        (i == self.range.start || bytes[i - 1] == b'\n').then_some(at - i)
+    }
+
+    /// How far right the line the byte `at` is in starts.
+    fn indent_at(&self, at: usize) -> usize {
+        let bytes = self.src.as_bytes();
+        let start = bytes[self.range.start..at].iter().rposition(|&c| c == b'\n').map_or(self.range.start, |line| self.range.start + line + 1);
+        bytes[start..].iter().take_while(|&&c| c == b' ' || c == b'\t').count()
+    }
+
+    /// Passes over the rest of a line that was wrong, which started at the token `at`, and the
+    /// lines written further right than it (choice 2517): what is read next is the first line
+    /// after it written no further right, but for a `{`, `}`, `)` or `]` as far right, which
+    /// opens or closes what the wrong line opened, and a line that starts with `.`, which goes
+    /// on with it.
+    fn pass_line(&mut self, at: usize) {
+        let start = self.toks[at].span.start;
+        let column = self.indent_at(start);
+        if self.i == at {
+            self.bump();
+        }
+        while *self.peek() != Tok::Eof {
+            let token = &self.toks[self.i];
+            if token.span.start > start && !matches!(token.tok, Tok::Newline | Tok::Dot | Tok::DotDot) {
+                if let Some(here) = self.line_column(token.span.start) {
+                    let closes = matches!(token.tok, Tok::LBrace | Tok::RBrace | Tok::RParen | Tok::RBracket) && here == column;
+                    if here <= column && !closes {
+                        break;
+                    }
+                }
+            }
+            self.bump();
+        }
+    }
+
+    /// Reads the lines of a list that `open` opened and `}` closes: the statements of a block,
+    /// the members of a struct or of an enum, each with the end of its line. Gives whether
+    /// `}` closed the list, which is then passed. In a file read for all its mistakes, a line
+    /// that is wrong is told and passed over (`pass_line`), and a list that is not closed ends,
+    /// after the first mistake, at the first line written further left than its own lines,
+    /// and at the end of the file.
+    fn lines(&mut self, open: Span, mut line: impl FnMut(&mut Self) -> Res<()>) -> Res<bool> {
+        self.skip_newlines();
+        let mut first: Option<usize> = None;
+        loop {
+            match self.peek() {
+                Tok::RBrace => {
+                    self.bump();
+                    return Ok(true);
+                }
+                Tok::Eof => {
+                    let wrong = self.unexpected("`}`");
+                    if !self.catching() {
+                        return Err(wrong);
+                    }
+                    self.record(wrong);
+                    return Ok(false);
+                }
+                _ => {}
+            }
+            if self.catching() && self.span().start > self.after {
+                if let Some(column) = self.line_column(self.span().start) {
+                    let own = match first {
+                        Some(first) => self.indent_at(self.toks[first].span.start),
+                        None => self.indent_at(open.start) + 1,
+                    };
+                    if column < own {
+                        self.record(Diag::error(open, "this `{` is not closed").hint("close it with `}`, on a line of its own as far right as the line that opens it"));
+                        return Ok(false);
+                    }
+                }
+            }
+            let at = self.i;
+            first.get_or_insert(at);
+            let kept = self.catching().then(|| self.kept());
+            match line(self) {
+                Ok(()) => {}
+                Err(wrong) => {
+                    let Some(kept) = kept.filter(|_| self.catching()) else { return Err(wrong) };
+                    if !std::mem::take(&mut self.told_by_method) {
+                        self.record(wrong);
+                    }
+                    self.put_back(kept);
+                    // A line written further left than the first line of the list, which went
+                    // wrong as a line of it: the list was not closed, and the line is read again
+                    // after it, where it belongs.
+                    let first = first.filter(|&first| first != at).map(|first| self.indent_at(self.toks[first].span.start));
+                    if first.is_some_and(|own| self.line_column(self.toks[at].span.start).is_some_and(|column| column < own)) {
+                        self.i = at;
+                        return Ok(false);
+                    }
+                    self.pass_line(at);
+                    self.skip_newlines();
+                }
+            }
+        }
+    }
+
 
     /// Reads one level deeper; the level is given back however the reading ends.
     fn nest<T>(&mut self, read: impl FnOnce(&mut Self) -> Res<T>) -> Res<T> {
@@ -784,149 +1028,169 @@ impl<'a> Parser<'a> {
         let mut first = true;
         self.skip_newlines();
         while *self.peek() != Tok::Eof {
-            if *self.peek() == Tok::Use {
-                let line = self.span();
-                if !first {
-                    return Err(Diag::error(line, "`use` is written at the top of the file, before everything else"));
+            // Each declaration tells its first mistake (choice 2519).
+            let at = self.i;
+            self.told = false;
+            self.unit_from = at;
+            let kept = self.catching().then(|| self.kept());
+            if let Err(wrong) = self.declaration(program, &mut uses, &mut first) {
+                let Some(kept) = kept else { return Err(wrong) };
+                if !std::mem::take(&mut self.told_by_method) {
+                    self.record(wrong);
                 }
-                let (module, span) = self.use_line()?;
-                let module = self.map.full(&module);
-                if uses.iter().any(|(other, _)| *other == module) {
-                    return Err(Diag::error(span, format!("`use {}` is written twice", self.map.written(&module))));
-                }
-                uses.push((module, span));
-                if *self.peek() != Tok::Eof {
-                    self.expect(Tok::Newline, "end of line")?;
-                }
+                self.put_back(kept);
+                self.pass_line(at);
                 self.skip_newlines();
-                continue;
             }
-            first = false;
-            self.no_private(matches!(self.peek_at(1), Tok::Struct | Tok::Enum) || matches!(self.peek_at(1), Tok::Ident(word) if word == "union" || word == "alias"))?;
-            let public_span = self.span();
-            let public = self.eat(&Tok::Public);
-            let export_span = self.span();
-            let export = self.at_word("export");
-            if export {
-                self.bump();
-                // `export public int f()`: the words come in the other order (#45).
-                if *self.peek() == Tok::Public {
-                    return Err(Diag::error(self.span(), "`public` is written before `export`").hint("`public export int name(...) { ... }`"));
-                }
-                if matches!(self.peek(), Tok::Struct | Tok::Enum) || self.at_alias() || self.at_word("extern") || (matches!(self.peek(), Tok::Ident(word) if word == "test") && matches!(self.peek_at(1), Tok::Str(_))) {
-                    return Err(Diag::error(export_span, "`export` is written in front of a function that C calls").hint("`export int compare(raw void a, raw void b) { ... }`"));
-                }
-                if self.at_word("async") {
-                    return Err(Diag::error(export_span, "a function that C calls is not async: C cannot wait for a task").hint("start the work with `Task.run` inside it, or call it from SG"));
-                }
+        }
+        Ok(uses)
+    }
+
+    /// What is written at the top level of a file: a `use` line or a declaration, with the end
+    /// of its line.
+    fn declaration(&mut self, program: &mut Program, uses: &mut Vec<(String, Span)>, first: &mut bool) -> Res<()> {
+        if *self.peek() == Tok::Use {
+            let line = self.span();
+            if !*first {
+                return Err(Diag::error(line, "`use` is written at the top of the file, before everything else"));
             }
-            let async_span = self.span();
-            let is_async = self.at_word("async");
-            if is_async {
-                self.bump();
-                if matches!(self.peek(), Tok::Struct | Tok::Enum) || self.at_alias() || (matches!(self.peek(), Tok::Ident(word) if word == "test") && matches!(self.peek_at(1), Tok::Str(_))) {
-                    return Err(Diag::error(async_span, "`async` is written in front of a function").hint("`async int count(string path) { ... }`"));
-                }
+            let (module, span) = self.use_line()?;
+            let module = self.map.full(&module);
+            if uses.iter().any(|(other, _)| *other == module) {
+                return Err(Diag::error(span, format!("`use {}` is written twice", self.map.written(&module))));
             }
-            if self.at_word("extern") {
-                if public {
-                    return Err(Diag::error(public_span, "`public` is written on each function of an `extern` block, not on the block")
-                        .hint("`extern \"z\" { public int compress(...) }`"));
-                }
-                if is_async {
-                    return Err(Diag::error(async_span, "a C function is not async").hint("a long call is awaited as a task of its own: `await Task.run(work, x)`"));
-                }
-                self.extern_block(program)?;
-                if *self.peek() != Tok::Eof {
-                    self.expect(Tok::Newline, "end of line")?;
-                }
-                self.skip_newlines();
-                continue;
-            }
-            // `test` is a word only here, in front of the name of a test.
-            let at_test = matches!(self.peek(), Tok::Ident(word) if word == "test") && matches!(self.peek_at(1), Tok::Str(_));
-            if at_test {
-                if public {
-                    return Err(Diag::error(public_span, "a test is not `public`: only the test command runs it"));
-                }
-                self.bump();
-                let Tok::Str(name) = self.peek().clone() else { unreachable!("checked above") };
-                let name_span = self.bump().span;
-                let body = self.block()?;
-                program.tests.push(TestDecl { name, name_span, body });
-            } else if self.at_word("using") {
-                // The word an alias was written with before choice 1920.
-                let start = self.span().start;
-                let end = self.src[start..].find('\n').map_or(self.src.len(), |at| start + at);
-                let line = self.src[start..end].split("//").next().unwrap_or("").trim_end();
-                return Err(Diag::error(self.span(), "a type alias is written with `alias`")
-                    .hint(format!("`{}alias{}`", if public { "public " } else { "" }, &line["using".len()..])));
-            } else if self.at_alias() {
-                let decl = self.alias_decl(public)?;
-                self.extent(decl.name_span, public_span.start);
-                program.aliases.push(decl);
-                // A type can end in `>` or `*`, which at the end of a line would join it to
-                // the next one: the line ends where the text says it does.
-                if self.src[self.prev_end()..self.span().start].contains('\n') {
-                    self.skip_newlines();
-                    continue;
-                }
-            } else if self.at_word("align") && *self.peek_at(1) == Tok::LParen && !self.at_layout() {
-                return Err(self.misplaced_align());
-            } else if *self.peek() == Tok::Struct || self.at_layout() {
-                let mut decl = self.struct_decl()?;
-                decl.public = public;
-                self.extent(decl.name_span, public_span.start);
-                program.structs.push(decl);
-            } else if *self.peek() == Tok::Enum {
-                let mut decl = self.enum_decl()?;
-                decl.public = public;
-                self.extent(decl.name_span, public_span.start);
-                program.enums.push(decl);
-            } else if self.at_word("const") {
-                if export || is_async {
-                    let word = if export { export_span } else { async_span };
-                    return Err(Diag::error(word, format!("`{}` is written in front of a function", self.src[word.start..word.end].trim())));
-                }
-                let mut decl = self.const_decl()?;
-                decl.public = public;
-                self.extent(decl.name_span, public_span.start);
-                program.consts.push(decl);
-            } else if self.at_word("static") {
-                if export || is_async {
-                    let word = if export { export_span } else { async_span };
-                    return Err(Diag::error(word, format!("`{}` is written in front of a function", self.src[word.start..word.end].trim())));
-                }
-                let (mut decl, init) = self.static_decl()?;
-                decl.public = public;
-                self.extent(decl.name_span, public_span.start);
-                program.statics.push(decl);
-                program.funcs.push(init);
-            } else {
-                // A type that was read and refused (`int?? find()`) keeps its own hint.
-                let started = matches!(self.peek(), Tok::Ident(_)) && matches!(self.peek_at(1), Tok::QuestionQuestion);
-                let ret = self.type_expr().map_err(|d| match started {
-                    true => d,
-                    false => d.hint("only `use` lines, structs, enums, aliases, consts, statics, functions, `extern` blocks and tests are written at the top level: `void main() { ... }`"),
-                })?;
-                let (name, name_span) = self.ident("a function name")?;
-                // C calls an exported function by this name (2473).
-                if !export {
-                    self.declares(name_span, Named::Function);
-                }
-                let mut func = self.func(ret, name, name_span, false)?;
-                func.public = public;
-                func.is_async = is_async;
-                func.export = export;
-                self.extent(name_span, public_span.start);
-                program.funcs.push(func);
-            }
+            uses.push((module, span));
             if *self.peek() != Tok::Eof {
                 self.expect(Tok::Newline, "end of line")?;
             }
             self.skip_newlines();
+            return Ok(());
         }
-        Ok(uses)
+        *first = false;
+        self.no_private(matches!(self.peek_at(1), Tok::Struct | Tok::Enum) || matches!(self.peek_at(1), Tok::Ident(word) if word == "union" || word == "alias"))?;
+        let public_span = self.span();
+        let public = self.eat(&Tok::Public);
+        let export_span = self.span();
+        let export = self.at_word("export");
+        if export {
+            self.bump();
+            // `export public int f()`: the words come in the other order (#45).
+            if *self.peek() == Tok::Public {
+                return Err(Diag::error(self.span(), "`public` is written before `export`").hint("`public export int name(...) { ... }`"));
+            }
+            if matches!(self.peek(), Tok::Struct | Tok::Enum) || self.at_alias() || self.at_word("extern") || (matches!(self.peek(), Tok::Ident(word) if word == "test") && matches!(self.peek_at(1), Tok::Str(_))) {
+                return Err(Diag::error(export_span, "`export` is written in front of a function that C calls").hint("`export int compare(raw void a, raw void b) { ... }`"));
+            }
+            if self.at_word("async") {
+                return Err(Diag::error(export_span, "a function that C calls is not async: C cannot wait for a task").hint("start the work with `Task.run` inside it, or call it from SG"));
+            }
+        }
+        let async_span = self.span();
+        let is_async = self.at_word("async");
+        if is_async {
+            self.bump();
+            if matches!(self.peek(), Tok::Struct | Tok::Enum) || self.at_alias() || (matches!(self.peek(), Tok::Ident(word) if word == "test") && matches!(self.peek_at(1), Tok::Str(_))) {
+                return Err(Diag::error(async_span, "`async` is written in front of a function").hint("`async int count(string path) { ... }`"));
+            }
+        }
+        if self.at_word("extern") {
+            if public {
+                return Err(Diag::error(public_span, "`public` is written on each function of an `extern` block, not on the block")
+                    .hint("`extern \"z\" { public int compress(...) }`"));
+            }
+            if is_async {
+                return Err(Diag::error(async_span, "a C function is not async").hint("a long call is awaited as a task of its own: `await Task.run(work, x)`"));
+            }
+            self.extern_block(program)?;
+            if *self.peek() != Tok::Eof {
+                self.expect(Tok::Newline, "end of line")?;
+            }
+            self.skip_newlines();
+            return Ok(());
+        }
+        // `test` is a word only here, in front of the name of a test.
+        let at_test = matches!(self.peek(), Tok::Ident(word) if word == "test") && matches!(self.peek_at(1), Tok::Str(_));
+        if at_test {
+            if public {
+                return Err(Diag::error(public_span, "a test is not `public`: only the test command runs it"));
+            }
+            self.bump();
+            let Tok::Str(name) = self.peek().clone() else { unreachable!("checked above") };
+            let name_span = self.bump().span;
+            let body = self.block()?;
+            program.tests.push(TestDecl { name, name_span, body });
+        } else if self.at_word("using") {
+            // The word an alias was written with before choice 1920.
+            let start = self.span().start;
+            let end = self.src[start..].find('\n').map_or(self.src.len(), |at| start + at);
+            let line = self.src[start..end].split("//").next().unwrap_or("").trim_end();
+            return Err(Diag::error(self.span(), "a type alias is written with `alias`")
+                .hint(format!("`{}alias{}`", if public { "public " } else { "" }, &line["using".len()..])));
+        } else if self.at_alias() {
+            let decl = self.alias_decl(public)?;
+            self.extent(decl.name_span, public_span.start);
+            program.aliases.push(decl);
+            // A type can end in `>` or `*`, which at the end of a line would join it to
+            // the next one: the line ends where the text says it does.
+            if self.src[self.prev_end()..self.span().start].contains('\n') {
+                self.skip_newlines();
+                return Ok(());
+            }
+        } else if self.at_word("align") && *self.peek_at(1) == Tok::LParen && !self.at_layout() {
+            return Err(self.misplaced_align());
+        } else if *self.peek() == Tok::Struct || self.at_layout() {
+            let mut decl = self.struct_decl()?;
+            decl.public = public;
+            self.extent(decl.name_span, public_span.start);
+            program.structs.push(decl);
+        } else if *self.peek() == Tok::Enum {
+            let mut decl = self.enum_decl()?;
+            decl.public = public;
+            self.extent(decl.name_span, public_span.start);
+            program.enums.push(decl);
+        } else if self.at_word("const") {
+            if export || is_async {
+                let word = if export { export_span } else { async_span };
+                return Err(Diag::error(word, format!("`{}` is written in front of a function", self.src[word.start..word.end].trim())));
+            }
+            let mut decl = self.const_decl()?;
+            decl.public = public;
+            self.extent(decl.name_span, public_span.start);
+            program.consts.push(decl);
+        } else if self.at_word("static") {
+            if export || is_async {
+                let word = if export { export_span } else { async_span };
+                return Err(Diag::error(word, format!("`{}` is written in front of a function", self.src[word.start..word.end].trim())));
+            }
+            let (mut decl, init) = self.static_decl()?;
+            decl.public = public;
+            self.extent(decl.name_span, public_span.start);
+            program.statics.push(decl);
+            program.funcs.push(init);
+        } else {
+            // A type that was read and refused (`int?? find()`) keeps its own hint.
+            let started = matches!(self.peek(), Tok::Ident(_)) && matches!(self.peek_at(1), Tok::QuestionQuestion);
+            let ret = self.type_expr().map_err(|d| match started {
+                true => d,
+                false => d.hint("only `use` lines, structs, enums, aliases, consts, statics, functions, `extern` blocks and tests are written at the top level: `void main() { ... }`"),
+            })?;
+            let (name, name_span) = self.ident("a function name")?;
+            // C calls an exported function by this name (2473).
+            if !export {
+                self.declares(name_span, Named::Function);
+            }
+            let mut func = self.func(ret, name, name_span, false)?;
+            func.public = public;
+            func.is_async = is_async;
+            func.export = export;
+            self.extent(name_span, public_span.start);
+            program.funcs.push(func);
+        }
+        if *self.peek() != Tok::Eof {
+            self.expect(Tok::Newline, "end of line")?;
+        }
+        self.skip_newlines();
+        Ok(())
     }
 
     /// `extern "z" { int compress(raw byte dest, ref nuint destLength, ...) }`: functions of C,
@@ -1173,90 +1437,89 @@ impl<'a> Parser<'a> {
         self.declares(name_span, if layout.union { Named::Union } else { Named::Struct });
         let sources = self.sources()?;
         let interfaces = self.interfaces()?;
-        self.open_brace()?;
+        let open = self.open_brace()?;
         let mut fields = Vec::new();
         let mut methods = Vec::new();
-        self.skip_newlines();
-        while *self.peek() != Tok::RBrace {
-            if *self.peek() == Tok::Eof {
-                return Err(self.unexpected("`}`"));
+        self.lines(open, |parser| parser.struct_member(&name, &mut layout, &mut fields, &mut methods))?;
+        Ok(StructDecl { public: false, name, name_span, sources, interfaces, fields, methods, opaque: false, layout })
+    }
+
+    /// A line of a struct: a field or a method, with the end of its line.
+    fn struct_member(&mut self, name: &str, layout: &mut LayoutDecl, fields: &mut Vec<FieldDecl>, methods: &mut Vec<Func>) -> Res<()> {
+        self.no_private(true)?;
+        let member_start = self.span().start;
+        let public = self.eat(&Tok::Public);
+        let async_span = self.span();
+        let is_async = self.eat_async()?;
+        let readonly_span = self.span();
+        let readonly = self.eat(&Tok::Readonly);
+        // `align(16) float[4] lanes`: where the field starts (choice 2374).
+        let align = if self.at_word("align") && *self.peek_at(1) == Tok::LParen {
+            let start = self.bump().span.start;
+            self.bump();
+            let Tok::Int(value) = *self.peek() else { return Err(self.unexpected("a number of bytes").hint("`align(16) float[4] lanes`")) };
+            self.bump();
+            self.expect(Tok::RParen, "`)`")?;
+            Some((value, Span::new(start, self.prev_end())))
+        } else {
+            None
+        };
+        let ty = self.type_expr()?;
+        let (member, span) = self.ident("a field or method name")?;
+        if *self.peek() == Tok::LParen {
+            if readonly {
+                return Err(Diag::error(readonly_span, "`readonly` is written on a field, not on a function"));
             }
-            self.no_private(true)?;
-            let member_start = self.span().start;
-            let public = self.eat(&Tok::Public);
-            let async_span = self.span();
-            let is_async = self.eat_async()?;
-            let readonly_span = self.span();
-            let readonly = self.eat(&Tok::Readonly);
-            // `align(16) float[4] lanes`: where the field starts (choice 2374).
-            let align = if self.at_word("align") && *self.peek_at(1) == Tok::LParen {
+            if let Some((_, span)) = align {
+                return Err(Diag::error(span, "`align` is written on a field, not on a function"));
+            }
+            self.declares(span, Named::Method);
+            let mut method = self.func(ty, member, span, true)?;
+            method.public = public;
+            method.is_async = is_async;
+            self.extent(span, member_start);
+            methods.push(method);
+        } else {
+            if member != "_" {
+                self.declares(span, Named::Field);
+            }
+            if is_async {
+                return Err(Diag::error(async_span, "`async` is written in front of a function, not of a field"));
+            }
+            // `uint version : 4`: a field of that many bits.
+            let bits = if *self.peek() == Tok::Colon {
                 let start = self.bump().span.start;
+                let Tok::Int(width) = *self.peek() else {
+                    return Err(self.unexpected("a number of bits").hint(format!("`{} {member} : 4`", &self.src[ty.span.start..ty.span.end])));
+                };
                 self.bump();
-                let Tok::Int(value) = *self.peek() else { return Err(self.unexpected("a number of bytes").hint("`align(16) float[4] lanes`")) };
-                self.bump();
-                self.expect(Tok::RParen, "`)`")?;
-                Some((value, Span::new(start, self.prev_end())))
+                Some((width, Span::new(start, self.prev_end())))
             } else {
                 None
             };
-            let ty = self.type_expr()?;
-            let (member, span) = self.ident("a field or method name")?;
-            if *self.peek() == Tok::LParen {
-                if readonly {
-                    return Err(Diag::error(readonly_span, "`readonly` is written on a field, not on a function"));
+            if member == "_" {
+                // `uint _ : 4`: bits left empty, which have no name to reach them by.
+                let Some((width, _)) = bits else {
+                    return Err(Diag::error(span, "a field without a name is a number of bits left empty").hint(format!("`{} _ : 4`", &self.src[ty.span.start..ty.span.end])));
+                };
+                if public || readonly {
+                    return Err(Diag::error(span, "bits left empty have no name, so they are neither `public` nor `readonly`"));
                 }
                 if let Some((_, span)) = align {
-                    return Err(Diag::error(span, "`align` is written on a field, not on a function"));
+                    return Err(Diag::error(span, "bits left empty have no address, so they are not `align(N)`"));
                 }
-                self.declares(span, Named::Method);
-                let mut method = self.func(ty, member, span, true)?;
-                method.public = public;
-                method.is_async = is_async;
-                self.extent(span, member_start);
-                methods.push(method);
+                layout.gaps.push(Gap { before: fields.len(), ty, bits: width, span: Span::new(span.start, self.prev_end()) });
             } else {
-                if member != "_" {
-                    self.declares(span, Named::Field);
-                }
-                if is_async {
-                    return Err(Diag::error(async_span, "`async` is written in front of a function, not of a field"));
-                }
-                // `uint version : 4`: a field of that many bits.
-                let bits = if *self.peek() == Tok::Colon {
-                    let start = self.bump().span.start;
-                    let Tok::Int(width) = *self.peek() else {
-                        return Err(self.unexpected("a number of bits").hint(format!("`{} {member} : 4`", &self.src[ty.span.start..ty.span.end])));
-                    };
-                    self.bump();
-                    Some((width, Span::new(start, self.prev_end())))
-                } else {
-                    None
-                };
-                if member == "_" {
-                    // `uint _ : 4`: bits left empty, which have no name to reach them by.
-                    let Some((width, _)) = bits else {
-                        return Err(Diag::error(span, "a field without a name is a number of bits left empty").hint(format!("`{} _ : 4`", &self.src[ty.span.start..ty.span.end])));
-                    };
-                    if public || readonly {
-                        return Err(Diag::error(span, "bits left empty have no name, so they are neither `public` nor `readonly`"));
-                    }
-                    if let Some((_, span)) = align {
-                        return Err(Diag::error(span, "bits left empty have no address, so they are not `align(N)`"));
-                    }
-                    layout.gaps.push(Gap { before: fields.len(), ty, bits: width, span: Span::new(span.start, self.prev_end()) });
-                } else {
-                    let default = if *self.peek() == Tok::Assign { Some(self.field_default(&name, &member, span, &ty, layout.union)?) } else { None };
-                    self.extent(span, member_start);
-                    fields.push(FieldDecl { public, readonly, ty, name: member, span, bits, align, default });
-                }
+                let default = if *self.peek() == Tok::Assign { Some(self.field_default(name, &member, span, &ty, layout.union)?) } else { None };
+                self.extent(span, member_start);
+                fields.push(FieldDecl { public, readonly, ty, name: member, span, bits, align, default });
             }
-            if *self.peek() != Tok::RBrace {
-                self.expect(Tok::Newline, "end of line")?;
-            }
-            self.skip_newlines();
         }
-        self.bump();
-        Ok(StructDecl { public: false, name, name_span, sources, interfaces, fields, methods, opaque: false, layout })
+        if *self.peek() != Tok::RBrace {
+            self.expect(Tok::Newline, "end of line")?;
+        }
+        self.skip_newlines();
+        Ok(())
     }
 
     /// `int port = 80` in a struct: the default value of the field. `null` and an empty
@@ -1403,103 +1666,122 @@ impl<'a> Parser<'a> {
             Some(_) => Vec::new(),
             None => self.interfaces()?,
         };
-        self.open_brace()?;
+        let open = self.open_brace()?;
         let mut variants = Vec::new();
         let mut methods = Vec::new();
-        self.skip_newlines();
-        while *self.peek() != Tok::RBrace {
-            if *self.peek() == Tok::Eof {
-                return Err(self.unexpected("`}`"));
+        self.lines(open, |parser| parser.enum_member(&name, numbers, &mut variants, &mut methods))?;
+        Ok(EnumDecl { public: false, name, name_span, sources, interfaces, numbers, variants, methods })
+    }
+
+    /// A line of an enum: a variant or a method, with the end of its line.
+    fn enum_member(&mut self, name: &str, numbers: Option<(IntTy, Span)>, variants: &mut Vec<VariantDecl>, methods: &mut Vec<Func>) -> Res<()> {
+        // A variant is a name alone on its line or followed by `(`; anything else is a
+        // function: a type, then its name.
+        let variant_line = matches!(self.peek(), Tok::Ident(_))
+            && matches!(self.peek_at(1), Tok::LParen | Tok::Assign | Tok::Newline | Tok::RBrace | Tok::Comma | Tok::Eof);
+        let member_start = self.span().start;
+        if !variant_line {
+            self.no_private(true)?;
+            let public = self.eat(&Tok::Public);
+            let is_async = self.eat_async()?;
+            let ty = self.type_expr()?;
+            let (member, span) = self.ident("a method name")?;
+            self.declares(span, Named::Method);
+            if *self.peek() != Tok::LParen {
+                return Err(Diag::error(span, "an enum holds variants and functions, not fields")
+                    .hint(format!("a value every variant carries is written in each variant: `Name({} {member})`", &self.src[ty.span.start..ty.span.end])));
             }
-            // A variant is a name alone on its line or followed by `(`; anything else is a
-            // function: a type, then its name.
-            let variant_line = matches!(self.peek(), Tok::Ident(_))
-                && matches!(self.peek_at(1), Tok::LParen | Tok::Assign | Tok::Newline | Tok::RBrace | Tok::Comma | Tok::Eof);
-            let member_start = self.span().start;
-            if !variant_line {
-                self.no_private(true)?;
-                let public = self.eat(&Tok::Public);
-                let is_async = self.eat_async()?;
-                let ty = self.type_expr()?;
-                let (member, span) = self.ident("a method name")?;
-                self.declares(span, Named::Method);
-                if *self.peek() != Tok::LParen {
-                    return Err(Diag::error(span, "an enum holds variants and functions, not fields")
-                        .hint(format!("a value every variant carries is written in each variant: `Name({} {member})`", &self.src[ty.span.start..ty.span.end])));
-                }
-                let mut method = self.func(ty, member, span, true)?;
-                method.public = public;
-                method.is_async = is_async;
-                self.extent(span, member_start);
-                methods.push(method);
-                if *self.peek() != Tok::RBrace {
-                    self.expect(Tok::Newline, "end of line")?;
-                }
-                self.skip_newlines();
-                continue;
-            }
-            let (variant, span) = self.ident("a variant name")?;
-            self.declares(span, Named::Variant);
-            let mut fields = Vec::new();
-            if *self.peek() == Tok::LParen {
-                let open = self.bump().span;
-                while *self.peek() != Tok::RParen {
-                    let ty = self.type_expr()?;
-                    let (field, span) = self.ident("a field name")?;
-                    self.declares(span, Named::Field);
-                    fields.push(FieldDecl { public: true, readonly: false, ty, name: field, span, bits: None, align: None, default: None });
-                    if !self.eat(&Tok::Comma) {
-                        break;
-                    }
-                }
-                let close = self.expect(Tok::RParen, "`)`")?;
-                if fields.is_empty() {
-                    return Err(Diag::error(open.to(close), "a variant that carries nothing is written without parentheses")
-                        .hint(format!("`{variant}`")));
-                }
-            }
-            // `Image = 0x2C`: a number, held by a const of the enum's integer type.
-            let mut number = None;
-            if *self.peek() == Tok::Assign {
-                let assign = self.bump().span;
-                let Some((ty, ty_span)) = numbers else {
-                    return Err(Diag::error(assign, "a variant has a number only in an enum that names the integer type of its numbers")
-                        .hint(format!("`enum {name} : int`")));
-                };
-                if !fields.is_empty() {
-                    return Err(Diag::error(span, "a variant with a number carries nothing"));
-                }
-                let full = format!("{variant}#{}", span.start);
-                let ty = TypeExpr { mode: None, holder: None, checked: false, locked: false, atomic: None, raw: 0, vector: false, name: ty.name().to_string(), args: Vec::new(), suffixes: Vec::new(), span: ty_span };
-                let visible: Vec<(String, String)> = self.visible.iter().flatten().cloned().collect();
-                self.in_const = true;
-                let init = self.expr();
-                self.in_const = false;
-                self.consts_found.push(ConstDecl { public: false, name: full.clone(), name_span: span, ty, init: init?, local: Some(format!("{name}.{variant}")), visible, assert: None });
-                number = Some(full);
-            }
-            if numbers.is_some() && !fields.is_empty() {
-                return Err(Diag::error(span, "the variants of an enum with numbers carry nothing")
-                    .note("a number stands for one variant, and a variant that carries values is more than a number"));
-            }
+            let mut method = self.func(ty, member, span, true)?;
+            method.public = public;
+            method.is_async = is_async;
             self.extent(span, member_start);
-            variants.push(VariantDecl { name: variant, span, fields, number });
-            if *self.peek() == Tok::Comma {
-                return Err(Diag::error(self.span(), "variants are separated by line ends, not commas")
-                    .hint("write each variant on its own line"));
-            }
+            methods.push(method);
             if *self.peek() != Tok::RBrace {
                 self.expect(Tok::Newline, "end of line")?;
             }
             self.skip_newlines();
+            return Ok(());
         }
-        self.bump();
-        Ok(EnumDecl { public: false, name, name_span, sources, interfaces, numbers, variants, methods })
+        let (variant, span) = self.ident("a variant name")?;
+        self.declares(span, Named::Variant);
+        let mut fields = Vec::new();
+        if *self.peek() == Tok::LParen {
+            let open = self.bump().span;
+            while *self.peek() != Tok::RParen {
+                let ty = self.type_expr()?;
+                let (field, span) = self.ident("a field name")?;
+                self.declares(span, Named::Field);
+                fields.push(FieldDecl { public: true, readonly: false, ty, name: field, span, bits: None, align: None, default: None });
+                if !self.eat(&Tok::Comma) {
+                    break;
+                }
+            }
+            let close = self.expect(Tok::RParen, "`)`")?;
+            if fields.is_empty() {
+                return Err(Diag::error(open.to(close), "a variant that carries nothing is written without parentheses")
+                    .hint(format!("`{variant}`")));
+            }
+        }
+        // `Image = 0x2C`: a number, held by a const of the enum's integer type.
+        let mut number = None;
+        if *self.peek() == Tok::Assign {
+            let assign = self.bump().span;
+            let Some((ty, ty_span)) = numbers else {
+                return Err(Diag::error(assign, "a variant has a number only in an enum that names the integer type of its numbers")
+                    .hint(format!("`enum {name} : int`")));
+            };
+            if !fields.is_empty() {
+                return Err(Diag::error(span, "a variant with a number carries nothing"));
+            }
+            let full = format!("{variant}#{}", span.start);
+            let ty = TypeExpr { mode: None, holder: None, checked: false, locked: false, atomic: None, raw: 0, vector: false, name: ty.name().to_string(), args: Vec::new(), suffixes: Vec::new(), span: ty_span };
+            let visible: Vec<(String, String)> = self.visible.iter().flatten().cloned().collect();
+            self.in_const = true;
+            let init = self.expr();
+            self.in_const = false;
+            self.consts_found.push(ConstDecl { public: false, name: full.clone(), name_span: span, ty, init: init?, local: Some(format!("{name}.{variant}")), visible, assert: None });
+            number = Some(full);
+        }
+        if numbers.is_some() && !fields.is_empty() {
+            return Err(Diag::error(span, "the variants of an enum with numbers carry nothing")
+                .note("a number stands for one variant, and a variant that carries values is more than a number"));
+        }
+        self.extent(span, member_start);
+        variants.push(VariantDecl { name: variant, span, fields, number });
+        if *self.peek() == Tok::Comma {
+            return Err(Diag::error(self.span(), "variants are separated by line ends, not commas")
+                .hint("write each variant on its own line"));
+        }
+        if *self.peek() != Tok::RBrace {
+            self.expect(Tok::Newline, "end of line")?;
+        }
+        self.skip_newlines();
+        Ok(())
     }
 
     /// The rest of a function after its return type and name. In a struct body the first
     /// parameter may be `this`, `read this` or `ref this`.
     fn func(&mut self, ret: TypeExpr, name: String, name_span: Span, in_struct: bool) -> Res<Func> {
+        if !in_struct || !self.catching() {
+            return self.func_in(ret, name, name_span, in_struct);
+        }
+        // A method tells its first mistake as a declaration of its own, whatever its struct told
+        // (choice 2519).
+        let told = std::mem::replace(&mut self.told, false);
+        let from = std::mem::replace(&mut self.unit_from, self.i);
+        let found = self.func_in(ret, name, name_span, in_struct);
+        let found = found.map_err(|wrong| {
+            let span = wrong.span;
+            self.record(wrong);
+            self.told_by_method = true;
+            Diag::error(span, "told by the method")
+        });
+        self.told = told;
+        self.unit_from = from;
+        found
+    }
+
+    fn func_in(&mut self, ret: TypeExpr, name: String, name_span: Span, in_struct: bool) -> Res<Func> {
         let name_text = name.clone();
         self.expect(Tok::LParen, "`(`")?;
         let mut this = None;
@@ -1627,13 +1909,12 @@ impl<'a> Parser<'a> {
         Ok(false)
     }
 
-    fn open_brace(&mut self) -> Res<()> {
+    fn open_brace(&mut self) -> Res<Span> {
         if *self.peek() == Tok::Newline && *self.peek_at(1) == Tok::LBrace {
             return Err(Diag::error(self.toks[self.i + 1].span, "`{` cannot start a new line")
                 .hint("put `{` at the end of the previous line"));
         }
-        self.expect(Tok::LBrace, "`{`")?;
-        Ok(())
+        self.expect(Tok::LBrace, "`{`")
     }
 
     fn block(&mut self) -> Res<Block> {
@@ -1641,23 +1922,19 @@ impl<'a> Parser<'a> {
     }
 
     fn block_in(&mut self) -> Res<Block> {
-        self.open_brace()?;
+        let open = self.open_brace()?;
         let outer = std::mem::replace(&mut self.struct_literals, true);
         self.visible.push(Vec::new());
         self.visible_statics.push(Vec::new());
         let mut stmts = Vec::new();
-        self.skip_newlines();
-        while *self.peek() != Tok::RBrace {
-            if *self.peek() == Tok::Eof {
-                return Err(self.unexpected("`}`"));
+        self.lines(open, |parser| {
+            stmts.push(parser.stmt()?);
+            if *parser.peek() != Tok::RBrace {
+                parser.expect(Tok::Newline, "end of line")?;
             }
-            stmts.push(self.stmt()?);
-            if *self.peek() != Tok::RBrace {
-                self.expect(Tok::Newline, "end of line")?;
-            }
-            self.skip_newlines();
-        }
-        self.bump();
+            parser.skip_newlines();
+            Ok(())
+        })?;
         self.struct_literals = outer;
         self.visible.pop();
         self.visible_statics.pop();
@@ -1686,7 +1963,8 @@ impl<'a> Parser<'a> {
     fn head_block(&mut self) -> Res<Block> {
         let Some(name) = self.struct_ahead() else { return self.block() };
         let brace = self.i;
-        let block = self.block();
+        // Read as a try: its mistake is looked at here, not told where it is.
+        let block = self.trial(Self::block);
         let misread = match &block {
             Err(diag) => diag.msg == "expected end of line, found `,`",
             Ok(_) => *self.peek() == Tok::LBrace,
@@ -2254,7 +2532,7 @@ impl<'a> Parser<'a> {
         }
         let at = self.i;
         self.bump();
-        let from = match self.head_expr(true) {
+        let from = match self.trial(|parser| parser.head_expr(true)) {
             Ok(from) if *self.peek() == Tok::DotDot => from,
             _ => {
                 self.i = at;
@@ -2328,7 +2606,7 @@ impl<'a> Parser<'a> {
     fn as_block_ahead(&mut self) -> Res<bool> {
         let at = self.i;
         self.bump();
-        let found = self.head_expr(false).is_ok() && matches!(self.peek(), Tok::Ident(word) if word == "as");
+        let found = self.trial(|parser| parser.head_expr(false)).is_ok() && matches!(self.peek(), Tok::Ident(word) if word == "as");
         self.i = at;
         Ok(found)
     }
@@ -3286,7 +3564,7 @@ impl<'a> Parser<'a> {
         }
         if !matches!(self.peek(), Tok::RBracket | Tok::DotDot | Tok::DotDotEq) {
             self.i = at;
-            if let Ok(whole) = self.expr() {
+            if let Ok(whole) = self.trial(Self::expr) {
                 if matches!(self.peek(), Tok::RBracket | Tok::DotDot | Tok::DotDotEq) {
                     let diag = Diag::error(mark.to(whole.span), "`^` counts one operand from the end; what it counts is put in parentheses");
                     return Err(diag.hint(self.counted_back_hint(&whole)));

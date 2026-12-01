@@ -1067,8 +1067,8 @@ fn outlines_what_a_file_declares() {
     // `public` is part of what it declares.
     let module = "public int twice(int x) {\n    return x * 2\n}\n";
     assert_eq!(outline(&mut client, &module_uri, module), vec!["0 12 twice: public int twice(int x) {⏎    return x * 2⏎} | twice".to_string()]);
-    // A line written in a body since the last check that has an index (this text's check has
-    // none: the line does not parse): the body reaches over it, and over what it holds.
+    // A line written in a body that does not parse: the file is read to its end (choice 2517),
+    // and the body reaches over the line, and over what it holds.
     let grown = KINDS.replace("        return this.x + this.y\n", "        var z = (\n        return this.x + this.y\n");
     assert!(!client.diagnostics_after(&uri, &grown).is_empty());
     let new_sum = "int sum(read this) {⏎        var z = (⏎        return this.x + this.y⏎    }";
@@ -1082,9 +1082,34 @@ fn outlines_what_a_file_declares() {
     assert_eq!(client.finish(), 0);
 }
 
-/// The index outlives a mistake in a body, and a text that has changed since it was made: a
-/// name is answered where its text and the text beside it are as they were, at the place it
-/// has now (choice 2484).
+/// A file whose syntax is wrong in several places (choices 2516-2520): the first mistake of each
+/// declaration and method is told, and the outline is that of the text as it is now, a function
+/// written since the last check that read included.
+#[test]
+fn outlines_a_file_that_does_not_read() {
+    let (_, uri, _) = kinds("outlines_a_file_that_does_not_read");
+    let mut client = Client::start();
+    client.open(&uri, KINDS);
+    assert!(client.diagnostics(&uri).is_empty());
+    let broken = KINDS
+        .replace("        return this.x + this.y\n", "        return this.x +\n")
+        .replace("Circle(r) => return r * r * Limit", "Circle(r) => return (r * r * Limit")
+        .replace("void main() {", "int added() {\n    return 1\n}\n\nvoid main() {");
+    let told = client.diagnostics_after(&uri, &broken);
+    let lines: Vec<u64> = told.iter().map(|diagnostic| diagnostic.get("range").get("start").get("line").as_u64().unwrap()).collect();
+    assert_eq!(lines, [14, 24], "{told:?}");
+    let names: Vec<String> = outline(&mut client, &uri, &broken).iter().map(|line| {
+        let (depth, rest) = line.split_once(' ').unwrap();
+        let name = rest.split_once(' ').unwrap().1.split(':').next().unwrap();
+        format!("{depth} {name}")
+    }).collect();
+    assert_eq!(names, ["0 Count", "0 Limit", "0 Base", "0 Point", "1 x", "1 y", "1 sum", "0 Shape", "1 Circle", "2 radius", "1 Empty", "0 area", "0 added", "0 main"]);
+    assert_eq!(client.finish(), 0);
+}
+
+/// The index outlives a mistake in a body, a mistake in a declaration and a text that has
+/// changed since it was made: a name is answered where its text and the text beside it are as
+/// they were, at the place it has now (choice 2484).
 #[test]
 fn answers_beside_a_mistake_and_after_a_change() {
     let (_, uri, _) = kinds("answers_after_a_change");
@@ -1097,20 +1122,26 @@ fn answers_beside_a_mistake_and_after_a_change() {
     assert_eq!(client.shown(&uri, &wrong, "sum", 0).map(|shown| shown.0).as_deref(), Some("int sum(read this)"));
     // What follows the mistake in its body was not read.
     assert_eq!(client.shown(&uri, &wrong, "total}", 0), None);
-    // The text is right again, and then a declaration is broken at the top: the check of that
+    // The text is right again, and then a declaration is wrong at the top: the check of that
     // text has no index. The names below it are answered from the last one, where they are now.
     assert!(client.diagnostics_after(&uri, KINDS).is_empty());
-    let broken = format!("int broken( {{\n\n{KINDS}");
+    let head = "use tools\n\nvoid broken(Missing m) {\n}\n\n";
+    let broken = KINDS.replacen("use tools\n\n", head, 1);
     assert_eq!(client.diagnostics_after(&uri, &broken).len(), 1);
     assert_eq!(client.shown(&uri, &broken, "point", 1), Some(("Point point".to_string(), "point".to_string())));
     let found = client.goes("textDocument/definition", &uri, &broken, "sum", 1);
-    assert_eq!(found.map(|(_, line, column, _)| (line, column)), Some((14, 8)));
+    assert_eq!(found.map(|(_, line, column, _)| (line, column)), Some((15, 8)));
     // In what changed, and at a name that touches it, nothing is answered.
     assert_eq!(client.shown(&uri, &broken, "broken", 0), None);
-    let touched = KINDS.replace("point.sum()", "points.sum()").replace("var point", "var points").replace("int broken( {", "");
-    let touched = format!("int broken( {{\n{touched}");
+    let touched = KINDS.replace("point.sum()", "points.sum()").replace("var point", "var points").replacen("use tools\n\n", head, 1);
     assert_eq!(client.diagnostics_after(&uri, &touched).len(), 1);
     assert_eq!(client.shown(&uri, &touched, "points", 1), None);
+    // A mistake in the syntax leaves the rest to be checked (choice 2520): a name written since
+    // is answered from the check of this text. The `use` line after the broken head is a
+    // mistake of its own.
+    let unread = format!("int broken( {{\n\n{}", touched.replacen(head, "use tools\n\n", 1));
+    assert_eq!(client.diagnostics_after(&uri, &unread).len(), 2);
+    assert_eq!(client.shown(&uri, &unread, "points", 1), Some(("Point points".to_string(), "points".to_string())));
     assert_eq!(client.finish(), 0);
 }
 

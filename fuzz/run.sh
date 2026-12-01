@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs one fuzz target in the container, without the network (choices 1350-1355):
-#   fuzz/run.sh check 10800      # the target (parse, check, regex, inflate or zip) and how many seconds
+#   fuzz/run.sh check 10800      # the target (parse, check, examine, regex, inflate or zip) and how many seconds
 # The repository is given read-only and copied in. The corpus and what is found stay in the
 # volume `sg-fuzz-data`: the corpus of each target in /data/corpus/<target>, the inputs that
 # fail in /data/artifacts/<target>. The first run starts the corpus from the programs of
@@ -9,10 +9,10 @@
 # compressed by gzip, each after the byte that says gzip, or, for `zip`, from the archives of
 # `packages/compression/tests/zip-suite`. JOBS sets how many run at once (6).
 set -euo pipefail
-target=${1:?the target: parse, check, regex, inflate or zip}
+target=${1:?the target: parse, check, examine, regex, inflate or zip}
 seconds=${2:-3600}
 jobs=${JOBS:-6}
-case $target in parse|check|regex|inflate|zip) ;; *) echo "the target is parse, check, regex, inflate or zip" >&2; exit 2 ;; esac
+case $target in parse|check|examine|regex|inflate|zip) ;; *) echo "the target is parse, check, examine, regex, inflate or zip" >&2; exit 2 ;; esac
 cd "$(dirname "$0")/.."
 podman volume exists sg-fuzz-data || podman volume create sg-fuzz-data >/dev/null
 exec podman run --rm --network none -v "$PWD":/src:ro -v sg-fuzz-data:/data \
