@@ -76,14 +76,18 @@ DESCRIPTION
      .clone() of a text that is only borrowed; _ =  before a value dropped on
      purpose; a missing use; and the hints of the syntax that name what to
      write, such as count += 1 for count++, && for and, 5.0 for 5. and }} for
-     a } alone in a text with { }. A name that is not known, with one near it,
-     comes with that one as a quick fix too, sg: did you mean total?: a guess,
-     which the editor never makes on its own. The fixes are those of the text
-     the editor holds: asked for while a change waits to be checked, the
-     server checks first and then answers. A request the editor takes back
-     ($/cancelRequest) before the server reaches it gets the error -32800, and
-     one whose text has changed since it was asked gets -32801; an editor asks
-     again by itself.
+     a } alone in a text with { }; and the hints of the checker that name the
+     code for the place of the mistake, such as read names for a list given
+     where a borrow goes, count != 0 for a number written as a condition,
+     x.isNaN() for x == double.NaN, await before a call that is awaited where
+     it is written, and readText for readAll. A name that is not known, with
+     one near it, comes with that one as a quick fix too, sg: did you mean
+     total?: a guess, which the editor never makes on its own. The fixes are
+     those of the text the editor holds: asked for while a change waits to be
+     checked, the server checks first and then answers. A request the editor
+     takes back ($/cancelRequest) before the server reaches it gets the error
+     -32800, and one whose text has changed since it was asked gets -32801; an
+     editor asks again by itself.
 
      With the cursor on a name, the editor can ask what it is, and the server
      answers with the line of SG that tells of it: int half(int value) for a

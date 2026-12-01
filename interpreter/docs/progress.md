@@ -771,7 +771,8 @@ could be read for the outline and the names (2516-2520). The seventh, on 1 Decem
 declarations are wrong again without the part each mistake is in, for what the editor shows of the names, while
 the first mistake alone is still told (2523, 2524); offers the nearest name to one that is not known as a guess,
 a quick fix that is not preferred (2525); and makes the hints of the lexer and the parser whose code and place are
-certain into fixes, held by a test that makes each and checks again (2526). On the way, a line of many brackets
+certain into fixes, held by a test that makes each and checks again (2526), then the hints of the checker that the
+tests meet most, a second batch. On the way, a line of many brackets
 after the first mistake of a file no longer takes the lexer a time that grows with its square.
 The mended documents follow; `embed`, `Memory.offsetOf` and `(a..b).reversed()` stay (2436 withdrawn).
 

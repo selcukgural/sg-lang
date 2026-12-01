@@ -53,8 +53,8 @@
   rename while the program has a mistake, and of a name the index does not know of (a loop's label, a borrow
   source that is not a parameter), which the check after the edits refuses; and completion as you
   type, which needs a parser that goes on after an error (part 4). The hints of the lexer and the parser that
-  are certain have a fix (2526), and a name not known its nearest as a guess (2525); those of the checker are
-  shown as text but six, and get theirs in batches. Not published to the Marketplace or Open VSX: that comes with the
+  are certain have a fix (2526), and a name not known its nearest as a guess (2525); the checker's most met
+  have theirs too, and the rest (an example, two ways, code for another place) get theirs in batches. Not published to the Marketplace or Open VSX: that comes with the
   preview. A panic of the checker is caught and shown as one error, but no program is known that makes one, so
   that way is not tested.
 - **Of the hundred-and-fourteenth slice**: the offset of the system's time zone is read again at each call
