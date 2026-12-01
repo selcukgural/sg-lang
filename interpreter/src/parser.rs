@@ -1675,12 +1675,15 @@ impl<'a> Parser<'a> {
         let open = self.open_brace()?;
         let mut variants = Vec::new();
         let mut methods = Vec::new();
-        self.lines(open, |parser| parser.enum_member(&name, numbers, &mut variants, &mut methods))?;
+        // Where `: int` goes when a variant has a number and the enum names no type of them: right
+        // after a name with nothing written after it (choice 2526).
+        let int_at = (sources.is_empty() && interfaces.is_empty()).then(|| Span::new(name_span.end, name_span.end));
+        self.lines(open, |parser| parser.enum_member(&name, numbers, int_at, &mut variants, &mut methods))?;
         Ok(EnumDecl { public: false, name, name_span, sources, interfaces, numbers, variants, methods })
     }
 
     /// A line of an enum: a variant or a method, with the end of its line.
-    fn enum_member(&mut self, name: &str, numbers: Option<(IntTy, Span)>, variants: &mut Vec<VariantDecl>, methods: &mut Vec<Func>) -> Res<()> {
+    fn enum_member(&mut self, name: &str, numbers: Option<(IntTy, Span)>, int_at: Option<Span>, variants: &mut Vec<VariantDecl>, methods: &mut Vec<Func>) -> Res<()> {
         // A variant is a name alone on its line or followed by `(`; anything else is a
         // function: a type, then its name.
         let variant_line = matches!(self.peek(), Tok::Ident(_))
@@ -1734,8 +1737,11 @@ impl<'a> Parser<'a> {
         if *self.peek() == Tok::Assign {
             let assign = self.bump().span;
             let Some((ty, ty_span)) = numbers else {
-                return Err(Diag::error(assign, "a variant has a number only in an enum that names the integer type of its numbers")
-                    .hint(format!("`enum {name} : int`")));
+                let diag = Diag::error(assign, "a variant has a number only in an enum that names the integer type of its numbers").hint(format!("`enum {name} : int`"));
+                return Err(match int_at {
+                    Some(at) => diag.fix(at, " : int"),
+                    None => diag,
+                });
             };
             if !fields.is_empty() {
                 return Err(Diag::error(span, "a variant with a number carries nothing"));
@@ -2022,7 +2028,7 @@ impl<'a> Parser<'a> {
             Some(end) => {
                 let built = &self.src[name.start..end.end];
                 diag.span = name.to(end);
-                diag.hint(format!("`{}`", self.line_with(name.start, end.end, &format!("({built})"))))
+                diag.hint(format!("`{}`", self.line_with(name.start, end.end, &format!("({built})")))).fix(name.to(end), format!("({built})"))
             }
             None => diag.hint("`(Point { x = 3, y = 0 })`"),
         }
@@ -2213,8 +2219,16 @@ impl<'a> Parser<'a> {
                         from = self.head_expr(false)?;
                     }
                     if *self.peek() == Tok::DotDotEq {
-                        return Err(Diag::error(self.span(), "`..=` is written only in a pattern; a `for` goes up to its end, without it")
-                            .hint("`for i in a..b + 1`"));
+                        let eq = self.bump().span;
+                        let diag = Diag::error(eq, "`..=` is written only in a pattern; a `for` goes up to its end, without it");
+                        let to = self.trial(|parser| parser.head_expr(true)).ok().filter(|to| written_plain(to) && *self.peek() == Tok::LBrace);
+                        return Err(match to {
+                            Some(to) => {
+                                let (from, end) = (&self.src[from.span.start..from.span.end], one_past(self.src, &to));
+                                diag.hint(format!("`for {var} in {from}..{end}`")).fix(eq.to(to.span), format!("..{end}"))
+                            }
+                            None => diag.hint("`for i in a..b + 1`"),
+                        });
                     }
                     if self.eat(&Tok::DotDot) {
                         let to = self.head_expr(true)?;
@@ -3544,8 +3558,16 @@ impl<'a> Parser<'a> {
                 _ => Some(Box::new(p.index_end()?)),
             };
             if *p.peek() == Tok::DotDotEq {
-                return Err(Diag::error(p.span(), "`..=` is written only in a pattern; a range of a text or a slice stops before its end")
-                    .hint("`[a..b + 1]`"));
+                let eq = p.bump().span;
+                let diag = Diag::error(eq, "`..=` is written only in a pattern; a range of a text or a slice stops before its end");
+                let to = p.trial(|p| p.index_end()).ok().filter(|to| written_plain(to) && *p.peek() == Tok::RBracket);
+                return Err(match to {
+                    Some(to) => {
+                        let (from, end) = (from.as_ref().map_or("", |from| &p.src[from.span.start..from.span.end]), one_past(p.src, &to));
+                        diag.hint(format!("`[{from}..{end}]`")).fix(eq.to(to.span), format!("..{end}"))
+                    }
+                    None => diag.hint("`[a..b + 1]`"),
+                });
             }
             if !p.eat(&Tok::DotDot) {
                 let index = from.expect("read above when there is no `..`");
@@ -4035,6 +4057,25 @@ fn assign_op(tok: &Tok) -> Option<Option<BinOp>> {
     }
 }
 
+/// An end of a range that `+ 1` can be written after as it is: a name, a field or a number.
+fn written_plain(expr: &Expr) -> bool {
+    match &expr.kind {
+        ExprKind::Var(_) | ExprKind::Int(..) => true,
+        ExprKind::Field { recv, .. } => written_plain(recv),
+        _ => false,
+    }
+}
+
+/// The end of a range one past `end`, an end `written_plain`: the next number for one written
+/// in digits (`10` for `9`), and `n + 1` for anything else.
+fn one_past(src: &str, end: &Expr) -> String {
+    let written = &src[end.span.start..end.span.end];
+    match &end.kind {
+        ExprKind::Int(value, _) if written.bytes().all(|b| b.is_ascii_digit()) => (value + 1).to_string(),
+        _ => format!("{written} + 1"),
+    }
+}
+
 /// `./native.c` and `./c/helpers.c`: a C file in the module's folder or below it. It ends in
 /// `.c`, and no part of it leaves the folder (`..`) or is empty.
 /// The path of a file of `embed`: in the folder of the file it is written in or below it,
@@ -4047,7 +4088,7 @@ fn embed_path(written: &str, span: Span) -> Res<()> {
     if let Some(rest) = written.strip_prefix("./").filter(|rest| embed_path(rest, span).is_ok()) {
         return Err(Diag::error(span, format!("the path of a file of `embed` is written without `./`: `{rest}`"))
             .note("it is read from the folder of the file it is written in")
-            .hint(format!("`embed(\"{rest}\")`")));
+            .hint_fix(span, format!("embed(\"{rest}\")")));
     }
     if !parts_fine || !chars_fine {
         return Err(Diag::error(span, format!("`{written}` is not a file beside this one"))

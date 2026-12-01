@@ -1,0 +1,8 @@
+// A variant that borrows makes its enum name where the borrow comes from.
+enum Token {
+    Word(read string text)
+    End
+}
+
+void main() {
+}

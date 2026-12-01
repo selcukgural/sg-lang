@@ -1,0 +1,12 @@
+// The `format` of a `Formattable` type takes its `Formatter` as `ref`; the one parameter keeps its name.
+struct Version : Formattable {
+    int major
+
+    void format(read this, read Formatter out) {
+        out.write(this.major)
+    }
+}
+
+void main() {
+    print(Version { major = 2 })
+}
