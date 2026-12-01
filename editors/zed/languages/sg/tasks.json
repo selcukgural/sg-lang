@@ -2,46 +2,50 @@
 // editor cannot tell whether a file is a program of its own or a file of a folder that is one
 // (a folder with a `main.sg`, or a module of one), so each button offers both: the file, and
 // the folder it is in. A module's tests run through its folder too.
+// Zed runs a task through the user's shell and puts its args on the line as they are, so each
+// value it fills in is written in single quotes (choice 2574): a path or a test name with a space
+// stays one word, and `$`, `` ` `` and `\` in it mean nothing to the shell. A test whose name
+// holds a `'` has no button (`runnables.scm`); a path that holds one does not run.
 [
   {
     "label": "sg: run this file",
     "command": "sg",
-    "args": ["$ZED_FILE"],
+    "args": ["'$ZED_FILE'"],
     "cwd": "$ZED_DIRNAME",
     "tags": ["sg-main"]
   },
   {
     "label": "sg: run the folder",
     "command": "sg",
-    "args": ["$ZED_DIRNAME"],
+    "args": ["'$ZED_DIRNAME'"],
     "cwd": "$ZED_DIRNAME",
     "tags": ["sg-main"]
   },
   {
     "label": "sg: test \"$ZED_CUSTOM_sg_test\" of this file",
     "command": "sg",
-    "args": ["test", "$ZED_FILE", "--only", "$ZED_CUSTOM_sg_test"],
+    "args": ["test", "'$ZED_FILE'", "--only", "'$ZED_CUSTOM_sg_test'"],
     "cwd": "$ZED_DIRNAME",
     "tags": ["sg-test"]
   },
   {
     "label": "sg: test \"$ZED_CUSTOM_sg_test\" of the folder",
     "command": "sg",
-    "args": ["test", "$ZED_DIRNAME", "--only", "$ZED_CUSTOM_sg_test"],
+    "args": ["test", "'$ZED_DIRNAME'", "--only", "'$ZED_CUSTOM_sg_test'"],
     "cwd": "$ZED_DIRNAME",
     "tags": ["sg-test"]
   },
   {
     "label": "sg: tests of this file",
     "command": "sg",
-    "args": ["test", "$ZED_FILE"],
+    "args": ["test", "'$ZED_FILE'"],
     "cwd": "$ZED_DIRNAME",
     "tags": ["sg-test"]
   },
   {
     "label": "sg: tests of the folder",
     "command": "sg",
-    "args": ["test", "$ZED_DIRNAME"],
+    "args": ["test", "'$ZED_DIRNAME'"],
     "cwd": "$ZED_DIRNAME",
     "tags": ["sg-test"]
   }
