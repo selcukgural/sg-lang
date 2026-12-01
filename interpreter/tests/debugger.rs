@@ -221,6 +221,32 @@ fn a_debug_build_stops_on_lines_of_sg() {
     assert!(!said.contains("main.sg:0"), "a line 0 of SG:\n{said}");
 }
 
+/// A line whose C holds temporaries in blocks of their own (`print` of a call) is one place to
+/// stop at, and is stopped on once (choice 2575): clang wrote a block of the debug information
+/// for each block that declared a temporary, and lldb set the breakpoint once in each, so that
+/// `continue` stopped on the same line again. The C of the line holds such blocks: the test
+/// looks at what it was written for.
+#[test]
+#[cfg(not(windows))]
+fn a_line_is_stopped_on_once() {
+    let dir = written("once");
+    let out = finished(Command::new(env!("CARGO_BIN_EXE_sg")).args(["emit-c", "main.sg"]).current_dir(&dir));
+    let code = String::from_utf8_lossy(&out.stdout).into_owned();
+    let call = code.lines().skip_while(|line| !line.starts_with(&format!("#line {CALL_LINE} "))).nth(1).unwrap_or_default();
+    assert!(call.trim_start().starts_with("{ ") && call.contains(" sg_t") && call.contains("SG_NODEBUG"), "the C of the line holds no block with a temporary: {call}");
+    let program = built(&dir, "prog", &[]);
+    let continues = ["continue"; 3];
+    let said = debugged(&program, &[place("main.sg", CALL_LINE), place("main.sg", PRINT_LINE)], &continues);
+    assert!(!said.contains("locations"), "a line has more than one place:\n{said}");
+    let stops = if cfg!(target_os = "macos") {
+        said.matches("stop reason = breakpoint").count()
+    } else {
+        said.lines().filter(|line| line.starts_with("Breakpoint ") && line.contains(", ")).count()
+    };
+    assert_eq!(stops, 2, "each line is not stopped on once:\n{said}");
+    assert!(said.contains("exited"), "the program did not run to its end:\n{said}");
+}
+
 /// An optimised build given `-g` (choice 1944): what is computed is folded and spread over the
 /// helpers it is inlined into, so a line of arithmetic may have no place of its own, as in any
 /// optimised C; a line that calls (`print`) keeps one, and the stack names it.
@@ -763,9 +789,15 @@ fn the_formatters_show_the_values_of_sg() {
     assert!(if lldb { owner_shown.ends_with(" owners=2 weak=0") } else { owner_shown.ends_with(" = owners=2 weak=0 = {name = \"shared\", members = len=0 cap=0}") }, "the `shared` value:\n{owner_shown}");
 
     // `sg-locals`: the parameter and the variables, each as it was shown above, without what
-    // the C computes on the way, which the debugger's own command lists among them.
+    // the C computes on the way, which the debugger's own command lists among them in a build
+    // of GCC. A build of clang writes no temporary for a debugger (choice 2575).
     let filtered = between(&said, "filtered", "counts");
-    assert!(main.contains("sg_t"), "the debugger's own command shows no temporary, so the filter is not tried:\n{main}");
+    let clang = cfg!(target_os = "macos") || std::env::var("CC").is_ok_and(|cc| cc.contains("clang"));
+    if clang {
+        assert!(!main.contains("sg_t"), "a build of clang shows a temporary:\n{main}");
+    } else {
+        assert!(main.contains("sg_t"), "the debugger's own command shows no temporary, so the filter is not tried:\n{main}");
+    }
     assert!(!filtered.contains("sg_t"), "`sg-locals` shows a temporary:\n{filtered}");
     // The `i` of the loop above is of a block the program has left.
     assert!(!filtered.contains("v_i_") && !filtered.contains("out of scope"), "`sg-locals` shows a variable of another block:\n{filtered}");
