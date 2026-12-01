@@ -178,8 +178,12 @@ DESCRIPTION
      fraction being written), nor where a name is being declared. Each item is
      only the name, written over the part of the word before the cursor, with
      what it is (int row, Seat seat) and the comment above its declaration or
-     its line of the library. A member of the language that its page has no
-     row for is not offered yet, nor a name in the value of a const.
+     its line of the library. What the language makes for a struct or an enum
+     of the program is offered by what it says it is (clone of a Clonable one,
+     fromValue of an enum with numbers), with the line of the library of every
+     struct or enum; and take of a T?, replace, and makeUnique of a shared T.
+     A member of the network or of Memory, whose pages have no table yet, is
+     not offered, nor a name in the value of a const.
 
      The editor can ask for the parameters of the call the cursor is in, as (
      and , are typed. The server finds the ( the cursor is in from what is
@@ -192,10 +196,11 @@ DESCRIPTION
      page writes it, with what it does and a link to the page. The parameter
      being written is the one after as many commas: the editor marks it. A
      this is not a parameter there, since the call does not write it in the
-     parentheses. In brackets, in braces and in parentheses with no name in
-     front, nothing is shown; nor for print and the other functions of the
-     language, which the pages have no row for yet, nor in the value of a
-     const.
+     parentheses. print and the other functions of the language show their
+     line of the library too. A call the language does for a type is shown as
+     the type written: File.exists(path) with the line of File, even though
+     another function does the work. In brackets, in braces and in parentheses
+     with no name in front, nothing is shown; nor in the value of a const.
 
      The editor can ask for a file to be laid out, the whole of it or the
      lines picked, and the server answers with what sg fmt would write, with
@@ -377,7 +382,7 @@ EXAMPLES
          {"jsonrpc":"2.0","id":2,"result":[{"uri":"file:///home/ada/seats/main.sg","range":{"start":{"line":5,"character":8},"end":{"line":5,"character":13}}},{"uri":"file:///home/ada/seats/main.sg","range":{"start":{"line":7,"character":15},"end":{"line":7,"character":20}}}]}
          {"jsonrpc":"2.0","id":3,"error":{"code":-32803,"message":"after the rename the program would not check: `places` is already declared in this scope (/home/ada/seats/main.sg:7)"}}
          {"jsonrpc":"2.0","id":4,"result":{"changes":{"file:///home/ada/seats/main.sg":[{"range":{"start":{"line":5,"character":8},"end":{"line":5,"character":13}},"newText":"guests"},{"range":{"start":{"line":7,"character":15},"end":{"line":7,"character":20}},"newText":"guests"}]}}}
-         {"jsonrpc":"2.0","id":5,"error":{"code":-32803,"message":"there is no name here that can be renamed"}}
+         {"jsonrpc":"2.0","id":5,"error":{"code":-32803,"message":"`print` is of the language"}}
          {"jsonrpc":"2.0","id":6,"result":null}
 
      The program is right, so the first reply is an empty list of diagnostics.
@@ -386,8 +391,8 @@ EXAMPLES
      two places: where it is declared, on line 5, and where it is read. Asked
      to rename it to places, it refuses: checked with that name, the program
      declares places twice, and the error tells where. Renamed to guests, the
-     answer is the edit of each place, which the editor makes. On print there
-     is nothing to rename: it is the language's.
+     answer is the edit of each place, which the editor makes. print is not
+     renamed, and the error says why: it is the language's.
 
    What may be written there
      The file talk/offer.txt:
@@ -402,19 +407,21 @@ EXAMPLES
 
          $ cd talk
          $ sh frame.sh offer.txt | sg lsp | tr -d '\r' | sed 's/Content-Length: [0-9]*$//' | grep . | grep -v '"id":1,' | grep -v publishDiagnostics
-         {"jsonrpc":"2.0","id":2,"result":{"isIncomplete":false,"items":[{"label":"row","kind":5,"detail":"int row","sortText":"0row","textEdit":{"range":{"start":{"line":8,"character":15},"end":{"line":8,"character":16}},"newText":"row"}},{"label":"number","kind":5,"detail":"int number","sortText":"0number","textEdit":{"range":{"start":{"line":8,"character":15},"end":{"line":8,"character":16}},"newText":"number"},"documentation":{"kind":"markdown","value":"Counted from the aisle\\."}}]}}
+         {"jsonrpc":"2.0","id":2,"result":{"isIncomplete":false,"items":[{"label":"row","kind":5,"detail":"int row","sortText":"0row","textEdit":{"range":{"start":{"line":8,"character":15},"end":{"line":8,"character":16}},"newText":"row"}},{"label":"number","kind":5,"detail":"int number","sortText":"0number","textEdit":{"range":{"start":{"line":8,"character":15},"end":{"line":8,"character":16}},"newText":"number"},"documentation":{"kind":"markdown","value":"Counted from the aisle\\."}},{"label":"replace","kind":2,"detail":"T replace(ref this, T value)","sortText":"1replace","textEdit":{"range":{"start":{"line":8,"character":15},"end":{"line":8,"character":16}},"newText":"replace"},"documentation":{"kind":"markdown","value":"Puts value in the place\\, of a variable or a field\\, and gives the old one\n\n[`T` in the library](https://sg-lang.org/library/types#any-value)"}}]}}
          {"jsonrpc":"2.0","id":3,"result":null}
 
      The file is being written: the last line but one is print(seat.n), with
      the cursor after the n (line 8, column 16, counted from 0), and it does
      not check yet, so the diagnostics are left out above. Asked what may be
      written there (completion), the server answers with the two fields of
-     Seat, each with what it is: kind 5 is a field in the protocol's words.
-     The text of each is only the name, written over the n already typed
-     (columns 15 to 16), and the editor shows the ones that start with it. The
-     comment above number goes with it, as markdown, so its . is escaped.
-     sortText keeps the members of the value before the language's own, and
-     the variables of a name alone before the names of the program.
+     Seat, each with what it is: kind 5 is a field in the protocol's words;
+     then replace, which the language has for every variable and field, with
+     its line of the library (kind 2, a method). The text of each is only the
+     name, written over the n already typed (columns 15 to 16), and the editor
+     shows the ones that start with it. The comment above number goes with it,
+     as markdown, so its . is escaped. sortText keeps the members of the value
+     before the language's own, and the variables of a name alone before the
+     names of the program.
 
    The parameters of a call
      The file talk/call.txt:

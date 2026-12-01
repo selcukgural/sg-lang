@@ -41,6 +41,17 @@ The programs on this page write into the folder they run in and remove what they
 | `Result<void, IoError> File.setPermissions(read string path, int mode)` | The bits of the mode of Unix, `0o644`; on Windows only whether it may be written |
 | `Result<MappedFile, IoError> unsafe File.mapRead(read string path)` | The file put in the memory of the program to be read (see [A file in memory](#a-file-in-memory)) |
 
+In an async function each is called in its version with `Async`, awaited, done on a thread of input and output
+while the task waits (see [In an async function](#in-an-async-function)):
+
+| Signature | What it does |
+|---|---|
+| `File.readTextAsync(read string path)`, `File.readBytesAsync(read string path)`, `File.writeTextAsync(read string path, read string text)`, `File.writeBytesAsync(read string path, read byte[] bytes)`, `File.appendTextAsync(read string path, read string text)` | What `readText`, `readBytes`, `writeText`, `writeBytes` and `appendText` give |
+| `File.deleteAsync(read string path)`, `File.moveAsync(read string from, read string to)`, `File.replaceAsync(read string from, read string to)`, `File.copyAsync(read string from, read string to)` | What `delete`, `move`, `replace` and `copy` give |
+| `File.infoAsync(read string path)`, `File.existsAsync(read string path)`, `File.createTempPathAsync()`, `File.openTempAsync()` | What `info`, `exists`, `createTempPath` and `openTemp` give |
+| `File.createLinkAsync(read string target, read string path)`, `File.createHardLinkAsync(read string existing, read string path)`, `File.readLinkAsync(read string path)`, `File.linkInfoAsync(read string path)`, `File.setPermissionsAsync(read string path, int mode)` | What `createLink`, `createHardLink`, `readLink`, `linkInfo` and `setPermissions` give |
+| `unsafe File.mapReadAsync(read string path)` | What `mapRead` gives |
+
 ```sg
 Result<void, IoError> main() {
     var path = "notes.txt"
@@ -190,6 +201,16 @@ It prints:
 | `Result<void, IoError> sync(ref this)` | The same, and the rest of what the system keeps of the file, its times among it |
 | `Result<void, IoError> setLength(ref this, long length)` | Writes what it holds, then cuts the file to `length` bytes or makes it longer with zeros; where the writer stands does not move |
 | `bool isTerminal(read this)` | Whether it writes to a terminal (see [below](#stdin-stdout-and-stderr)) |
+
+In an async function, awaited, each giving what the call without `Async` gives (see [In an async function](#in-an-async-function)):
+
+| Signature | What it does |
+|---|---|
+| `File.createAsync(read string path)`, `File.openAppendAsync(read string path)`, `File.openWriteAsync(read string path)`, `File.openUpdateAsync(read string path)` | What `create`, `openAppend`, `openWrite` and `openUpdate` give |
+| `writeAsync(ref this, x)`, `writeLineAsync(ref this, x)`, `writeBytesAsync(ref this, read byte[] bytes)`, `writePiecesAsync(ref this, read List<read byte[]> pieces)` | What `write`, `writeLine`, `writeBytes` and `writePieces` give |
+| `flushAsync(ref this)`, `closeAsync(this)`, `seekAsync(ref this, SeekFrom to)` | What `flush`, `close` and `seek` give |
+| `syncDataAsync(ref this)`, `syncAsync(ref this)`, `setLengthAsync(ref this, long length)` | What `syncData`, `sync` and `setLength` give, on a thread that may wait for the disk |
+| `unlockAsync(ref this)` | What `unlock` gives, the block written on a thread first |
 
 ### On the disk
 
@@ -376,6 +397,14 @@ line 2
 | `Result<FileInfo, IoError> info(read this)` | What the system knows of the file it reads, asked of the open file |
 | `bool isTerminal(read this)` | Whether it reads from a terminal (see [below](#stdin-stdout-and-stderr)) |
 
+In an async function, awaited, each giving what the call without `Async` gives (see [In an async function](#in-an-async-function)):
+
+| Signature | What it does |
+|---|---|
+| `File.openAsync(read string path)`, `File.openRegularAsync(read string path)` | What `open` and `openRegular` give |
+| `readLineAsync(ref this, ref string line)`, `readLineBytesAsync(ref this, ref List<byte> line)`, `readTextAsync(ref this)` | What `readLine`, `readLineBytes` and `readText` give |
+| `readBytesAsync(ref this, ref byte[] buffer)`, `readSomeAsync(ref this, ref byte[] buffer)`, `fillAsync(ref this)` | What `readBytes`, `readSome` and `fill` give |
+
 Text that is not UTF-8 is `IoError.InvalidText(position)`, counted from the start of the file; a program
 that must go on past such a line, as `grep` does, reads it with `readLineBytes`. `SeekFrom` is
 `Start(long offset)`, `End(long offset)` or `Current(long offset)`; a place before the start is
@@ -391,7 +420,7 @@ waits for nothing and an async function calls it as it is. A server opens a file
 asks the reader for its size and its time, which asks the disk once less than `File.info` and then
 `open`. `Stdin` and the reader of a connection have no `info()`.
 
-### The lock of a file
+### The lock of a `StreamReader` or a `StreamWriter`
 
 A reader and a writer of a file can lock it, so that programs which ask for the lock take turns:
 
@@ -402,6 +431,7 @@ A reader and a writer of a file can lock it, so that programs which ask for the 
 | `Result<bool, IoError> tryLock(ref this)` | As `lock`, but `false` at once where another holds a lock |
 | `Result<bool, IoError> tryLockShared(ref this)` | As `lockShared`, but `false` at once where another holds it alone |
 | `Result<void, IoError> unlock(ref this)` | Lets the lock go; a writer writes what it holds first, and lets go also when that fails |
+| `lockAsync(ref this)`, `lockSharedAsync(ref this)` | In an async function, awaited: `lock` and `lockShared`, waited for as told below |
 
 The lock is of the whole file and is of the opening, not of the program: two openings of one file in one program
 are two holders. It goes when the stream ends, and when the program ends however it ends. A second lock changes
@@ -541,19 +571,16 @@ It prints:
 end
 ```
 
-Each call has an async version for an async function: `File.readTextAsync`, `readBytesAsync`,
-`writeTextAsync`, `writeBytesAsync`, `appendTextAsync`, `openAsync`, `openRegularAsync`, `createAsync`, `openAppendAsync`;
-on a reader `readLineAsync`, `readLineBytesAsync`, `readTextAsync`, `readBytesAsync`, `readSomeAsync`,
-`fillAsync`, `lockAsync`, `lockSharedAsync`; on a writer `writeAsync`, `writeLineAsync`, `writeBytesAsync`, `writePiecesAsync`, `flushAsync`, `closeAsync`,
-`syncDataAsync`, `syncAsync`, `setLengthAsync`, `seekAsync`, `lockAsync`, `lockSharedAsync`, `unlockAsync`. Each may take a `read CancellationToken` last (not
-`closeAsync`). In an async function the calls without `Async` are an error, since they would hold the thread.
+### In an async function
+
+Each call that waits for the disk has an async version, in the tables of `File`, `StreamReader` and
+`StreamWriter` above, and each may take a `read CancellationToken` last (not `closeAsync`). In an async function
+the calls without `Async` are an error, since they would hold the thread.
 `buffered` and `consume` do not wait, and neither does a reader's `seek`, which asks the system where the
 file stands and reads nothing, nor its `info`: they are called as they are.
 
-The calls of the file system have async versions too, done on a thread of input and output
-while the task waits: `File.infoAsync`, `existsAsync`, `deleteAsync`, `moveAsync`, `replaceAsync`, `copyAsync`,
-`createTempAsync`, `createLinkAsync`, `createHardLinkAsync`, `readLinkAsync`, `linkInfoAsync`, `setPermissionsAsync`,
-`mapReadAsync` (written `await unsafe File.mapReadAsync(path)`), and `Directory.createAsync`, `createAllAsync`, `deleteAsync`, `deleteAllAsync`, `syncAsync`,
+The calls of the file system are done on a thread of input and output while the task waits, as are
+`Directory.createAsync`, `createAllAsync`, `deleteAsync`, `deleteAllAsync`, `syncAsync`,
 `listAsync`, `existsAsync`, `createTempAsync`, each giving what the call without `Async` gives and taking a token
 last. On a local disk with its cache warm such a call takes a microsecond; on a disk of the network, a cold one
 or one that hangs it can take as long as a read, and every task of the thread would wait with it, so in an
@@ -991,9 +1018,11 @@ that takes two writes both: `nope.txt: not found`, `a.txt -> b.txt: already exis
 with. `match` and `==` see the variants and not the path: `cause == IoError.NotFound` is `true` whatever was
 not found.
 
-| Method | Gives |
+| Signature | What it gives |
 |---|---|
 | `read string? path(read this)` | The path the call was given, the first of two; `null` for an empty path |
+| `IoError IoError.fromCode(int code)` | The error for a code of the system, as `C.lastError()` gives it |
+| `IoError IoError.fromErrno(int number)` | The error for a number of C's library, as `C.errno()` gives it; the two differ on Windows |
 
 The calls of a stream (`readLine`, `write`, `seek` on a file already open), of the network and of
 `IoError.fromCode` and `IoError.fromErrno` name no path, since they were given none: a program that reads a

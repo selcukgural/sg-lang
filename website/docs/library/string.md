@@ -325,6 +325,9 @@ A `char` is written `'a'`, `'é'`, `'\n'` or `'\u{e9}'`. It is not a number: `(i
 | `toAsciiUpper(read this)`, `toAsciiLower(read this)` | `a`-`z` to `A`-`Z` and back; on `byte` too |
 | `bool isLetter(read this)`, `isNumeric`, `isAlphanumeric`, `isUpper`, `isLower`, `isControl`, `isWhitespace` | Unicode 17.0's categories: L, N, L or N, Lu, Ll, Cc, and white space |
 | `char toUpper(read this)`, `char toLower(read this)` | One character for one: `'ß'.toUpper()` is `'ß'` |
+| `char foldCase(read this)` | The character as it is compared without case: `'K'` (the Kelvin sign) and `'K'` both give `'k'` |
+| `int compare(read this, char other)`, `bool equals(read this, char other)` | What `<` and `==` are short for |
+| `string toString(read this)` | The character as a new `string` |
 | `nint utf8Length(read this)` | How many bytes the character takes in UTF-8 |
 | `UnicodeCategory category(read this)` | Its general category in Unicode 17.0: `UppercaseLetter`, `DecimalNumber`, `CurrencySymbol`, ... `Unassigned`; `abbreviation()` gives the short name, `Lu` |
 

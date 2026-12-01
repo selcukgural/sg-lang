@@ -491,7 +491,7 @@ every method works through `read`.
 | `T exchange(read this, T value)` | Writes and gives the value before |
 | `Result<T, T> compareExchange(read this, T expected, T desired)`, `compareExchangeWeak` | Writes `desired` if it holds `expected`: `Ok` with the value written over, `Error` with the one found. The weak one may fail for no reason, in a loop |
 | `T fetchAdd(read this, T n)`, `fetchSub` | On numbers; the value before. Overflow follows the rule of the numbers |
-| `T wrappingFetchAdd(read this, T n)` | Wraps in every build |
+| `T wrappingFetchAdd(read this, T n)`, `wrappingFetchSub` | Wraps in every build |
 | `T fetchAnd(read this, T n)`, `fetchOr`, `fetchXor` | On integers and `bool` |
 | `T fetchMax(read this, T n)`, `fetchMin` | On integers: keeps the larger or the smaller; the value before |
 | `void wait(read this, T old)` | On integers, `bool` and `raw T`: sleeps while the value is `old`, until a notify finds it changed. Not in an async function or a `lock` block |

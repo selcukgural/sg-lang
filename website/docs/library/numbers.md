@@ -70,6 +70,9 @@ A constant is a value of its type: `uint u = int.MaxValue` needs `(uint)`.
 | `U wrappingToU()` | the bits that fit: `wrappingToInt()`, on integers only |
 | `U saturatingToU()` | the nearest end of `U` where the value does not fit; on fractional numbers too |
 | `char? tryToChar()` | the character of a code, or `null` |
+| `string toString()` | the number as text, as `print` writes it |
+| `byte toAsciiUpper()`, `toAsciiLower` on a `byte` | `a`-`z` to `A`-`Z` and back, as on a `char` |
+| `bool isAsciiDigit()`, `isAsciiLetter`, `isAsciiAlphanumeric`, `isAsciiUpper`, `isAsciiLower`, `isAsciiWhitespace`, `isAscii` on a `byte` | The tests of ASCII of a `char`, on the byte |
 
 A `tryTo...` or `wrappingTo...` that can never fail (`n.tryToLong()` on an `int`) is a compile error whose hint
 is to let the value widen on its own.
@@ -228,19 +231,28 @@ true 42
 
 ## Math on `float` and `double`
 
-Each is a method of the value and gives the same type, from C's `<math.h>`:
+Each is a method of the value and gives the same type, from C's `<math.h>`, unless the row says otherwise:
 
-- Rounding: `abs`, `floor`, `ceil`, `round` (half away from zero), `roundToEven`, `truncate`, `fraction`.
-- Powers and logarithms: `sqrt`, `cbrt`, `pow(y)`, `hypot(y)`, `exp`, `exp2`, `expMinusOne`, `log`, `log2`,
-  `log10`, `logOnePlus`.
-- Angles, in radians: `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2(x)`, `sinh`, `cosh`, `tanh`, `asinh`,
-  `acosh`, `atanh`.
-- Special functions: `erf`, `erfc`, `gamma`, `logGamma`.
-- Exact steps: `fusedMultiplyAdd(a, b)` (`x * a + b` rounded once), `ieeeRemainder(y)` (beside `%`, which is
-  C's `fmod`), `copySign(y)`, `scaleByPowerOfTwo(n)`, `nextUp`, `nextDown`, and `exponent()`, an `int?` that
-  is `null` for 0, `NaN` and the infinities.
-- Tests: `isNaN`, `isInfinite`, `isFinite`, `isSignNegative`.
-- `min(y)`, `max(y)`, `clamp(low, high)`, and the conversions above.
+| Signature | What it gives |
+|---|---|
+| `T floor()`, `ceil`, `truncate` | the whole number below, above, or toward zero |
+| `T round()`, `T roundToEven()` | the nearest whole number; a half goes away from zero, or to the even one |
+| `T abs()`, `T fraction()` | the size; what is after the point, with the sign of the value |
+| `T sqrt()`, `cbrt` | the square root, the cube root |
+| `T pow(T y)`, `T hypot(T y)` | `x` to the power `y`; the length of the side across from the right angle, `sqrt(x * x + y * y)` without the overflow |
+| `T exp()`, `exp2`, `expMinusOne` | e to the power `x`, 2 to the power `x`, and `exp() - 1` exact near 0 |
+| `T log()`, `log2`, `log10`, `logOnePlus` | the logarithm to e, 2 and 10, and `(1 + x).log()` exact near 0 |
+| `T sin()`, `cos`, `tan`, `asin`, `acos`, `atan` | the angle functions, in radians |
+| `T atan2(T x)` | the angle of the point (`x`, this), in radians, from -π to π |
+| `T sinh()`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh` | the hyperbolic functions |
+| `T erf()`, `erfc`, `gamma`, `logGamma` | the error function and its complement, the gamma function and the logarithm of its size |
+| `T fusedMultiplyAdd(T a, T b)` | `x * a + b`, rounded once |
+| `T ieeeRemainder(T y)` | what is left after the nearest multiple of `y`, beside `%`, which is C's `fmod` |
+| `T copySign(T y)`, `T scaleByPowerOfTwo(int n)` | the size of `x` with the sign of `y`; `x` times 2 to the power `n` |
+| `T nextUp()`, `nextDown` | the next number above and below |
+| `int? exponent()` | the power of 2 in front of the bits of the number, 3 for 8 and for 9.5; `null` for 0, `NaN` and the infinities |
+| `bool isNaN()`, `isInfinite`, `isFinite`, `isSignNegative` | what the number is; `isSignNegative` is true for `-0.0` too |
+| `T min(T y)`, `T max(T y)`, `T clamp(T low, T high)` | the smaller, the larger, the value kept inside `low..=high` |
 
 `==` and `<` are the hardware's, so a `NaN` is not `==` to itself; `equals`, `compare`, `sort` and `==` on a
 struct use a total order, in which `NaN` equals itself. A comparison with `NaN` written out, `x == double.NaN`,
@@ -277,8 +289,14 @@ false true
 | `Result<T, NumberError> T.parse(read string text)` | the number the text writes, on every number type |
 | `Result<T, NumberError> T.parseHex(read string text)` | hex digits (`ff`, `FF`, no `0x`), on every integer type |
 
-`NumberError` is `Invalid(nint position)`, the place where the text stops being a number, or `OutOfRange`, a
-whole number the type does not hold. `parse` reads a sign and digits, and for a fractional type a point and an
+### `NumberError`
+
+| Variant | When |
+|---|---|
+| `Invalid(nint position)` | The text stops being a number at that place |
+| `OutOfRange` | A whole number the type does not hold |
+
+`parse` reads a sign and digits, and for a fractional type a point and an
 exponent too; nothing else (no spaces, no `_`, no `0x`). What `print` writes, `parse` reads back. A
 fractional number past the type is `Infinity`, as in C.
 
