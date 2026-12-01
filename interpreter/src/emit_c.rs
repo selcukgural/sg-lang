@@ -1667,6 +1667,15 @@ static inline void sg_raw_aligned_free(void* p) { sg_libc_free(p); }
 /* A panic is never the usual path: its code is kept out of the way of the code that runs. */
 #define SG_COLD __attribute__((cold, noinline))
 
+/* A temporary of a debug build is left out of what clang writes for a debugger (choice 2575):
+   a block that declares one would be a block of its own there, and lldb would stop twice on
+   the line of SG whose C holds it. gcc warns of the attribute and makes no such second stop. */
+#if defined(__clang__)
+#define SG_NODEBUG __attribute__((nodebug))
+#else
+#define SG_NODEBUG
+#endif
+
 /* A function whose frame may be larger than a page (`SG_PROBE_FROM`) is called through a small
    one that first takes the room it needs below itself and touches it a page at a time, from the
    top down. Below a stack the system leaves a page or more that no program may touch: a frame
@@ -18500,6 +18509,93 @@ fn mentions(code: &str, name: &str) -> bool {
     })
 }
 
+/// The C of a function of a debug build with `SG_NODEBUG` after the name of each temporary
+/// (`sg_t5`, and those named after one, `sg_t5n`) where it is declared (choices 2575, 2576). clang writes for a block that declares a
+/// variable a block of the debug information, and lldb sets a breakpoint once in each block a
+/// line has code in: the line of SG whose C holds a temporary in a `{ }` of its own was stopped
+/// on twice. A variable clang writes no debug information for makes no block, and the
+/// temporaries are names SG does not show.
+///
+/// C declares a name before it uses it, so the first place a temporary is named is where it is
+/// declared. The mark is put there only when the name stands after a type, alone or with `*`,
+/// and before `=`, `;`, `,` or its `[...]`: what is not sure is left as it is, where the
+/// worst is the line stopped on twice. Text in quotes and comments is not looked at.
+fn nodebug_temps(code: &str) -> String {
+    const MARK: &str = " SG_NODEBUG";
+    let bytes = code.as_bytes();
+    let word = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_';
+    let mut seen = HashSet::new();
+    let mut out = String::with_capacity(code.len() + 256);
+    let mut copied = 0;
+    let mut at = 0;
+    while at < bytes.len() {
+        match bytes[at] {
+            quote @ (b'"' | b'\'') => {
+                at += 1;
+                while at < bytes.len() && bytes[at] != quote && bytes[at] != b'\n' {
+                    at += if bytes[at] == b'\\' { 2 } else { 1 };
+                }
+                at += 1;
+            }
+            b'/' if bytes.get(at + 1) == Some(&b'*') => {
+                at = code[at + 2..].find("*/").map_or(bytes.len(), |end| at + 2 + end + 2);
+            }
+            b'/' if bytes.get(at + 1) == Some(&b'/') => {
+                at = code[at..].find('\n').map_or(bytes.len(), |end| at + end);
+            }
+            byte if word(byte) => {
+                let start = at;
+                while at < bytes.len() && word(bytes[at]) {
+                    at += 1;
+                }
+                let name = &code[start..at];
+                // `sg_t5`, and the names made from one (`sg_t5n`, `sg_t5at`).
+                let rest = name.strip_prefix("sg_t").unwrap_or_default();
+                let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+                if digits == 0 || !rest.bytes().skip(digits).all(|b| b.is_ascii_lowercase()) {
+                    continue;
+                }
+                // A field of a frame (`sg_f->sg_u.sg_t5`) is not a declaration.
+                if (start > 0 && matches!(bytes[start - 1], b'.' | b'>')) || !seen.insert(name) {
+                    continue;
+                }
+                if !after_a_type(&code[..start]) {
+                    continue;
+                }
+                // The end of the declarator: after `[...]` for an array.
+                let mut end = at;
+                if bytes.get(end) == Some(&b'[') {
+                    match code[end..].find(']') {
+                        Some(close) => end += close + 1,
+                        None => continue,
+                    }
+                }
+                let next = code[end..].trim_start_matches(' ').bytes().next();
+                if matches!(next, Some(b'=' | b';' | b',')) && code[end..].trim_start_matches(' ').get(..2) != Some("==") {
+                    out.push_str(&code[copied..end]);
+                    out.push_str(MARK);
+                    copied = end;
+                }
+                at = end;
+            }
+            _ => at += 1,
+        }
+    }
+    out.push_str(&code[copied..]);
+    out
+}
+
+/// Whether C code ends with a type a declared name may follow: `int64_t `, `sg_L_int* `,
+/// `const char *`. A word C uses before a value (`return`, `else`, `case`) is no type.
+fn after_a_type(before: &str) -> bool {
+    let before = before.trim_end_matches(' ');
+    let before = before.trim_end_matches('*').trim_end_matches(' ');
+    let start = before.rfind(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).map_or(0, |at| at + 1);
+    let last = &before[start..];
+    let keyword = matches!(last, "return" | "else" | "case" | "goto" | "sizeof" | "do" | "_Alignof" | "__typeof__" | "typeof");
+    !last.is_empty() && !last.as_bytes()[0].is_ascii_digit() && !keyword
+}
+
 /// The variable a place is in: `name`, `p.name`, `names[i]`, `read p.name`. `None` for a value
 /// that is not in a variable of the function (a call, a static).
 fn root_variable(expr: &Expr) -> Option<&str> {
@@ -22613,6 +22709,9 @@ impl<'a> Emitter<'a> {
         }
         self.scopes.clear();
         self.declare_guards(bodies);
+        if self.debug {
+            body = nodebug_temps(&body);
+        }
         bodies.push_str(&body);
         bodies.push_str("}\n");
         bodies.push_str(C_LINES);
@@ -22718,6 +22817,9 @@ impl<'a> Emitter<'a> {
         self.at = false;
         self.declare_guards(&mut text);
         text.push_str(&body);
+        if self.debug {
+            text = nodebug_temps(&text);
+        }
         // A frame that no thread's stack holds is an error on every machine (choice 1346): it
         // could not run, and Windows on Arm builds none above 256 MB.
         if self.frame > FRAME_LIMIT {
@@ -31597,4 +31699,48 @@ fn newest_first(lines: &[String]) -> String {
 /// Whether a line of `post` lets go of a borrow of a `shared checked` value (`new_guard`).
 fn lets_go_of_borrow(line: &str) -> bool {
     line.starts_with("sg_unlend(&sg_g")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::nodebug_temps;
+
+    /// Choice 2576: the mark goes after the declaration of each temporary, and nowhere it is
+    /// not sure to be one.
+    #[test]
+    fn temporaries_are_marked_where_they_are_declared() {
+        let marked = |code: &str| nodebug_temps(code);
+        // A declaration, a pointer, a qualified type, two on a line, an array, one in a `for`.
+        assert_eq!(marked("    { long long sg_t6 = 1; f(sg_t6); }"), "    { long long sg_t6 SG_NODEBUG = 1; f(sg_t6); }");
+        assert_eq!(marked("const sg_L_int* sg_t2 = v; int64_t sg_t3 = 0;"), "const sg_L_int* sg_t2 SG_NODEBUG = v; int64_t sg_t3 SG_NODEBUG = 0;");
+        assert_eq!(marked("uint8_t sg_t4[16]; sg_t4[0] = 1;"), "uint8_t sg_t4[16] SG_NODEBUG; sg_t4[0] = 1;");
+        assert_eq!(marked("for (int64_t sg_t1 = 0; sg_t1 < n; sg_t1++) {}"), "for (int64_t sg_t1 SG_NODEBUG = 0; sg_t1 < n; sg_t1++) {}");
+        assert_eq!(marked("S_P sg_t9;\n    sg_t9 = x;"), "S_P sg_t9 SG_NODEBUG;\n    sg_t9 = x;");
+        // The names made from a temporary's.
+        assert_eq!(marked("char sg_t3[4]; int64_t sg_t3n = f(sg_t3); sg_str sg_t3at = g(sg_t3n);"), "char sg_t3[4] SG_NODEBUG; int64_t sg_t3n SG_NODEBUG = f(sg_t3); sg_str sg_t3at SG_NODEBUG = g(sg_t3n);");
+        // Only the first place: a second `T sg_t5` (it cannot be, but if it were) is left.
+        assert_eq!(marked("int sg_t5 = 1; int sg_t5 = 2;"), "int sg_t5 SG_NODEBUG = 1; int sg_t5 = 2;");
+        // Not a declaration, or not sure to be one: left as they are.
+        for code in [
+            "return sg_t5;",
+            "else sg_t5 = 1;",
+            "x = (T)sg_t5;",
+            "sg_f->sg_u.sg_t1 = 3;",
+            "f(0) sg_t2;",
+            "int sg_t7 == 3;",
+            "int sg_t8 + 1;",
+            "int sg_tx = 1; int sg_t = 2; int xsg_t3 = 3; int sg_t3N = 4; int sg_t3_a = 5; int sg_tens5 = 6;",
+            "goto sg_t5;",
+            "__typeof__(a) sg_t3 = a;",
+            "sizeof sg_t3;",
+        ] {
+            assert_eq!(marked(code), code, "{code}");
+        }
+        // Text in quotes and comments is passed over, and the declaration after it found.
+        assert_eq!(
+            marked("print(\"int sg_t1 = 1;\"); /* int sg_t1; */ // int sg_t1;\n'\\''; int sg_t1 = 2;"),
+            "print(\"int sg_t1 = 1;\"); /* int sg_t1; */ // int sg_t1;\n'\\''; int sg_t1 SG_NODEBUG = 2;"
+        );
+        assert_eq!(marked("\"\\\"int sg_t2 = 1;\""), "\"\\\"int sg_t2 = 1;\"");
+    }
 }

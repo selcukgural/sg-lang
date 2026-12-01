@@ -285,7 +285,7 @@ if (process.env.SG_EDITOR_DEBUG) {
         vscode.debug.removeBreakpoints(vscode.debug.breakpoints);
         const document = await open(sums);
         const editor = vscode.window.activeTextEditor;
-        const where = at(document, "var both");
+        const where = at(document, "print(sum");
         editor.selection = new vscode.Selection(where, where);
         await vscode.commands.executeCommand("editor.debug.action.toggleBreakpoint");
         const set = await until("a breakpoint in main.sg", () => vscode.debug.breakpoints, (all) => all.some((each) => each.location?.uri.fsPath === sums && each.location.range.start.line === where.line), 5000);
@@ -298,14 +298,17 @@ if (process.env.SG_EDITOR_DEBUG) {
             try {
                 const top = frames[0];
                 assert.equal(path.basename(top.source?.path ?? ""), "main.sg", show(top));
-                assert.equal(top.line, 17, show(top));
+                assert.equal(top.line, 18, show(top));
                 const values = await variables(session, top.id);
+                // The temporaries of the line's C are not among them (choice 2575).
+                assert.ok(!values.some((each) => /^sg_t\d/.test(each.name)), show(values));
                 const list = values.find((each) => /^v_xs/.test(each.name));
                 const point = values.find((each) => /^v_corner/.test(each.name));
                 assert.ok(list && point, show(values));
                 assert.match(`${list.value} ${list.children.join(" ")}`, /len=2/, show(list));
                 assert.ok(list.children.some((each) => /=3$/.test(each)) && list.children.some((each) => /=4$/.test(each)), show(list));
                 assert.ok(point.children.includes("x=1") && point.children.includes("y=2"), show(point));
+                // The line is stopped on once: the program runs on to its end (2575).
                 await session.customRequest("continue", { threadId });
                 await ended(session);
                 return `${reason} at ${top.name} main.sg:${top.line}; ${list.name} = ${list.value} [${list.children.join(", ")}]; ${point.name} = [${point.children.join(", ")}]`;
