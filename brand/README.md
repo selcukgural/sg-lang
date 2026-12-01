@@ -4,9 +4,9 @@ The logo is the **S-cat**: a cat whose head and body make an S, with one blue an
 the cat of SG, has. The name is written **sg-lang** in the logo, the repository and the domain, and the
 language is called **SG** in text.
 
-Tagline: **Small enough to know by heart. Safe and fast by construction.** (choice 2080). The S-cat's social
-card (`web/social-card.png`) still shows an earlier one, **Safe by design. Fast by default.**; the card in use
-is the wildcat's, below.
+Tagline: **A small, memory-safe systems programming language.** (choice 2564, which replaced 2080). The
+S-cat's social card (`web/social-card.png`) still shows an earlier one, **Safe by design. Fast by default.**; the
+card in use is the wildcat's, below.
 
 ## The next logo: the wildcat
 
