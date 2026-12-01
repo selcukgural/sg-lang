@@ -1,0 +1,5 @@
+error: expected `weak City`, found `read weak City`
+  --> error_weak_from_borrow.sg:10:10
+ 10 |     keep(city)
+    |          ^^^^
+  hint: `read weak City` only borrows it; one more look is made with `weak`: `weak city`

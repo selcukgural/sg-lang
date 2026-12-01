@@ -1,0 +1,8 @@
+// `flock` is the name C gives the lock of a file; here it is `lock`.
+Result<void, IoError> held(ref StreamReader reader) {
+    try reader.flock()
+    return Ok()
+}
+
+void main() {
+}

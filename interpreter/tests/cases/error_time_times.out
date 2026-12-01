@@ -1,0 +1,5 @@
+error: operator `*` is not defined for `Duration` and `int`
+  --> error_time_times.sg:4:17
+ 4 |     var total = step * 3
+   |                 ^^^^^^^^
+  hint: `step.times(3)`

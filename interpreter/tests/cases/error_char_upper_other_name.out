@@ -1,0 +1,5 @@
+error: type `char` has no method `isUppercase`
+  --> error_char_upper_other_name.sg:4:13
+ 4 |     print(c.isUppercase())
+   |             ^^^^^^^^^^^
+  hint: `isUpper()`

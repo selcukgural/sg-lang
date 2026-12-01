@@ -1,0 +1,5 @@
+// `isUppercase` is Rust's name; a `char` has `isUpper`.
+void main() {
+    char c = 'A'
+    print(c.isUppercase())
+}

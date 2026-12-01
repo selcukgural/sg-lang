@@ -1,0 +1,5 @@
+error: `UnixListener` has no `bindAsync`: binding does not wait
+  --> error_unix_bind_async.sg:3:37
+ 3 |     var listener = try UnixListener.bindAsync("/tmp/app.sock")
+   |                                     ^^^^^^^^^
+  hint: `UnixListener.bind(path)`, in an async function too

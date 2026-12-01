@@ -1,0 +1,5 @@
+error: type `string` has no method `eq_ignore_case`
+  --> error_text_equals_ignore_case_other_name.sg:4:13
+ 4 |     print(a.eq_ignore_case("hello"))
+   |             ^^^^^^^^^^^^^^
+  hint: `equalsIgnoreCase`

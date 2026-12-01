@@ -3832,8 +3832,11 @@ impl<'a> Parser<'a> {
             return Ok(());
         }
         let what = if of_type { "the type" } else { "it" };
+        // The word and the space after it are taken away (choice 2526).
+        let word = Span { start: self.span().start, end: self.toks[(self.i + 1).min(self.toks.len() - 1)].span.start };
         Err(Diag::error(self.span(), "there is no `private`: a name without `public` stays inside its module")
-            .hint(format!("leave the word out; to hide it from the files beside it too, put {what} in a folder of its own")))
+            .hint(format!("leave the word out; to hide it from the files beside it too, put {what} in a folder of its own"))
+            .fix(word, ""))
     }
 
     /// Where the name of a type written here ends: after `List`, or after `std.List`, the
