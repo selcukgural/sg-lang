@@ -207,6 +207,16 @@ impl Names {
         self.record.as_ref().is_some_and(|record| record.borrow().refs.iter().rev().any(|(at, _)| *at == span))
     }
 
+    /// How many names are noted so far: what `noted_since` looks after.
+    fn mark(&self) -> usize {
+        self.record.as_ref().map_or(0, |record| record.borrow().refs.len())
+    }
+
+    /// Whether a name was noted at `span` after `mark`: only what one call noted is looked at.
+    fn noted_since(&self, mark: usize, span: Span) -> bool {
+        self.record.as_ref().is_some_and(|record| record.borrow().refs.get(mark..).is_some_and(|refs| refs.iter().any(|(at, _)| *at == span)))
+    }
+
     fn note_local(&self, span: Span, name: &str, ty: &Ty) {
         if let Some(record) = &self.record {
             record.borrow_mut().locals.push((span, name.to_string(), ty.clone()));
@@ -508,9 +518,15 @@ pub fn language_type(ty: &Ty) -> Option<String> {
         Ty::Source => "CancellationSource",
         Ty::Token => "CancellationToken",
         Ty::Locked(_) => "shared locked",
-        Ty::Shared(..) => "shared",
+        // What one of several owners holds is called as it is: `counter.fetchAdd(1)` of a
+        // `shared atomic int` is the `atomic`'s (choice 2537).
+        Ty::Shared(inner, _) => return language_type(inner),
         Ty::Weak(..) => "weak",
-        Ty::Struct(full) | Ty::Enum(full) => short_name(full),
+        Ty::Result(..) => "Result",
+        Ty::Listener(_) | Ty::Socket(_) | Ty::CString => return Some(ty.to_string()),
+        // A type of the program by its full name, which the index knows it by; one of the language's
+        // own module as its page names it.
+        Ty::Struct(full) | Ty::Enum(full) => full.strip_prefix("std.").unwrap_or(full),
         _ => return None,
     };
     Some(name.to_string())
@@ -11160,9 +11176,10 @@ impl<'a> Checker<'a> {
                     return Ok(ty);
                 }
             }
-            ExprKind::Call { name, args, .. } if name == "Ok" || name == "Error" => {
+            ExprKind::Call { name, name_span, args, .. } if name == "Ok" || name == "Error" => {
                 self.awaiting = false;
                 self.hole_in(args);
+                self.names.note(*name_span, || Meant::Member { owner: "Result".to_string(), name: name.clone() });
                 let (index, ty) = self.result_value(name == "Ok", args, expected, span)?;
                 let args = std::mem::take(args);
                 expr.kind = ExprKind::Variant { owner: "Result".to_string(), index, args };
@@ -11671,22 +11688,28 @@ impl<'a> Checker<'a> {
                         self.names.note_type(recv.span, &ty);
                     }
                 }
+                let mark = self.names.mark();
                 let found = self.method(recv, name, *name_span, args, callee, span);
                 // A member of the language's own in a call being written, refused for the
                 // arguments it does not have yet: what the language server shows the parameters
                 // of (choice 2532).
                 if found.is_err() && self.names.record.is_some() && !self.names.noted_at(*name_span) {
-                    if let Some(owner) = self.language_owner(recv).filter(|owner| !crate::help::member(owner, name).is_empty()) {
+                    // Or one the language makes for a struct or an enum of the program (choice 2543).
+                    let made = |owner: &String| crate::index::MADE.contains(&name.as_str()) && (self.structs.contains_key(owner) || self.enums.contains_key(owner));
+                    if let Some(owner) = self.language_owner(recv, name).filter(|owner| !crate::help::member(owner, name).is_empty() || made(owner)) {
                         self.names.note(*name_span, || Meant::Member { owner, name: name.clone() });
                     }
                 }
                 let ty = found?;
                 match &*callee {
+                    // A call the language's own module does for a type of the language was noted
+                    // under the type written, before it was handed on (choice 2537).
+                    Callee::Method { .. } | Callee::Static { .. } if self.names.noted_since(mark, *name_span) => {}
                     Callee::Method { owner, .. } | Callee::Static { owner, .. } => self.names.note(*name_span, || Meant::Member { owner: owner.clone(), name: name.clone() }),
                     // A member of the language's own, by the type it is of, as its page names it
                     // (choice 2480): what the server shows over it is in `help/members.tsv`.
                     _ if self.names.record.is_some() => {
-                        if let Some(owner) = self.language_owner(recv) {
+                        if let Some(owner) = self.language_owner(recv, name) {
                             self.names.note(*name_span, || Meant::Member { owner, name: name.clone() });
                         }
                     }
@@ -12257,10 +12280,17 @@ impl<'a> Checker<'a> {
     /// The type a member of the language's own written after `recv` belongs to, as the pages of
     /// the library name it: a type written in front of the dot (`File`, `string`; a number is
     /// `number`), or the type of the value.
-    fn language_owner(&mut self, recv: &Expr) -> Option<String> {
+    fn language_owner(&mut self, recv: &Expr, name: &str) -> Option<String> {
         // A value was read in front of the dot, a variable or a static of any name: its type.
+        // `take` is of every `T?` place, `replace` of every place, `makeUnique` of every
+        // `shared T` (choice 2537).
         if !matches!(recv.ty, Ty::Void) {
-            return language_type(&recv.ty);
+            return match (recv.ty.strip_borrow(), name) {
+                (Ty::Nullable(_), "take") => Some("T?".to_string()),
+                (_, "replace") => Some("T".to_string()),
+                (Ty::Shared(..), "makeUnique") => Some("shared".to_string()),
+                _ => language_type(&recv.ty),
+            };
         }
         match &recv.kind {
             ExprKind::Var(name) if self.find(name).is_none() => Some(match Ty::from_name(name) {
@@ -12269,6 +12299,15 @@ impl<'a> Checker<'a> {
             }),
             ExprKind::Collection { ty, items: None, .. } if recv.span.end == ty.span.end => language_type(&resolve_type(ty, self.names, false).ok()?),
             _ => None,
+        }
+    }
+
+    /// A call the language's own module does for a type of the language (`c.category()` is
+    /// `UnicodeCategory.of(c)`): the language server shows it with the row of the type written
+    /// (choice 2537), so it is noted before the call is handed on.
+    fn note_routed(&self, name_span: Span, ty: &Ty, name: &str) {
+        if let Some(owner) = self.names.record.as_ref().and_then(|_| language_type(ty)) {
+            self.names.note(name_span, || Meant::Member { owner, name: name.to_string() });
         }
     }
 
@@ -12558,8 +12597,9 @@ impl<'a> Checker<'a> {
             unreachable!("only called for a variant");
         };
         let (owner, variants) = (&of.owner, &of.list);
-        // The name is the first word of the pattern, after the enum when that is written.
-        self.names.note(Span::new(span.start, span.start + name.len()), || Meant::Member { owner: owner.to_string(), name: name.clone() });
+        // The name is the first word of the pattern, after the enum when that is written; the
+        // variants of every `Result<T, E>` are `Result`'s (choice 2537).
+        self.names.note(Span::new(span.start, span.start + name.len()), || Meant::Member { owner: if owner.starts_with("Result<") { "Result".to_string() } else { owner.to_string() }, name: name.clone() });
         let Some(position) = variants.iter().position(|(variant, _)| variant == name) else {
             let diag = Diag::error(span, format!("`{owner}` has no variant `{name}`"));
             return Err(match nearest(name, variants.iter().map(|(variant, _)| variant.as_str())) {
@@ -14277,6 +14317,10 @@ impl<'a> Checker<'a> {
             _ => (name, false),
         };
         let builtin = language || !(self.structs.contains_key(name) || self.enums.contains_key(name));
+        // A function of the language's own: the language server shows it with its row (choice 2544).
+        if matches!(name, "print" | "printError" | "exit" | "assert" | "same" | "swap" | "panic") {
+            self.names.note(name_span, || Meant::Global(name.to_string()));
+        }
         match name {
             // `printError(x)` writes like `print`, to the standard error.
             "print" | "printError" => {
@@ -14701,12 +14745,15 @@ impl<'a> Checker<'a> {
         awaited: bool,
     ) -> Res<Ty> {
         let methods = self.methods_of(owner);
-        // `Header.fromBytes(bytes)`, unless the struct has a function of that name.
+        // `Header.fromBytes(bytes)`, unless the struct has a function of that name. Noted before its
+        // arguments are counted, as made by the language (choices 2532, 2543).
         if name == "fromBytes" && !methods.contains_key(name) && self.structs.contains_key(owner) {
+            self.names.note(name_span, || Meant::Member { owner: owner.to_string(), name: name.to_string() });
             return self.struct_from_bytes(owner, name_span, args, callee, span);
         }
         // `Block.fromValue(n)`: the variant that has the number, or `null`.
         if let Some(numbers) = self.enums.get(owner).and_then(|info| info.numbers).filter(|_| name == "fromValue") {
+            self.names.note(name_span, || Meant::Member { owner: owner.to_string(), name: name.to_string() });
             self.args(name, args, &[Ty::Int(numbers)], span)?;
             *callee = Callee::FromValue(owner.to_string());
             return Ok(Ty::Nullable(Box::new(Ty::Enum(owner.to_string()))));
@@ -15967,8 +16014,9 @@ impl<'a> Checker<'a> {
                 let owner = format!("{STD_MODULE}.MappedFile");
                 let inner = if is_async { "openAsync" } else { "open" };
                 let Some(sig) = self.methods_of(&owner).get(inner) else { unreachable!("a program that names `File.mapRead` gets the file of `MappedFile`") };
-                // Noted before its arguments are counted (choice 2532), as a function of a type is.
-                self.names.note(name_span, || Meant::Member { owner: owner.clone(), name: inner.to_string() });
+                // Noted before its arguments are counted (choice 2532), as a function of a type is,
+                // under `File` as written (choice 2537).
+                self.names.note(name_span, || Meant::Member { owner: "File".to_string(), name: name.to_string() });
                 self.fill_defaults(name, sig, args, span)?;
                 self.args(name, args, &sig.params, span)?;
                 *callee = Callee::Static { owner, name: inner.to_string() };
@@ -15992,8 +16040,9 @@ impl<'a> Checker<'a> {
                     (_, true) => "makeTempAsync",
                 };
                 let Some(sig) = self.methods_of(&owner).get(inner) else { unreachable!("a program that names `File.{base}` gets the file of `FileInfo`") };
-                // Noted before its arguments are counted (choice 2532), as a function of a type is.
-                self.names.note(name_span, || Meant::Member { owner: owner.clone(), name: inner.to_string() });
+                // Noted before its arguments are counted (choice 2532), as a function of a type is,
+                // under `File` as written (choice 2537).
+                self.names.note(name_span, || Meant::Member { owner: "File".to_string(), name: name.to_string() });
                 self.fill_defaults(name, sig, args, span)?;
                 self.args(name, args, &sig.params, span)?;
                 *callee = Callee::Static { owner, name: inner.to_string() };
@@ -17380,10 +17429,12 @@ impl<'a> Checker<'a> {
         }
         if matches!(target, Ty::Reader(_)) && name == "info" {
             let target = target.clone();
+            self.note_routed(name_span, &target, name);
             return self.reader_info(recv, &target, args, callee, span);
         }
         if matches!(target, Ty::Reader(_) | Ty::Writer) && matches!(name, "lockAsync" | "lockSharedAsync") {
             let target = target.clone();
+            self.note_routed(name_span, &target, name);
             return self.lock_async(recv, &target, writable, borrowed, name, name_span, args, callee, span, awaited);
         }
         if matches!(target, Ty::Reader(_) | Ty::Writer) {
@@ -17402,9 +17453,11 @@ impl<'a> Checker<'a> {
             return self.chan_method(recv, &target, name, name_span, args, callee, span, awaited);
         }
         if (*target == Ty::Socket(Net::Tcp) && STD_STREAM_CALLS.contains(&name)) || (*target == Ty::Socket(Net::Unix) && name == "closeSending") {
+            self.note_routed(name_span, target, name);
             return self.stream_std(recv, name, args, callee, span);
         }
         if *target == Ty::Char && name == "category" {
+            self.note_routed(name_span, target, name);
             return self.char_category(recv, args, callee, span);
         }
         if matches!(target, Ty::Listener(_) | Ty::Socket(_)) {

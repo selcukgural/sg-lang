@@ -186,8 +186,23 @@ impl Offer<'_> {
         }
     }
 
+    /// What the language makes for a struct or an enum of the program (choice 2543), as the
+    /// rows of every struct and every enum write it: of a value, or the functions of the type.
+    fn made(&mut self, owner: usize, of_type: bool) {
+        let symbol = &self.index.symbols[owner];
+        let every = if symbol.kind == SymbolKind::Enum { "enum" } else { "struct" };
+        for name in symbol.made.clone() {
+            if help::member(every, name).first().is_some_and(|row| row.is_static == of_type) {
+                if let Some((signatures, told)) = crate::lsp::language_member(&format!("{every}.{name}")) {
+                    self.push(Item { label: name.to_string(), kind: METHOD, detail: signatures, doc: told, sort: format!("1{name}") });
+                }
+            }
+        }
+    }
+
     /// What is written after a dot behind a value of this type.
     fn of_value(&mut self, ty: &Ty) {
+        let whole = ty;
         let ty = peeled(ty);
         if let Some(owner) = self.index.owner_symbol(ty) {
             let members: Vec<usize> = (0..self.index.symbols.len()).filter(|id| self.index.symbols[*id].container == Some(owner)).collect();
@@ -202,10 +217,20 @@ impl Offer<'_> {
                     self.symbol(id, "0");
                 }
             }
+            self.made(owner, false);
         }
         if let Some(owner) = language_type(ty) {
             self.language(&owner, false);
         }
+        // `makeUnique` of a `shared T`, beside the members of what it points to; `take` of a
+        // `T?`, and `replace` of every place (choice 2537).
+        if matches!(ty, Ty::Shared(..)) {
+            self.language("shared", false);
+        }
+        if matches!(whole.strip_borrow(), Ty::Nullable(_)) {
+            self.language("T?", false);
+        }
+        self.language("T", false);
     }
 
     /// What is written after a dot behind the name of a type.
@@ -239,6 +264,7 @@ impl Offer<'_> {
         }
         // A type of the language's own module has its functions on its page too.
         self.language(&name, true);
+        self.made(id, true);
     }
 
     /// What is written after the name of a module.

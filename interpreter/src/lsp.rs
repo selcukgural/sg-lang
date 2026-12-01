@@ -1058,7 +1058,8 @@ fn at_cursor(state: &Arc<Mutex<State>>, method: &str, params: &Json) -> Option<J
 /// its page: the signatures, one to a line, and as markdown what each does and where the page
 /// tells of it. `None` for a member no page has a row for.
 pub(crate) fn language_member(full: &str) -> Option<(String, String)> {
-    let (owner, name) = full.rsplit_once('.')?;
+    // A function of the language's own is a row of no type (choice 2544).
+    let (owner, name) = full.rsplit_once('.').unwrap_or(("", full));
     let rows = crate::help::member(owner, name);
     let first = rows.first()?;
     let mut signatures: Vec<&str> = Vec::new();
@@ -1069,9 +1070,17 @@ pub(crate) fn language_member(full: &str) -> Option<(String, String)> {
             told.push(markdown_text(row.summary));
         }
     }
-    let shown_owner = markdown_text(&format!("`{owner}`"));
-    told.push(format!("[{shown_owner} in the library]({})", first.address));
+    told.push(library_link(owner, first.address));
     Some((signatures.join("\n"), told.join("\n\n")))
+}
+
+/// The link under what is shown of a member of the language's own: to the place its page tells of
+/// it, named by its type, or as a function of the language (choice 2544).
+pub(crate) fn library_link(owner: &str, address: &str) -> String {
+    match owner {
+        "" => format!("[The functions of the language in the library]({address})"),
+        _ => format!("[{} in the library]({address})", markdown_text(&format!("`{owner}`"))),
+    }
 }
 
 /// The text of a comment as markdown that shows it as written: what is between backticks stays

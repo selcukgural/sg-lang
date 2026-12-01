@@ -41,8 +41,9 @@ const PER_PROGRAM: usize = 6;
 /// The places known to be missed, of shapes the signature help does not read yet: the value of a
 /// `const` and a `const assert` (read by the evaluator of consts, not the checker), a line of a
 /// value, of arguments or of an expression written over several lines cut before the next line,
-/// a range in the parentheses of a `for` cut there. Each one closed lowers it.
-const KNOWN: usize = 10;
+/// a range in the parentheses of a `for` cut there, a variant in a pattern after `is` cut there,
+/// as an arm is, and a call whose argument is a text of three quotes. Each one closed lowers it.
+const KNOWN: usize = 16;
 
 /// Where the cursor is put in the call whose `(` starts at `paren`: right after the `(`, and
 /// right after the last comma of the call itself, with the number of commas before each.
@@ -112,16 +113,16 @@ fn a_call_written_shows_what_it_calls() {
                     // What is looked for: the line that declares it, or a row of its page.
                     let expected = match &target {
                         Target::Symbol(id) if matches!(index.symbols[*id].kind, SymbolKind::Function | SymbolKind::Method | SymbolKind::Variant) => Some(index.symbols[*id].shown.replace("std.", "")),
-                        Target::Language(full) if full.contains('.') => {
-                            let (owner, member) = full.rsplit_once('.').unwrap();
+                        // `print` and the others of the language are rows of no type (choice 2544).
+                        Target::Language(full) => {
+                            let (owner, member) = full.rsplit_once('.').unwrap_or(("", full));
                             if sg::help::member(owner, member).is_empty() {
                                 no_row.lock().unwrap().insert(full.clone());
                                 continue;
                             }
                             None
                         }
-                        // A value of a function, and `print` and the others of the language, which
-                        // no page has a row for (2536).
+                        // A value of a function.
                         _ => {
                             passed_over.fetch_add(1, Ordering::Relaxed);
                             continue;

@@ -38,8 +38,10 @@ pub struct Member {
     /// The type, as the pages name it: `List`, `string`, `number`, `T[N]`.
     pub owner: &'static str,
     pub name: &'static str,
-    /// Called on the type (`File.readText`), not on a value.
+    /// Called on the type (`File.readText`), not on a value; a variant is written on its type too.
     pub is_static: bool,
+    /// A variant of an enum of the language's own: `Ok`, `IoError.NotFound`.
+    pub is_variant: bool,
     /// As the row writes it: `void push(ref this, T item)`; a row of several names lists them.
     pub signature: &'static str,
     /// What it does, in a line.
@@ -54,12 +56,14 @@ pub fn members() -> impl Iterator<Item = Member> {
         let mut fields = line.split('\t');
         let mut next = || fields.next().unwrap_or("");
         let (owner, name, kind) = (next(), next(), next());
-        Member { owner, name, is_static: kind == "static", signature: next(), summary: next(), address: next() }
+        Member { owner, name, is_static: kind == "static" || kind == "variant", is_variant: kind == "variant", signature: next(), summary: next(), address: next() }
     })
 }
 
 /// The rows of a member: of one name, a row for each way it is written.
 pub fn member(owner: &str, name: &str) -> Vec<Member> {
+    // A type of the language's own module is named on its page without it: `IoError`.
+    let owner = owner.strip_prefix("std.").unwrap_or(owner);
     members().filter(|member| member.owner == owner && member.name == name).collect()
 }
 

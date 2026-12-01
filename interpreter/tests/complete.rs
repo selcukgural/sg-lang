@@ -41,7 +41,7 @@ const PER_PROGRAM: usize = 8;
 /// `=>`, a `lock` and a `select` cut inside the token they take, a raw text of three quotes, a
 /// type named in a field of the struct being declared, a variant made with `new` and a field of a
 /// value cut before the next line. Each one closed lowers it.
-const KNOWN: usize = 29;
+const KNOWN: usize = 25;
 
 /// What kind of place a name is written in, for what is told of a miss.
 fn kind_of(index: &Index, target: &Target, after_dot: bool) -> String {
@@ -60,7 +60,9 @@ fn offered_alone(index: &Index, target: &Target) -> bool {
     match target {
         Target::Symbol(id) => !matches!(index.symbols[*id].kind, SymbolKind::Variant | SymbolKind::Field | SymbolKind::Method),
         Target::Module(_) => true,
-        Target::Language(_) => false,
+        // `print` and the other functions of the language are offered alone (choice 2544); a
+        // member, or a variant of `Result` in a pattern, after a dot or in its place.
+        Target::Language(full) => !full.contains('.'),
     }
 }
 
@@ -106,7 +108,10 @@ fn a_name_written_is_offered_where_it_is_written() {
                     // A member of the language's own is offered from the row its page has for it
                     // (choice 2480): one with no row is counted apart, as a row the pages lack.
                     let unwritten = match &target {
-                        Target::Language(full) => full.rsplit_once('.').is_some_and(|(owner, member)| sg::help::member(owner, member).is_empty()),
+                        Target::Language(full) => {
+                            let (owner, member) = full.rsplit_once('.').unwrap_or(("", full));
+                            sg::help::member(owner, member).is_empty()
+                        }
                         _ => false,
                     };
                     let path = PathBuf::from(&read.path);

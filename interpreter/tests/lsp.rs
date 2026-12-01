@@ -1833,10 +1833,11 @@ fn offers_what_may_be_written_there() {
     let mut client = Client::start();
     client.open(&uri, KINDS);
     assert!(client.diagnostics(&uri).is_empty());
-    // The fields and the methods of a value, also while the line does not read yet.
-    assert_eq!(client.offered(&uri, &in_main("var a = point.|")), vec![("sum".to_string(), "int sum(read this)".to_string()), ("x".to_string(), "int x".to_string()), ("y".to_string(), "int y".to_string())]);
-    assert_eq!(client.offered_names(&uri, &in_main("var a = point.s|")), ["sum", "x", "y"]);
-    assert_eq!(client.offered_names(&uri, &in_main("print(point.|)")), ["sum", "x", "y"]);
+    // The fields and the methods of a value, also while the line does not read yet, then `replace`,
+    // which the language has for every place (choice 2537).
+    assert_eq!(client.offered(&uri, &in_main("var a = point.|")), vec![("sum".to_string(), "int sum(read this)".to_string()), ("x".to_string(), "int x".to_string()), ("y".to_string(), "int y".to_string()), ("replace".to_string(), "T replace(ref this, T value)".to_string())]);
+    assert_eq!(client.offered_names(&uri, &in_main("var a = point.s|")), ["sum", "x", "y", "replace"]);
+    assert_eq!(client.offered_names(&uri, &in_main("print(point.|)")), ["sum", "x", "y", "replace"]);
     // The variants of an enum named, the names of a module, the members of a type of the language.
     assert_eq!(client.offered_names(&uri, &in_main("var b = Shape.|")), ["Circle", "Empty"]);
     assert_eq!(client.offered_names(&uri, &in_main("var c = tools.|")), ["twice"]);
