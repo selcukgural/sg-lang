@@ -47,7 +47,7 @@
       "restrictedConfigurations": [
         "sg.path"
       ],
-      "description": "`sg.path` is read only in a trusted workspace, so that a folder cannot choose the program the editor starts."
+      "description": "`sg.path` is read only in a trusted workspace, so that a folder cannot choose the program the editor starts; and the lenses run a program or its tests only in a trusted one."
     }
   },
   "contributes": {
@@ -117,7 +117,13 @@
           "markdownDescription": "The `sg` program that `sg lsp` is started from. Empty: `sg` on the `PATH`."
         }
       }
-    }
+    },
+    "taskDefinitions": [
+      {
+        "type": "sg",
+        "properties": {}
+      }
+    ]
   },
   "dependencies": {
     "vscode-languageclient": "11.0.1"

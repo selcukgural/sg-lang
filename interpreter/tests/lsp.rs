@@ -315,10 +315,10 @@ fn fixes_give_code_that_compiles() {
 #[test]
 fn answers_what_it_does_not_serve_and_ends_as_told() {
     let mut client = Client::start();
-    let reply = client.request("textDocument/codeLens", Json::obj(vec![]));
+    let reply = client.request("textDocument/documentLink", Json::obj(vec![]));
     assert_eq!(reply.get("error").get("code"), &Json::num(-32601));
     // A request it serves, asked about no file or no place: no answer, and no error.
-    for method in ["textDocument/hover", "textDocument/definition", "textDocument/declaration", "textDocument/typeDefinition", "textDocument/completion"] {
+    for method in ["textDocument/hover", "textDocument/definition", "textDocument/declaration", "textDocument/typeDefinition", "textDocument/completion", "textDocument/codeLens"] {
         let reply = client.request(method, Json::obj(vec![]));
         assert!(reply.get("error").is_null() && reply.get("result").is_null(), "{method}: {reply:?}");
     }
@@ -2114,5 +2114,124 @@ fn offers_what_may_be_written_there() {
     }
     // After `use`, the modules.
     assert_eq!(client.offered_names(&uri, &KINDS.replacen("use tools", "use t|", 1)), ["tools"]);
+    assert_eq!(client.finish(), 0);
+}
+
+impl Client {
+    /// Sends a request and gives its reply with what came before it.
+    fn request_seeing(&mut self, method: &str, params: Json) -> (Json, Vec<Json>) {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.write(Json::obj(vec![("jsonrpc", Json::str("2.0")), ("id", Json::num(id as f64)), ("method", Json::str(method)), ("params", params)]));
+        let mut before = Vec::new();
+        loop {
+            let message = self.read();
+            if message.get("id").as_u64() == Some(id) && message.get("method").is_null() {
+                return (message, before);
+            }
+            before.push(message);
+        }
+    }
+}
+
+/// The lenses of a file (choices 2552-2556), each as `line: title command`, with the test it
+/// runs, and the messages that came before the reply.
+fn lenses(client: &mut Client, uri: &str, root: &Path) -> (Vec<String>, Vec<Json>) {
+    let (reply, before) = client.request_seeing("textDocument/codeLens", Json::obj(vec![("textDocument", Json::obj(vec![("uri", Json::str(uri))]))]));
+    assert!(reply.get("error").is_null(), "{reply:?}");
+    let root = root.to_string_lossy().into_owned();
+    let shown = reply.get("result").as_array().iter().map(|lens| {
+        let (range, command) = (lens.get("range"), lens.get("command"));
+        assert_eq!(range.get("start").get("line"), range.get("end").get("line"));
+        let line = range.get("start").get("line").as_u64().unwrap();
+        let (title, name) = (command.get("title").as_str().unwrap(), command.get("command").as_str().unwrap());
+        let arguments = command.get("arguments").as_array();
+        let more = match name {
+            "sg.run" | "sg.test" => {
+                assert_eq!(arguments.len(), 1);
+                let program = &arguments[0];
+                assert_eq!((program.get("program").as_str(), program.get("folder").as_str()), (Some(root.as_str()), Some(root.as_str())));
+                program.get("test").as_str().map_or(String::new(), |test| format!(" {test}"))
+            }
+            "sg.showReferences" => {
+                // The place of the name, which the references are asked of.
+                assert_eq!(arguments[0].as_str(), Some(uri));
+                assert_eq!(arguments[1], range.get("start").clone());
+                String::new()
+            }
+            other => panic!("{other}"),
+        };
+        format!("{line}: {title} {name}{more}")
+    });
+    (shown.collect(), before)
+}
+
+#[test]
+fn shows_lenses_to_run_and_to_count_the_places_of_names() {
+    let dir = folder("shows_lenses_to_run_and_to_count_the_places_of_names");
+    let root = dir.join("shop");
+    std::fs::create_dir_all(root.join("stock")).unwrap();
+    let main = "use stock\n\nconst int Limit = 3\n\nstruct Point {\n    int x\n\n    int twice(read this) {\n        return this.x * 2\n    }\n}\n\nvoid main() {\n    var point = Point { x = 1 }\n    print(point.twice() + half(4) + Limit)\n}\n\ntest \"twice\" {\n    assert(Point { x = 2 }.twice() == 4)\n}\n\ntest \"half\" {\n    assert(half(2) == 1)\n}\n";
+    let stock = "public int half(int x) {\n    return x / 2\n}\n\ntest \"halves\" {\n    assert(half(4) == 2)\n}\n";
+    std::fs::write(root.join("main.sg"), main).unwrap();
+    std::fs::write(root.join("stock/stock.sg"), stock).unwrap();
+    let uri = sg::lsp::path_to_uri(&root.join("main.sg"));
+    let stock_uri = sg::lsp::path_to_uri(&root.join("stock/stock.sg"));
+    let mut client = Client::start();
+    assert_eq!(client.capabilities.get("codeLensProvider").get("resolveProvider"), &Json::Bool(false));
+    client.open(&uri, main);
+    assert!(client.diagnostics(&uri).is_empty());
+    let expected = [
+        "2: 1 reference sg.showReferences",
+        "4: 2 references sg.showReferences",
+        "7: 2 references sg.showReferences",
+        "12: ▶ Run sg.run",
+        "17: ▶ Run all tests sg.test",
+        "17: ▶ Run test sg.test twice",
+        "21: ▶ Run test sg.test half",
+    ];
+    let (shown, before) = lenses(&mut client, &uri, &root);
+    assert_eq!(shown, expected);
+    // An editor that does not say it asks again is not told to.
+    assert!(before.iter().all(|message| message.get("method").as_str() != Some("workspace/codeLens/refresh")), "{before:?}");
+    // A file of a module, which is not open: the places of `half` in every file.
+    let (shown, _) = lenses(&mut client, &stock_uri, &root);
+    assert_eq!(shown, ["0: 3 references sg.showReferences", "4: ▶ Run all tests sg.test", "4: ▶ Run test sg.test halves"]);
+    // A line written above everything, with a mistake: the places are counted in the check
+    // before, which found nothing wrong (choice 2562), and each lens is placed a line down.
+    let moved = format!("int broken(\n{main}");
+    assert!(!client.diagnostics_after(&uri, &moved).is_empty());
+    let (shown, _) = lenses(&mut client, &uri, &root);
+    let down: Vec<String> = expected.iter().map(|lens| {
+        let (line, rest) = lens.split_once(':').unwrap();
+        format!("{}:{rest}", line.parse::<u32>().unwrap() + 1)
+    }).collect();
+    assert_eq!(shown, down);
+    // A name changed since that check has no count; the others keep theirs, though the newest
+    // check stopped where `Point` is written.
+    let renamed = main.replace("struct Point {", "struct Poin {");
+    assert!(!client.diagnostics_after(&uri, &renamed).is_empty());
+    let (shown, _) = lenses(&mut client, &uri, &root);
+    assert_eq!(shown, expected.iter().filter(|lens| !lens.starts_with("4:")).copied().collect::<Vec<_>>());
+    // A file no check has read has none.
+    let (reply, _) = client.request_seeing("textDocument/codeLens", Json::obj(vec![("textDocument", Json::obj(vec![("uri", Json::str(sg::lsp::path_to_uri(&dir.join("none.sg"))))]))]));
+    assert_eq!(reply.get("result"), &Json::Null);
+    assert_eq!(client.finish(), 0);
+
+    // An editor that asks again is told to after each check, and its answer is taken quietly.
+    let refresh = Json::obj(vec![("codeLens", Json::obj(vec![("refreshSupport", Json::Bool(true))]))]);
+    let mut client = Client::start_told(&[], &["lsp"], Json::obj(vec![("capabilities", Json::obj(vec![("workspace", refresh)]))]));
+    client.open(&uri, main);
+    let asked = loop {
+        let message = client.read();
+        if message.get("method").as_str() == Some("workspace/codeLens/refresh") {
+            break message.get("id").clone();
+        }
+    };
+    assert!(!asked.is_null());
+    client.write(Json::obj(vec![("jsonrpc", Json::str("2.0")), ("id", asked.clone()), ("result", Json::Null)]));
+    let (shown, before) = lenses(&mut client, &uri, &root);
+    assert_eq!(shown, expected);
+    assert!(before.iter().all(|message| message.get("id") != &asked), "{before:?}");
     assert_eq!(client.finish(), 0);
 }

@@ -161,6 +161,9 @@ struct State {
     /// The last check of each of them that has an index: the same one, unless the newest
     /// stopped at a declaration.
     indexed: HashMap<PathBuf, Arc<Analysis>>,
+    /// The last check of each of them that found nothing wrong, whose counts of the places of
+    /// names are whole (choice 2562).
+    clean: HashMap<PathBuf, Arc<Analysis>>,
     /// The requests the worker has not answered yet, and those of them the editor took back.
     waiting: HashSet<String>,
     cancelled: HashSet<String>,
@@ -176,6 +179,12 @@ struct State {
     parameter_places: bool,
     /// The most parts of a file the editor shows folded (`rangeLimit`), when it says.
     folding_limit: Option<usize>,
+    /// Whether the editor asks for the lenses again when told to (`workspace/codeLens/refresh`):
+    /// it is told after each check, whose counts of the places of names may have changed
+    /// though the file shown has not (choice 2556).
+    refreshes_lenses: bool,
+    /// How many requests the server has sent the editor: each has a number of its own.
+    sent: u64,
 }
 
 impl State {
@@ -279,6 +288,7 @@ pub fn serve(mut input: impl BufRead, output: impl Write + Send + 'static) -> i3
                 // The most parts an editor shows folded, when it says (choice 2549).
                 let folds = params.get("capabilities").get("textDocument").get("foldingRange").get("rangeLimit").as_u64();
                 locked.folding_limit = folds.map(|limit| usize::try_from(limit).unwrap_or(usize::MAX));
+                locked.refreshes_lenses = matches!(params.get("capabilities").get("workspace").get("codeLens").get("refreshSupport"), Json::Bool(true));
                 drop(locked);
                 send(&out, &reply(id, capabilities()));
             }
@@ -339,7 +349,7 @@ pub fn serve(mut input: impl BufRead, output: impl Write + Send + 'static) -> i3
             }
             // What is answered from a check goes to the worker, which checks first if a change
             // waits: the fixes are those of the text the editor has now.
-            "textDocument/codeAction" | "codeAction/resolve" | "textDocument/hover" | "textDocument/definition" | "textDocument/declaration" | "textDocument/typeDefinition" | "textDocument/documentSymbol" | "textDocument/references" | "textDocument/documentHighlight" | "textDocument/prepareRename" | "textDocument/rename" | "textDocument/completion" | "textDocument/signatureHelp" | "textDocument/semanticTokens/full" | "textDocument/inlayHint" | "workspace/symbol" if is_request => {
+            "textDocument/codeAction" | "codeAction/resolve" | "textDocument/hover" | "textDocument/definition" | "textDocument/declaration" | "textDocument/typeDefinition" | "textDocument/documentSymbol" | "textDocument/references" | "textDocument/documentHighlight" | "textDocument/prepareRename" | "textDocument/rename" | "textDocument/completion" | "textDocument/signatureHelp" | "textDocument/semanticTokens/full" | "textDocument/inlayHint" | "textDocument/codeLens" | "workspace/symbol" if is_request => {
                 let about = params.get("textDocument").get("uri").as_str().and_then(uri_to_path);
                 let mut locked = lock(&state);
                 let about = about.map(|path| {
@@ -372,6 +382,9 @@ pub fn serve(mut input: impl BufRead, output: impl Write + Send + 'static) -> i3
                     Err(message) => send(&out, &error_reply(id, -32803, &message)),
                 }
             }
+            // The editor's answer to a request of the server (`workspace/codeLens/refresh`), which
+            // needs nothing more.
+            _ if message.get("method").is_null() && matches!(&message, Json::Obj(members) if members.iter().any(|(key, _)| key == "result" || key == "error")) => {}
             _ if is_request => send(&out, &error_reply(id, -32601, &format!("`{method}` is not served"))),
             _ => {}
         }
@@ -475,6 +488,10 @@ fn answer(state: &Arc<Mutex<State>>, out: &Out, ask: Ask) {
             let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| inlay_hints(state, &ask.params)));
             reply(ask.id, found.ok().flatten().unwrap_or(Json::Null))
         }
+        (false, false, "textDocument/codeLens") => {
+            let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| code_lenses(state, &ask.params)));
+            reply(ask.id, found.ok().flatten().unwrap_or(Json::Null))
+        }
         (false, false, "workspace/symbol") => {
             let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| workspace_symbols(state, &ask.params)));
             reply(ask.id, found.unwrap_or(Json::Arr(Vec::new())))
@@ -533,6 +550,7 @@ fn capabilities() -> Json {
                 ("foldingRangeProvider", Json::Bool(true)),
                 // The types of the variables `var` and `for` declare (choice 2547).
                 ("inlayHintProvider", Json::Bool(true)),
+                ("codeLensProvider", Json::obj(vec![("resolveProvider", Json::Bool(false))])),
                 // The declarations of the programs checked (choice 2550).
                 ("workspaceSymbolProvider", Json::Bool(true)),
             ]),
@@ -843,10 +861,14 @@ fn publish(state: &Arc<Mutex<State>>, out: &Out, open: &Opened, analyses: Vec<An
     // The newest check of each program with a file open is kept, whatever is shown of it.
     state.latest.retain(|root, _| analyses.iter().any(|analysis| analysis.root == *root));
     state.indexed.retain(|root, _| analyses.iter().any(|analysis| analysis.root == *root));
+    state.clean.retain(|root, _| analyses.iter().any(|analysis| analysis.root == *root));
     for analysis in analyses {
         let analysis = Arc::new(analysis);
         if analysis.index.is_some() {
             state.indexed.insert(analysis.root.clone(), analysis.clone());
+            if analysis.wrong.is_empty() {
+                state.clean.insert(analysis.root.clone(), analysis.clone());
+            }
         }
         state.latest.insert(analysis.root.clone(), analysis);
     }
@@ -875,6 +897,12 @@ fn publish(state: &Arc<Mutex<State>>, out: &Out, open: &Opened, analyses: Vec<An
         state.fixes.insert(uri.clone(), entries.into_iter().flat_map(|(_, fixes)| fixes).collect());
         let params = Json::obj(vec![("uri", Json::str(uri)), ("diagnostics", Json::Arr(diagnostics))]);
         send(out, &Json::obj(vec![("jsonrpc", Json::str("2.0")), ("method", Json::str("textDocument/publishDiagnostics")), ("params", params)]));
+    }
+    // The lenses count the places of names, which a change of another file moves (choice 2556).
+    if state.refreshes_lenses && state.indexed.values().any(|analysis| analysis.generation == open.generation) {
+        state.sent += 1;
+        let id = Json::str(format!("sg-{}", state.sent));
+        send(out, &Json::obj(vec![("jsonrpc", Json::str("2.0")), ("id", id), ("method", Json::str("workspace/codeLens/refresh"))]));
     }
 }
 
@@ -1353,6 +1381,61 @@ fn inlay_hints(state: &Arc<Mutex<State>>, params: &Json) -> Option<Json> {
         let (line, character, _, _) = lines.range(now, Span::new(at, at));
         let position = Json::obj(vec![("line", Json::num(line as f64)), ("character", Json::num(character as f64))]);
         Json::obj(vec![("position", position), ("label", Json::str(label)), ("kind", Json::num(1)), ("paddingRight", Json::Bool(true))])
+    });
+    Some(Json::Arr(shown.collect()))
+}
+
+/// What the editor shows above the lines of a file (`textDocument/codeLens`, choices 2552-2556):
+/// the runs of the newest check that read it, and the counts of the newest that found nothing
+/// wrong (choice 2562), placed in the text the editor has now; a lens whose name has changed
+/// since is left out. The commands are the editor's own: `sg.run` and `sg.test` take the program,
+/// its folder and the name of a test, and `sg.showReferences` the file and the place of the name.
+fn code_lenses(state: &Arc<Mutex<State>>, params: &Json) -> Option<Json> {
+    use crate::lens::{self, Action};
+    let path = params.get("textDocument").get("uri").as_str().and_then(uri_to_path)?;
+    let state = lock(state);
+    let (analysis, file) = newest_index(&state, &path)?;
+    let (now, uri) = match state.docs.get(&path) {
+        Some(doc) => (doc.text.as_str(), doc.uri.clone()),
+        None => {
+            let sources = analysis.sources.as_ref()?;
+            (&sources.text[sources.files[file].start..sources.files[file].end], path_to_uri(&path))
+        }
+    };
+    let lines = Lines::of(now);
+    // The lenses of a check, each placed where its name is now.
+    let placed = |analysis: &Analysis, file: usize, made: fn(&Index, usize) -> Vec<lens::Lens>| -> Option<Vec<(Span, lens::Lens)>> {
+        let (index, sources) = (analysis.index.as_ref()?, analysis.sources.as_ref()?);
+        let shift = Shift::between(&sources.text[sources.files[file].start..sources.files[file].end], now);
+        Some(made(index, file).into_iter().filter_map(|lens| Some((shift.span_to_new(lens.name)?, lens))).collect())
+    };
+    let mut shown = placed(&analysis, file, lens::runs)?;
+    let read = read_as(&path, &cache_folders());
+    let clean = state.clean.get(&analysis.root).and_then(|clean| Some((clean, clean.sources.as_ref()?.files.iter().position(|each| Path::new(&each.path) == read)?)));
+    if let Some((clean, file)) = clean {
+        shown.extend(placed(clean, file, lens::references).unwrap_or_default());
+    }
+    shown.sort_by_key(|(name, _)| name.start);
+    // A program is run from the folder it is in, or that it is.
+    let root = without_verbatim(&analysis.root);
+    let folder = if root.is_dir() { root.clone() } else { root.parent().map_or_else(|| root.clone(), Path::to_path_buf) };
+    let program = |test: Option<Json>| {
+        let mut fields = vec![("program", Json::str(root.to_string_lossy().into_owned())), ("folder", Json::str(folder.to_string_lossy().into_owned()))];
+        fields.extend(test.map(|name| ("test", name)));
+        Json::obj(fields)
+    };
+    let shown = shown.into_iter().map(|(name, lens)| {
+        let range = lines.range(now, name);
+        let (command, arguments) = match &lens.action {
+            Action::Run => ("sg.run", vec![program(None)]),
+            Action::Test(name) => ("sg.test", vec![program(name.clone().map(Json::str))]),
+            Action::References(_) => {
+                let position = Json::obj(vec![("line", Json::num(range.0 as f64)), ("character", Json::num(range.1 as f64))]);
+                ("sg.showReferences", vec![Json::str(uri.clone()), position])
+            }
+        };
+        let command = Json::obj(vec![("title", Json::str(lens.title())), ("command", Json::str(command)), ("arguments", Json::Arr(arguments))]);
+        Json::obj(vec![("range", range_json(range)), ("command", command)])
     });
     Some(Json::Arr(shown.collect()))
 }

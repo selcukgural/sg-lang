@@ -15,7 +15,8 @@
 // 2. The manifest: `extension.toml`, the `config.toml` of each language and `Cargo.toml` are
 //    TOML that parses, name each other rightly, and carry one version.
 // 3. The queries: each compiles against the grammar of the tree, and uses only the capture
-//    names Zed reads in a file of its kind.
+//    names Zed reads in a file of its kind. `runnables.scm`, Zed's alone, puts its run buttons
+//    where they belong in a sample, and the tasks of `tasks.json` are of its tags.
 // 4. `rev`: Zed builds the grammar from this repository at the commit `extension.toml` names,
 //    not from the tree. So the grammar that commit holds must be the grammar of the tree when
 //    the extension is published: `--release` refuses a `rev` that is behind. Without it a
@@ -55,11 +56,15 @@ const QUERIES = {
   'outline.scm': name => ['name', 'item', 'context', 'context.extra', 'annotation', 'open', 'close'].includes(name),
   'overrides.scm': name => /^[a-z_]+(\.inclusive)?$/.test(name),
   'textobjects.scm': name => ['function.around', 'function.inside', 'class.around', 'class.inside', 'comment.around', 'comment.inside'].includes(name),
+  // `@run`, and the name of a test, which a task reads as `$ZED_CUSTOM_sg_test`.
+  'runnables.scm': name => ['run', 'sg_test'].includes(name),
 };
+// The queries of Zed alone, which the grammar has no copy of.
+const ZED_ONLY = ['runnables.scm'];
 
 // Each copy and where it is kept.
 const COPIES = [
-  ...Object.keys(QUERIES).map(name => [`languages/sg/${name}`, `${GRAMMAR}/queries/${name}`]),
+  ...Object.keys(QUERIES).filter(name => !ZED_ONLY.includes(name)).map(name => [`languages/sg/${name}`, `${GRAMMAR}/queries/${name}`]),
   ['LICENSE-APACHE', 'LICENSE-APACHE'],
   ['LICENSE-MIT', 'LICENSE-MIT'],
 ];
@@ -251,9 +256,64 @@ function checkRev(grammar) {
   notes.push(`${behind}. Before the extension is published, set \`rev\` in extension.toml to the commit of main that last changed ${GRAMMAR}/src${last ? ` (${last})` : ''}; \`node check.js --release\` refuses it until then`);
 }
 
+// The run buttons (choices 2557 and 2563): in a sample, beside `main` at the top and the name
+// of a test written as plain text, and nowhere else; and the tasks of `tasks.json`, each of a
+// tag the buttons have, give every tag the file and the folder to run.
+function checkRunnables() {
+  const sample = [
+    'struct Shelf {',
+    '    void main(read this) {',
+    '    }',
+    '}',
+    '',
+    'void main() {',
+    '}',
+    '',
+    'test "a plain name" {',
+    '}',
+    '',
+    'test "a \\"quoted\\" name" {',
+    '}',
+    '',
+  ].join('\n');
+  const work = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'sg-runnables-'));
+  const file = path.join(work, 'sample.sg');
+  fs.writeFileSync(file, sample);
+  const run = treeSitter(findTreeSitter(), ['query', path.join(here, 'languages', 'sg', 'runnables.scm'), file]);
+  fs.rmSync(work, { recursive: true, force: true });
+  const found = [...run.stdout.matchAll(/capture: \d+ - (\w+), start: \((\d+), \d+\), end: \(\d+, \d+\), text: `([^`]*)`/g)]
+    .filter(match => !match[1].startsWith('_')).map(match => `${match[2]} ${match[1]} ${match[3]}`);
+  const expected = ['5 run main', '8 run a plain name', '8 sg_test a plain name'];
+  if (run.status !== 0 || found.join('|') !== expected.join('|')) {
+    wrong.push(`languages/sg/runnables.scm finds ${JSON.stringify(found)} in its sample, where ${JSON.stringify(expected)} are`);
+  }
+  const query = fs.readFileSync(path.join(here, 'languages', 'sg', 'runnables.scm'), 'utf8');
+  const tags = [...query.matchAll(/#set! tag ([\w-]+)/g)].map(match => match[1]);
+  let tasks;
+  try {
+    tasks = JSON.parse(fs.readFileSync(path.join(here, 'languages', 'sg', 'tasks.json'), 'utf8').replace(/^\s*\/\/.*$/gm, ''));
+  } catch (error) {
+    wrong.push(`languages/sg/tasks.json is not JSON with \`//\` lines: ${error.message}`);
+    return;
+  }
+  for (const task of tasks) {
+    const own = (task.tags ?? []).filter(tag => !tags.includes(tag));
+    if (task.command !== 'sg' || !Array.isArray(task.args) || own.length > 0 || (task.tags ?? []).length === 0) {
+      wrong.push(`languages/sg/tasks.json: the task \`${task.label}\` is to run \`sg\` with its args, for tags runnables.scm sets`);
+    }
+  }
+  for (const tag of tags) {
+    const of = tasks.filter(task => (task.tags ?? []).includes(tag));
+    if (!of.some(task => task.args.includes('$ZED_FILE')) || !of.some(task => task.args.includes('$ZED_DIRNAME'))) {
+      wrong.push(`languages/sg/tasks.json: the button of \`${tag}\` is to offer the file and the folder`);
+    }
+  }
+}
+
 checkCopies();
 const grammar = checkManifest();
 checkQueries();
+checkRunnables();
 if (grammar) {
   checkRev(grammar);
 }

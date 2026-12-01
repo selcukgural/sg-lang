@@ -90,7 +90,7 @@ struct Machine {
     flags: Vec<String>,
 }
 
-fn build(path: &str, out: Option<String>, release: bool, made: Made, machine: &Machine, dirs: &[PathBuf]) -> ExitCode {
+fn build(path: &str, out: Option<String>, release: bool, made: Made, machine: &Machine, dirs: &[PathBuf], only: Option<String>) -> ExitCode {
     let mut sources = match sg::load(&os_path(path), made == Made::Tests) {
         Ok(sources) => sources,
         Err(error) => {
@@ -99,6 +99,11 @@ fn build(path: &str, out: Option<String>, release: bool, made: Made, machine: &M
         }
     };
     sources.lib_dirs = dirs.to_vec();
+    if let Some(name) = only {
+        if !keeps_test(&mut sources, name) {
+            return ExitCode::from(2);
+        }
+    }
     let name = library_name(path);
     let emitted = match made {
         Made::Tests => sg::emit_c_tests(&sources, !release).map(|code| (code, None)),
@@ -458,10 +463,33 @@ fn library_name(path: &str) -> String {
     sg::source::program_name(&os_path(path))
 }
 
+/// `sg test --only name` (choice 2554): the test command keeps the tests of that name, in
+/// every module it runs the tests of. When the program has none, that is said with the names it
+/// has, and nothing runs: `false`. A program whose syntax is wrong is checked as before, which
+/// tells it.
+fn keeps_test(sources: &mut sg::Sources, name: String) -> bool {
+    if let Some(names) = sg::test_names(sources) {
+        if !names.contains(&name) {
+            tell!("error: no test is named `{name}`");
+            match names.as_slice() {
+                [] => tell!("  the program has no test"),
+                _ => {
+                    let shown: Vec<String> = names.iter().take(10).map(|name| format!("`{name}`")).collect();
+                    let more = if names.len() > 10 { format!(" and {} more", names.len() - 10) } else { String::new() };
+                    tell!("  its tests are {}{more}", shown.join(", "));
+                }
+            }
+            return false;
+        }
+    }
+    sources.only_test = Some(name);
+    true
+}
+
 /// The test command on compiled code: the tests are built into a program in a folder of its own
 /// (`sg::cc::Work`), where on Windows the DLLs of `-L` are copied beside it; that program is run,
 /// and its exit code is given on.
-fn test_compiled(path: &str, dirs: &[PathBuf]) -> ExitCode {
+fn test_compiled(path: &str, dirs: &[PathBuf], only: Option<&str>) -> ExitCode {
     let work = match sg::cc::Work::new() {
         Ok(work) => work,
         Err(error) => {
@@ -470,7 +498,7 @@ fn test_compiled(path: &str, dirs: &[PathBuf]) -> ExitCode {
         }
     };
     let binary = sg::cc::program_file(&work.path().join("tests").to_string_lossy());
-    let built = build(path, Some(binary.clone()), false, Made::Tests, &Machine::default(), dirs);
+    let built = build(path, Some(binary.clone()), false, Made::Tests, &Machine::default(), dirs, only.map(str::to_string));
     let status = match built == ExitCode::SUCCESS {
         true => Some(std::process::Command::new(&binary).status()),
         false => None,
@@ -609,7 +637,7 @@ fn main() -> ExitCode {
     let words: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     // sg's own words as names of the system made text (choice 1956), and back to paths by `path`.
     let args: Vec<String> = words.iter().map(|word| sg::names::text_of_os(word)).collect();
-    const USAGE: &str = "usage: sg [-L folder]... <file.sg | folder> [args...]              runs the program; the words after it are its command line\n       sg test <file.sg | folder> [--compiled] [-L folder]...     runs its tests; with a folder, those of every module in it\n       sg build <file.sg | folder> [--release] [--test] [-o out]  compiles it through C; with --test, the program that runs its tests\n       sg build ... -L folder                                     looks for the libraries of `extern` blocks there too\n       sg build ... -- C flags...                                 gives the C compiler these flags too, after sg's own\n       sg build <file.sg | folder> --library|--shared [--release] [-o out]\n                                                                  a library C calls, static (.a, .lib) or shared (.so, .dylib, .dll), and its header\n       sg build <file.sg | folder> --freestanding [--target triple] [--release] [-o out.o] [-- C flags...]\n                                                                  an object for a machine without an operating system\n       sg emit-c <file.sg | folder> [--release] [--test | --library | --shared | --freestanding] [-L folder]...\n                                                                  prints the C (--shared: the same as --library)\n       sg lsp [--stdio]                                           the language server an editor starts\n       sg fmt [--check] [file.sg | folder]...                     lays the files out as the `sg.format` above them says\n       sg help [name | index]                                     the page of a word of SG, with no network\n       sg <command> --help                                        the page of the command (sg --help: of sg)\n       sg add <address>[@1.4] | sg update [name] | sg remove <name>\n                                                                  the packages of the `sg.project` here, and its `sg.lock`\n       sg lock                                                    writes `sg.lock` for what `sg.project` says, raising no version";
+    const USAGE: &str = "usage: sg [-L folder]... <file.sg | folder> [args...]              runs the program; the words after it are its command line\n       sg test <file.sg | folder> [--compiled] [-L folder]...     runs its tests; with a folder, those of every module in it\n       sg test ... --only \"name\"                                  runs only the tests of that name\n       sg build <file.sg | folder> [--release] [--test] [-o out]  compiles it through C; with --test, the program that runs its tests\n       sg build ... -L folder                                     looks for the libraries of `extern` blocks there too\n       sg build ... -- C flags...                                 gives the C compiler these flags too, after sg's own\n       sg build <file.sg | folder> --library|--shared [--release] [-o out]\n                                                                  a library C calls, static (.a, .lib) or shared (.so, .dylib, .dll), and its header\n       sg build <file.sg | folder> --freestanding [--target triple] [--release] [-o out.o] [-- C flags...]\n                                                                  an object for a machine without an operating system\n       sg emit-c <file.sg | folder> [--release] [--test | --library | --shared | --freestanding] [-L folder]...\n                                                                  prints the C (--shared: the same as --library)\n       sg lsp [--stdio]                                           the language server an editor starts\n       sg fmt [--check] [file.sg | folder]...                     lays the files out as the `sg.format` above them says\n       sg help [name | index]                                     the page of a word of SG, with no network\n       sg <command> --help                                        the page of the command (sg --help: of sg)\n       sg add <address>[@1.4] | sg update [name] | sg remove <name>\n                                                                  the packages of the `sg.project` here, and its `sg.lock`\n       sg lock                                                    writes `sg.lock` for what `sg.project` says, raising no version";
     let usage = || {
         tell!("{USAGE}");
         ExitCode::from(2)
@@ -669,17 +697,33 @@ fn main() -> ExitCode {
         let code = sg::lsp::serve(std::io::stdin().lock(), std::io::stdout());
         return ExitCode::from(code as u8);
     }
+    let mut only = None;
     let (path, tests, dirs, skip) = match args.as_slice() {
         [command, rest @ ..] if command == "test" => {
             let mut rest = rest.to_vec();
             let Some(dirs) = take_folders(&mut rest) else { return ExitCode::from(2) };
-            match rest.as_slice() {
-                [path] if path != "--compiled" => (path.clone(), true, dirs, 0),
-                [first, second] if (first == "--compiled") != (second == "--compiled") => {
-                    return test_compiled(if first == "--compiled" { second } else { first }, &dirs);
+            // The program, `--compiled` and `--only name` (choice 2554), in any order, each once.
+            let (mut path, mut compiled) = (None, false);
+            let mut words = rest.into_iter();
+            while let Some(word) = words.next() {
+                match word.as_str() {
+                    "--compiled" if !compiled => compiled = true,
+                    "--only" if only.is_none() => match words.next() {
+                        Some(name) => only = Some(name),
+                        None => {
+                            tell!("error: --only names a test: `--only \"name\"`");
+                            return ExitCode::from(2);
+                        }
+                    },
+                    _ if path.is_none() && !word.starts_with("--") => path = Some(word),
+                    _ => return usage(),
                 }
-                _ => return usage(),
             }
+            let Some(path) = path else { return usage() };
+            if compiled {
+                return test_compiled(&path, &dirs, only.as_deref());
+            }
+            (path, true, dirs, 0)
         }
         [command, rest @ ..] if command == "build" || command == "emit-c" => {
             // What follows `--` is C's, `-L` too.
@@ -801,7 +845,7 @@ fn main() -> ExitCode {
                     }
                 }
             }
-            return build(path, out, release, made, &machine, &dirs);
+            return build(path, out, release, made, &machine, &dirs, None);
         }
         [..] if lead < args.len() => {
             let mut before = args[..lead].to_vec();
@@ -827,6 +871,11 @@ fn main() -> ExitCode {
         }
     };
     sources.lib_dirs = dirs;
+    if let Some(name) = only {
+        if !keeps_test(&mut sources, name) {
+            return ExitCode::from(2);
+        }
+    }
 
     let mut out = std::io::BufWriter::new(Shown::new(std::io::stdout()));
     // A failed test is reported like an error of the program: exit code 1.
