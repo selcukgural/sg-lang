@@ -37,6 +37,10 @@ fn values(owner: &str) -> &'static [&'static str] {
         "shared" => &["ref shared List<int>"],
         "struct" => &["ref ProbeStruct"],
         "enum" => &["ref ProbeEnum"],
+        "TcpListener" => &["read TcpListener"],
+        "TcpStream" => &["ref TcpStream"],
+        "UnixListener" => &["read UnixListener"],
+        "UnixStream" => &["ref UnixStream"],
         _ => &[],
     }
 }
@@ -61,6 +65,14 @@ fn written(owner: &str) -> &'static [&'static str] {
         "IoError" => &["IoError"],
         "struct" => &["ProbeStruct"],
         "enum" => &["ProbeEnum"],
+        "TcpListener" => &["TcpListener"],
+        "TcpStream" => &["TcpStream"],
+        "UnixListener" => &["UnixListener"],
+        "UnixStream" => &["UnixStream"],
+        "Memory" => &["Memory"],
+        "C" => &["C"],
+        "CString" => &["CString"],
+        "OperatingSystem" => &["OperatingSystem"],
         _ => &[],
     }
 }

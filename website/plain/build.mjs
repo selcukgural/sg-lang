@@ -883,7 +883,7 @@ nothing installs the manual pages. What it prints for <code>read</code>: <a href
       const heading = line.match(/^(#{2,3}) (.+)$/);
       if (heading) {
         id = slug(plainText(heading[2]));
-        const named = [...heading[2].matchAll(/`([^`]+)`/g)].map((m) => m[1]).filter((t) => /^((shared locked|atomic) )?([A-Z][A-Za-z0-9]*(<[^>]*>)?|T\[N\]|char|string)$/.test(t) || /^(shared locked|atomic) T$/.test(t));
+        const named = [...heading[2].matchAll(/`([^`]+)`/g)].map((m) => m[1]).filter((t) => /^((shared locked|atomic) )?([A-Z][A-Za-z0-9]*(<[^>]*>)?|T\[N\]|T\[\]|char|string)$/.test(t) || /^(shared locked|atomic) T$/.test(t));
         // A heading of level 3 that names no type is a part of the type above it.
         if (named.length) owners = named.map(owner);
         else if (plainText(heading[2]) in HEADING_OWNER) owners = [HEADING_OWNER[plainText(heading[2])]];
@@ -923,16 +923,16 @@ nothing installs the manual pages. What it prints for <code>read</code>: <a href
         continue;
       }
       for (const [, code] of cells[0].matchAll(/`([^`]+)`/g)) {
-        // `Owner.name(`, `name(`, or a name alone after the first (`fetchOr`); a receiver written in small
+        // `Owner.name(`, `Owner.name<T>(`, `name(`, or a name alone after the first (`fetchOr`); a receiver written in small
         // letters (`watcher.next()`) is an example, not a type.
-        const call = code.match(/(?:^|[\s>])((?:[A-Z][A-Za-z0-9]*|string|char|T|byte|sbyte|short|ushort|int|uint|long|ulong|nint|nuint|float|double)(?:<[^>]*>)?\.)?([a-z][A-Za-z0-9]*)\(/) ?? code.match(/^()([a-z][A-Za-z0-9]*)$/);
+        const call = code.match(/(?:^|[\s>])((?:[A-Z][A-Za-z0-9]*|string|char|T|byte|sbyte|short|ushort|int|uint|long|ulong|nint|nuint|float|double)(?:<[^>]*>)?\.)?([a-z][A-Za-z0-9]*)(?:<[^>]*>)?\(/) ?? code.match(/^()([a-z][A-Za-z0-9]*)$/);
         // A word of a type alone (`on a \`double\``) names no member.
         if (!call || NUMBERS.has(call[2]) || ['string', 'char', 'bool', 'this', 'null', 'true', 'false'].includes(call[2])) continue;
         // `T.fromBytes(...)` under the heading of every struct is a function of that struct.
         const ofEvery = call[1] === 'T.' && owners.some((of) => of === 'struct' || of === 'enum');
         const named = call[1] && !ofEvery ? [owner(call[1].slice(0, -1))] : owners;
-        // `U wrappingToU()` stands for a method of each integer type: `wrappingToInt`, `wrappingToByte`.
-        const INTEGERS = ['byte', 'sbyte', 'short', 'ushort', 'int', 'uint', 'long', 'ulong', 'nint', 'nuint'];
+        // `U wrappingToU()` stands for a method of each integer type: `wrappingToInt`, `wrappingToByte`, `wrappingToCLong`.
+        const INTEGERS = ['byte', 'sbyte', 'short', 'ushort', 'int', 'uint', 'long', 'ulong', 'nint', 'nuint', 'CLong', 'CULong'];
         const names = /To[U]$/.test(call[2]) ? INTEGERS.map((ty) => call[2].slice(0, -1) + ty[0].toUpperCase() + ty.slice(1)) : [call[2]];
         for (const of of named) {
           if (of == null || declared.has(of)) continue;
