@@ -775,7 +775,8 @@ certain into fixes, held by a test that makes each and checks again (2526), then
 tests meet most, a second batch, and those whose code goes in the definition of a type or the signature of a
 function, a third. On the way, a line of many brackets
 after the first mistake of a file no longer takes the lexer a time that grows with its square. The eighth offers
-what may be written at the cursor, from the text checked again with a made-up name there (2527-2536).
+what may be written at the cursor, from the text checked again with a made-up name there (2527-2536), and the
+parameters of the call the cursor is in (2532).
 The mended documents follow; `embed`, `Memory.offsetOf` and `(a..b).reversed()` stay (2436 withdrawn).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night, and the time clang

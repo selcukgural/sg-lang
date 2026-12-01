@@ -75,6 +75,10 @@ members of a type of the language; where a name stands alone, the variables seen
 then the names of the program and the language's; after `use`, the modules. Only the name is
 written in, and what it is shows beside it.
 
+The parameters of a call show as you type its `(` and each `,`, and with Ctrl+Shift+Space
+(Cmd+Shift+Space on a Mac): the line that declares what is called, with its comment, and the
+parameter being written marked.
+
 ## Laying out a file
 
 The extension is the formatter of `.sg` files: Format Document (Shift+Alt+F, Shift+Option+F on a
