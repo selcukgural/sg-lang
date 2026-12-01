@@ -11,10 +11,12 @@
   (#set! tag sg-main))
 
 ; A test whose name is plain text. One with an escape in it (`\"`) has no button: the text of
-; the tree is not the name the test has, which the command would not find.
+; the tree is not the name the test has, which the command would not find. Nor has one with a
+; `'`: the tasks hand the name to the shell in single quotes (choice 2574).
 ((test_declaration
   name: (string_literal
     .
     (string_content) @run @sg_test
     .))
+  (#not-match? @sg_test "'")
   (#set! tag sg-test))

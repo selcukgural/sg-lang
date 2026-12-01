@@ -45,7 +45,9 @@ It is not in Zed's registry yet. It is installed from this folder, as a dev exte
   `main.sg`, or a module of one), so a button offers both: `sg: run this file` and
   `sg: run the folder`, and for a test, that test of the file or of the folder
   (`sg test ... --only "name"`), or all the tests of either. A module's tests run through its
-  folder. A test whose name holds an escape (`\"`) has no button. The buttons come from
+  folder. A test whose name holds an escape (`\"`) or a `'` has no button: the tasks give the name
+  to the shell in single quotes, as they give the paths, so that a space does not split it; a path
+  that holds a `'` does not run. The buttons come from
   `languages/sg/runnables.scm` and the tasks of `languages/sg/tasks.json`, which run the `sg` of
   the `PATH`. With `"code_lens": "on"` in Zed's settings, the counts of the places of each name
   show above its declaration too, as in VS Code; clicking one does nothing in Zed yet.

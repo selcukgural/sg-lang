@@ -256,9 +256,10 @@ function checkRev(grammar) {
   notes.push(`${behind}. Before the extension is published, set \`rev\` in extension.toml to the commit of main that last changed ${GRAMMAR}/src${last ? ` (${last})` : ''}; \`node check.js --release\` refuses it until then`);
 }
 
-// The run buttons (choices 2557 and 2563): in a sample, beside `main` at the top and the name
-// of a test written as plain text, and nowhere else; and the tasks of `tasks.json`, each of a
-// tag the buttons have, give every tag the file and the folder to run.
+// The run buttons (choices 2557, 2563 and 2574): in a sample, beside `main` at the top and the
+// name of a test written as plain text with no `'`, and nowhere else; and the tasks of
+// `tasks.json`, each of a tag the buttons have, give every tag the file and the folder to run,
+// each value Zed fills in written in single quotes.
 function checkRunnables() {
   const sample = [
     'struct Shelf {',
@@ -273,6 +274,9 @@ function checkRunnables() {
     '}',
     '',
     'test "a \\"quoted\\" name" {',
+    '}',
+    '',
+    'test "it\'s a name" {',
     '}',
     '',
   ].join('\n');
@@ -300,11 +304,18 @@ function checkRunnables() {
     const own = (task.tags ?? []).filter(tag => !tags.includes(tag));
     if (task.command !== 'sg' || !Array.isArray(task.args) || own.length > 0 || (task.tags ?? []).length === 0) {
       wrong.push(`languages/sg/tasks.json: the task \`${task.label}\` is to run \`sg\` with its args, for tags runnables.scm sets`);
+      continue;
+    }
+    // Zed puts the args on a line of the shell as they are (choice 2574): a value it fills in is
+    // one word only inside single quotes.
+    const bare = task.args.filter(arg => arg.includes('$ZED_') && !/^'\$ZED_\w+'$/.test(arg));
+    if (bare.length > 0) {
+      wrong.push(`languages/sg/tasks.json: the task \`${task.label}\` is to write ${bare.map(arg => `\`${arg}\``).join(', ')} in single quotes, as one variable each`);
     }
   }
   for (const tag of tags) {
     const of = tasks.filter(task => (task.tags ?? []).includes(tag));
-    if (!of.some(task => task.args.includes('$ZED_FILE')) || !of.some(task => task.args.includes('$ZED_DIRNAME'))) {
+    if (!of.some(task => task.args.includes("'$ZED_FILE'")) || !of.some(task => task.args.includes("'$ZED_DIRNAME'"))) {
       wrong.push(`languages/sg/tasks.json: the button of \`${tag}\` is to offer the file and the folder`);
     }
   }
