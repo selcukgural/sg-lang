@@ -18,6 +18,7 @@ import { Marked } from 'marked';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, copyFileSync } from 'node:fs';
 import { dirname, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
 
 const plain = dirname(fileURLToPath(import.meta.url));
 const site = resolve(plain, '..');
@@ -415,6 +416,14 @@ function tabTitle({ url, title, section, work }) {
   return first ? part : `${title} - ${part}`;
 }
 
+// The stylesheet and the scripts are asked for with a part of the hash of what is in them (`style.css?v=1a2b3c4d5e`):
+// a browser keeps a file for hours, so a page made anew would otherwise be drawn with the old stylesheet. A file
+// that changes gets a new address; one that does not is still taken from the cache. The list the search looks in
+// is made after the pages, so its part is put into them then (SEARCH_VERSION).
+const version = (text) => createHash('sha256').update(text).digest('hex').slice(0, 10);
+const ASSET = Object.fromEntries(['style.css', 'site.js', 'theme.js'].map((name) => [name, `${name}?v=${version(readFileSync(join(plain, 'assets', name)))}`]));
+const SEARCH_VERSION = 'search-index.js?v=SEARCH_VERSION';
+
 function frame({ url, title, description, section, work, main, wide = false, side = '', onPage = '' }) {
   const root = posix.relative(posix.dirname(url), '.') || '.';
   const to = (target) => link(url, target);
@@ -440,12 +449,12 @@ function frame({ url, title, description, section, work, main, wide = false, sid
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="SG, with a wildcat's head over the G: A small, memory-safe systems programming language.">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="${to('style.css')}">
+<link rel="stylesheet" href="${to(ASSET['style.css'])}">
 <link rel="icon" href="${to('favicon.png')}" type="image/png">
 <link rel="apple-touch-icon" href="${to('apple-touch-icon.png')}">
-<script src="${to('theme.js')}"></script>
-<script src="${to('search-index.js')}" defer></script>
-<script src="${to('site.js')}" defer></script>
+<script src="${to(ASSET['theme.js'])}"></script>
+<script src="${to(SEARCH_VERSION)}" defer></script>
+<script src="${to(ASSET['site.js'])}" defer></script>
 </head>
 <body>
 <header class="top">
@@ -1040,7 +1049,11 @@ changed with it.</p>
   const seen = new Set();
   const unique = entries.filter((e) => (seen.has(e[3]) ? false : seen.add(e[3])));
   const json = JSON.stringify(unique).replaceAll('<', '\\u003c').replaceAll('>', '\\u003e').replaceAll('&', '\\u0026');
-  writeFileSync(join(out, 'search-index.js'), `// Made by build.mjs: [name, kind, what it is, address].\nself.SG_SEARCH = ${json};\n`);
+  const index = `// Made by build.mjs: [name, kind, what it is, address].\nself.SG_SEARCH = ${json};\n`;
+  writeFileSync(join(out, 'search-index.js'), index);
+  // Now that the list is made, every page asks for it by the part of its hash.
+  const asked = SEARCH_VERSION.replace('SEARCH_VERSION', version(index));
+  for (const [url, html] of written) write(url, html.replaceAll(SEARCH_VERSION, asked));
 }
 
 // The files beside the pages.
@@ -1065,7 +1078,8 @@ for (const [url, html] of written) {
   if (/\sid=""/.test(html)) problems.push(`${url}: a place with no name (id="")`);
   for (const [, href] of html.matchAll(/\shref="([^"]+)"/g)) {
     if (/^[a-z]+:/.test(href)) continue;
-    const [path, hash] = href.replaceAll('&amp;', '&').split('#');
+    const [address, hash] = href.replaceAll('&amp;', '&').split('#');
+    const path = address.split('?')[0];
     const target = path ? posix.normalize(posix.join(posix.dirname(url), path)) : url;
     if (!existsSync(join(out, target))) {
       problems.push(`${url}: a link to \`${href}\`, which is no file`);
