@@ -51,8 +51,9 @@
   itself, told only once every body is right; what is shown over the `write` of a `Formatter`, a constant of
   the language (`int.MaxValue`) and a member of a socket or of `Memory`, whose pages have no table of them; a
   rename while the program has a mistake, and of a name the index does not know of (a loop's label, a borrow
-  source that is not a parameter), which the check after the edits refuses; and completion as you
-  type, which needs a parser that goes on after an error (part 4). The hints of the lexer and the parser that
+  source that is not a parameter), which the check after the edits refuses; signature help; and in
+  completion, a name in the value of a `const`, an arm of a `select` or a `match` cut before its `=>`, a raw
+  text of three quotes, and the members of the language's own whose page has no row for them yet (2536). The hints of the lexer and the parser that
   are certain have a fix (2526), and a name not known its nearest as a guess (2525); the checker's most met
   have theirs too, and those whose code goes in another place (the definition, the signature); a hint that is
   an example or names two ways stays a hint. Not published to the Marketplace or Open VSX: that comes with the
