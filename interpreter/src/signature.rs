@@ -134,11 +134,12 @@ fn ways_of_row<'a>(signature: &'a str, name: &str) -> Vec<&'a str> {
 /// The signatures of the member `full` of a type of the language's own, `List.add`, from the rows
 /// of its page (choice 2480), each way once.
 fn of_language(full: &str) -> Vec<Signature> {
-    let Some((owner, name)) = full.rsplit_once('.') else { return Vec::new() };
+    // A function of the language's own is a row of no type (choice 2544).
+    let (owner, name) = full.rsplit_once('.').unwrap_or(("", full));
     let mut found: Vec<Signature> = Vec::new();
     for row in help::member(owner, name) {
         let told = crate::lsp::markdown_text(row.summary);
-        let link = format!("[{} in the library]({})", crate::lsp::markdown_text(&format!("`{owner}`")), row.address);
+        let link = crate::lsp::library_link(owner, row.address);
         for way in ways_of_row(row.signature, name) {
             if found.iter().any(|each| each.label == way) {
                 continue;

@@ -866,7 +866,9 @@ nothing installs the manual pages. What it prints for <code>read</code>: <a href
     return NUMBERS.has(base) ? 'number' : base;
   };
   const PAGE_OWNER = { string: 'string', numbers: 'number' };
-  const HEADING_OWNER = { Slices: 'T[]' };
+  // Headings that name no type of the pattern above (choice 2543): the page of what every type has, and the
+  // functions of the language, which have no type (choice 2544).
+  const HEADING_OWNER = { Slices: 'T[]', 'T?': 'T?', 'Any value': 'T', struct: 'struct', enum: 'enum', 'shared T': 'shared', 'Functions of the language': '' };
   const address = (url) => `https://sg-lang.org/${url.replace(/\.html/, '')}`;
   const rows = [];
   const seen = new Set();
@@ -884,13 +886,14 @@ nothing installs the manual pages. What it prints for <code>read</code>: <a href
         const named = [...heading[2].matchAll(/`([^`]+)`/g)].map((m) => m[1]).filter((t) => /^((shared locked|atomic) )?([A-Z][A-Za-z0-9]*(<[^>]*>)?|T\[N\]|char|string)$/.test(t) || /^(shared locked|atomic) T$/.test(t));
         // A heading of level 3 that names no type is a part of the type above it.
         if (named.length) owners = named.map(owner);
-        else if (HEADING_OWNER[plainText(heading[2])]) owners = [HEADING_OWNER[plainText(heading[2])]];
+        else if (plainText(heading[2]) in HEADING_OWNER) owners = [HEADING_OWNER[plainText(heading[2])]];
         else if (heading[1] === '##') owners = PAGE_OWNER[pageName] ? [PAGE_OWNER[pageName]] : [];
         inTable = false;
         continue;
       }
-      if (/^\| Signature \|/.test(line)) {
-        inTable = true;
+      // A table of signatures, or of the variants of an enum (`Ok(T value)`, `NotFound`).
+      if (/^\| (Signature|Variant) \|/.test(line)) {
+        inTable = line.startsWith('| Variant') ? 'variant' : 'member';
         continue;
       }
       if (!inTable) continue;
@@ -903,18 +906,36 @@ nothing installs the manual pages. What it prints for <code>read</code>: <a href
       if (cells.length < 2) continue;
       const signature = plainText(cells[0]);
       const summary = plainText(cells[1]);
+      if (inTable === 'variant') {
+        for (const [, code] of cells[0].matchAll(/`([^`]+)`/g)) {
+          const variant = code.match(/^([A-Z][A-Za-z0-9]*)(\(.*\))?$/);
+          if (!variant) continue;
+          for (const of of owners) {
+            if (of == null || declared.has(of)) continue;
+            const fields = [of, variant[1], 'variant', signature, summary, address(page.url) + (id ? `#${id}` : '')];
+            if (fields.some((f) => /[\t\n]/.test(f))) problems.push(`${pageName}: a tab or a line break in the row of \`${variant[1]}\` for the language server`);
+            const key = fields.join('\t');
+            if (seen.has(key)) continue;
+            seen.add(key);
+            rows.push(key);
+          }
+        }
+        continue;
+      }
       for (const [, code] of cells[0].matchAll(/`([^`]+)`/g)) {
         // `Owner.name(`, `name(`, or a name alone after the first (`fetchOr`); a receiver written in small
         // letters (`watcher.next()`) is an example, not a type.
         const call = code.match(/(?:^|[\s>])((?:[A-Z][A-Za-z0-9]*|string|char|T|byte|sbyte|short|ushort|int|uint|long|ulong|nint|nuint|float|double)(?:<[^>]*>)?\.)?([a-z][A-Za-z0-9]*)\(/) ?? code.match(/^()([a-z][A-Za-z0-9]*)$/);
         // A word of a type alone (`on a \`double\``) names no member.
         if (!call || NUMBERS.has(call[2]) || ['string', 'char', 'bool', 'this', 'null', 'true', 'false'].includes(call[2])) continue;
-        const named = call[1] ? [owner(call[1].slice(0, -1))] : owners;
+        // `T.fromBytes(...)` under the heading of every struct is a function of that struct.
+        const ofEvery = call[1] === 'T.' && owners.some((of) => of === 'struct' || of === 'enum');
+        const named = call[1] && !ofEvery ? [owner(call[1].slice(0, -1))] : owners;
         // `U wrappingToU()` stands for a method of each integer type: `wrappingToInt`, `wrappingToByte`.
         const INTEGERS = ['byte', 'sbyte', 'short', 'ushort', 'int', 'uint', 'long', 'ulong', 'nint', 'nuint'];
         const names = /To[U]$/.test(call[2]) ? INTEGERS.map((ty) => call[2].slice(0, -1) + ty[0].toUpperCase() + ty.slice(1)) : [call[2]];
         for (const of of named) {
-          if (!of || declared.has(of)) continue;
+          if (of == null || declared.has(of)) continue;
           const kind = call[1] ? 'static' : 'method';
           for (const name of names) {
             const fields = [of, name, kind, signature, summary, address(page.url) + (id ? `#${id}` : '')];

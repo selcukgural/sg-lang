@@ -18,6 +18,26 @@ use crate::diag::Span;
 use crate::source::Sources;
 use crate::types::Ty;
 
+/// The members the language makes for a struct or an enum of a program (choice 2543): a type of
+/// the program named as one of the language's (`struct List`) is not one for the others.
+pub const MADE: &[&str] = &["clone", "equals", "compare", "fromValue", "fromBytes"];
+
+/// What the language makes for a struct (`numbered` is `None`) or an enum, that it does not write
+/// itself (choice 2543): `clone` of a `Clonable` one, `equals` of an `Equatable` one, `fromBytes`
+/// of a struct of numbers, and of an enum with numbers `fromValue`, and `compare` when it is
+/// `Comparable`.
+fn made(interfaces: &[(String, Span)], methods: &[crate::ast::Func], of_numbers: bool, numbered: Option<bool>) -> Vec<&'static str> {
+    let says = |word: &str| interfaces.iter().any(|(name, _)| name == word);
+    let numbered = numbered.unwrap_or(false);
+    let mut made = Vec::new();
+    for (name, given) in [("clone", says("Clonable")), ("equals", says("Equatable")), ("compare", numbered && says("Comparable")), ("fromValue", numbered), ("fromBytes", of_numbers)] {
+        if given && !methods.iter().any(|method| method.name == name) {
+            made.push(name);
+        }
+    }
+    made
+}
+
 /// What kind of thing a name declares.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SymbolKind {
@@ -81,6 +101,9 @@ pub struct Symbol {
     pub c_name: bool,
     /// A method that takes no `this`: it is called on its type, `Point.create(1, 2)`.
     pub is_static: bool,
+    /// Of a struct or an enum: the members the language makes for it (choice 2543), by what it
+    /// says it is and holds, for completion to offer: `clone` of a `Clonable` one.
+    pub made: Vec<&'static str>,
 }
 
 /// What a name means.
@@ -223,7 +246,7 @@ impl<'a> Builder<'a> {
         };
         let id = self.index.symbols.len();
         self.declared.insert(name_span.start);
-        self.index.symbols.push(Symbol { kind, name: name.to_string(), full: full.to_string(), container, file, name_span: span, range, shown: plain(shown), ty, doc, public, origin: self.origin(file), c_name: false, is_static: false });
+        self.index.symbols.push(Symbol { kind, name: name.to_string(), full: full.to_string(), container, file, name_span: span, range, shown: plain(shown), ty, doc, public, origin: self.origin(file), c_name: false, is_static: false, made: Vec::new() });
         self.index.files[file].refs.push(Ref { span, target: Target::Symbol(id), declares: true });
         Some(id)
     }
@@ -300,6 +323,10 @@ impl<'a> Builder<'a> {
             let words = if decl.public { "public " } else { "" };
             let Some(id) = self.symbol(SymbolKind::Struct, &decl.name, name, decl.name_span, None, format!("{words}struct {name}"), Some(Ty::Struct(decl.name.clone())), decl.public) else { continue };
             self.index.symbols[id].c_name = decl.opaque;
+            // `fromBytes` of a struct of numbers, which every pattern of bits is a value of.
+            let plain = |ty: &Ty| matches!(ty, Ty::Int(_) | Ty::Float(_)) || matches!(ty, Ty::Array(item, _) if matches!(**item, Ty::Int(_) | Ty::Float(_)));
+            let of_numbers = !decl.fields.is_empty() && self.decls.fields(&decl.name).is_some_and(|fields| fields.iter().all(|(_, ty)| plain(ty)));
+            self.index.symbols[id].made = made(&decl.interfaces, &decl.methods, of_numbers, None);
             self.index.globals.insert(decl.name.clone(), id);
             outlined(self, id);
             for field in &decl.fields {
@@ -320,6 +347,7 @@ impl<'a> Builder<'a> {
             let name = short_name(&decl.name);
             let words = if decl.public { "public " } else { "" };
             let Some(id) = self.symbol(SymbolKind::Enum, &decl.name, name, decl.name_span, None, format!("{words}enum {name}"), Some(Ty::Enum(decl.name.clone())), decl.public) else { continue };
+            self.index.symbols[id].made = made(&decl.interfaces, &decl.methods, false, Some(decl.numbers.is_some()));
             self.index.globals.insert(decl.name.clone(), id);
             outlined(self, id);
             for variant in &decl.variants {
@@ -425,7 +453,7 @@ impl<'a> Builder<'a> {
             if name == "this" {
                 let (file, at) = self.in_file(span);
                 let id = self.index.symbols.len();
-                self.index.symbols.push(Symbol { kind: SymbolKind::Parameter, name, full: "this".to_string(), container: None, file, name_span: at, range: at, shown: plain(format!("{ty} this")), ty: Some(ty), doc: String::new(), public: false, origin: self.origin(file), c_name: false, is_static: false });
+                self.index.symbols.push(Symbol { kind: SymbolKind::Parameter, name, full: "this".to_string(), container: None, file, name_span: at, range: at, shown: plain(format!("{ty} this")), ty: Some(ty), doc: String::new(), public: false, origin: self.origin(file), c_name: false, is_static: false, made: Vec::new() });
                 self.locals.insert(span.start, id);
                 continue;
             }
@@ -464,7 +492,17 @@ impl<'a> Builder<'a> {
             let of_language = |full: String, name: &str| (text == name).then_some(Target::Language(full));
             let target = match &meant {
                 Meant::Global(full) => self.index.globals.get(full).copied().map(Target::Symbol).or_else(|| of_language(full.clone(), written(full))),
-                Meant::Member { owner, name } => self.members.get(&(owner.clone(), name.clone())).copied().map(Target::Symbol).or_else(|| of_language(format!("{owner}.{name}"), name)),
+                // What the language makes for a struct or an enum of the program (`clone`,
+                // `equals`, `fromValue`) is shown with the row of every struct or every enum
+                // (choice 2543).
+                Meant::Member { owner, name } => self.members.get(&(owner.clone(), name.clone())).copied().map(Target::Symbol).or_else(|| {
+                    let made = match self.index.globals.get(owner).map(|id| &self.index.symbols[*id].kind) {
+                        Some(SymbolKind::Struct) if MADE.contains(&name.as_str()) => "struct",
+                        Some(SymbolKind::Enum) if MADE.contains(&name.as_str()) => "enum",
+                        _ => owner,
+                    };
+                    of_language(format!("{made}.{name}"), name)
+                }),
                 Meant::Local(at) => self.locals.get(at).copied().map(Target::Symbol),
                 // A module is written by its last names, or by all of them.
                 Meant::Module(module) => (!text.is_empty() && (module == text || module.ends_with(&format!(".{text}")) || text.ends_with(&format!(".{}", short_name(module))))).then(|| Target::Module(module.clone())),

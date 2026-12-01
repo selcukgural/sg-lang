@@ -48,6 +48,10 @@ char	isControl	method	bool isLetter(read this), isNumeric, isAlphanumeric, isUpp
 char	isWhitespace	method	bool isLetter(read this), isNumeric, isAlphanumeric, isUpper, isLower, isControl, isWhitespace	Unicode 17.0's categories: L, N, L or N, Lu, Ll, Cc, and white space	https://sg-lang.org/library/string#char
 char	toUpper	method	char toUpper(read this), char toLower(read this)	One character for one: 'ß'.toUpper() is 'ß'	https://sg-lang.org/library/string#char
 char	toLower	method	char toUpper(read this), char toLower(read this)	One character for one: 'ß'.toUpper() is 'ß'	https://sg-lang.org/library/string#char
+char	foldCase	method	char foldCase(read this)	The character as it is compared without case: 'K' (the Kelvin sign) and 'K' both give 'k'	https://sg-lang.org/library/string#char
+char	compare	method	int compare(read this, char other), bool equals(read this, char other)	What < and == are short for	https://sg-lang.org/library/string#char
+char	equals	method	int compare(read this, char other), bool equals(read this, char other)	What < and == are short for	https://sg-lang.org/library/string#char
+char	toString	method	string toString(read this)	The character as a new string	https://sg-lang.org/library/string#char
 char	utf8Length	method	nint utf8Length(read this)	How many bytes the character takes in UTF-8	https://sg-lang.org/library/string#char
 char	category	method	UnicodeCategory category(read this)	Its general category in Unicode 17.0: UppercaseLetter, DecimalNumber, CurrencySymbol, ... Unassigned; abbreviation() gives the short name, Lu	https://sg-lang.org/library/string#char
 number	tryToByte	method	U? tryToU()	tryToInt(), tryToByte() and the others: null where the cast would panic	https://sg-lang.org/library/numbers#conversions
@@ -81,6 +85,16 @@ number	saturatingToUlong	method	U saturatingToU()	the nearest end of U where the
 number	saturatingToNint	method	U saturatingToU()	the nearest end of U where the value does not fit; on fractional numbers too	https://sg-lang.org/library/numbers#conversions
 number	saturatingToNuint	method	U saturatingToU()	the nearest end of U where the value does not fit; on fractional numbers too	https://sg-lang.org/library/numbers#conversions
 number	tryToChar	method	char? tryToChar()	the character of a code, or null	https://sg-lang.org/library/numbers#conversions
+number	toString	method	string toString()	the number as text, as print writes it	https://sg-lang.org/library/numbers#conversions
+number	toAsciiUpper	method	byte toAsciiUpper(), toAsciiLower on a byte	a-z to A-Z and back, as on a char	https://sg-lang.org/library/numbers#conversions
+number	toAsciiLower	method	byte toAsciiUpper(), toAsciiLower on a byte	a-z to A-Z and back, as on a char	https://sg-lang.org/library/numbers#conversions
+number	isAsciiDigit	method	bool isAsciiDigit(), isAsciiLetter, isAsciiAlphanumeric, isAsciiUpper, isAsciiLower, isAsciiWhitespace, isAscii on a byte	The tests of ASCII of a char, on the byte	https://sg-lang.org/library/numbers#conversions
+number	isAsciiLetter	method	bool isAsciiDigit(), isAsciiLetter, isAsciiAlphanumeric, isAsciiUpper, isAsciiLower, isAsciiWhitespace, isAscii on a byte	The tests of ASCII of a char, on the byte	https://sg-lang.org/library/numbers#conversions
+number	isAsciiAlphanumeric	method	bool isAsciiDigit(), isAsciiLetter, isAsciiAlphanumeric, isAsciiUpper, isAsciiLower, isAsciiWhitespace, isAscii on a byte	The tests of ASCII of a char, on the byte	https://sg-lang.org/library/numbers#conversions
+number	isAsciiUpper	method	bool isAsciiDigit(), isAsciiLetter, isAsciiAlphanumeric, isAsciiUpper, isAsciiLower, isAsciiWhitespace, isAscii on a byte	The tests of ASCII of a char, on the byte	https://sg-lang.org/library/numbers#conversions
+number	isAsciiLower	method	bool isAsciiDigit(), isAsciiLetter, isAsciiAlphanumeric, isAsciiUpper, isAsciiLower, isAsciiWhitespace, isAscii on a byte	The tests of ASCII of a char, on the byte	https://sg-lang.org/library/numbers#conversions
+number	isAsciiWhitespace	method	bool isAsciiDigit(), isAsciiLetter, isAsciiAlphanumeric, isAsciiUpper, isAsciiLower, isAsciiWhitespace, isAscii on a byte	The tests of ASCII of a char, on the byte	https://sg-lang.org/library/numbers#conversions
+number	isAscii	method	bool isAsciiDigit(), isAsciiLetter, isAsciiAlphanumeric, isAsciiUpper, isAsciiLower, isAsciiWhitespace, isAscii on a byte	The tests of ASCII of a char, on the byte	https://sg-lang.org/library/numbers#conversions
 number	tryAdd	method	T? tryAdd(T other), trySubtract, tryMultiply, tryDivide	null where the operator would panic (overflow, or division by 0)	https://sg-lang.org/library/numbers#arithmetic
 number	trySubtract	method	T? tryAdd(T other), trySubtract, tryMultiply, tryDivide	null where the operator would panic (overflow, or division by 0)	https://sg-lang.org/library/numbers#arithmetic
 number	tryMultiply	method	T? tryAdd(T other), trySubtract, tryMultiply, tryDivide	null where the operator would panic (overflow, or division by 0)	https://sg-lang.org/library/numbers#arithmetic
@@ -117,8 +131,59 @@ number	nextPowerOfTwo	method	T nextPowerOfTwo()	the smallest power of two not be
 number	log2	method	int log2()	the place of the highest 1; a panic for 0 in every build	https://sg-lang.org/library/numbers#bits
 number	toBits	method	ulong toBits() on a double, uint toBits() on a float	the bits of the number, as they lie in memory	https://sg-lang.org/library/numbers#the-bits-of-float-and-double
 number	fromBits	static	double double.fromBits(ulong bits), float float.fromBits(uint bits)	the number those bits are	https://sg-lang.org/library/numbers#the-bits-of-float-and-double
+number	floor	method	T floor(), ceil, truncate	the whole number below, above, or toward zero	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	ceil	method	T floor(), ceil, truncate	the whole number below, above, or toward zero	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	truncate	method	T floor(), ceil, truncate	the whole number below, above, or toward zero	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	round	method	T round(), T roundToEven()	the nearest whole number; a half goes away from zero, or to the even one	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	roundToEven	method	T round(), T roundToEven()	the nearest whole number; a half goes away from zero, or to the even one	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	abs	method	T abs(), T fraction()	the size; what is after the point, with the sign of the value	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	fraction	method	T abs(), T fraction()	the size; what is after the point, with the sign of the value	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	sqrt	method	T sqrt(), cbrt	the square root, the cube root	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	cbrt	method	T sqrt(), cbrt	the square root, the cube root	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	pow	method	T pow(T y), T hypot(T y)	x to the power y; the length of the side across from the right angle, sqrt(x  x + y  y) without the overflow	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	hypot	method	T pow(T y), T hypot(T y)	x to the power y; the length of the side across from the right angle, sqrt(x  x + y  y) without the overflow	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	exp	method	T exp(), exp2, expMinusOne	e to the power x, 2 to the power x, and exp() - 1 exact near 0	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	exp2	method	T exp(), exp2, expMinusOne	e to the power x, 2 to the power x, and exp() - 1 exact near 0	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	expMinusOne	method	T exp(), exp2, expMinusOne	e to the power x, 2 to the power x, and exp() - 1 exact near 0	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	log	method	T log(), log2, log10, logOnePlus	the logarithm to e, 2 and 10, and (1 + x).log() exact near 0	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	log2	method	T log(), log2, log10, logOnePlus	the logarithm to e, 2 and 10, and (1 + x).log() exact near 0	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	log10	method	T log(), log2, log10, logOnePlus	the logarithm to e, 2 and 10, and (1 + x).log() exact near 0	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	logOnePlus	method	T log(), log2, log10, logOnePlus	the logarithm to e, 2 and 10, and (1 + x).log() exact near 0	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	sin	method	T sin(), cos, tan, asin, acos, atan	the angle functions, in radians	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	cos	method	T sin(), cos, tan, asin, acos, atan	the angle functions, in radians	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	tan	method	T sin(), cos, tan, asin, acos, atan	the angle functions, in radians	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	asin	method	T sin(), cos, tan, asin, acos, atan	the angle functions, in radians	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	acos	method	T sin(), cos, tan, asin, acos, atan	the angle functions, in radians	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	atan	method	T sin(), cos, tan, asin, acos, atan	the angle functions, in radians	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	atan2	method	T atan2(T x)	the angle of the point (x, this), in radians, from -π to π	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	sinh	method	T sinh(), cosh, tanh, asinh, acosh, atanh	the hyperbolic functions	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	cosh	method	T sinh(), cosh, tanh, asinh, acosh, atanh	the hyperbolic functions	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	tanh	method	T sinh(), cosh, tanh, asinh, acosh, atanh	the hyperbolic functions	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	asinh	method	T sinh(), cosh, tanh, asinh, acosh, atanh	the hyperbolic functions	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	acosh	method	T sinh(), cosh, tanh, asinh, acosh, atanh	the hyperbolic functions	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	atanh	method	T sinh(), cosh, tanh, asinh, acosh, atanh	the hyperbolic functions	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	erf	method	T erf(), erfc, gamma, logGamma	the error function and its complement, the gamma function and the logarithm of its size	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	erfc	method	T erf(), erfc, gamma, logGamma	the error function and its complement, the gamma function and the logarithm of its size	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	gamma	method	T erf(), erfc, gamma, logGamma	the error function and its complement, the gamma function and the logarithm of its size	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	logGamma	method	T erf(), erfc, gamma, logGamma	the error function and its complement, the gamma function and the logarithm of its size	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	fusedMultiplyAdd	method	T fusedMultiplyAdd(T a, T b)	x * a + b, rounded once	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	ieeeRemainder	method	T ieeeRemainder(T y)	what is left after the nearest multiple of y, beside %, which is C's fmod	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	copySign	method	T copySign(T y), T scaleByPowerOfTwo(int n)	the size of x with the sign of y; x times 2 to the power n	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	scaleByPowerOfTwo	method	T copySign(T y), T scaleByPowerOfTwo(int n)	the size of x with the sign of y; x times 2 to the power n	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	nextUp	method	T nextUp(), nextDown	the next number above and below	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	nextDown	method	T nextUp(), nextDown	the next number above and below	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	exponent	method	int? exponent()	the power of 2 in front of the bits of the number, 3 for 8 and for 9.5; null for 0, NaN and the infinities	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	isNaN	method	bool isNaN(), isInfinite, isFinite, isSignNegative	what the number is; isSignNegative is true for -0.0 too	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	isInfinite	method	bool isNaN(), isInfinite, isFinite, isSignNegative	what the number is; isSignNegative is true for -0.0 too	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	isFinite	method	bool isNaN(), isInfinite, isFinite, isSignNegative	what the number is; isSignNegative is true for -0.0 too	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	isSignNegative	method	bool isNaN(), isInfinite, isFinite, isSignNegative	what the number is; isSignNegative is true for -0.0 too	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	min	method	T min(T y), T max(T y), T clamp(T low, T high)	the smaller, the larger, the value kept inside low..=high	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	max	method	T min(T y), T max(T y), T clamp(T low, T high)	the smaller, the larger, the value kept inside low..=high	https://sg-lang.org/library/numbers#math-on-float-and-double
+number	clamp	method	T min(T y), T max(T y), T clamp(T low, T high)	the smaller, the larger, the value kept inside low..=high	https://sg-lang.org/library/numbers#math-on-float-and-double
 number	parse	static	Result<T, NumberError> T.parse(read string text)	the number the text writes, on every number type	https://sg-lang.org/library/numbers#numbers-from-text
 number	parseHex	static	Result<T, NumberError> T.parseHex(read string text)	hex digits (ff, FF, no 0x), on every integer type	https://sg-lang.org/library/numbers#numbers-from-text
+NumberError	Invalid	variant	Invalid(nint position)	The text stops being a number at that place	https://sg-lang.org/library/numbers#numbererror
+NumberError	OutOfRange	variant	OutOfRange	A whole number the type does not hold	https://sg-lang.org/library/numbers#numbererror
 number	fromLittleEndian	static	T T.fromLittleEndian(read byte[] bytes)	the number written by exactly as many bytes as the type takes, the lowest first	https://sg-lang.org/library/numbers#numbers-as-bytes
 number	fromBigEndian	static	T T.fromBigEndian(read byte[] bytes)	the same, the highest first	https://sg-lang.org/library/numbers#numbers-as-bytes
 number	toLittleEndian	method	byte[N] toLittleEndian(), byte[N] toBigEndian()	the bytes of the number	https://sg-lang.org/library/numbers#numbers-as-bytes
@@ -128,6 +193,7 @@ List	withCapacity	static	List<T> List<T>.withCapacity(nint count)	An empty list 
 List	add	method	void add(ref this, T item)	Adds the item at the end	https://sg-lang.org/library/collections#listt
 List	addAll	method	void addAll(ref this, read T[] items)	Copies the items to the end, when they are Copyable	https://sg-lang.org/library/collections#listt
 List	length	method	nint length(read this)	The number of items	https://sg-lang.org/library/collections#listt
+List	clone	method	List<T> clone(read this)	A copy that owns its items: each one cloned, for items that can be	https://sg-lang.org/library/collections#listt
 List	get	method	read T? get(read this, nint i)	The item, or null outside the list	https://sg-lang.org/library/collections#listt
 List	removeLast	method	T? removeLast(ref this)	Takes the last item out, or gives null when the list is empty	https://sg-lang.org/library/collections#listt
 List	clear	method	void clear(ref this)	Removes every item, and keeps the memory	https://sg-lang.org/library/collections#listt
@@ -158,6 +224,8 @@ T[N]	lowerBoundBy	method	length, get, indexOf, contains, binarySearch, lowerBoun
 T[N]	upperBoundBy	method	length, get, indexOf, contains, binarySearch, lowerBound, upperBound, sort, sortBy, binarySearchBy, lowerBoundBy, upperBoundBy, reverse, copyFrom	As on a List	https://sg-lang.org/library/collections#tn
 T[N]	reverse	method	length, get, indexOf, contains, binarySearch, lowerBound, upperBound, sort, sortBy, binarySearchBy, lowerBoundBy, upperBoundBy, reverse, copyFrom	As on a List	https://sg-lang.org/library/collections#tn
 T[N]	copyFrom	method	length, get, indexOf, contains, binarySearch, lowerBound, upperBound, sort, sortBy, binarySearchBy, lowerBoundBy, upperBoundBy, reverse, copyFrom	As on a List	https://sg-lang.org/library/collections#tn
+T[]	length	method	s[i], for x in s, length, get	As on a list; a slice lends its items	https://sg-lang.org/library/collections#slices
+T[]	get	method	s[i], for x in s, length, get	As on a list; a slice lends its items	https://sg-lang.org/library/collections#slices
 T[]	indexOf	method	indexOf, contains, binarySearch, lowerBound, upperBound, binarySearchBy, lowerBoundBy, upperBoundBy	As on a list, the places counted from the start of the slice	https://sg-lang.org/library/collections#slices
 T[]	contains	method	indexOf, contains, binarySearch, lowerBound, upperBound, binarySearchBy, lowerBoundBy, upperBoundBy	As on a list, the places counted from the start of the slice	https://sg-lang.org/library/collections#slices
 T[]	binarySearch	method	indexOf, contains, binarySearch, lowerBound, upperBound, binarySearchBy, lowerBoundBy, upperBoundBy	As on a list, the places counted from the start of the slice	https://sg-lang.org/library/collections#slices
@@ -177,11 +245,13 @@ HashMap	contains	method	bool contains(read this, read K key)	Whether the key is 
 HashMap	remove	method	V? remove(ref this, read K key)	Takes the entry out and gives its value, or null	https://sg-lang.org/library/collections#hashmapk-v
 HashMap	length	method	nint length(read this), void clear(ref this)	The number of entries; removes them all	https://sg-lang.org/library/collections#hashmapk-v
 HashMap	clear	method	nint length(read this), void clear(ref this)	The number of entries; removes them all	https://sg-lang.org/library/collections#hashmapk-v
+HashMap	clone	method	HashMap<K, V> clone(read this)	A copy that owns its entries: each key and value cloned	https://sg-lang.org/library/collections#hashmapk-v
 HashSet	add	method	bool add(ref this, T item)	Puts the item in: true if it was not there	https://sg-lang.org/library/collections#hashsett
 HashSet	remove	method	bool remove(ref this, read T item)	Takes it out: true if it was there	https://sg-lang.org/library/collections#hashsett
 HashSet	contains	method	bool contains(read this, read T item)	Whether it is there	https://sg-lang.org/library/collections#hashsett
 HashSet	length	method	nint length(read this), void clear(ref this)	The number of items; removes them all	https://sg-lang.org/library/collections#hashsett
 HashSet	clear	method	nint length(read this), void clear(ref this)	The number of items; removes them all	https://sg-lang.org/library/collections#hashsett
+HashSet	clone	method	HashSet<T> clone(read this)	A copy that owns its items, each one cloned	https://sg-lang.org/library/collections#hashsett
 File	readText	static	Result<string, IoError> File.readText(read string path)	The text of the file, checked to be UTF-8	https://sg-lang.org/library/files#whole-files
 File	readBytes	static	Result<List<byte>, IoError> File.readBytes(read string path)	The bytes of the file	https://sg-lang.org/library/files#whole-files
 File	writeText	static	Result<void, IoError> File.writeText(read string path, read string text)	Makes the file, or empties it, and writes the text	https://sg-lang.org/library/files#whole-files
@@ -201,6 +271,25 @@ File	readLink	static	Result<string, IoError> File.readLink(read string path)	Wha
 File	linkInfo	static	Result<FileInfo, IoError> File.linkInfo(read string path)	What the system knows of the path itself, a link not followed (its kind is Link)	https://sg-lang.org/library/files#whole-files
 File	setPermissions	static	Result<void, IoError> File.setPermissions(read string path, int mode)	The bits of the mode of Unix, 0o644; on Windows only whether it may be written	https://sg-lang.org/library/files#whole-files
 File	mapRead	static	Result<MappedFile, IoError> unsafe File.mapRead(read string path)	The file put in the memory of the program to be read (see A file in memory)	https://sg-lang.org/library/files#whole-files
+File	readTextAsync	static	File.readTextAsync(read string path), File.readBytesAsync(read string path), File.writeTextAsync(read string path, read string text), File.writeBytesAsync(read string path, read byte[] bytes), File.appendTextAsync(read string path, read string text)	What readText, readBytes, writeText, writeBytes and appendText give	https://sg-lang.org/library/files#whole-files
+File	readBytesAsync	static	File.readTextAsync(read string path), File.readBytesAsync(read string path), File.writeTextAsync(read string path, read string text), File.writeBytesAsync(read string path, read byte[] bytes), File.appendTextAsync(read string path, read string text)	What readText, readBytes, writeText, writeBytes and appendText give	https://sg-lang.org/library/files#whole-files
+File	writeTextAsync	static	File.readTextAsync(read string path), File.readBytesAsync(read string path), File.writeTextAsync(read string path, read string text), File.writeBytesAsync(read string path, read byte[] bytes), File.appendTextAsync(read string path, read string text)	What readText, readBytes, writeText, writeBytes and appendText give	https://sg-lang.org/library/files#whole-files
+File	writeBytesAsync	static	File.readTextAsync(read string path), File.readBytesAsync(read string path), File.writeTextAsync(read string path, read string text), File.writeBytesAsync(read string path, read byte[] bytes), File.appendTextAsync(read string path, read string text)	What readText, readBytes, writeText, writeBytes and appendText give	https://sg-lang.org/library/files#whole-files
+File	appendTextAsync	static	File.readTextAsync(read string path), File.readBytesAsync(read string path), File.writeTextAsync(read string path, read string text), File.writeBytesAsync(read string path, read byte[] bytes), File.appendTextAsync(read string path, read string text)	What readText, readBytes, writeText, writeBytes and appendText give	https://sg-lang.org/library/files#whole-files
+File	deleteAsync	static	File.deleteAsync(read string path), File.moveAsync(read string from, read string to), File.replaceAsync(read string from, read string to), File.copyAsync(read string from, read string to)	What delete, move, replace and copy give	https://sg-lang.org/library/files#whole-files
+File	moveAsync	static	File.deleteAsync(read string path), File.moveAsync(read string from, read string to), File.replaceAsync(read string from, read string to), File.copyAsync(read string from, read string to)	What delete, move, replace and copy give	https://sg-lang.org/library/files#whole-files
+File	replaceAsync	static	File.deleteAsync(read string path), File.moveAsync(read string from, read string to), File.replaceAsync(read string from, read string to), File.copyAsync(read string from, read string to)	What delete, move, replace and copy give	https://sg-lang.org/library/files#whole-files
+File	copyAsync	static	File.deleteAsync(read string path), File.moveAsync(read string from, read string to), File.replaceAsync(read string from, read string to), File.copyAsync(read string from, read string to)	What delete, move, replace and copy give	https://sg-lang.org/library/files#whole-files
+File	infoAsync	static	File.infoAsync(read string path), File.existsAsync(read string path), File.createTempPathAsync(), File.openTempAsync()	What info, exists, createTempPath and openTemp give	https://sg-lang.org/library/files#whole-files
+File	existsAsync	static	File.infoAsync(read string path), File.existsAsync(read string path), File.createTempPathAsync(), File.openTempAsync()	What info, exists, createTempPath and openTemp give	https://sg-lang.org/library/files#whole-files
+File	createTempPathAsync	static	File.infoAsync(read string path), File.existsAsync(read string path), File.createTempPathAsync(), File.openTempAsync()	What info, exists, createTempPath and openTemp give	https://sg-lang.org/library/files#whole-files
+File	openTempAsync	static	File.infoAsync(read string path), File.existsAsync(read string path), File.createTempPathAsync(), File.openTempAsync()	What info, exists, createTempPath and openTemp give	https://sg-lang.org/library/files#whole-files
+File	createLinkAsync	static	File.createLinkAsync(read string target, read string path), File.createHardLinkAsync(read string existing, read string path), File.readLinkAsync(read string path), File.linkInfoAsync(read string path), File.setPermissionsAsync(read string path, int mode)	What createLink, createHardLink, readLink, linkInfo and setPermissions give	https://sg-lang.org/library/files#whole-files
+File	createHardLinkAsync	static	File.createLinkAsync(read string target, read string path), File.createHardLinkAsync(read string existing, read string path), File.readLinkAsync(read string path), File.linkInfoAsync(read string path), File.setPermissionsAsync(read string path, int mode)	What createLink, createHardLink, readLink, linkInfo and setPermissions give	https://sg-lang.org/library/files#whole-files
+File	readLinkAsync	static	File.createLinkAsync(read string target, read string path), File.createHardLinkAsync(read string existing, read string path), File.readLinkAsync(read string path), File.linkInfoAsync(read string path), File.setPermissionsAsync(read string path, int mode)	What createLink, createHardLink, readLink, linkInfo and setPermissions give	https://sg-lang.org/library/files#whole-files
+File	linkInfoAsync	static	File.createLinkAsync(read string target, read string path), File.createHardLinkAsync(read string existing, read string path), File.readLinkAsync(read string path), File.linkInfoAsync(read string path), File.setPermissionsAsync(read string path, int mode)	What createLink, createHardLink, readLink, linkInfo and setPermissions give	https://sg-lang.org/library/files#whole-files
+File	setPermissionsAsync	static	File.createLinkAsync(read string target, read string path), File.createHardLinkAsync(read string existing, read string path), File.readLinkAsync(read string path), File.linkInfoAsync(read string path), File.setPermissionsAsync(read string path, int mode)	What createLink, createHardLink, readLink, linkInfo and setPermissions give	https://sg-lang.org/library/files#whole-files
+File	mapReadAsync	static	unsafe File.mapReadAsync(read string path)	What mapRead gives	https://sg-lang.org/library/files#whole-files
 File	create	static	Result<StreamWriter, IoError> File.create(read string path)	A writer of a new or emptied file	https://sg-lang.org/library/files#streamwriter
 File	openAppend	static	Result<StreamWriter, IoError> File.openAppend(read string path)	One that writes after what the file holds	https://sg-lang.org/library/files#streamwriter
 File	openWrite	static	Result<StreamWriter, IoError> File.openWrite(read string path)	One that writes from the start over what the file holds; a missing file is made	https://sg-lang.org/library/files#streamwriter
@@ -218,6 +307,21 @@ StreamWriter	syncData	method	Result<void, IoError> syncData(ref this)	Writes wha
 StreamWriter	sync	method	Result<void, IoError> sync(ref this)	The same, and the rest of what the system keeps of the file, its times among it	https://sg-lang.org/library/files#streamwriter
 StreamWriter	setLength	method	Result<void, IoError> setLength(ref this, long length)	Writes what it holds, then cuts the file to length bytes or makes it longer with zeros; where the writer stands does not move	https://sg-lang.org/library/files#streamwriter
 StreamWriter	isTerminal	method	bool isTerminal(read this)	Whether it writes to a terminal (see below)	https://sg-lang.org/library/files#streamwriter
+File	createAsync	static	File.createAsync(read string path), File.openAppendAsync(read string path), File.openWriteAsync(read string path), File.openUpdateAsync(read string path)	What create, openAppend, openWrite and openUpdate give	https://sg-lang.org/library/files#streamwriter
+File	openAppendAsync	static	File.createAsync(read string path), File.openAppendAsync(read string path), File.openWriteAsync(read string path), File.openUpdateAsync(read string path)	What create, openAppend, openWrite and openUpdate give	https://sg-lang.org/library/files#streamwriter
+File	openWriteAsync	static	File.createAsync(read string path), File.openAppendAsync(read string path), File.openWriteAsync(read string path), File.openUpdateAsync(read string path)	What create, openAppend, openWrite and openUpdate give	https://sg-lang.org/library/files#streamwriter
+File	openUpdateAsync	static	File.createAsync(read string path), File.openAppendAsync(read string path), File.openWriteAsync(read string path), File.openUpdateAsync(read string path)	What create, openAppend, openWrite and openUpdate give	https://sg-lang.org/library/files#streamwriter
+StreamWriter	writeAsync	method	writeAsync(ref this, x), writeLineAsync(ref this, x), writeBytesAsync(ref this, read byte[] bytes), writePiecesAsync(ref this, read List<read byte[]> pieces)	What write, writeLine, writeBytes and writePieces give	https://sg-lang.org/library/files#streamwriter
+StreamWriter	writeLineAsync	method	writeAsync(ref this, x), writeLineAsync(ref this, x), writeBytesAsync(ref this, read byte[] bytes), writePiecesAsync(ref this, read List<read byte[]> pieces)	What write, writeLine, writeBytes and writePieces give	https://sg-lang.org/library/files#streamwriter
+StreamWriter	writeBytesAsync	method	writeAsync(ref this, x), writeLineAsync(ref this, x), writeBytesAsync(ref this, read byte[] bytes), writePiecesAsync(ref this, read List<read byte[]> pieces)	What write, writeLine, writeBytes and writePieces give	https://sg-lang.org/library/files#streamwriter
+StreamWriter	writePiecesAsync	method	writeAsync(ref this, x), writeLineAsync(ref this, x), writeBytesAsync(ref this, read byte[] bytes), writePiecesAsync(ref this, read List<read byte[]> pieces)	What write, writeLine, writeBytes and writePieces give	https://sg-lang.org/library/files#streamwriter
+StreamWriter	flushAsync	method	flushAsync(ref this), closeAsync(this), seekAsync(ref this, SeekFrom to)	What flush, close and seek give	https://sg-lang.org/library/files#streamwriter
+StreamWriter	closeAsync	method	flushAsync(ref this), closeAsync(this), seekAsync(ref this, SeekFrom to)	What flush, close and seek give	https://sg-lang.org/library/files#streamwriter
+StreamWriter	seekAsync	method	flushAsync(ref this), closeAsync(this), seekAsync(ref this, SeekFrom to)	What flush, close and seek give	https://sg-lang.org/library/files#streamwriter
+StreamWriter	syncDataAsync	method	syncDataAsync(ref this), syncAsync(ref this), setLengthAsync(ref this, long length)	What syncData, sync and setLength give, on a thread that may wait for the disk	https://sg-lang.org/library/files#streamwriter
+StreamWriter	syncAsync	method	syncDataAsync(ref this), syncAsync(ref this), setLengthAsync(ref this, long length)	What syncData, sync and setLength give, on a thread that may wait for the disk	https://sg-lang.org/library/files#streamwriter
+StreamWriter	setLengthAsync	method	syncDataAsync(ref this), syncAsync(ref this), setLengthAsync(ref this, long length)	What syncData, sync and setLength give, on a thread that may wait for the disk	https://sg-lang.org/library/files#streamwriter
+StreamWriter	unlockAsync	method	unlockAsync(ref this)	What unlock gives, the block written on a thread first	https://sg-lang.org/library/files#streamwriter
 File	open	static	Result<StreamReader, IoError> File.open(read string path)	A reader of the file	https://sg-lang.org/library/files#streamreader
 File	openRegular	static	Result<StreamReader, IoError> File.openRegular(read string path)	The same, but only of a regular file: a folder is IsDirectory, anything else NotAFile	https://sg-lang.org/library/files#streamreader
 StreamReader	readLine	method	Result<bool, IoError> readLine(ref this, ref string line)	The next line into line, without its \n or \r\n; false at the end	https://sg-lang.org/library/files#streamreader
@@ -233,11 +337,54 @@ StreamReader	seek	method	Result<long, IoError> seek(ref this, SeekFrom to)	Moves
 StreamReader	position	method	Result<long, IoError> position(read this)	Where the next read starts; nothing moves (see One file, read and written)	https://sg-lang.org/library/files#streamreader
 StreamReader	info	method	Result<FileInfo, IoError> info(read this)	What the system knows of the file it reads, asked of the open file	https://sg-lang.org/library/files#streamreader
 StreamReader	isTerminal	method	bool isTerminal(read this)	Whether it reads from a terminal (see below)	https://sg-lang.org/library/files#streamreader
-StreamReader	lock	method	Result<void, IoError> lock(ref this)	The whole file for this stream alone, waited for while another holds a lock of it	https://sg-lang.org/library/files#the-lock-of-a-file
-StreamReader	lockShared	method	Result<void, IoError> lockShared(ref this)	The same, shared with others that lock it shared	https://sg-lang.org/library/files#the-lock-of-a-file
-StreamReader	tryLock	method	Result<bool, IoError> tryLock(ref this)	As lock, but false at once where another holds a lock	https://sg-lang.org/library/files#the-lock-of-a-file
-StreamReader	tryLockShared	method	Result<bool, IoError> tryLockShared(ref this)	As lockShared, but false at once where another holds it alone	https://sg-lang.org/library/files#the-lock-of-a-file
-StreamReader	unlock	method	Result<void, IoError> unlock(ref this)	Lets the lock go; a writer writes what it holds first, and lets go also when that fails	https://sg-lang.org/library/files#the-lock-of-a-file
+File	openAsync	static	File.openAsync(read string path), File.openRegularAsync(read string path)	What open and openRegular give	https://sg-lang.org/library/files#streamreader
+File	openRegularAsync	static	File.openAsync(read string path), File.openRegularAsync(read string path)	What open and openRegular give	https://sg-lang.org/library/files#streamreader
+StreamReader	readLineAsync	method	readLineAsync(ref this, ref string line), readLineBytesAsync(ref this, ref List<byte> line), readTextAsync(ref this)	What readLine, readLineBytes and readText give	https://sg-lang.org/library/files#streamreader
+StreamReader	readLineBytesAsync	method	readLineAsync(ref this, ref string line), readLineBytesAsync(ref this, ref List<byte> line), readTextAsync(ref this)	What readLine, readLineBytes and readText give	https://sg-lang.org/library/files#streamreader
+StreamReader	readTextAsync	method	readLineAsync(ref this, ref string line), readLineBytesAsync(ref this, ref List<byte> line), readTextAsync(ref this)	What readLine, readLineBytes and readText give	https://sg-lang.org/library/files#streamreader
+StreamReader	readBytesAsync	method	readBytesAsync(ref this, ref byte[] buffer), readSomeAsync(ref this, ref byte[] buffer), fillAsync(ref this)	What readBytes, readSome and fill give	https://sg-lang.org/library/files#streamreader
+StreamReader	readSomeAsync	method	readBytesAsync(ref this, ref byte[] buffer), readSomeAsync(ref this, ref byte[] buffer), fillAsync(ref this)	What readBytes, readSome and fill give	https://sg-lang.org/library/files#streamreader
+StreamReader	fillAsync	method	readBytesAsync(ref this, ref byte[] buffer), readSomeAsync(ref this, ref byte[] buffer), fillAsync(ref this)	What readBytes, readSome and fill give	https://sg-lang.org/library/files#streamreader
+StreamReader	lock	method	Result<void, IoError> lock(ref this)	The whole file for this stream alone, waited for while another holds a lock of it	https://sg-lang.org/library/files#the-lock-of-a-streamreader-or-a-streamwriter
+StreamWriter	lock	method	Result<void, IoError> lock(ref this)	The whole file for this stream alone, waited for while another holds a lock of it	https://sg-lang.org/library/files#the-lock-of-a-streamreader-or-a-streamwriter
+StreamReader	lockShared	method	Result<void, IoError> lockShared(ref this)	The same, shared with others that lock it shared	https://sg-lang.org/library/files#the-lock-of-a-streamreader-or-a-streamwriter
+StreamWriter	lockShared	method	Result<void, IoError> lockShared(ref this)	The same, shared with others that lock it shared	https://sg-lang.org/library/files#the-lock-of-a-streamreader-or-a-streamwriter
+StreamReader	tryLock	method	Result<bool, IoError> tryLock(ref this)	As lock, but false at once where another holds a lock	https://sg-lang.org/library/files#the-lock-of-a-streamreader-or-a-streamwriter
+StreamWriter	tryLock	method	Result<bool, IoError> tryLock(ref this)	As lock, but false at once where another holds a lock	https://sg-lang.org/library/files#the-lock-of-a-streamreader-or-a-streamwriter
+StreamReader	tryLockShared	method	Result<bool, IoError> tryLockShared(ref this)	As lockShared, but false at once where another holds it alone	https://sg-lang.org/library/files#the-lock-of-a-streamreader-or-a-streamwriter
+StreamWriter	tryLockShared	method	Result<bool, IoError> tryLockShared(ref this)	As lockShared, but false at once where another holds it alone	https://sg-lang.org/library/files#the-lock-of-a-streamreader-or-a-streamwriter
+StreamReader	unlock	method	Result<void, IoError> unlock(ref this)	Lets the lock go; a writer writes what it holds first, and lets go also when that fails	https://sg-lang.org/library/files#the-lock-of-a-streamreader-or-a-streamwriter
+StreamWriter	unlock	method	Result<void, IoError> unlock(ref this)	Lets the lock go; a writer writes what it holds first, and lets go also when that fails	https://sg-lang.org/library/files#the-lock-of-a-streamreader-or-a-streamwriter
+StreamReader	lockAsync	method	lockAsync(ref this), lockSharedAsync(ref this)	In an async function, awaited: lock and lockShared, waited for as told below	https://sg-lang.org/library/files#the-lock-of-a-streamreader-or-a-streamwriter
+StreamWriter	lockAsync	method	lockAsync(ref this), lockSharedAsync(ref this)	In an async function, awaited: lock and lockShared, waited for as told below	https://sg-lang.org/library/files#the-lock-of-a-streamreader-or-a-streamwriter
+StreamReader	lockSharedAsync	method	lockAsync(ref this), lockSharedAsync(ref this)	In an async function, awaited: lock and lockShared, waited for as told below	https://sg-lang.org/library/files#the-lock-of-a-streamreader-or-a-streamwriter
+StreamWriter	lockSharedAsync	method	lockAsync(ref this), lockSharedAsync(ref this)	In an async function, awaited: lock and lockShared, waited for as told below	https://sg-lang.org/library/files#the-lock-of-a-streamreader-or-a-streamwriter
+IoError	NotFound	variant	NotFound	No such file or folder; also a path with a zero byte in it	https://sg-lang.org/library/files#ioerror
+IoError	PermissionDenied	variant	PermissionDenied	The system does not let the program do it	https://sg-lang.org/library/files#ioerror
+IoError	IsDirectory	variant	IsDirectory, NotDirectory	A folder where a file was meant, or a file where a folder was	https://sg-lang.org/library/files#ioerror
+IoError	NotDirectory	variant	IsDirectory, NotDirectory	A folder where a file was meant, or a file where a folder was	https://sg-lang.org/library/files#ioerror
+IoError	AlreadyExists	variant	AlreadyExists, DirectoryNotEmpty	Something is where one was to be made; a folder to remove holds something	https://sg-lang.org/library/files#ioerror
+IoError	DirectoryNotEmpty	variant	AlreadyExists, DirectoryNotEmpty	Something is where one was to be made; a folder to remove holds something	https://sg-lang.org/library/files#ioerror
+IoError	NoSpace	variant	NoSpace	The disk is full	https://sg-lang.org/library/files#ioerror
+IoError	InvalidInput	variant	InvalidInput	What was given cannot go to the system, a seek before the start, a length below 0, a sync of what is not a file, readLink of what is no link, or a mode outside 0o7777	https://sg-lang.org/library/files#ioerror
+IoError	NotSeekable	variant	NotSeekable	seek on a pipe, on Stdin or on a writer of openAppend; setLength on a standard stream or the input of another program	https://sg-lang.org/library/files#ioerror
+IoError	TooLong	variant	TooLong	fill on a reader whose block holds its limit already	https://sg-lang.org/library/files#ioerror
+IoError	InvalidText	variant	InvalidText(long position)	A byte that is not UTF-8, at that place	https://sg-lang.org/library/files#ioerror
+IoError	Other	variant	Other(int code)	Any other error of the system, by its number	https://sg-lang.org/library/files#ioerror
+IoError	Cancelled	variant	Cancelled(Cancelled cancelled)	A token was cancelled	https://sg-lang.org/library/files#ioerror
+IoError	NotAFile	variant	NotAFile	File.openRegular or File.mapRead met a pipe, a device or a socket, and did not open it; a lock of a stream that is no file	https://sg-lang.org/library/files#ioerror
+IoError	OutsideRoot	variant	OutsideRoot	A path given to a DirectoryRoot leads out of its folder: by .., by starting at the root of the system, or through a link	https://sg-lang.org/library/files#ioerror
+IoError	NotATerminal	variant	NotATerminal	No terminal where one was asked for: Terminal.giveTo or takeBack in a program without one, a program put in front (Command.foreground), Terminal.rawMode of an input or Terminal.size of an output that is none	https://sg-lang.org/library/files#ioerror
+IoError	ConnectionRefused	variant	ConnectionRefused, ConnectionReset, AddressInUse, AddressNotAvailable, HostNotFound, LineTooLong, MessageTooLong	The network's	https://sg-lang.org/library/files#ioerror
+IoError	ConnectionReset	variant	ConnectionRefused, ConnectionReset, AddressInUse, AddressNotAvailable, HostNotFound, LineTooLong, MessageTooLong	The network's	https://sg-lang.org/library/files#ioerror
+IoError	AddressInUse	variant	ConnectionRefused, ConnectionReset, AddressInUse, AddressNotAvailable, HostNotFound, LineTooLong, MessageTooLong	The network's	https://sg-lang.org/library/files#ioerror
+IoError	AddressNotAvailable	variant	ConnectionRefused, ConnectionReset, AddressInUse, AddressNotAvailable, HostNotFound, LineTooLong, MessageTooLong	The network's	https://sg-lang.org/library/files#ioerror
+IoError	HostNotFound	variant	ConnectionRefused, ConnectionReset, AddressInUse, AddressNotAvailable, HostNotFound, LineTooLong, MessageTooLong	The network's	https://sg-lang.org/library/files#ioerror
+IoError	LineTooLong	variant	ConnectionRefused, ConnectionReset, AddressInUse, AddressNotAvailable, HostNotFound, LineTooLong, MessageTooLong	The network's	https://sg-lang.org/library/files#ioerror
+IoError	MessageTooLong	variant	ConnectionRefused, ConnectionReset, AddressInUse, AddressNotAvailable, HostNotFound, LineTooLong, MessageTooLong	The network's	https://sg-lang.org/library/files#ioerror
+IoError	path	method	read string? path(read this)	The path the call was given, the first of two; null for an empty path	https://sg-lang.org/library/files#ioerror
+IoError	fromCode	static	IoError IoError.fromCode(int code)	The error for a code of the system, as C.lastError() gives it	https://sg-lang.org/library/files#ioerror
+IoError	fromErrno	static	IoError IoError.fromErrno(int number)	The error for a number of C's library, as C.errno() gives it; the two differ on Windows	https://sg-lang.org/library/files#ioerror
 Task	run	static	Task<R> Task.run(work, args...)	Starts work(args...) as a task; R is what work returns. work is a function or a Func	https://sg-lang.org/library/tasks#taskr
 Task	wait	method	R wait(this)	Waits for the task and gives what it returned; try t.wait() passes its error on	https://sg-lang.org/library/tasks#taskr
 Task	delay	static	Task<void> Task.delay(int ms)	A task that ends after so many milliseconds	https://sg-lang.org/library/tasks#taskr
@@ -270,7 +417,8 @@ atomic	compareExchange	method	Result<T, T> compareExchange(read this, T expected
 atomic	compareExchangeWeak	method	Result<T, T> compareExchange(read this, T expected, T desired), compareExchangeWeak	Writes desired if it holds expected: Ok with the value written over, Error with the one found. The weak one may fail for no reason, in a loop	https://sg-lang.org/library/tasks#atomic-t
 atomic	fetchAdd	method	T fetchAdd(read this, T n), fetchSub	On numbers; the value before. Overflow follows the rule of the numbers	https://sg-lang.org/library/tasks#atomic-t
 atomic	fetchSub	method	T fetchAdd(read this, T n), fetchSub	On numbers; the value before. Overflow follows the rule of the numbers	https://sg-lang.org/library/tasks#atomic-t
-atomic	wrappingFetchAdd	method	T wrappingFetchAdd(read this, T n)	Wraps in every build	https://sg-lang.org/library/tasks#atomic-t
+atomic	wrappingFetchAdd	method	T wrappingFetchAdd(read this, T n), wrappingFetchSub	Wraps in every build	https://sg-lang.org/library/tasks#atomic-t
+atomic	wrappingFetchSub	method	T wrappingFetchAdd(read this, T n), wrappingFetchSub	Wraps in every build	https://sg-lang.org/library/tasks#atomic-t
 atomic	fetchAnd	method	T fetchAnd(read this, T n), fetchOr, fetchXor	On integers and bool	https://sg-lang.org/library/tasks#atomic-t
 atomic	fetchOr	method	T fetchAnd(read this, T n), fetchOr, fetchXor	On integers and bool	https://sg-lang.org/library/tasks#atomic-t
 atomic	fetchXor	method	T fetchAnd(read this, T n), fetchOr, fetchXor	On integers and bool	https://sg-lang.org/library/tasks#atomic-t
@@ -298,3 +446,22 @@ CancellationSource	check	method	Result<void, Cancelled> check(read this) on a to
 CancellationToken	check	method	Result<void, Cancelled> check(read this) on a token	Error(Cancelled { }) once it is cancelled	https://sg-lang.org/library/tasks#cancellationsource-and-cancellationtoken
 CancellationSource	clone	method	CancellationToken clone(read this)	One more token	https://sg-lang.org/library/tasks#cancellationsource-and-cancellationtoken
 CancellationToken	clone	method	CancellationToken clone(read this)	One more token	https://sg-lang.org/library/tasks#cancellationsource-and-cancellationtoken
+struct	clone	method	T clone(read this)	For a Clonable struct: a copy that owns its own memory, each field cloned, unless the struct writes its own clone	https://sg-lang.org/library/types#struct
+struct	equals	method	bool equals(read this, read T other)	For an Equatable struct: field by field, what == is short for, unless the struct writes its own equals	https://sg-lang.org/library/types#struct
+struct	fromBytes	static	T T.fromBytes(read byte[] bytes)	For a struct that every pattern of bits is a value of (numbers, arrays of them, such structs): the value those bytes are, with no unsafe; bytes of another length are a panic	https://sg-lang.org/library/types#struct
+enum	clone	method	T clone(read this)	For a Clonable enum: a copy that owns what its variant holds	https://sg-lang.org/library/types#enum
+enum	equals	method	bool equals(read this, read T other)	For an Equatable enum: the same variant holding equal values, what == is short for	https://sg-lang.org/library/types#enum
+enum	compare	method	int compare(read this, read T other)	For an enum with numbers (enum Level : int, Comparable): by the numbers, with nothing to write	https://sg-lang.org/library/types#enum
+enum	fromValue	static	T? T.fromValue(N value)	For an enum with numbers: the variant that has the number, or null	https://sg-lang.org/library/types#enum
+T?	take	method	T? take(ref this)	Gives the value and leaves null in its place, of a variable or a field	https://sg-lang.org/library/types#t
+T	replace	method	T replace(ref this, T value)	Puts value in the place, of a variable or a field, and gives the old one	https://sg-lang.org/library/types#any-value
+shared	makeUnique	method	ref T makeUnique(ref this)	For a Clonable value that is only read: the value itself when this is its only owner and nothing looks at it, otherwise a copy this owns alone from then on	https://sg-lang.org/library/types#shared-t
+Result	Ok	variant	Ok(T value)	The value; Ok() alone in a Result<void, E>	https://sg-lang.org/library/types#resultt-e
+Result	Error	variant	Error(E cause)	What went wrong	https://sg-lang.org/library/types#resultt-e
+	print	method	void print(x)	Writes whatever a $"..." takes to the standard output, with a line end	https://sg-lang.org/library/types#functions-of-the-language
+	printError	method	void printError(x)	The same to the standard error	https://sg-lang.org/library/types#functions-of-the-language
+	assert	method	void assert(bool condition)	Stops the program, or fails the test, when the condition is false, with the condition as its message	https://sg-lang.org/library/types#functions-of-the-language
+	panic	method	never panic(read string message)	Stops the program with the message, for a case the code says cannot happen	https://sg-lang.org/library/types#functions-of-the-language
+	exit	method	never exit(byte code)	Ends the program with the code, 0 for success; a writer of the function still open there is a compile error	https://sg-lang.org/library/types#functions-of-the-language
+	same	method	bool same(shared T a, shared T b)	Whether two owners point to one value; == compares what they hold	https://sg-lang.org/library/types#functions-of-the-language
+	swap	method	void swap(ref T a, ref T b)	Exchanges the values of two places of one type, with nothing copied	https://sg-lang.org/library/types#functions-of-the-language
