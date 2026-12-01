@@ -49,12 +49,13 @@
   but for a mistake found before the check: a file of `embed` or a C file not there, the libraries of an `extern`
   block); inside a body, a declaration or a method only its first mistake; a `lock` or an async function that waits, and a static that needs
   itself, told only once every body is right; what is shown over the `write` of a `Formatter`, a constant of
-  the language (`int.MaxValue`) and a member of a socket or of `Memory`, whose pages have no table of them; a
+  the language (`int.MaxValue`), a member of a socket or of `Memory` and `OperatingSystem`, whose pages have no
+  table of them yet (2541, 2542), and a field of an error of the language (`TextError.position`); a
   rename while the program has a mistake, and of a name the index does not know of (a loop's label, a borrow
-  source that is not a parameter), which the check after the edits refuses; the parameters of `print` and the
-  other functions of the language, which no page has a row for; and in completion and the parameters of a
-  call, a name in the value of a `const`, an arm of a `select` or a `match` cut before its `=>`, a raw
-  text of three quotes, and the members of the language's own whose page has no row for them yet (2536). The hints of the lexer and the parser that
+  source that is not a parameter), which the check after the edits refuses; and in completion and the
+  parameters of a call, a name in the value of a `const`, an arm of a `select` or a `match` cut before its
+  `=>`, a variant in a pattern after `is` cut there, a raw text of three quotes; `fromBytes` is offered only for
+  a struct of numbers and arrays of them, not one that holds another such struct. The hints of the lexer and the parser that
   are certain have a fix (2526), and a name not known its nearest as a guess (2525); the checker's most met
   have theirs too, and those whose code goes in another place (the definition, the signature); a hint that is
   an example or names two ways stays a hint. Not published to the Marketplace or Open VSX: that comes with the

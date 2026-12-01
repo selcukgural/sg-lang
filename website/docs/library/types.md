@@ -1,0 +1,123 @@
+---
+title: What every type has
+description: The methods the language gives a struct, an enum, a T?, a shared T and any value, the variants of Result, and the functions of the language.
+sidebar_position: 15
+---
+
+# What every type has
+
+Some methods are not written by anyone: the language makes them for a struct or an enum that asks for them, or
+has them on every value of a kind. And a few functions belong to no type at all. They are here, each once.
+
+## `struct`
+
+What the language makes for a struct of yours, by what the struct says it is (`struct Label : Clonable,
+Equatable { ... }`):
+
+| Signature | What it does |
+|---|---|
+| `T clone(read this)` | For a `Clonable` struct: a copy that owns its own memory, each field cloned, unless the struct writes its own `clone` |
+| `bool equals(read this, read T other)` | For an `Equatable` struct: field by field, what `==` is short for, unless the struct writes its own `equals` |
+| `T T.fromBytes(read byte[] bytes)` | For a struct that every pattern of bits is a value of (numbers, arrays of them, such structs): the value those bytes are, with no `unsafe`; bytes of another length are a panic |
+
+`compare` is not made for a struct: a `Comparable` struct writes its own `int compare(read this, read T
+other)`, negative when this comes first.
+
+```sg
+struct Label : Clonable, Equatable, Formattable {
+    string text
+    int size
+}
+
+struct Pair : Copyable, Formattable {
+    ushort first
+    ushort second
+}
+
+void main() {
+    var title = Label { text = "Ownership".clone(), size = 24 }
+    var copy = title.clone()
+    print($"{copy} {copy.equals(read title)} {copy == title}")
+    var bytes = byte[4] { 1, 0, 2, 0 }
+    print(Pair.fromBytes(read bytes))
+}
+```
+
+It prints:
+
+```text
+Label { text = "Ownership", size = 24 } true true
+Pair { first = 1, second = 2 }
+```
+
+## `enum`
+
+| Signature | What it does |
+|---|---|
+| `T clone(read this)` | For a `Clonable` enum: a copy that owns what its variant holds |
+| `bool equals(read this, read T other)` | For an `Equatable` enum: the same variant holding equal values, what `==` is short for |
+| `int compare(read this, read T other)` | For an enum with numbers (`enum Level : int, Comparable`): by the numbers, with nothing to write |
+| `T? T.fromValue(N value)` | For an enum with numbers: the variant that has the number, or `null` |
+
+```sg
+enum Level : int, Copyable, Comparable, Formattable {
+    Low = 1
+    High = 5
+}
+
+void main() {
+    print(Level.fromValue(5) ?? Level.Low)
+    print(Level.fromValue(2) is null)
+    print(Level.Low.compare(read Level.High) < 0)
+}
+```
+
+It prints:
+
+```text
+High
+true
+true
+```
+
+## `T?`
+
+| Signature | What it does |
+|---|---|
+| `T? take(ref this)` | Gives the value and leaves `null` in its place, of a variable or a field |
+
+## Any value
+
+| Signature | What it does |
+|---|---|
+| `T replace(ref this, T value)` | Puts `value` in the place, of a variable or a field, and gives the old one |
+
+## `shared T`
+
+A method of what a `shared T` points to is called through it as it is: `counter.fetchAdd(1)` of a `shared
+atomic int` is the `atomic`'s. One more owner is written `share x`.
+
+| Signature | What it does |
+|---|---|
+| `ref T makeUnique(ref this)` | For a `Clonable` value that is only read: the value itself when this is its only owner and nothing looks at it, otherwise a copy this owns alone from then on |
+
+## `Result<T, E>`
+
+A value or an error, as a function that can fail gives it.
+
+| Variant | When |
+|---|---|
+| `Ok(T value)` | The value; `Ok()` alone in a `Result<void, E>` |
+| `Error(E cause)` | What went wrong |
+
+## Functions of the language
+
+| Signature | What it does |
+|---|---|
+| `void print(x)` | Writes whatever a `$"..."` takes to the standard output, with a line end |
+| `void printError(x)` | The same to the standard error |
+| `void assert(bool condition)` | Stops the program, or fails the test, when the condition is false, with the condition as its message |
+| `never panic(read string message)` | Stops the program with the message, for a case the code says cannot happen |
+| `never exit(byte code)` | Ends the program with the code, 0 for success; a writer of the function still open there is a compile error |
+| `bool same(shared T a, shared T b)` | Whether two owners point to one value; `==` compares what they hold |
+| `void swap(ref T a, ref T b)` | Exchanges the values of two places of one type, with nothing copied |

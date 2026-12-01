@@ -75,6 +75,9 @@ with neither is called on the type (`Duration.fromSeconds(1)`). A `Result<T, E>`
 - [CRC-32 and Adler-32](./checksum.md): `Crc32`, the checksum of gzip, PNG and ZIP, and `Adler32`, that of zlib.
 - [SHA-256 and HMAC](./hash.md): `Sha256`, `Hmac.sha256` and `Bytes.equalInConstantTime`.
 - [Log](./log.md): `Log` and `LogLevel`, lines of a log to the standard error, never read for anything in them.
+- [What every type has](./types.md): what the language makes for a struct and an enum, `take` of a `T?`,
+  `replace`, `makeUnique` of a `shared T`, the variants of `Result<T, E>`, and `print`, `assert`, `panic`, `exit`,
+  `same` and `swap`.
 
 The official packages, each taken with a `require` line ([how](./packages/index.md)):
 

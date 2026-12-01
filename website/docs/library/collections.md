@@ -83,6 +83,7 @@ For the same reason a collection that a `for` goes over by borrowing cannot be c
 | `void add(ref this, T item)` | Adds the item at the end |
 | `void addAll(ref this, read T[] items)` | Copies the items to the end, when they are `Copyable` |
 | `nint length(read this)` | The number of items |
+| `List<T> clone(read this)` | A copy that owns its items: each one cloned, for items that can be |
 | `xs[i]`, `xs[i] = v`, `xs[i] += 1`, `ref xs[i]` | Reads, writes or lends one item; a panic outside the list |
 | `xs[^n]` | The item `n` from the end: `xs[^1]` is the last, `xs[^n]` is `xs[xs.length() - n]`; read, written and lent as `xs[i]` is |
 | `read T? get(read this, nint i)` | The item, or `null` outside the list |
@@ -318,7 +319,7 @@ one declared with it: a window taken from that window is not told apart from the
 
 | Signature | What it does |
 |---|---|
-| `s[i]`, `s.length()`, `s.get(i)`, `for x in s` | As on a list; a slice lends its items |
+| `s[i]`, `for x in s`, `length`, `get` | As on a list; a slice lends its items |
 | `indexOf`, `contains`, `binarySearch`, `lowerBound`, `upperBound`, `binarySearchBy`, `lowerBoundBy`, `upperBoundBy` | As on a list, the places counted from the start of the slice |
 | `sort`, `sortBy`, `reverse`, `copyFrom`, `s[i] = v` | Only through a `ref T[]`; `xs[2..5].sort()` sorts those items where they are, `buf[0..n].copyFrom(buf[k..k + n])` copies inside one list |
 
@@ -377,6 +378,7 @@ copied into a list; `getOrAdd` keeps a list of its own when the key is new.
 | `bool contains(read this, read K key)` | Whether the key is there |
 | `V? remove(ref this, read K key)` | Takes the entry out and gives its value, or `null` |
 | `nint length(read this)`, `void clear(ref this)` | The number of entries; removes them all |
+| `HashMap<K, V> clone(read this)` | A copy that owns its entries: each key and value cloned |
 
 Neither a silent overwrite nor a key that appears by itself: `add` refuses a key that is there, and `map[key] =
 v` one that is not. "Put or overwrite" is `getOrAdd`. Over a map, the variable of a `for` has a `key` and a
@@ -427,6 +429,7 @@ An item is what a key of a `HashMap` can be.
 | `bool remove(ref this, read T item)` | Takes it out: `true` if it was there |
 | `bool contains(read this, read T item)` | Whether it is there |
 | `nint length(read this)`, `void clear(ref this)` | The number of items; removes them all |
+| `HashSet<T> clone(read this)` | A copy that owns its items, each one cloned |
 
 Adding what is already in a set is ordinary use, so `add` does not panic: `if !seen.add(id) { continue }`.
 
