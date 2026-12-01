@@ -788,6 +788,9 @@ checked by their letters in order (2550); and goes to the declaration of a name 
 SG is one place (2522). The tenth runs the program and each of its tests from a lens above it, `sg test --only`
 running the tests of one name, and counts the places of each declaration above it (2552-2557, 2562, 2563); then it shows the calls into a
 function and out of it, and goes from an interface of the language to the types that say it (2558-2560).
+In both editors a breakpoint is set on a line of SG and a configuration written by hand builds the program and
+stops it there in CodeLLDB or lldb-dap, which the extension for VS Code is now tested with, in a real VS Code
+(2571-2573).
 The mended documents follow; `embed`, `Memory.offsetOf` and `(a..b).reversed()` stay (2436 withdrawn).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night, and the time clang
