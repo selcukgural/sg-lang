@@ -338,16 +338,22 @@ struct Lexer<'a> {
     wrong: Vec<Diag>,
     /// Where the token being read starts.
     token: usize,
+    /// The start of the last line `indent_of` looked at, and how far it looked: the text is read
+    /// forward, so a long line is not searched again for each bracket opened in it.
+    line: (usize, usize),
 }
 
 impl<'a> Lexer<'a> {
     fn new(src: &'a str, range: Span, nested: bool, after: Option<usize>) -> Self {
-        Lexer { src, bytes: src.as_bytes(), pos: range.start, end: range.end, toks: Vec::new(), nest: Vec::new(), nested, after, indents: Vec::new(), wrong: Vec::new(), token: range.start }
+        Lexer { src, bytes: src.as_bytes(), pos: range.start, end: range.end, toks: Vec::new(), nest: Vec::new(), nested, after, indents: Vec::new(), wrong: Vec::new(), token: range.start, line: (0, 0) }
     }
 
     /// How far right the line `at` is in starts: the spaces and tabs before its first character.
-    fn indent_of(&self, at: usize) -> usize {
-        let start = self.bytes[..at].iter().rposition(|&c| c == b'\n').map_or(0, |line| line + 1);
+    fn indent_of(&mut self, at: usize) -> usize {
+        let (known, looked) = self.line;
+        let from = if looked <= at { looked } else { 0 };
+        let start = self.bytes[from..at].iter().rposition(|&c| c == b'\n').map_or(if from == 0 { 0 } else { known }, |line| from + line + 1);
+        self.line = (start, at);
         self.bytes[start..].iter().take_while(|&&c| c == b' ' || c == b'\t').count()
     }
 
@@ -541,8 +547,7 @@ impl<'a> Lexer<'a> {
         } else if self.at(0) == Some(b'.') && self.at(1).is_none_or(|c| c.is_ascii_whitespace() || matches!(c, b';' | b')' | b']' | b'}' | b',')) {
             // `5.` at the end of a line would call a method on 5 with the name on the next line.
             let written = &self.src[start..self.pos];
-            return Err(Diag::error(Span::new(start, self.pos + 1), "a fractional number has a digit after its point")
-                .hint(format!("`{written}.0`")));
+            return Err(Diag::error(Span::new(start, self.pos + 1), "a fractional number has a digit after its point").hint_fix(Span::new(start, self.pos + 1), format!("{written}.0")));
         }
         let exponent = |c: Option<u8>| c.is_some_and(|c| c.is_ascii_digit());
         if matches!(self.at(0), Some(b'e' | b'E'))
@@ -550,11 +555,8 @@ impl<'a> Lexer<'a> {
         {
             if self.at(0) == Some(b'E') {
                 let at = Span::new(self.pos, self.pos + 1);
-                return Err(Diag::error(at, "the exponent is written with a small `e`").hint(format!(
-                    "`{}e{}`",
-                    &self.src[start..self.pos],
-                    &self.src[self.pos + 1..self.pos + 1 + self.src[self.pos + 1..].bytes().take_while(|c| c.is_ascii_alphanumeric() || matches!(c, b'+' | b'-' | b'_')).count()]
-                )));
+                let after = self.pos + 1 + self.src[self.pos + 1..].bytes().take_while(|c| c.is_ascii_alphanumeric() || matches!(c, b'+' | b'-' | b'_')).count();
+                return Err(Diag::error(at, "the exponent is written with a small `e`").hint_fix(Span::new(start, after), format!("{}e{}", &self.src[start..self.pos], &self.src[self.pos + 1..after])));
             }
             self.pos += 1;
             if matches!(self.at(0), Some(b'+' | b'-')) {
@@ -573,12 +575,15 @@ impl<'a> Lexer<'a> {
             if !fractional && (text == "0" && matches!(self.bytes.get(end), Some(b'X' | b'B'))) {
                 let written = &self.src[start..self.pos];
                 let lower = written[..2].to_ascii_lowercase();
-                return Err(Diag::error(span, format!("`{}` is written with a small letter", &written[..2])).hint(format!("`{lower}{}`", &written[2..])));
+                return Err(Diag::error(span, format!("`{}` is written with a small letter", &written[..2])).hint_fix(span, format!("{lower}{}", &written[2..])));
             }
             let suffix = &self.src[end..self.pos];
             if fractional && matches!(suffix, "f" | "d" | "F" | "D" | "m" | "M") {
-                return Err(Diag::error(span, format!("a number has no `{suffix}` at its end; it takes the type it is used as"))
-                    .hint(self.without_suffix(start, suffix, text)));
+                let diag = Diag::error(span, format!("a number has no `{suffix}` at its end; it takes the type it is used as"));
+                return Err(match self.without_suffix(start, suffix, text) {
+                    (hint, true) => diag.hint(hint).fix(Span::new(end, self.pos), ""),
+                    (hint, false) => diag.hint(hint),
+                });
             }
             return Err(Diag::error(span, "a number cannot be followed by a letter"));
         }
@@ -769,7 +774,8 @@ impl<'a> Lexer<'a> {
                     self.pos += 2;
                 }
                 b'}' if interpolated => {
-                    return Err(Diag::error(Span::new(self.pos, self.pos + 1), "unmatched `}`").hint("write `}}` for a literal brace"))
+                    let at = Span::new(self.pos, self.pos + 1);
+                    return Err(Diag::error(at, "unmatched `}`").hint("write `}}` for a literal brace").fix(at, "}}"));
                 }
                 b'{' if interpolated => {
                     if !text.is_empty() {
@@ -864,8 +870,13 @@ impl<'a> Lexer<'a> {
                 return Err(unterminated(self));
             }
             let text = &self.src[start + 1..end];
-            return Err(Diag::error(Span::new(start, end + 1), "single quotes hold exactly one character")
-                .hint(format!("text is written with double quotes: `\"{text}\"`")));
+            let at = Span::new(start, end + 1);
+            let diag = Diag::error(at, "single quotes hold exactly one character").hint(format!("text is written with double quotes: `\"{text}\"`"));
+            // A `"` inside would end the text.
+            return Err(match text.contains('"') {
+                true => diag,
+                false => diag.fix(at, format!("\"{text}\"")),
+            });
         }
         self.pos += 1;
         self.push(Tok::Char(value), start);
@@ -897,8 +908,8 @@ impl<'a> Lexer<'a> {
                     self.pos += 2;
                 }
                 Some(b'}') => {
-                    return Err(Diag::error(Span::new(self.pos, self.pos + 1), "unmatched `}`")
-                        .hint("write `}}` for a literal brace"))
+                    let at = Span::new(self.pos, self.pos + 1);
+                    return Err(Diag::error(at, "unmatched `}`").hint("write `}}` for a literal brace").fix(at, "}}"));
                 }
                 Some(b'{') => {
                     if !text.is_empty() {
@@ -1022,15 +1033,17 @@ impl<'a> Lexer<'a> {
 
     /// The hint for `0.5f`: the number without its letter, in the declaration it is written in
     /// when there is one (`float half = 0.5`).
-    fn without_suffix(&self, start: usize, suffix: &str, text: &str) -> String {
+    /// The hint for a number written with a suffix, and whether it is to take the suffix away,
+    /// which is then its fix.
+    fn without_suffix(&self, start: usize, suffix: &str, text: &str) -> (String, bool) {
         let line = &self.src[self.src[..start].rfind('\n').map_or(0, |at| at + 1)..start];
         let words: Vec<&str> = line.trim_end().strip_suffix('=').unwrap_or("").split_whitespace().collect();
         let float = matches!(suffix, "f" | "F");
         match words[..] {
-            [.., ty @ ("float" | "double"), name] => format!("drop the `{suffix}`: `{ty} {name} = {text}`"),
-            [.., "var", name] if float => format!("`float {name} = {text}`"),
-            [.., "var", name] => format!("drop the `{suffix}`: `var {name} = {text}`"),
-            _ => format!("drop the `{suffix}`: `{text}`"),
+            [.., ty @ ("float" | "double"), name] => (format!("drop the `{suffix}`: `{ty} {name} = {text}`"), true),
+            [.., "var", name] if float => (format!("`float {name} = {text}`"), false),
+            [.., "var", name] => (format!("drop the `{suffix}`: `var {name} = {text}`"), true),
+            _ => (format!("drop the `{suffix}`: `{text}`"), true),
         }
     }
 
@@ -1068,8 +1081,7 @@ impl<'a> Lexer<'a> {
         }
         let count = (!digits.is_empty()).then(|| digits.parse::<u32>().expect("checked to be a number"));
         if letter == Letter::Fixed && count.is_none() {
-            return Err(Diag::error(span, "`F` needs the number of digits after the point")
-                .hint(format!("`{first}2`")));
+            return Err(Diag::error(span, "`F` needs the number of digits after the point").hint_fix(span, format!("{first}2")));
         }
         Ok((letter, count))
     }
@@ -1126,7 +1138,11 @@ impl<'a> Lexer<'a> {
                 let ch = self.src[start..].chars().next().unwrap_or('?');
                 let span = Span::new(start, start + ch.len_utf8());
                 let diag = Diag::error(span, format!("unexpected character `{ch}`"));
+                // At the end of its line, it is only taken away.
+                let rest = self.src[span.end..].split('\n').next().unwrap_or("");
+                let ends = rest.trim().is_empty() || rest.trim_start().starts_with("//");
                 return Err(match ch {
+                    ';' if ends => diag.hint("there are no semicolons; a statement ends at the end of the line").fix(span, ""),
                     ';' => diag.hint("there are no semicolons; a statement ends at the end of the line"),
                     _ => diag,
                 });
@@ -1137,7 +1153,8 @@ impl<'a> Lexer<'a> {
             Tok::LParen | Tok::LBracket | Tok::LBrace => {
                 self.nest.push(tok.clone());
                 if self.after.is_some() {
-                    self.indents.push(self.indent_of(start));
+                    let indent = self.indent_of(start);
+                    self.indents.push(indent);
                 }
             }
             Tok::RParen | Tok::RBracket | Tok::RBrace => {

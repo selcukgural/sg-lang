@@ -526,36 +526,37 @@ impl<'a> Parser<'a> {
             Tok::Or if joins => {
                 return diag
                     .note("`or` joins patterns, after `is` and in an arm of a `match`; two conditions are joined with `||`")
-                    .hint(format!("`{}`", self.line_with(span.start, span.end, "||")));
+                    .hint(format!("`{}`", self.line_with(span.start, span.end, "||"))).fix(span, "||");
             }
             Tok::Ident(word) if joins && word == "and" => {
                 return diag
                     .note("two conditions are joined with `&&`")
-                    .hint(format!("`{}`", self.line_with(span.start, span.end, "&&")));
+                    .hint(format!("`{}`", self.line_with(span.start, span.end, "&&"))).fix(span, "&&");
             }
             // `readonly int limit = 3` in a function.
             Tok::Readonly if wanted == "an expression" => {
                 return diag
                     .note("`readonly` is written on a field of a struct; a value that does not change is a `const`, or a variable that is not assigned again")
-                    .hint(format!("`{}`", self.line_with(span.start, span.end, "const")));
+                    .hint(format!("`{}`", self.line_with(span.start, span.end, "const"))).fix(span, "const");
             }
             // `if 2 in xs {`, `print(2 in xs)`: `in` belongs to the head of a `for` (#24).
             Tok::In if self.after_value() => {
                 let simple = |at: usize| matches!(self.toks.get(at).map(|token| &token.tok), Some(Tok::Ident(_) | Tok::Int(_) | Tok::Str(_) | Tok::Char(_)));
                 let next = self.toks.get(self.i + 2).map(|token| &token.tok);
-                let hint = match simple(self.i - 1) && matches!(self.toks.get(self.i + 1).map(|token| &token.tok), Some(Tok::Ident(_))) && !matches!(next, Some(Tok::Dot | Tok::LParen | Tok::LBracket)) {
+                let diag = diag.note("`in` is written only at the head of a `for`");
+                return match simple(self.i - 1) && matches!(self.toks.get(self.i + 1).map(|token| &token.tok), Some(Tok::Ident(_))) && !matches!(next, Some(Tok::Dot | Tok::LParen | Tok::LBracket)) {
                     true => {
                         let (value, list) = (self.toks[self.i - 1].span, self.toks[self.i + 1].span);
-                        format!("`{}.contains({})`", &self.src[list.start..list.end], &self.src[value.start..value.end])
+                        let written = format!("{}.contains({})", &self.src[list.start..list.end], &self.src[value.start..value.end]);
+                        diag.hint(format!("whether a collection holds a value: `{written}`")).fix(value.to(list), written)
                     }
-                    false => "`list.contains(value)`".to_string(),
+                    false => diag.hint("whether a collection holds a value: `list.contains(value)`"),
                 };
-                return diag.note("`in` is written only at the head of a `for`").hint(format!("whether a collection holds a value: {hint}"));
             }
             Tok::Ident(word) if joins && word == "when" => {
                 return diag
                     .note("`when` is the condition of an arm of a `match`; after `is`, a condition is joined with `&&`")
-                    .hint(format!("`{}`", self.line_with(span.start, span.end, "&&")));
+                    .hint(format!("`{}`", self.line_with(span.start, span.end, "&&"))).fix(span, "&&");
             }
             _ => {}
         }
@@ -573,7 +574,8 @@ impl<'a> Parser<'a> {
             }
             return diag
                 .note("`not` is written only right after `is`, as in `is not null`; a condition is turned around with `!`")
-                .hint(format!("`{}`", self.line_with(not.start, span.start, "!")));
+                .hint(format!("`{}`", self.line_with(not.start, span.start, "!")))
+                .fix(Span::new(not.start, span.start), "!");
         }
         match self.peek() {
             // An interface of one's own was put off with generics (12 November), in the language.
@@ -617,7 +619,8 @@ impl<'a> Parser<'a> {
             let end = before.len() - 2;
             let start = self.src[..end].rfind(['\n', ' ', '\t', '(', '{', ';']).map_or(0, |at| at + 1);
             if let Some(name) = name_at(start..end) {
-                return diag.hint(format!("there is no `{sign}`: `{name} {}= 1`", &sign[..1]));
+                let written = format!("{name} {}= 1", &sign[..1]);
+                return diag.hint(format!("there is no `{sign}`: `{written}`")).fix(Span::new(start, before.len()), written);
             }
         }
         match self.peek() {
@@ -627,14 +630,15 @@ impl<'a> Parser<'a> {
                 if bytes.get(span.end) == Some(&sign) {
                     let end = self.src[span.end + 1..].find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '.')).map_or(self.src.len(), |at| span.end + 1 + at);
                     if let Some(name) = name_at(span.end + 1..end) {
-                        return diag.hint(format!("there is no `{0}{0}`: `{name} {0}= 1`", sign as char));
+                        let written = format!("{name} {}= 1", sign as char);
+                        return diag.hint(format!("there is no `{0}{0}`: `{written}`", sign as char)).fix(Span::new(span.start, end), written);
                     }
                 }
                 diag
             }
             Tok::Dot if bytes.get(span.end).is_some_and(u8::is_ascii_digit) => {
                 let end = self.src[span.end..].find(|c: char| !(c.is_ascii_digit() || c == '_')).map_or(self.src.len(), |at| span.end + at);
-                diag.hint(format!("a fractional number has a digit before its point: `0.{}`", &self.src[span.end..end]))
+                diag.hint(format!("a fractional number has a digit before its point: `0.{}`", &self.src[span.end..end])).fix(Span::new(span.start, span.start), "0")
             }
             _ => diag,
         }
@@ -809,7 +813,8 @@ impl<'a> Parser<'a> {
                 Tok::QuestionQuestion => {
                     let written = format!("{}?", &self.src[start.start..self.prev_end()]);
                     return Err(Diag::error(self.span(), "`??` is not a type: a value is either there or `null`")
-                        .hint(format!("one `?`: `{written}`")));
+                        .hint(format!("one `?`: `{written}`"))
+                        .fix(self.span(), "?"));
                 }
                 // `int[8]` is an array, `byte[]` a slice.
                 Tok::LBracket => {
@@ -1125,7 +1130,8 @@ impl<'a> Parser<'a> {
             let end = self.src[start..].find('\n').map_or(self.src.len(), |at| start + at);
             let line = self.src[start..end].split("//").next().unwrap_or("").trim_end();
             return Err(Diag::error(self.span(), "a type alias is written with `alias`")
-                .hint(format!("`{}alias{}`", if public { "public " } else { "" }, &line["using".len()..])));
+                .hint(format!("`{}alias{}`", if public { "public " } else { "" }, &line["using".len()..]))
+                .fix(self.span(), "alias"));
         } else if self.at_alias() {
             let decl = self.alias_decl(public)?;
             self.extent(decl.name_span, public_span.start);
@@ -1719,7 +1725,8 @@ impl<'a> Parser<'a> {
             let close = self.expect(Tok::RParen, "`)`")?;
             if fields.is_empty() {
                 return Err(Diag::error(open.to(close), "a variant that carries nothing is written without parentheses")
-                    .hint(format!("`{variant}`")));
+                    .hint(format!("`{variant}`"))
+                    .fix(open.to(close), ""));
             }
         }
         // `Image = 0x2C`: a number, held by a const of the enum's integer type.
@@ -1839,7 +1846,8 @@ impl<'a> Parser<'a> {
                     // `int answer(void)`, as C writes a function without parameters (#45).
                     if ty.name == "void" && params.is_empty() && ty.suffixes.is_empty() && ty.raw == 0 && ty.mode.is_none() && *self.peek() == Tok::RParen {
                         return Err(Diag::error(ty.span, "a function without parameters has nothing between its parentheses")
-                            .hint(format!("`{name_text}()`")));
+                            .hint(format!("`{name_text}()`"))
+                            .fix(ty.span, ""));
                     }
                     let (name, span) = self.ident("a parameter name")?;
                     self.declares(span, Named::Parameter);
@@ -1955,7 +1963,7 @@ impl<'a> Parser<'a> {
     }
 
     fn assigned_in_condition(&self) -> Diag {
-        Diag::error(self.span(), "an assignment cannot be a condition").hint("comparison is written `==`")
+        Diag::error(self.span(), "an assignment cannot be a condition").hint("comparison is written `==`").fix(self.span(), "==")
     }
 
     /// The block of an `if` or a `while`. A struct built in its condition, `while p != Point {
@@ -2337,8 +2345,13 @@ impl<'a> Parser<'a> {
                 StmtKind::Expr(expr)
             }
             Tok::Else => {
-                return Err(Diag::error(start, "`else` cannot start a new line")
-                    .hint("put `else` on the same line as `}`: `} else {`"));
+                let diag = Diag::error(start, "`else` cannot start a new line").hint("put `else` on the same line as `}`: `} else {`");
+                // The `}` it follows ends the line before.
+                let before = self.src[..start.start].trim_end();
+                return Err(match before.ends_with('}') {
+                    true => diag.fix(Span::new(before.len(), start.start), " "),
+                    false => diag,
+                });
             }
             Tok::AndAnd | Tok::OrOr | Tok::Plus | Tok::Star | Tok::Slash | Tok::Percent | Tok::Eq | Tok::Ne
             | Tok::Lt | Tok::Le | Tok::Gt | Tok::Ge | Tok::QuestionQuestion | Tok::Question | Tok::Colon | Tok::Amp | Tok::Pipe | Tok::Caret | Tok::Shl => {
@@ -2346,7 +2359,9 @@ impl<'a> Parser<'a> {
                 // `++count`
                 if *self.peek() == Tok::Plus && *self.peek_at(1) == Tok::Plus {
                     if let Tok::Ident(name) = self.peek_at(2) {
-                        return Err(Diag::error(start, format!("a line cannot start with {text}")).hint(format!("there is no `++`: `{name} += 1`")));
+                        let written = format!("{name} += 1");
+                        let named = self.toks[self.i + 2].span;
+                        return Err(Diag::error(start, format!("a line cannot start with {text}")).hint(format!("there is no `++`: `{written}`")).fix(start.to(named), written));
                     }
                 }
                 return Err(Diag::error(start, format!("a line cannot start with {text}"))
@@ -2420,7 +2435,9 @@ impl<'a> Parser<'a> {
                     if let ExprKind::Binary(BinOp::Sub, left, right) = &expr.kind {
                         if matches!(right.kind, ExprKind::Unary(UnOp::Neg, _)) && self.src[left.span.end..].trim_start().starts_with("--") {
                             let name = &self.src[left.span.start..left.span.end];
-                            return Err(diag.hint(format!("there is no `--`: `{name} -= 1`")));
+                            let signs = self.src[left.span.end..].find("--").map_or(left.span.end, |at| left.span.end + at + 2);
+                            let written = format!("{name} -= 1");
+                            return Err(diag.hint(format!("there is no `--`: `{written}`")).fix(Span::new(left.span.start, signs), written));
                         }
                     }
                     return Err(diag.hint("only a call, an assignment or a declaration can be a statement"));
@@ -2819,7 +2836,7 @@ impl<'a> Parser<'a> {
     fn joined_wrong(&self, written: &str) -> Diag {
         Diag::error(self.span(), format!("patterns are joined with `or`, not `{written}`"))
             .note("`|` and `||` are operators on values; a pattern is not a value: `'+' or '-'`")
-            .hint("`or`")
+            .hint_fix(self.span(), "or")
     }
 
     /// A pattern, or a range of numbers or characters: `'a'..='z'`, `0..=9`.
@@ -2836,8 +2853,8 @@ impl<'a> Parser<'a> {
                 let diag = Diag::error(self.span(), "a range in a pattern takes its last value too, and is written with `..=`");
                 let Some(first) = end(&low) else { return Err(diag) };
                 return Err(match self.peek_at(1) {
-                    Tok::Int(last) => diag.hint(format!("`{first}..={last}`")),
-                    Tok::Char(last) => diag.hint(format!("`{first}..='{}'`", last.escape_default())),
+                    Tok::Int(last) => diag.hint(format!("`{first}..={last}`")).fix(self.span(), "..="),
+                    Tok::Char(last) => diag.hint(format!("`{first}..='{}'`", last.escape_default())).fix(self.span(), "..="),
                     _ => diag,
                 });
             }
@@ -2873,8 +2890,7 @@ impl<'a> Parser<'a> {
             Tok::Var if inside => {
                 self.bump();
                 let (name, span) = self.ident("a variable name")?;
-                return Err(Diag::error(start.to(span), "inside the parentheses a name alone takes the value; `var` is not written there")
-                    .hint(format!("`{name}`")));
+                return Err(Diag::error(start.to(span), "inside the parentheses a name alone takes the value; `var` is not written there").hint_fix(start.to(span), name));
             }
             Tok::Var => {
                 self.bump();
@@ -2929,7 +2945,7 @@ impl<'a> Parser<'a> {
                 if *self.peek() == Tok::Dot {
                     let diag = Diag::error(start.to(self.span()), "a pattern names the variant alone, without its enum");
                     return Err(match self.peek_at(1) {
-                        Tok::Ident(variant) => diag.hint(format!("`{variant}`")),
+                        Tok::Ident(variant) => diag.hint(format!("`{variant}`")).fix(start.to(self.span()), ""),
                         _ => diag,
                     });
                 }
@@ -3041,8 +3057,9 @@ impl<'a> Parser<'a> {
         if *self.peek() == Tok::Assign && self.toks[self.i].span.start == mark.end {
             let at = Span::new(mark.start, self.bump().span.end);
             let value = self.expr()?;
+            let end = value.span.end;
             let value = &self.src[value.span.start..value.span.end];
-            return Err(Diag::error(at, "there is no `??=`").hint(format!("`{written} = {written} ?? {value}`")));
+            return Err(Diag::error(at, "there is no `??=`").hint_fix(Span::new(left.span.start, end), format!("{written} = {written} ?? {value}")));
         }
         // `?? break`: only `return` leaves from the right of `??`.
         if matches!(self.peek(), Tok::Break | Tok::Continue) {
@@ -3262,8 +3279,11 @@ impl<'a> Parser<'a> {
                     Ok(operand) => self.src[operand.span.start..operand.span.end].to_string(),
                     Err(_) => "...".to_string(),
                 };
-                Err(Diag::error(start, format!("a `{word}` value has several owners, and is made with `new shared {word}`"))
-                    .hint(format!("`new shared {word} {written}`")))
+                let diag = Diag::error(start, format!("a `{word}` value has several owners, and is made with `new shared {word}`")).hint(format!("`new shared {word} {written}`"));
+                Err(match written == "..." {
+                    true => diag,
+                    false => diag.fix(Span::new(start.start, start.start), "new shared "),
+                })
             }
             // `await select { ... }`: the select waits as part of the task.
             Tok::Ident(word) if word == "await" && matches!(self.peek_at(1), Tok::Ident(next) if next == "select") && self.at_select(1) => {

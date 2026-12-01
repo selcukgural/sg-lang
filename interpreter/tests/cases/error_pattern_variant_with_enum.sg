@@ -1,0 +1,15 @@
+enum Shape {
+    Circle(double radius)
+    Square(double side)
+}
+
+double area(Shape shape) {
+    return match shape {
+        Shape.Circle(r) => 3.14 * r * r
+        Square(s) => s * s
+    }
+}
+
+void main() {
+    print(area(Square(2.0)))
+}
