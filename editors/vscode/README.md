@@ -48,7 +48,8 @@ has no error, a `use` line that brings no name the file uses is shown dimmed.
 With the pointer over a name, VS Code shows what it is, as the line of SG that declares it: `int
 half(int value)`, `read string name`, `Shape.Circle(int radius)`. Go to Definition (F12, or
 Ctrl/Cmd and a click) opens where the name is declared, in the file, in a module of the program
-or in a package; Go to Type Definition opens the struct or the enum of a value. They work while
+or in a package; Go to Declaration opens the same place, which for a function or a type of C is
+its line of the `extern` block; Go to Type Definition opens the struct or the enum of a value. They work while
 a function has a mistake, up to the mistake, and while a declaration is being written, for the
 names that are as they were.
 

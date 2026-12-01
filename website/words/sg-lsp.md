@@ -72,9 +72,10 @@ of it: `int half(int value)` for a function, `read string name` for a parameter,
 for a variant, `alias Count = int`, `const int Limit`, `module tools`, and under it the `//` lines written right
 above the declaration, with no empty line between, as text. Over a method or a function of a type of the
 language (`text.length()`, `File.readText`), the answer is its line of the library: the signature, what it does,
-and a link to its page. Where the cursor is on no name, the answer is the type of the smallest expression there. It can ask where the name is declared, and gets the place of the
-name in its file: a file of the program, open or not, a file of a module, or a file of a package, in its folder
-or in the cache. And it can ask where the type of what is under the cursor is declared: the struct or the enum of
+and a link to its page. Where the cursor is on no name, the answer is the type of the smallest expression there. It can ask where the name is defined or where it is declared, which in SG
+are one place, and gets the place of the name in its file: a file of the program, open or not, a file of a
+module, or a file of a package, in its folder or in the cache; a function or a type of C, its line of the
+`extern` block. And it can ask where the type of what is under the cursor is declared: the struct or the enum of
 a variable, of `this`, of an expression; the alias, when the variable was declared with one. A name the
 language's own module declares (`Path.join`) is in a copy of its file, written once into the cache, in a folder
 named by the SHA-256 of the texts, and made read only; an editor that opens it shows no mistake in it. A number,
@@ -190,7 +191,7 @@ program's file, with the place in the package as a link.
 It says it counts the columns of a line in UTF-16, as the protocol does by default; that each change sends the
 whole text; that it wants to know when a file is opened, closed and saved; that it gives quick fixes; that
 it lays out a file and lines of one, and makes the edit of a quick fix when it is chosen; that it tells what a
-name is, where it is declared and where its type is; that it finds the places of a name, marks them, and
+name is, where it is defined and declared (the same place) and where its type is; that it finds the places of a name, marks them, and
 renames it, telling first what is renamed; that it offers what may be written at the cursor, asked again
 after a `.`, with each item whole; that it shows the parameters of a call, asked after `(` and `,` and again
 after `)`; that it colours the names of a whole file, with the kinds and what may be said of them, in that order;
@@ -269,7 +270,7 @@ $ cd talk
 $ sh frame.sh session.txt | sg lsp > replies.txt; echo $?
 0
 $ grep -o '"capabilities":.*},"serverInfo"' replies.txt | sed 's/,"serverInfo"$//'
-"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1,"save":true},"codeActionProvider":{"codeActionKinds":["quickfix"],"resolveProvider":true},"documentFormattingProvider":true,"documentRangeFormattingProvider":true,"hoverProvider":true,"definitionProvider":true,"typeDefinitionProvider":true,"documentSymbolProvider":true,"referencesProvider":true,"documentHighlightProvider":true,"renameProvider":{"prepareProvider":true},"completionProvider":{"triggerCharacters":["."],"resolveProvider":false},"signatureHelpProvider":{"triggerCharacters":["(",","],"retriggerCharacters":[")"]},"semanticTokensProvider":{"legend":{"tokenTypes":["namespace","type","struct","enum","enumMember","property","function","method","parameter","variable"],"tokenModifiers":["declaration","readonly","static","defaultLibrary"]},"full":true,"range":false},"foldingRangeProvider":true,"inlayHintProvider":true,"workspaceSymbolProvider":true}
+"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1,"save":true},"codeActionProvider":{"codeActionKinds":["quickfix"],"resolveProvider":true},"documentFormattingProvider":true,"documentRangeFormattingProvider":true,"hoverProvider":true,"definitionProvider":true,"declarationProvider":true,"typeDefinitionProvider":true,"documentSymbolProvider":true,"referencesProvider":true,"documentHighlightProvider":true,"renameProvider":{"prepareProvider":true},"completionProvider":{"triggerCharacters":["."],"resolveProvider":false},"signatureHelpProvider":{"triggerCharacters":["(",","],"retriggerCharacters":[")"]},"semanticTokensProvider":{"legend":{"tokenTypes":["namespace","type","struct","enum","enumMember","property","function","method","parameter","variable"],"tokenModifiers":["declaration","readonly","static","defaultLibrary"]},"full":true,"range":false},"foldingRangeProvider":true,"inlayHintProvider":true,"workspaceSymbolProvider":true}
 $ tr -d '\r' < replies.txt | sed 's/Content-Length: [0-9]*$//' | grep . | grep -v '"id":1,'
 {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///home/ada/seats/main.sg","diagnostics":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"severity":1,"source":"sg","message":"expected `int`, found `long`\nhint: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build"}]}}
 {"jsonrpc":"2.0","id":2,"result":[{"title":"sg: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build","kind":"quickfix","diagnostics":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"severity":1,"source":"sg","message":"expected `int`, found `long`\nhint: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build"}],"isPreferred":true,"edit":{"changes":{"file:///home/ada/seats/main.sg":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"newText":"(int)seats"}]}}}]}
