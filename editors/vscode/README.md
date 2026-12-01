@@ -14,7 +14,8 @@ language, as the default theme, Seti, has none.
 The grammar is a TextMate grammar (`syntaxes/sg.tmLanguage.json`), which Sublime Text and the
 JetBrains editors read too. It colours the words of the language, the built-in number types,
 numbers in decimal, hex and binary, texts with their escapes, `$"..."` with the values inside
-`{...}` coloured as code and their format (`{n:x8}`), raw text (`"""..."""`), characters,
+`{...}` coloured as code and their format (`{n:x8}`), raw text (`"""..."""`, and
+`""""...""""` that holds `"""`, closed by as many quotes as opened it), characters,
 operators, the names of functions where they are called or declared, and names in PascalCase as
 types (types, variants and consts are written so).
 

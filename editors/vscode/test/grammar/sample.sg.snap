@@ -458,6 +458,30 @@
 #                          ^^^^^^^^^ string.quoted.triple.interpolated.sg meta.embedded.expression.sg
 #                                   ^ string.quoted.triple.interpolated.sg punctuation.section.interpolation.end.sg
 #                                    ^^^ string.quoted.triple.interpolated.sg
+>    print(""""holds """ inside"""")
+#    ^^^^^ entity.name.function.sg
+#          ^^^^ string.quoted.triple.sg
+#              ^^^^^^^^^^^^^^^^ string.quoted.triple.sg
+#                              ^^^^ string.quoted.triple.sg
+>    print($""""{hits.name} holds """ too"""")
+#    ^^^^^ entity.name.function.sg
+#          ^^^^^ string.quoted.triple.interpolated.sg
+#               ^ string.quoted.triple.interpolated.sg punctuation.section.interpolation.begin.sg
+#                ^^^^^^^^^ string.quoted.triple.interpolated.sg meta.embedded.expression.sg
+#                         ^ string.quoted.triple.interpolated.sg punctuation.section.interpolation.end.sg
+#                          ^^^^^^^^^^^^^^ string.quoted.triple.interpolated.sg
+#                                        ^^^^ string.quoted.triple.interpolated.sg
+>    var block = """"
+#    ^^^ storage.type.sg
+#              ^ keyword.operator.assignment.sg
+#                ^^^^ string.quoted.triple.sg
+>        a line with """ in it
+#^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ string.quoted.triple.sg
+>        """"
+#^^^^^^^^ string.quoted.triple.sg
+#        ^^^^ string.quoted.triple.sg
+>    print(block)
+#    ^^^^^ entity.name.function.sg
 >    match twice("x") {
 #    ^^^^^ keyword.control.sg
 #          ^^^^^ entity.name.function.sg

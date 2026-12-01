@@ -94,6 +94,12 @@ void main() {
     print($"a\tb \"quoted\" \\ {tab == smile}")
     print("""C:\Users\pasha\"notes".txt""")
     print($"""a "quoted" {hits.name}""")
+    print(""""holds """ inside"""")
+    print($""""{hits.name} holds """ too"""")
+    var block = """"
+        a line with """ in it
+        """"
+    print(block)
     match twice("x") {
         Ok(value) => print(value)
         Error(error) => printError(error)
