@@ -49,8 +49,7 @@
   but for a mistake found before the check: a file of `embed` or a C file not there, the libraries of an `extern`
   block); inside a body, a declaration or a method only its first mistake; a `lock` or an async function that waits, and a static that needs
   itself, told only once every body is right; what is shown over the `write` of a `Formatter`, a constant of
-  the language (`int.MaxValue`), a member of a socket or of `Memory` and `OperatingSystem`, whose pages have no
-  table of them yet (2541, 2542), and a field of an error of the language (`TextError.position`); a
+  the language (`int.MaxValue`) and a field of an error of the language (`TextError.position`); a
   rename while the program has a mistake, and of a name the index does not know of (a loop's label, a borrow
   source that is not a parameter), which the check after the edits refuses; and in completion and the
   parameters of a call, a name in the value of a `const`, an arm of a `select` or a `match` cut before its

@@ -70,11 +70,15 @@ with neither is called on the type (`Duration.fromSeconds(1)`). A `Result<T, E>`
 - [Time](./time.md): `Duration`, `Instant`, `DateTime`, `DateTimeOffset` and the clocks under them.
 - [Tasks](./tasks.md): `Task<R>`, `Channel<T>` and `Sender<T>`, `shared locked T`, atomics and cancellation.
 - [Random numbers](./random.md): `Random`, with a seed, and `SecureRandom`.
-- [Programs and the system](./process.md): `Command`, `Process`, `Pipeline`, `ExitStatus`, `Terminal`, `RawMode`, `TerminalSize`, `Environment` and `Signals`.
+- [Programs and the system](./process.md): `Command`, `Process`, `Pipeline`, `ExitStatus`, `Terminal`, `RawMode`, `TerminalSize`, `OperatingSystem`, `Environment` and `Signals`.
 - [Shells and terminals](./shells.md): groups and sessions, a job in front at the terminal, `ProcessChange`, and a program at a pseudo terminal of its own.
 - [CRC-32 and Adler-32](./checksum.md): `Crc32`, the checksum of gzip, PNG and ZIP, and `Adler32`, that of zlib.
 - [SHA-256 and HMAC](./hash.md): `Sha256`, `Hmac.sha256` and `Bytes.equalInConstantTime`.
 - [Log](./log.md): `Log` and `LogLevel`, lines of a log to the standard error, never read for anything in them.
+- [The network](./network.md): `TcpListener` and `TcpStream`, `UnixListener` and `UnixStream` for sockets of
+  the machine, `UdpSocket` and `Received` for datagrams, and `SocketAddress`.
+- [Memory and C](./memory.md): `Memory`, `pointer()` of the items of a list, `CString` and `string.fromCString`,
+  and `C` for `errno` and the last error of the system.
 - [What every type has](./types.md): what the language makes for a struct and an enum, `take` of a `T?`,
   `replace`, `makeUnique` of a `shared T`, the variants of `Result<T, E>`, and `print`, `assert`, `panic`, `exit`,
   `same` and `swap`.
@@ -100,6 +104,3 @@ The official packages, each taken with a `require` line ([how](./packages/index.
   a text in NFC, NFD, NFKC or NFKD.
 - [Socket options](./packages/netoptions.md) (`netoptions`): `UdpOptions` and `Multicast`, broadcast, the time to
   live, the buffers, a shared port and multicast of a datagram socket.
-
-The network (`TcpListener`, `TcpStream`, `UdpSocket`, `SocketAddress`, and `UnixListener` and `UnixStream`
-for sockets of the machine) does not have a page yet.

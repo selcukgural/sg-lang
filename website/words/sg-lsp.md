@@ -126,9 +126,8 @@ name is being declared. Each item is only the name, written over the
 part of the word before the cursor, with what it is (`int row`, `Seat seat`) and the comment above its
 declaration or its line of the library. What the language makes for a struct or an enum of the program is
 offered by what it says it is (`clone` of a `Clonable` one, `fromValue` of an enum with numbers), with the line of
-the library of every struct or enum; and `take` of a `T?`, `replace`, and `makeUnique` of a `shared T`. A member
-of the network or of `Memory`, whose pages have no table yet, is not offered, nor a name in the value of a
-`const`.
+the library of every struct or enum; and `take` of a `T?`, `replace`, and `makeUnique` of a `shared T`. A name
+in the value of a `const` is not offered.
 
 The editor can ask for the parameters of the call the cursor is in, as `(` and `,` are typed. The server finds
 the `(` the cursor is in from what is written before it, and counts the commas of the call itself, not those of

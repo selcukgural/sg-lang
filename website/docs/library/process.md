@@ -1,6 +1,6 @@
 ---
 title: Programs and the system
-description: Command, Process, Pipeline and ExitStatus to run other programs, a raw terminal, Environment, and Signals.
+description: Command, Process, Pipeline and ExitStatus to run other programs, a raw terminal, OperatingSystem, Environment, and Signals.
 sidebar_position: 8
 ---
 
@@ -10,7 +10,7 @@ sidebar_position: 8
 programs by pipes, as `a | b` at a shell. This program makes its own terminal raw with `Terminal`. `ExitStatus`
 says how a program ended, and `ProcessError` why it did not do its work. What a shell needs beside (groups and
 sessions, a job in front at the terminal, `ProcessChange`, a program at a terminal of its own) is on
-[Shells and terminals](./shells.md). `Environment` reads the variables the
+[Shells and terminals](./shells.md). `OperatingSystem` says which system the program is built for, `Environment` reads the variables the
 program was started with, and `Signals` waits for the signals of the system. All of them are written in SG in
 the module `std`.
 
@@ -363,6 +363,16 @@ hex, as Windows writes it: `exited with code 0xC0000005`.
 `ProcessError` is `Io(IoError cause)`, the program could not be started (`NotFound`, `PermissionDenied`,
 `InvalidInput` for a word with a zero byte in it) or its output was not UTF-8, or `Failed(ExitStatus status)`,
 it ran and did not end with 0. It prints as the `IoError` does (`not found`), or `the program exited with code 4`.
+
+## `OperatingSystem`
+
+| Signature | What it does |
+|---|---|
+| `bool OperatingSystem.isWindows()`, `bool OperatingSystem.isLinux()`, `bool OperatingSystem.isMacOS()` | Whether the program is built for that system |
+
+Each is a constant the C compiler is given, so an `if` on one costs nothing where the program runs. Both
+branches are checked on every system, and in the branch of the other system a function of C is not linked:
+one file calls each system's own, as the function `shell` above does with `cmd` and `sh`.
 
 ## `Environment`
 
