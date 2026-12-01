@@ -94,6 +94,9 @@ pub enum Tok {
 
     Newline,
     Eof,
+    /// Where a file that does not read had text no token could be made of, and what was wrong
+    /// with it, by its number among the mistakes of the lexer (`lex_all`, choice 2516).
+    Broken(usize),
 }
 
 /// A piece of `$"..."`: plain text, or the source range of an expression inside `{ }`.
@@ -200,6 +203,7 @@ impl Tok {
             Tok::Ident(name) => format!("`{name}`"),
             Tok::Newline => "end of line".to_string(),
             Tok::Eof => "end of file".to_string(),
+            Tok::Broken(_) => "text that could not be read".to_string(),
             other => format!("`{}`", other.text()),
         }
     }
@@ -282,17 +286,38 @@ impl Tok {
 /// Tokenizes `range`. `nested` is for an expression inside `$"..."`, where line ends
 /// carry no meaning.
 pub fn lex(src: &str, range: Span, nested: bool) -> Result<Vec<Token>, Diag> {
-    let mut lexer = Lexer {
-        src,
-        bytes: src.as_bytes(),
-        pos: range.start,
-        end: range.end,
-        toks: Vec::new(),
-        nest: Vec::new(),
-        nested,
-    };
+    let mut lexer = Lexer::new(src, range, nested, None);
     lexer.run()?;
     Ok(lexer.toks)
+}
+
+/// Tokenizes a file that may not read, for the parser to tell every mistake it has (choices
+/// 2516-2518): what `lex` gives up to the first mistake, and after it what can be read again.
+/// Text that makes no token is told, kept as a `Tok::Broken` where it starts, and passed over
+/// to the end of its line. After `after`, the place of the first mistake found in the file,
+/// or after the first such text, a line written no further right than the line that opened a
+/// `(` or a `[` still open is taken to begin after it, as though it were closed: one that is
+/// never closed then leaves the lines after it apart. Before that place the tokens are those
+/// of `lex`.
+pub fn lex_all(src: &str, range: Span, after: Option<usize>) -> (Vec<Token>, Vec<Diag>) {
+    let mut lexer = Lexer::new(src, range, false, Some(after.unwrap_or(usize::MAX)));
+    while let Err(wrong) = lexer.run() {
+        // The mistake is kept where the token it is in starts: a mistake in a raw text is in a
+        // line of it, which may stand at the start of a line, where a declaration would. What is
+        // read next is the line after the one the mistake ends in, and the lines of the raw text
+        // before it are passed over with it.
+        let at = lexer.token.min(wrong.span.start).max(lexer.toks.last().map_or(range.start, |last| last.span.end));
+        if let Some(after) = &mut lexer.after {
+            *after = (*after).min(wrong.span.start);
+        }
+        lexer.pos = lexer.pos.max(wrong.span.end).max(at).min(range.end);
+        lexer.toks.push(Token { tok: Tok::Broken(lexer.wrong.len()), span: Span::new(at, at) });
+        lexer.wrong.push(wrong);
+        while lexer.at(0).is_some_and(|c| c != b'\n') {
+            lexer.pos += 1;
+        }
+    }
+    (lexer.toks, lexer.wrong)
 }
 
 struct Lexer<'a> {
@@ -304,9 +329,65 @@ struct Lexer<'a> {
     /// Open brackets; the innermost one decides whether a line end is significant.
     nest: Vec<Tok>,
     nested: bool,
+    /// Reading a file that may not read (`lex_all`): the place after which a line written no
+    /// further right than the line of an open bracket closes it.
+    after: Option<usize>,
+    /// How far right the line that opened each of `nest` starts, kept only by `lex_all`.
+    indents: Vec<usize>,
+    /// The mistakes `lex_all` found, each kept where it was as a `Tok::Broken`.
+    wrong: Vec<Diag>,
+    /// Where the token being read starts.
+    token: usize,
 }
 
 impl<'a> Lexer<'a> {
+    fn new(src: &'a str, range: Span, nested: bool, after: Option<usize>) -> Self {
+        Lexer { src, bytes: src.as_bytes(), pos: range.start, end: range.end, toks: Vec::new(), nest: Vec::new(), nested, after, indents: Vec::new(), wrong: Vec::new(), token: range.start }
+    }
+
+    /// How far right the line `at` is in starts: the spaces and tabs before its first character.
+    fn indent_of(&self, at: usize) -> usize {
+        let start = self.bytes[..at].iter().rposition(|&c| c == b'\n').map_or(0, |line| line + 1);
+        self.bytes[start..].iter().take_while(|&&c| c == b' ' || c == b'\t').count()
+    }
+
+    /// In a file being read for all its mistakes, past the first: the brackets the next line
+    /// closes by being written no further right than the lines that opened them (choice 2518).
+    fn close_by_line(&mut self) {
+        let Some(after) = self.after else { return };
+        if self.nest.is_empty() {
+            return;
+        }
+        // The first character of the next line that holds code.
+        let mut i = self.pos;
+        let mut line = i;
+        while i < self.end {
+            match self.bytes[i] {
+                b' ' | b'\t' | b'\r' => i += 1,
+                b'\n' => {
+                    i += 1;
+                    line = i;
+                }
+                b'/' if self.bytes.get(i + 1) == Some(&b'/') => {
+                    while i < self.end && self.bytes[i] != b'\n' {
+                        i += 1;
+                    }
+                }
+                _ => break,
+            }
+        }
+        if i >= self.end || i <= after || matches!(self.bytes[i], b')' | b']' | b'}' | b'.') {
+            return;
+        }
+        let indent = self.bytes[line..i].iter().take_while(|&&c| c == b' ' || c == b'\t').count();
+        if indent != i - line {
+            return;
+        }
+        while self.indents.last().is_some_and(|&opened| opened >= indent) {
+            self.indents.pop();
+            self.nest.pop();
+        }
+    }
     /// Bytes of the character at the current position (1 at the end of the source).
     fn char_len(&self) -> usize {
         self.at(0).map_or(1, utf8_len)
@@ -328,6 +409,7 @@ impl<'a> Lexer<'a> {
     fn run(&mut self) -> Result<(), Diag> {
         while let Some(c) = self.at(0) {
             let start = self.pos;
+            self.token = start;
             match c {
                 b' ' | b'\t' | b'\r' => self.pos += 1,
                 b'\n' => {
@@ -362,6 +444,7 @@ impl<'a> Lexer<'a> {
     }
 
     fn newline(&mut self, start: usize) {
+        self.close_by_line();
         let significant = !self.nested && matches!(self.nest.last(), None | Some(Tok::LBrace));
         if !significant || self.next_line_starts_with_dot() {
             return;
@@ -1051,9 +1134,15 @@ impl<'a> Lexer<'a> {
         };
         self.pos += len;
         match tok {
-            Tok::LParen | Tok::LBracket | Tok::LBrace => self.nest.push(tok.clone()),
+            Tok::LParen | Tok::LBracket | Tok::LBrace => {
+                self.nest.push(tok.clone());
+                if self.after.is_some() {
+                    self.indents.push(self.indent_of(start));
+                }
+            }
             Tok::RParen | Tok::RBracket | Tok::RBrace => {
                 self.nest.pop();
+                self.indents.pop();
             }
             _ => {}
         }

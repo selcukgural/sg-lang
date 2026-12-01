@@ -63,10 +63,27 @@ pub(crate) const STACK_BYTES: usize = 1 << 30;
 
 /// Parses the files of the program into one tree. With `tests`, the test command: only the
 /// `test` blocks of the files it was pointed at are kept.
-fn parse(sources: &Sources, tests: bool) -> Result<ast::Program, Diag> {
+fn parse(sources: &Sources, tests: bool) -> Result<ast::Program, Diags> {
+    let (prog, wrong) = parse_all(sources, tests);
+    if !wrong.is_empty() {
+        return Err(Diags(wrong));
+    }
+    Ok(finish(prog, sources)?)
+}
+
+/// Parses the files of the program into one tree, each read to its end whatever is wrong in
+/// it: the tree of what could be read, and the mistakes of the syntax, the first of each
+/// declaration and method (choices 2516-2520).
+fn parse_all(sources: &Sources, tests: bool) -> (ast::Program, Vec<Diag>) {
     let files: Vec<parser::FileIn> = sources.files.iter().map(|file| (file.start, file.end, file.module.clone(), file.map.clone())).collect();
-    let mut prog = parser::parse_files(&sources.text, &files)?;
+    let (mut prog, wrong) = parser::parse_all(&sources.text, &files);
     prog.tests.retain(|test| !tests || sources.file_at(test.name_span.start).tested);
+    (prog, wrong)
+}
+
+/// What the program needs beside its files once they are read: the C files and the files
+/// `embed` names, found beside them, and where the program is.
+fn finish(mut prog: ast::Program, sources: &Sources) -> Result<ast::Program, Diag> {
     c_files(&mut prog, sources)?;
     unsafe_in_packages(sources)?;
     embeds(&mut prog, sources)?;
@@ -405,7 +422,19 @@ pub struct Examined<T> {
 /// that has the stack for them. The commands do not come this way and pay nothing for it.
 pub fn examine<T: Send>(sources: &Sources, then: impl FnOnce(&ast::Program, &check::Decls) -> T + Send) -> Examined<T> {
     on_large_stack(|| {
-        let mut prog = match parse(sources, true) {
+        let (mut prog, wrong) = parse_all(sources, true);
+        // With a mistake in the syntax, only those mistakes are told (choice 2520): what the
+        // checker finds in what could be read may come of them. It still reads that tree, for
+        // what the editor shows of the names.
+        if !wrong.is_empty() {
+            prog = match finish(prog, sources) {
+                Ok(prog) => prog,
+                Err(_) => return Examined { wrong, unused_uses: Vec::new(), seen: None },
+            };
+            let (_, seen) = check::check_then(&mut prog, &sources.text, true, true, then);
+            return Examined { wrong, unused_uses: Vec::new(), seen };
+        }
+        let mut prog = match finish(prog, sources) {
             Ok(prog) => prog,
             Err(wrong) => return Examined { wrong: vec![wrong], unused_uses: Vec::new(), seen: None },
         };

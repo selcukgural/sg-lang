@@ -34,6 +34,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "examine"
+path = "fuzz_targets/examine.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "regex"
 path = "fuzz_targets/regex.rs"
 test = false

@@ -137,7 +137,13 @@ fn names_in(text: &str, start: usize, named: &mut HashSet<String>) {
 /// takes are not looked into (1596): the parser refuses them, and each level lexed again would
 /// cost the time of all those inside it and a frame of the stack.
 fn names_within(text: &str, span: Span, depth: usize, named: &mut HashSet<String>) {
-    let Ok(toks) = lex(text, span, depth > 0) else { return };
+    // A file that does not read gives the names of what can be read of it (choice 2516): the
+    // modules it names are still loaded, for the editor to check the rest of the program.
+    let toks = match lex(text, span, depth > 0) {
+        Ok(toks) => toks,
+        Err(_) if depth == 0 => crate::lexer::lex_all(text, span, None).0,
+        Err(_) => return,
+    };
     for tok in toks {
         match tok.tok {
             Tok::Ident(name) => {
