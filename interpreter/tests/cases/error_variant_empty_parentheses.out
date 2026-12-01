@@ -1,0 +1,5 @@
+error: a variant that carries nothing is written without parentheses
+  --> error_variant_empty_parentheses.sg:3:10
+ 3 |     Green()
+   |          ^^
+  hint: `Green`

@@ -480,7 +480,7 @@ fn constant(ty: &Ty, name: &str, span: Span) -> Res<()> {
         return Err(diag.note("left out on purpose: in C# `Epsilon` is the smallest number above zero, in C and Rust the gap between 1 and the next number"));
     }
     Err(match nearest(name, names.iter().copied()) {
-        Some(close) => diag.hint(format!("`{ty}.{close}`")),
+        Some(close) => diag.hint(format!("`{ty}.{close}`")).guess(span, close),
         None => diag.note(format!("constants: {}", names.join(", "))),
     })
 }
@@ -724,7 +724,7 @@ fn text_method_hint(diag: Diag, target: &Ty, name: &str) -> Diag {
     }
     let names = if text { TEXT_METHODS } else { CHAR_METHODS };
     match nearest(name, names.iter().copied()) {
-        Some(close) => diag.hint(format!("`{close}`")),
+        Some(close) => diag.meant(close),
         None => diag,
     }
 }
@@ -1176,15 +1176,24 @@ pub fn check(prog: &mut Program, src: &str, tests: bool) -> Result<(), Diags> {
 /// With `record`, what each name means and the type of each expression are noted as they are
 /// found, for `then` to take with `Decls::recorded`.
 pub fn check_then<T>(prog: &mut Program, src: &str, tests: bool, record: bool, then: impl FnOnce(&Program, &Decls) -> T) -> (Result<(), Diags>, Option<T>) {
+    match check_or_back(prog, src, tests, record, then) {
+        Ok((found, seen)) => (found, Some(seen)),
+        Err((wrong, _)) => (Err(wrong.into()), None),
+    }
+}
+
+/// The same, giving `then` back with the mistake when a declaration is wrong, for a caller
+/// that tries again without that declaration (choice 2523).
+pub fn check_or_back<T, F: FnOnce(&Program, &Decls) -> T>(prog: &mut Program, src: &str, tests: bool, record: bool, then: F) -> Result<(Result<(), Diags>, T), (Diag, F)> {
     let decls = match declare(prog, src, tests, record) {
         Ok(decls) => decls,
-        Err(wrong) => return (Err(wrong.into()), None),
+        Err(wrong) => return Err((wrong, then)),
     };
     let found = bodies(prog, &decls, src, tests);
     let seen = then(prog, &decls);
     match found.is_empty() {
-        true => (Ok(()), Some(seen)),
-        false => (Err(Diags(found)), Some(seen)),
+        true => Ok((Ok(()), seen)),
+        false => Ok((Err(Diags(found)), seen)),
     }
 }
 
@@ -1226,7 +1235,7 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
             }
             let shown: Vec<String> = seen().map(|other| map.written(other)).collect();
             return Err(match nearest(&written, shown.iter().map(String::as_str)) {
-                Some(close) => diag.hint(format!("`use {close}`")),
+                Some(close) => diag.hint(format!("`use {close}`")).guess(*span, close),
                 // Or a package, which the program names in its `sg.project` (choice 2241).
                 None => diag
                     .note(format!("a module is a folder with source files, next to the files of the {whose}: `{}/`", written.replace('.', "/")))
@@ -1425,7 +1434,7 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
                 _ => {
                     let diag = Diag::error(*span, format!("there is no interface named `{interface}`"));
                     return Err(match nearest(interface, INTERFACES.iter().copied()) {
-                        Some(close) => diag.hint(format!("`{close}`")),
+                        Some(close) => diag.meant(close),
                         None => diag.note("interfaces for now: `Copyable`, `Clonable`, `Formattable`, `Equatable`, `Hashable`, `Comparable`, `Disposable` and `Closable`; your own are not in the language yet"),
                     });
                 }
@@ -3394,7 +3403,7 @@ fn resolve_type(ty: &TypeExpr, names: &Names, allow_void: bool) -> Res<Ty> {
             }
             let known = names.kinds.keys().map(String::as_str).chain(["byte", "int", "long", "nint", "double", "bool", "char", "string"]);
             return Err(match nearest(&ty.name, known) {
-                Some(close) => diag.hint(format!("`{close}`")),
+                Some(close) => diag.meant(close),
                 None => diag.note("a type is one of the language, such as `int`, `string`, `List<T>` or `Duration`, one of the program, or a `public` one of a module named with `use`"),
             });
             }
@@ -5982,7 +5991,7 @@ impl<'a> Checker<'a> {
         }
         let visible = self.scopes.iter().flat_map(|scope| scope.vars.iter().map(|var| var.name.as_str()));
         match nearest(name, visible) {
-            Some(close) => diag.hint(format!("`{close}`")),
+            Some(close) => diag.meant(close),
             None => diag,
         }
     }
@@ -6021,7 +6030,7 @@ impl<'a> Checker<'a> {
             let Some(index) = info.fields.iter().position(|(field, _)| *field == name) else {
                 let diag = Diag::error(path[step].span, format!("`{owner}` has no field `{name}`"));
                 return Err(match nearest(&name, info.fields.iter().map(|(field, _)| field.as_str())) {
-                    Some(close) => diag.hint(format!("`{close}`")),
+                    Some(close) => diag.meant(close),
                     None => diag,
                 });
             };
@@ -6365,7 +6374,7 @@ impl<'a> Checker<'a> {
             let Some(position) = info.fields.iter().position(|(field, _)| *field == init.name) else {
                 let diag = Diag::error(init.span, format!("`{name}` has no field `{}`", init.name));
                 return Err(match nearest(&init.name, info.fields.iter().map(|(field, _)| field.as_str())) {
-                    Some(close) => diag.hint(format!("`{close}`")),
+                    Some(close) => diag.meant(close),
                     None => diag,
                 });
             };
@@ -9910,7 +9919,7 @@ impl<'a> Checker<'a> {
                 let Some(position) = fields.iter().position(|(field, _)| field == name) else {
                     let diag = Diag::error(*name_span, format!("`{struct_name}` has no field `{name}`"));
                     return Err(match nearest(name, fields.iter().map(|(field, _)| field.as_str())) {
-                        Some(close) => diag.hint(format!("`{close}`")),
+                        Some(close) => diag.meant(close),
                         None => diag,
                     });
                 };
@@ -11390,7 +11399,7 @@ impl<'a> Checker<'a> {
                         return Err(diag.hint(hint));
                     }
                     return Err(match nearest(name, self.structs.keys().map(String::as_str)) {
-                        Some(close) => diag.hint(format!("`{close}`")),
+                        Some(close) => diag.meant(close),
                         None => diag,
                     });
                 };
@@ -11965,7 +11974,7 @@ impl<'a> Checker<'a> {
         let Some(position) = variants.iter().position(|(variant, _)| variant == name) else {
             let diag = Diag::error(name_span, format!("`{owner}` has no variant `{name}`"));
             return Err(match nearest(name, variants.iter().map(|(variant, _)| variant.as_str())) {
-                Some(close) => diag.hint(format!("`{close}`")),
+                Some(close) => diag.meant(close),
                 None => diag,
             });
         };
@@ -12230,7 +12239,7 @@ impl<'a> Checker<'a> {
         let Some(position) = variants.iter().position(|(variant, _)| variant == name) else {
             let diag = Diag::error(span, format!("`{owner}` has no variant `{name}`"));
             return Err(match nearest(name, variants.iter().map(|(variant, _)| variant.as_str())) {
-                Some(close) => diag.hint(format!("`{close}`")),
+                Some(close) => diag.hint(format!("`{close}`")).guess(Span::new(span.start, span.start + name.len()), close),
                 None => diag.hint(format!("to take any value under this name, write `var {name}`")),
             });
         };
@@ -12334,7 +12343,7 @@ impl<'a> Checker<'a> {
                     Some((of, _)) => {
                         let diag = Diag::error(span, format!("`{}` has no variant `{name}`", of.owner));
                         match nearest(name, of.list.iter().map(|(variant, _)| variant.as_str())) {
-                            Some(close) => diag.hint(format!("`{close}`")),
+                            Some(close) => diag.meant(close),
                             None => diag.note("a name that takes the value starts with a small letter"),
                         }
                     }
@@ -14064,7 +14073,7 @@ impl<'a> Checker<'a> {
                     }
                     let known = sigs.keys().map(String::as_str).chain(BUILTINS.iter().copied());
                     return Err(match nearest(name, known) {
-                        Some(close) => diag.hint(format!("`{close}`")),
+                        Some(close) => diag.meant(close),
                         None => diag,
                     });
                 };
@@ -14364,7 +14373,7 @@ impl<'a> Checker<'a> {
                 return Err(diag.note("the variables of the environment are only read: setting one while another thread reads one is not safe in C"));
             }
             return Err(match nearest(name, methods.keys().map(String::as_str)) {
-                Some(close) => diag.hint(format!("`{close}`")),
+                Some(close) => diag.meant(close),
                 None => diag,
             });
         };
@@ -14522,7 +14531,7 @@ impl<'a> Checker<'a> {
         if name != "run" {
             let diag = Diag::error(name_span, format!("`Task` has the functions `run`, `delay`, `whenAll`, `whenAny` and `processorCount`, not `{name}`"));
             return Err(match nearest(name, ["run", "delay", "whenAll", "whenAny", "processorCount"].into_iter()) {
-                Some(close) => diag.hint(format!("`Task.{close}`")),
+                Some(close) => diag.hint(format!("`Task.{close}`")).guess(name_span, close),
                 None => diag.hint("`Task.run(work, x)` starts `work(x)` as a task"),
             });
         }
@@ -14693,7 +14702,7 @@ impl<'a> Checker<'a> {
                     ("compareAndSwap" | "compareAndSet" | "cas", _) => diag.hint("`compareExchange(expected, desired)`"),
                     ("notify" | "wake" | "signal" | "wakeAll" | "broadcast", _) if !matches!(item, Ty::Float(_)) => diag.hint("`notifyOne()`, or `notifyAll()` for every thread that waits"),
                     ("max" | "min", _) if matches!(item, Ty::Int(_)) => diag.hint(format!("`fetch{}{}(value)`, which gives the value before", name[..1].to_uppercase(), &name[1..])),
-                    (_, Some(close)) => diag.hint(format!("`{close}`")),
+                    (_, Some(close)) => diag.meant(close),
                     (_, None) => diag.note(format!("methods: {}", known.join(", "))),
                 });
             }
@@ -14779,7 +14788,7 @@ impl<'a> Checker<'a> {
             _ => {
                 let diag = Diag::error(name_span, format!("`Atomic` has no function `{name}`"));
                 return Err(match nearest(name, ["fence", "compilerFence", "spinLoop"].into_iter()) {
-                    Some(close) => diag.hint(format!("`{close}`")),
+                    Some(close) => diag.meant(close),
                     None => diag.note("functions: fence, compilerFence, spinLoop; an atomic value is made with `atomic`: `atomic 0`"),
                 });
             }
@@ -14846,7 +14855,7 @@ impl<'a> Checker<'a> {
                 };
                 let diag = Diag::error(name_span, format!("`{target}` has no method `{name}`"));
                 let diag = match nearest(name, known.iter().copied()) {
-                    Some(close) => diag.hint(format!("`{close}`")),
+                    Some(close) => diag.meant(close),
                     None => diag.note(format!("methods: {}", known.join(", "))),
                 };
                 let text = &self.src[recv.span.start..recv.span.end];
@@ -14980,7 +14989,7 @@ impl<'a> Checker<'a> {
                     "cancel" => diag.note("a group's tasks are cut where it is waited for: `whenAll(read token)` lets them go once the token is cancelled, and still waits for them"),
                     "length" | "size" => diag.hint("`count()`"),
                     _ => match nearest(name, known.into_iter()) {
-                        Some(close) => diag.hint(format!("`{close}`")),
+                        Some(close) => diag.meant(close),
                         None => diag.note(format!("methods: {}", known.join(", "))),
                     },
                 });
@@ -15086,7 +15095,7 @@ impl<'a> Checker<'a> {
                         diag.note("a loop that asks a channel without waiting would hold its thread; `receive` and `send` wait, and a token gives up after a time: `CancellationSource.after(ms)`")
                     }
                     _ => match nearest(name, known.iter().copied()) {
-                        Some(close) => diag.hint(format!("`{close}`")),
+                        Some(close) => diag.meant(close),
                         None => diag.note(format!("methods: {}", known.join(", "))),
                     },
                 });
@@ -15220,7 +15229,7 @@ impl<'a> Checker<'a> {
                 };
                 let diag = Diag::error(name_span, format!("`{target}` has no method `{name}`"));
                 return Err(match nearest(name, known.iter().copied()) {
-                    Some(close) => diag.hint(format!("`{close}`")),
+                    Some(close) => diag.meant(close),
                     None => diag.note(format!("async methods: {}", known.join(", "))),
                 });
             }
@@ -15287,7 +15296,7 @@ impl<'a> Checker<'a> {
             _ => {
                 let diag = Diag::error(name_span, format!("`C` has no function `{name}`"));
                 Err(match nearest(name, ["errno", "setErrno", "lastError", "setLastError"].into_iter()) {
-                    Some(close) => diag.hint(format!("`{close}`")),
+                    Some(close) => diag.meant(close),
                     None => diag.note("functions for now: errno, setErrno, lastError, setLastError; the functions of C are declared in an `extern` block"),
                 })
             }
@@ -15542,7 +15551,7 @@ impl<'a> Checker<'a> {
                 let all = ["allocate", "free", "copy", "addressOf", "view", "viewRef", "readUnaligned", "writeUnaligned", "readVolatile", "writeVolatile", "sizeOf", "alignOf", "zeroSecurely"];
                 Err(match nearest(name, all.into_iter()) {
                     Some(close @ ("sizeOf" | "alignOf")) => diag.hint(format!("`Memory.{close}<int>()`")),
-                    Some(close) => diag.hint(format!("`{close}`")),
+                    Some(close) => diag.meant(close),
                     None => diag.note(format!("functions for now: {}", all.join(", "))),
                 })
             }
@@ -15666,7 +15675,7 @@ impl<'a> Checker<'a> {
                     return Err(diag.hint(format!("`{other}{suffix}`")));
                 }
                 return Err(match nearest(name, known.iter().copied()) {
-                    Some(close) => diag.hint(format!("`{close}`")),
+                    Some(close) => diag.meant(close),
                     None => diag.note(format!("functions for now: {}", known.join(", "))),
                 });
             }
@@ -15989,7 +15998,7 @@ impl<'a> Checker<'a> {
                     ("UnixStream", "bind") => diag.note("a `UnixListener` listens: `UnixListener.bind(path)`"),
                     ("UnixListener", "connect" | "connectAsync") => diag.note(format!("a `UnixStream` connects: `UnixStream.{name}(path)`")),
                     _ => match nearest(name, known.iter().copied()) {
-                        Some(close) => diag.hint(format!("`{close}`")),
+                        Some(close) => diag.meant(close),
                         None => diag.note(format!("functions: {}", known.join(", "))),
                     },
                 })
@@ -16080,7 +16089,7 @@ impl<'a> Checker<'a> {
                         diag.hint(format!("`{base}` does not wait: `{conn}.{base}(...)`, in an async function too"))
                     }
                     _ => match other.or_else(|| nearest(name, known.iter().copied())) {
-                        Some(close) => diag.hint(format!("`{close}`")),
+                        Some(close) => diag.meant(close),
                         None => diag.note(format!("methods: {}", known.join(", "))),
                     },
                 });
@@ -16359,7 +16368,7 @@ impl<'a> Checker<'a> {
                             diag.hint(format!("`{ty}.{}(bytes)`", endian_hint(name, true).expect("tested above")))
                         }
                         Err(_) => match nearest(name, functions.split(", ")) {
-                            Some(close) => diag.hint(format!("`{close}`")),
+                            Some(close) => diag.meant(close),
                             None => diag.note(format!("functions for now: {functions}")),
                         },
                     });
@@ -16452,7 +16461,7 @@ impl<'a> Checker<'a> {
                         _ => {
                             let diag = Diag::error(name_span, format!("`OperatingSystem` has no function `{name}`"));
                             return Err(match nearest(name, ["isWindows", "isLinux", "isMacOS"].into_iter()) {
-                                Some(close) => diag.hint(format!("`OperatingSystem.{close}()`")),
+                                Some(close) => diag.hint(format!("`OperatingSystem.{close}()`")).guess(name_span, close),
                                 None => diag.note("its functions: `isWindows()`, `isLinux()`, `isMacOS()`"),
                             });
                         }
@@ -16596,7 +16605,7 @@ impl<'a> Checker<'a> {
                 }
                 let vars = self.scopes.iter().flat_map(|scope| scope.vars.iter().map(|var| var.name.as_str()));
                 return Err(match nearest(owner, vars.chain(self.structs.keys().map(String::as_str))) {
-                    Some(close) => diag.hint(format!("`{close}`")),
+                    Some(close) => diag.meant(close),
                     None => diag,
                 });
             }
@@ -17049,7 +17058,7 @@ impl<'a> Checker<'a> {
                     "copyFromSlice" | "copy_from_slice" => diag.hint("`copyFrom`"),
                     "reversed" => diag.hint(reversed_hint(&self.src[recv.span.start..recv.span.end])),
                     _ => match search_name(name).or_else(|| nearest(name, ITEM_METHODS.iter().copied())) {
-                        Some(close) => diag.hint(format!("`{close}`")),
+                        Some(close) => diag.meant(close),
                         None => diag.note(format!("methods for now: {}", ITEM_METHODS.join(", "))),
                     },
                 });
@@ -17625,7 +17634,7 @@ impl<'a> Checker<'a> {
                     _ => Vec::new(),
                 };
                 if let Some(close) = nearest_or_start(name, numbers.iter().copied()) {
-                    return Err(diag.hint(format!("`{close}`")));
+                    return Err(diag.meant(close));
                 }
                 let (Ty::Struct(owner) | Ty::Enum(owner)) = target else {
                     return Err(if name.starts_with("try") { diag.note(format!("`{name}` is not in the interpreter yet")) } else { diag });
@@ -17634,7 +17643,7 @@ impl<'a> Checker<'a> {
                     return Err(diag.hint(format!("`{name}` is a field; read it without the parentheses")));
                 }
                 Err(match nearest(name, self.methods_of(owner).keys().map(String::as_str)) {
-                    Some(close) => diag.hint(format!("`{close}`")),
+                    Some(close) => diag.meant(close),
                     None => diag,
                 })
             }
@@ -17965,7 +17974,7 @@ impl<'a> Checker<'a> {
                     return Err(diag.hint(hint));
                 }
                 Err(match other_name.or_else(|| nearest(name, known.iter().copied())) {
-                    Some(close) => diag.hint(format!("`{close}`")),
+                    Some(close) => diag.meant(close),
                     None => diag.note(format!("methods for now: {}", known.join(", "))),
                 })
             }
@@ -18037,7 +18046,7 @@ impl<'a> Checker<'a> {
                 }
                 let diag = Diag::error(name_span, format!("`{target}` has no method `{name}`"));
                 let diag = match nearest(name, known.iter().copied()) {
-                    Some(close) => diag.hint(format!("`{close}`")),
+                    Some(close) => diag.meant(close),
                     None => diag.note(format!("methods: {}", known.join(", "))),
                 };
                 return Err(match (target, name) {

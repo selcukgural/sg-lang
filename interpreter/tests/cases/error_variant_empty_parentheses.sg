@@ -1,0 +1,8 @@
+enum Light {
+    Red
+    Green()
+}
+
+void main() {
+    print(Light.Red)
+}

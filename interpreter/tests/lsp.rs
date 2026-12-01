@@ -633,6 +633,38 @@ fn shows_the_mistake_of_each_body_and_fixes_each() {
     assert_eq!(client.finish(), 0);
 }
 
+/// A name that is not known, with one near it: the editor offers to write the near one as a guess
+/// (choice 2525), which is never the action it makes on its own, and the command line tells the
+/// same hint as before.
+#[test]
+fn offers_the_nearest_name_as_a_guess() {
+    let dir = folder("guess");
+    let path = dir.join("prog.sg");
+    let uri = sg::lsp::path_to_uri(&path);
+    let text = "struct Point {\n    int x\n    int y\n}\n\nint sum(Point p) {\n    return p.x + p.yy\n}\n\nvoid main() {\n    int total = 2\n    print(totl + sum(Point { x = 1, y = 2 }))\n}\n";
+    let mut client = Client::start();
+    client.open(&uri, text);
+    let found = client.diagnostics(&uri);
+    assert_eq!(found.len(), 2, "{found:?}");
+    let mut fixed = text.to_string();
+    for (each, (wrong, near)) in found.iter().zip([("yy", "y"), ("totl", "total")]) {
+        let actions = client.actions(&uri, each);
+        assert_eq!(actions.len(), 1, "{actions:?}");
+        assert_eq!(actions[0].get("title").as_str(), Some(format!("sg: did you mean `{near}`?").as_str()));
+        assert!(matches!(actions[0].get("isPreferred"), Json::Bool(false)), "{actions:?}");
+        let Json::Obj(changes) = actions[0].get("edit").get("changes").clone() else { panic!("no changes") };
+        let edit = changes[0].1.as_array()[0].clone();
+        assert_eq!(edit.get("newText").as_str(), Some(near));
+        let message = each.get("message").as_str().unwrap();
+        assert!(message.ends_with(&format!("hint: `{near}`")), "{message}");
+        assert!(message.contains(wrong), "{message}");
+        fixed = fixed.replacen(&format!("{wrong} "), &format!("{near} "), 1).replacen(&format!("{wrong}\n"), &format!("{near}\n"), 1);
+    }
+    client.change(&uri, &fixed);
+    assert!(client.diagnostics(&uri).is_empty(), "{fixed}");
+    assert_eq!(client.finish(), 0);
+}
+
 /// The mistakes of two files of a program are shown from one check, each in its file, the file
 /// that is not open in the editor too; and a `use` that brings nothing is not looked for while
 /// the program has a mistake.
@@ -1107,9 +1139,10 @@ fn outlines_a_file_that_does_not_read() {
     assert_eq!(client.finish(), 0);
 }
 
-/// The index outlives a mistake in a body, a mistake in a declaration and a text that has
-/// changed since it was made: a name is answered where its text and the text beside it are as
-/// they were, at the place it has now (choice 2484).
+/// The index outlives a mistake in a body, a mistake in a declaration (choice 2523), a mistake
+/// no declaration is checked past, and a text that has changed since it was made: there a name is
+/// answered where its text and the text beside it are as they were, at the place it has now
+/// (choice 2484).
 #[test]
 fn answers_beside_a_mistake_and_after_a_change() {
     let (_, uri, _) = kinds("answers_after_a_change");
@@ -1122,17 +1155,24 @@ fn answers_beside_a_mistake_and_after_a_change() {
     assert_eq!(client.shown(&uri, &wrong, "sum", 0).map(|shown| shown.0).as_deref(), Some("int sum(read this)"));
     // What follows the mistake in its body was not read.
     assert_eq!(client.shown(&uri, &wrong, "total}", 0), None);
-    // The text is right again, and then a declaration is wrong at the top: the check of that
-    // text has no index. The names below it are answered from the last one, where they are now.
+    // The text is right again, and then a declaration is wrong at the top: it is told, and the
+    // program is checked again without it (choice 2523). A name written since is known.
     assert!(client.diagnostics_after(&uri, KINDS).is_empty());
-    let head = "use tools\n\nvoid broken(Missing m) {\n}\n\n";
+    let declared = KINDS.replace("point.sum()", "points.sum()").replace("var point", "var points").replacen("use tools\n\n", "use tools\n\nvoid broken(Missing m) {\n}\n\n", 1);
+    assert_eq!(client.diagnostics_after(&uri, &declared).len(), 1);
+    assert_eq!(client.shown(&uri, &declared, "points", 1), Some(("Point points".to_string(), "points".to_string())));
+    assert_eq!(client.shown(&uri, &declared, "broken", 0), None);
+    // A file `embed` names is missing: nothing is checked, and the names below it are answered
+    // from the last check, where they are now.
+    assert!(client.diagnostics_after(&uri, KINDS).is_empty());
+    let head = "use tools\n\nconst byte[] Missing = embed(\"missing.txt\")\n\n";
     let broken = KINDS.replacen("use tools\n\n", head, 1);
     assert_eq!(client.diagnostics_after(&uri, &broken).len(), 1);
     assert_eq!(client.shown(&uri, &broken, "point", 1), Some(("Point point".to_string(), "point".to_string())));
     let found = client.goes("textDocument/definition", &uri, &broken, "sum", 1);
-    assert_eq!(found.map(|(_, line, column, _)| (line, column)), Some((15, 8)));
+    assert_eq!(found.map(|(_, line, column, _)| (line, column)), Some((14, 8)));
     // In what changed, and at a name that touches it, nothing is answered.
-    assert_eq!(client.shown(&uri, &broken, "broken", 0), None);
+    assert_eq!(client.shown(&uri, &broken, "Missing", 0), None);
     let touched = KINDS.replace("point.sum()", "points.sum()").replace("var point", "var points").replacen("use tools\n\n", head, 1);
     assert_eq!(client.diagnostics_after(&uri, &touched).len(), 1);
     assert_eq!(client.shown(&uri, &touched, "points", 1), None);

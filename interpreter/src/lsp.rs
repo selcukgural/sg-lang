@@ -136,6 +136,8 @@ struct Fixable {
     diagnostic: Json,
     title: String,
     edit: Json,
+    /// A fix the editor may make on its own; a guess at a name (choice 2525) is not.
+    preferred: bool,
 }
 
 #[derive(Default)]
@@ -738,7 +740,7 @@ fn examined(program: Read, open: &Opened) -> Analysis {
 /// no longer has.
 fn publish(state: &Arc<Mutex<State>>, out: &Out, open: &Opened, analyses: Vec<Analysis>) {
     let uri_of = |path: &Path| open.marks.get(path).map_or_else(|| path_to_uri(path), |mark| mark.uri.clone());
-    let mut found: HashMap<String, Vec<(Json, Option<Fixable>)>> = HashMap::new();
+    let mut found: HashMap<String, Vec<(Json, Vec<Fixable>)>> = HashMap::new();
     let mut checked: Vec<String> = Vec::new();
     let mut unused: Vec<(PathBuf, Option<Unused>)> = Vec::new();
     for analysis in &analyses {
@@ -750,11 +752,11 @@ fn publish(state: &Arc<Mutex<State>>, out: &Out, open: &Opened, analyses: Vec<An
         // What a mistake is shown as is made inside the guard too (1596).
         let shown = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             // Every mistake the check found, each with the fix of its own (choice 2477).
-            let mut shown: Vec<(String, Json, Option<Fixable>)> = analysis.wrong.iter().map(|diag| diagnostic_of(diag, &places)).collect();
+            let mut shown: Vec<(String, Json, Vec<Fixable>)> = analysis.wrong.iter().map(|diag| diagnostic_of(diag, &places)).collect();
             // With no mistake, each `use` that brings no name is shown dimmed, in the files
             // open in the editor (choice 2256).
             let dimmed = analysis.unused_uses.iter().map(|span| places.of(*span).0).filter(|(uri, _)| analysis.open.iter().any(|file| uri_of(file) == *uri));
-            shown.extend(dimmed.map(|(uri, range)| (uri, unused_use(range), None)));
+            shown.extend(dimmed.map(|(uri, range)| (uri, unused_use(range), Vec::new())));
             shown
         }));
         let shown = shown.unwrap_or_else(|_| vec![diagnostic_of(&stopped(), &Places { sources: None, ..places })]);
@@ -777,7 +779,7 @@ fn publish(state: &Arc<Mutex<State>>, out: &Out, open: &Opened, analyses: Vec<An
         let Ok(Ok(names)) = std::panic::catch_unwind(|| crate::fmt::misnamed(text)) else { continue };
         let lines = Lines::of(text);
         for name in names {
-            found.entry(uri_of(path)).or_default().push((naming_warning(&lines, text, &name), None));
+            found.entry(uri_of(path)).or_default().push((naming_warning(&lines, text, &name), Vec::new()));
         }
     }
     let mut state = lock(state);
@@ -813,7 +815,7 @@ fn publish(state: &Arc<Mutex<State>>, out: &Out, open: &Opened, analyses: Vec<An
         if !diagnostics.is_empty() {
             state.shown.insert(uri.clone());
         }
-        state.fixes.insert(uri.clone(), entries.into_iter().filter_map(|(_, fix)| fix).collect());
+        state.fixes.insert(uri.clone(), entries.into_iter().flat_map(|(_, fixes)| fixes).collect());
         let params = Json::obj(vec![("uri", Json::str(uri)), ("diagnostics", Json::Arr(diagnostics))]);
         send(out, &Json::obj(vec![("jsonrpc", Json::str("2.0")), ("method", Json::str("textDocument/publishDiagnostics")), ("params", params)]));
     }
@@ -877,7 +879,7 @@ fn unused_use(range: Range) -> Json {
     ])
 }
 
-fn diagnostic_of(diag: &Diag, places: &Places) -> (String, Json, Option<Fixable>) {
+fn diagnostic_of(diag: &Diag, places: &Places) -> (String, Json, Vec<Fixable>) {
     let ((uri, range), in_a_package) = places.of(diag.span);
     let mut message = diag.shown_msg();
     for note in &diag.notes {
@@ -901,21 +903,20 @@ fn diagnostic_of(diag: &Diag, places: &Places) -> (String, Json, Option<Fixable>
         members.push(("relatedInformation", Json::Arr(related)));
     }
     let diagnostic = Json::obj(members);
-    // A fix is an edit of a file of the user's: none is offered for a file of the cache.
-    let fix = diag.fix.as_ref().and_then(|fix| match places.of(fix.span) {
-        (place, None) => Some(place),
-        (_, Some(_)) => None,
-    });
-    let fix = fix.map(|(edit_uri, edit_range)| {
-        let text = diag.fix.as_ref().map(|fix| fix.text.clone()).unwrap_or_default();
-        let edit = Json::obj(vec![("range", range_json(edit_range)), ("newText", Json::str(text))]);
-        let title = match &diag.hint {
-            Some(hint) => format!("sg: {}", crate::diag::worded(hint)),
-            None => "sg: apply the fix".to_string(),
+    // A fix is an edit of a file of the user's: none is offered for a file of the cache. A
+    // guess at a name is offered beside it, never as the one to make (choice 2525).
+    let fixable = |fix: &crate::diag::Fix, preferred: bool| {
+        let ((edit_uri, edit_range), None) = places.of(fix.span) else { return None };
+        let edit = Json::obj(vec![("range", range_json(edit_range)), ("newText", Json::str(fix.text.clone()))]);
+        let title = match (&diag.hint, preferred) {
+            (_, false) => format!("sg: did you mean `{}`?", fix.text),
+            (Some(hint), true) => format!("sg: {}", crate::diag::worded(hint)),
+            (None, true) => "sg: apply the fix".to_string(),
         };
-        Fixable { range, diagnostic: diagnostic.clone(), title, edit: Json::obj(vec![("changes", Json::obj(vec![(edit_uri.as_str(), Json::Arr(vec![edit]))]))]) }
-    });
-    (uri, diagnostic, fix)
+        Some(Fixable { range, diagnostic: diagnostic.clone(), title, edit: Json::obj(vec![("changes", Json::obj(vec![(edit_uri.as_str(), Json::Arr(vec![edit]))]))]), preferred })
+    };
+    let fixes = diag.fix.iter().filter_map(|fix| fixable(fix, true)).chain(diag.guess.iter().filter_map(|guess| fixable(guess, false))).collect();
+    (uri, diagnostic, fixes)
 }
 
 /// A file of a check that has an index, as a request about a place in it sees it.
@@ -1359,7 +1360,7 @@ fn code_actions(state: &Arc<Mutex<State>>, params: &Json) -> Json {
                     ("title", Json::str(fix.title.clone())),
                     ("kind", Json::str("quickfix")),
                     ("diagnostics", Json::Arr(vec![fix.diagnostic.clone()])),
-                    ("isPreferred", Json::Bool(true)),
+                    ("isPreferred", Json::Bool(fix.preferred)),
                     ("edit", fix.edit.clone()),
                 ])
             })

@@ -38,6 +38,9 @@ pub struct Diag {
     /// The hint as an edit an editor applies with one click (choice 1371): only where the code it
     /// gives is certain to be what the hint says.
     pub fix: Option<Box<Fix>>,
+    /// The hint as an edit that may not be what was meant: the nearest name to one that is not
+    /// known (choices 2483 and 2525). An editor offers it, and makes it only when it is chosen.
+    pub guess: Option<Box<Fix>>,
     /// The message and its notes are the program's own text (a panic's, an assert's, a key's):
     /// shown as written, never worded (1596). Its hint is still the tool's.
     pub as_written: bool,
@@ -82,25 +85,49 @@ pub struct Fix {
 
 impl Diag {
     pub fn error(span: Span, msg: impl Into<String>) -> Diag {
-        Diag { kind: Kind::Error, msg: msg.into(), span, notes: Vec::new(), related: None, hint: None, fix: None, as_written: false }
+        Diag { kind: Kind::Error, msg: msg.into(), span, notes: Vec::new(), related: None, hint: None, fix: None, guess: None, as_written: false }
     }
 
     pub fn panic(span: Span, msg: impl Into<String>) -> Diag {
-        Diag { kind: Kind::Panic, msg: msg.into(), span, notes: Vec::new(), related: None, hint: None, fix: None, as_written: false }
+        Diag { kind: Kind::Panic, msg: msg.into(), span, notes: Vec::new(), related: None, hint: None, fix: None, guess: None, as_written: false }
     }
 
     pub fn leak(span: Span, msg: impl Into<String>) -> Diag {
-        Diag { kind: Kind::Leak, msg: msg.into(), span, notes: Vec::new(), related: None, hint: None, fix: None, as_written: false }
+        Diag { kind: Kind::Leak, msg: msg.into(), span, notes: Vec::new(), related: None, hint: None, fix: None, guess: None, as_written: false }
     }
 
+    /// The hint, in the place of one given before, and of the edits made of that one.
     pub fn hint(mut self, hint: impl Into<String>) -> Diag {
         self.hint = Some(hint.into());
+        self.fix = None;
+        self.guess = None;
         self
     }
 
+    /// The hint as an edit (choice 1371): written after the hint it makes.
     pub fn fix(mut self, span: Span, text: impl Into<String>) -> Diag {
         self.fix = Some(Box::new(Fix { span, text: text.into() }));
         self
+    }
+
+    /// A hint that is the code to write in the place of `span`, in backticks, and that edit as
+    /// its fix (choice 2526): the two are made of one text.
+    pub fn hint_fix(self, span: Span, text: impl Into<String>) -> Diag {
+        let text = text.into();
+        self.hint(format!("`{text}`")).fix(span, text)
+    }
+
+    /// The hint as an edit that may not be what was meant (choice 2525): written after the hint.
+    pub fn guess(mut self, span: Span, text: impl Into<String>) -> Diag {
+        self.guess = Some(Box::new(Fix { span, text: text.into() }));
+        self
+    }
+
+    /// The nearest name to one that is not known, written where the mistake is: the hint names
+    /// it, and an editor offers to write it there (choice 2525).
+    pub fn meant(self, close: &str) -> Diag {
+        let span = self.span;
+        self.hint(format!("`{close}`")).guess(span, close)
     }
 
     pub fn related(mut self, span: Span, text: impl Into<String>) -> Diag {

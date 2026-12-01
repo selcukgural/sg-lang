@@ -1,0 +1,5 @@
+error: unmatched `}`
+  --> error_text_brace_unmatched.sg:3:26
+ 3 |     print($"{count} items}")
+   |                          ^
+  hint: write `}}` for a literal brace

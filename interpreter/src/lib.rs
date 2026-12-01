@@ -422,28 +422,142 @@ pub struct Examined<T> {
 /// that has the stack for them. The commands do not come this way and pay nothing for it.
 pub fn examine<T: Send>(sources: &Sources, then: impl FnOnce(&ast::Program, &check::Decls) -> T + Send) -> Examined<T> {
     on_large_stack(|| {
-        let (mut prog, wrong) = parse_all(sources, true);
+        let (prog, wrong) = parse_all(sources, true);
         // With a mistake in the syntax, only those mistakes are told (choice 2520): what the
         // checker finds in what could be read may come of them. It still reads that tree, for
         // what the editor shows of the names.
-        if !wrong.is_empty() {
-            prog = match finish(prog, sources) {
-                Ok(prog) => prog,
-                Err(_) => return Examined { wrong, unused_uses: Vec::new(), seen: None },
-            };
-            let (_, seen) = check::check_then(&mut prog, &sources.text, true, true, then);
-            return Examined { wrong, unused_uses: Vec::new(), seen };
-        }
+        let syntax = !wrong.is_empty();
         let mut prog = match finish(prog, sources) {
             Ok(prog) => prog,
-            Err(wrong) => return Examined { wrong: vec![wrong], unused_uses: Vec::new(), seen: None },
+            Err(_) if syntax => return Examined { wrong, unused_uses: Vec::new(), seen: None },
+            Err(finished) => return Examined { wrong: vec![finished], unused_uses: Vec::new(), seen: None },
         };
-        let (found, seen) = check::check_then(&mut prog, &sources.text, true, true, then);
-        match found {
-            Ok(()) => Examined { wrong: Vec::new(), unused_uses: check::unused_uses(&prog).into_iter().filter(|span| sources.file_at(span.start).tested).collect(), seen },
-            Err(found) => Examined { wrong: told(found, sources, true).0, unused_uses: Vec::new(), seen },
+        match check::check_or_back(&mut prog, &sources.text, true, true, then) {
+            Ok((_, seen)) if syntax => Examined { wrong, unused_uses: Vec::new(), seen: Some(seen) },
+            Ok((Ok(()), seen)) => Examined { wrong: Vec::new(), unused_uses: check::unused_uses(&prog).into_iter().filter(|span| sources.file_at(span.start).tested).collect(), seen: Some(seen) },
+            Ok((Err(found), seen)) => Examined { wrong: told(found, sources, true).0, unused_uses: Vec::new(), seen: Some(seen) },
+            // A declaration is wrong: that one mistake is told (choice 2524), and what the editor
+            // shows of the names comes from the program without it (choice 2523).
+            Err((declared, then)) => {
+                let seen = without_wrong(sources, declared.span.start, then);
+                let wrong = if syntax { wrong } else { told(declared.into(), sources, true).0 };
+                Examined { wrong, unused_uses: Vec::new(), seen }
+            }
         }
     })
+}
+
+/// The check of a program whose declarations are wrong, made again without the declaration the
+/// mistake is in, and then without the next one found wrong, until they are right (choice 2523):
+/// what `then` makes of that check, which tells nothing. Each time the program is read again from
+/// its text, as the checker changes the tree it reads. Nothing, when a mistake is in no
+/// declaration (a program without `main`) or the same one is found again.
+fn without_wrong<T, F: FnOnce(&ast::Program, &check::Decls) -> T>(sources: &Sources, mut at: usize, mut then: F) -> Option<T> {
+    let mut gone: Vec<Unit> = Vec::new();
+    loop {
+        let (prog, _) = parse_all(sources, true);
+        let mut prog = finish(prog, sources).ok()?;
+        let unit = unit_at(&prog, at)?;
+        if gone.contains(&unit) {
+            return None;
+        }
+        gone.push(unit);
+        for unit in &gone {
+            leave_out(&mut prog, *unit);
+        }
+        match check::check_or_back(&mut prog, &sources.text, true, true, then) {
+            Ok((_, seen)) => return Some(seen),
+            Err((wrong, back)) => {
+                at = wrong.span.start;
+                then = back;
+            }
+        }
+    }
+}
+
+/// What is left out of a program whose declarations are wrong (choice 2523): a declaration, a
+/// method, a field, a variant or what a type says it is after `:`, by where its name starts and where it is written in the whole;
+/// or a `use` line (`key` is where it starts).
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Unit {
+    key: usize,
+    extent: diag::Span,
+    used: bool,
+}
+
+/// The smallest declaration, method, field, variant or name after `:` in the head of a type
+/// written around `at`, or the `use` line there.
+fn unit_at(prog: &ast::Program, at: usize) -> Option<Unit> {
+    let around = |extent: &diag::Span| extent.start <= at && at < extent.end.max(extent.start + 1);
+    if let Some((_, span)) = prog.files.iter().flat_map(|file| &file.uses).find(|(_, span)| around(span)) {
+        return Some(Unit { key: span.start, extent: *span, used: true });
+    }
+    // A `const assert` has no place in the outline.
+    let asserts = prog.consts.iter().filter(|decl| decl.local.is_none() && !prog.extents.contains_key(&decl.name_span.start)).map(|decl| (decl.name_span.start, decl.name_span.to(decl.init.span)));
+    // A name after `:` in the head of a type: what the type says it is.
+    let said = prog.structs.iter().flat_map(|decl| &decl.interfaces).chain(prog.enums.iter().flat_map(|decl| &decl.interfaces)).map(|(_, span)| (span.start, *span));
+    let (key, extent) = prog.extents.iter().map(|(key, extent)| (*key, *extent)).chain(asserts).chain(said).filter(|(_, extent)| around(extent)).min_by_key(|(key, extent)| (extent.end - extent.start, *key))?;
+    Some(Unit { key, extent, used: false })
+}
+
+/// What a type that writes a method of this name says it is, which asks for that method: the
+/// language calls it by its name.
+fn asks_for(method: &str) -> Option<&'static str> {
+    Some(match method {
+        "format" => "Formattable",
+        "equals" => "Equatable",
+        "hash" => "Hashable",
+        "compare" => "Comparable",
+        "clone" => "Clonable",
+        "dispose" => "Disposable",
+        "close" => "Closable",
+        _ => return None,
+    })
+}
+
+/// Takes a unit out of the program, with the consts and statics of the blocks written in it. A
+/// method the language calls by its name goes with what its type says it is that asks for it, so
+/// that the type stays.
+fn leave_out(prog: &mut ast::Program, unit: Unit) {
+    if unit.used {
+        for file in prog.files.iter_mut() {
+            file.uses.retain(|(_, span)| *span != unit.extent);
+        }
+        return;
+    }
+    let key = unit.key;
+    let kept = |span: &diag::Span| span.start != key;
+    let outside = |span: &diag::Span| !(unit.extent.start <= span.start && span.start < unit.extent.end);
+    prog.funcs.retain(|func| kept(&func.name_span));
+    prog.structs.retain(|decl| kept(&decl.name_span));
+    let said = |methods: &[ast::Func]| methods.iter().find(|method| !kept(&method.name_span)).and_then(|method| asks_for(&method.name));
+    for decl in prog.structs.iter_mut() {
+        if let Some(interface) = said(&decl.methods) {
+            decl.interfaces.retain(|(name, _)| name != interface);
+        }
+        decl.interfaces.retain(|(_, span)| kept(span));
+        decl.methods.retain(|method| kept(&method.name_span));
+        // A gap of the layout is counted by the fields before it.
+        if let Some(at) = decl.fields.iter().position(|field| !kept(&field.span)) {
+            decl.fields.remove(at);
+            for gap in decl.layout.gaps.iter_mut().filter(|gap| gap.before > at) {
+                gap.before -= 1;
+            }
+        }
+    }
+    prog.enums.retain(|decl| kept(&decl.name_span));
+    for decl in prog.enums.iter_mut() {
+        if let Some(interface) = said(&decl.methods) {
+            decl.interfaces.retain(|(name, _)| name != interface);
+        }
+        decl.interfaces.retain(|(_, span)| kept(span));
+        decl.methods.retain(|method| kept(&method.name_span));
+        decl.variants.retain(|variant| kept(&variant.span));
+    }
+    prog.consts.retain(|decl| kept(&decl.name_span) && (decl.local.is_none() || outside(&decl.name_span)));
+    prog.statics.retain(|decl| kept(&decl.name_span) && (decl.local.is_none() || outside(&decl.name_span)));
+    prog.aliases.retain(|decl| kept(&decl.name_span));
+    prog.cvars.retain(|decl| kept(&decl.name_span));
 }
 
 /// Checks a program with its tests, as `check_sources` does, and gives the `use` lines that
