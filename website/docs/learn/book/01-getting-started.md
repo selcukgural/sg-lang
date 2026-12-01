@@ -277,9 +277,10 @@ error: there is no variable named `count`
 The first message is about `twice`: `*` does not multiply a number by a text. The second is about `main`, which
 names a variable that was never declared. `main` calls `twice` as it is declared, `int twice(int n)`, whatever
 is wrong inside it, so neither fault is there because of the other, and both can be mended in one go. Inside one
-function only the first fault is told, since what follows it may be wrong because of it. A fault in the way the
-program is written (a `}` that is missing) or in what it declares (a field of a type that does not exist) is
-told alone: nothing after it can be read with certainty.
+function only the first fault is told, since what follows it may be wrong because of it. A fault in what the
+program declares (a field of a type that does not exist) is told alone: nothing after it can be read with
+certainty. A fault in the way the program is written (a `}` that is missing) is told once for each function, and
+while there is one, only those: `sg` reads on from the next line that is written no further right.
 
 ## When a program panics
 

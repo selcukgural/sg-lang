@@ -43,9 +43,9 @@
 - **Of fuzzing for differences (1361-1368)**: the generator writes stages 1 and 2, and the borrows of stage 3
   (1593); moves of other values than lists, and tasks with channels, compared in any order (stage 4), are still
   to come. The reducer takes statements and blocks away, not parts of an expression.
-- **Of editor support (1369-1376)**: one error at a time where the mistake is in the syntax or in what is
-  declared, since the parser and the reading of the declarations stop at the first (the bodies tell one each,
-  2477); inside a body only its first mistake; a `lock` or an async function that waits, and a static that needs
+- **Of editor support (1369-1376)**: one error at a time where the mistake is in what is declared, since the
+  reading of the declarations stops at the first (the bodies tell one each, 2477, and the syntax one for each
+  declaration and method, 2519); inside a body, a declaration or a method only its first mistake; a `lock` or an async function that waits, and a static that needs
   itself, told only once every body is right; what is shown over the `write` of a `Formatter`, a constant of
   the language (`int.MaxValue`) and a member of a socket or of `Memory`, whose pages have no table of them; a
   rename while the program has a mistake, and of a name the index does not know of (a loop's label, a borrow

@@ -44,8 +44,12 @@ A file that has no path yet, one the editor calls `untitled:`, is not checked.
 
 The first error of each function, method and `test` block is shown, as `sg` tells them: what a body means
 depends on what is declared and on no other body, so none of them is there because of another. What follows an
-error in the same body is shown once that one is put right, and an error in the syntax or in what is declared
-is shown alone. An error in another file of the program is shown in that file, open in the editor or not.
+error in the same body is shown once that one is put right, and an error in what is declared is shown alone.
+A file whose syntax is wrong is read to its end: the first error of each declaration and of each method is shown,
+and while there is one, only those. A line that went wrong is passed over with the lines written further right
+than it, so what comes after is read as the next statement, member or declaration; a `(` or a `{` left open is
+closed by the next line written no further right than the line that opened it. An error in another file of the
+program is shown in that file, open in the editor or not.
 
 A hint whose code is certain is a fix: the editor offers it as a quick fix, and one click writes it. Those are a
 conversion, `(int)seats`; `.clone()` of a text that is only borrowed; `_ = ` before a value dropped on purpose;
@@ -91,8 +95,9 @@ is taken. An editor that asks for the edit of an action only once it is chosen (
 then; another gets each with the action, and no action whose rename cannot be made.
 
 These are answered from the last check, so they are there while a function has a mistake: each body is read as
-far as its first, and what stands before it is known. While the syntax or a declaration is wrong, the check
-tells of that and learns nothing more; a name is then answered from the last check that did, at the place it
+far as its first, and what stands before it is known. While the syntax is wrong, what could be read is checked
+for them, the line that went wrong left out. While a declaration is wrong, the check tells of that and learns
+nothing more; a name is then answered from the last check that did, at the place it
 has now, where its text and the letter on each side of it are as they were, and not answered where it touches
 what has changed. The places of a name are answered so too; a rename is not. There is no completion yet: such a
 request gets the error `-32601` and its name.
