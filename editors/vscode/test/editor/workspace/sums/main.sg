@@ -1,0 +1,28 @@
+struct Point : Copyable {
+    int x
+    int y
+}
+
+int sum(read List<int> xs) {
+    var total = 0
+    for x in xs {
+        total += x
+    }
+    return total
+}
+
+void main() {
+    var xs = List<int> { 3, 4 }
+    var corner = Point { x = 1, y = 2 }
+    var both = corner.x + corner.y
+    print(sum(read xs) + both + geometry.area(2, 3))
+}
+
+test "sums two" {
+    var xs = List<int> { 1, 2 }
+    assert(sum(read xs) == 3)
+}
+
+test "an area" {
+    assert(geometry.area(2, 5) == 10)
+}
