@@ -72,11 +72,11 @@ pub fn runs(index: &Index, file: usize) -> Vec<Lens> {
     if let Some(main) = main {
         lenses.push(Lens { name: main.name_span, action: Action::Run });
     }
-    for (number, (name, span)) in known.tests.iter().enumerate() {
+    for (number, test) in known.tests.iter().enumerate() {
         if number == 0 {
-            lenses.push(Lens { name: *span, action: Action::Test(None) });
+            lenses.push(Lens { name: test.name_span, action: Action::Test(None) });
         }
-        lenses.push(Lens { name: *span, action: Action::Test(Some(name.clone())) });
+        lenses.push(Lens { name: test.name_span, action: Action::Test(Some(test.name.clone())) });
     }
     lenses
 }

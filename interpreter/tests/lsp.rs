@@ -2235,3 +2235,152 @@ fn shows_lenses_to_run_and_to_count_the_places_of_names() {
     assert!(before.iter().all(|message| message.get("id") != &asked), "{before:?}");
     assert_eq!(client.finish(), 0);
 }
+
+/// A program whose functions call each other in every way the call hierarchy shows: a static's
+/// value, a method, a `Func`, a function of C, a module, the language's own module and a test;
+/// with types that say interfaces of the language, one of them in the module.
+const CALLS: &str = "use stock\n\nextern {\n    int abs(int x)\n}\n\nstatic int Base = seed()\n\nint seed() {\n    return 3\n}\n\nstruct Point : Equatable, Formattable {\n    int x\n\n    int twice(read this) {\n        return double(this.x)\n    }\n\n    void format(read this, ref Formatter f) {\n        f.write($\"{double(this.x)}\")\n    }\n}\n\nenum Shade : Equatable {\n    Light\n    Dark\n}\n\nint double(int x) {\n    return x * 2\n}\n\nint apply(Func<int, int> f, int x) {\n    return f(x)\n}\n\nvoid main() {\n    var point = Point { x = Base }\n    print(point.twice() + apply(double, 4) + half(2))\n    print(Path.join(\"a\", \"b\"))\n    print(point.equals(read Point { x = 1 }) || Shade.Light == Shade.Dark)\n    unsafe {\n        print(abs(-2))\n    }\n}\n\ntest \"twice\" {\n    assert(Point { x = 2 }.twice() == double(2))\n}\n";
+
+/// The module of `CALLS`.
+const STOCK: &str = "public struct Box : Equatable {\n    int size\n}\n\npublic int half(int x) {\n    return x / 2\n}\n";
+
+/// The folder of `CALLS`, with its module: the URIs of the two files.
+fn calls_folder(name: &str) -> (String, String) {
+    let dir = folder(name);
+    std::fs::create_dir_all(dir.join("stock")).unwrap();
+    std::fs::write(dir.join("main.sg"), CALLS).unwrap();
+    std::fs::write(dir.join("stock/stock.sg"), STOCK).unwrap();
+    (sg::lsp::path_to_uri(&dir.join("main.sg")), sg::lsp::path_to_uri(&dir.join("stock/stock.sg")))
+}
+
+/// The item of the hierarchy at the `nth` time `word` is written, or `null`.
+fn call_item(client: &mut Client, uri: &str, text: &str, word: &str, nth: usize) -> Json {
+    match client.asked_at("textDocument/prepareCallHierarchy", uri, place(text, word, nth, 0)) {
+        Json::Arr(items) if items.len() == 1 => items[0].clone(),
+        found => found,
+    }
+}
+
+/// An item of the hierarchy, as `name file line-of-its-name:last-line-of-it`.
+fn item_shown(item: &Json) -> String {
+    let file = item.get("uri").as_str().unwrap().rsplit('/').next().unwrap();
+    format!("{} {file} {}:{}", item.get("name").as_str().unwrap(), item.get("selectionRange").get("start").get("line").as_u64().unwrap(), item.get("range").get("end").get("line").as_u64().unwrap())
+}
+
+/// The calls into an item or out of it, as `name file line:last-line [line:column ...]`, the
+/// places in the file of the caller.
+fn calls_of(client: &mut Client, method: &str, item: &Json) -> Vec<String> {
+    let reply = client.request(method, Json::obj(vec![("item", item.clone())]));
+    assert!(reply.get("error").is_null(), "{method}: {reply:?}");
+    let Json::Arr(calls) = reply.get("result") else { panic!("{method}: {reply:?}") };
+    let key = if method == "callHierarchy/incomingCalls" { "from" } else { "to" };
+    calls.iter().map(|call| {
+        let Json::Arr(ranges) = call.get("fromRanges") else { panic!("{call:?}") };
+        let places: Vec<String> = ranges.iter().map(|range| format!("{}:{}", range.get("start").get("line").as_u64().unwrap(), range.get("start").get("character").as_u64().unwrap())).collect();
+        format!("{} [{}]", item_shown(call.get(key)), places.join(" "))
+    }).collect()
+}
+
+#[test]
+fn shows_the_calls_into_a_function_and_out_of_it() {
+    let (uri, stock_uri) = calls_folder("shows_the_calls_into_a_function_and_out_of_it");
+    let mut client = Client::start();
+    assert_eq!(client.capabilities.get("callHierarchyProvider"), &Json::Bool(true));
+    client.open(&uri, CALLS);
+    let told = client.diagnostics(&uri);
+    assert!(told.is_empty(), "{told:?}");
+    let into = |client: &mut Client, item: &Json| calls_of(client, "callHierarchy/incomingCalls", item);
+    let out_of = |client: &mut Client, item: &Json| calls_of(client, "callHierarchy/outgoingCalls", item);
+    // From its declaration and from a place it is taken as a `Func`: one item. It is called by
+    // two methods, `main` and a test, each shown with the places it calls it from.
+    let double = call_item(&mut client, &uri, CALLS, "double", 0);
+    assert_eq!(item_shown(&double), "double main.sg 29:31");
+    assert_eq!(double.get("kind").as_u64(), Some(12));
+    assert_eq!(double.get("detail").as_str(), Some("int double(int x)"));
+    assert_eq!(call_item(&mut client, &uri, CALLS, "double", 4), double);
+    let callers = ["Point.twice main.sg 15:17 [16:15]", "Point.format main.sg 19:21 [20:19]", "main main.sg 37:45 [39:32]", "test \"twice\" main.sg 47:49 [48:38]"];
+    assert_eq!(into(&mut client, &double), callers);
+    // What a function calls, in the order of the first calls: of the program, a `Func` taken,
+    // of a module, of the language's own module (in its file written for the editor) and of C;
+    // `print` and `write`, which no file declares, are left out.
+    let main = call_item(&mut client, &uri, CALLS, "main", 0);
+    assert_eq!(out_of(&mut client, &main), ["Point.twice main.sg 15:17 [39:16]", "apply main.sg 33:35 [39:26]", "double main.sg 29:31 [39:32]", "half stock.sg 4:6 [39:45]", "Path.join path.sg 14:32 [40:15]", "abs main.sg 3:3 [43:14]"]);
+    assert!(into(&mut client, &main).is_empty());
+    // A method, shown with its type; a test, as it is shown among the callers.
+    let twice = call_item(&mut client, &uri, CALLS, "twice", 1);
+    assert_eq!((item_shown(&twice), twice.get("kind").as_u64()), ("Point.twice main.sg 15:17".to_string(), Some(6)));
+    assert_eq!(into(&mut client, &twice), ["main main.sg 37:45 [39:16]", "test \"twice\" main.sg 47:49 [48:27]"]);
+    let reply = client.request("callHierarchy/incomingCalls", Json::obj(vec![("item", double.clone())]));
+    let Json::Arr(calls) = reply.get("result") else { panic!("{reply:?}") };
+    let test = calls[3].get("from").clone();
+    assert_eq!(out_of(&mut client, &test), ["Point.twice main.sg 15:17 [48:27]", "double main.sg 29:31 [48:38]"]);
+    assert!(into(&mut client, &test).is_empty());
+    // A call outside every body: under the declaration it is in. A function of C.
+    let seed = call_item(&mut client, &uri, CALLS, "seed", 0);
+    assert_eq!(into(&mut client, &seed), ["Base main.sg 6:6 [6:18]"]);
+    let abs = call_item(&mut client, &uri, CALLS, "abs", 1);
+    assert_eq!((item_shown(&abs), into(&mut client, &abs)), ("abs main.sg 3:3".to_string(), vec!["main main.sg 37:45 [43:14]".to_string()]));
+    // A file of a module, which is not open.
+    let half = call_item(&mut client, &stock_uri, STOCK, "half", 0);
+    assert_eq!(into(&mut client, &half), ["main main.sg 37:45 [39:45]"]);
+    // A variable, a type, a function of the language: nothing.
+    for (word, nth) in [("point", 0), ("Point", 1), ("print", 0), ("x", 0)] {
+        assert_eq!(call_item(&mut client, &uri, CALLS, word, nth), Json::Null, "{word}");
+    }
+    // Two lines written above everything, one with a mistake: each item and place is where it
+    // is now, two lines down.
+    let moved = format!("int broken(\n\n{CALLS}");
+    assert!(!client.diagnostics_after(&uri, &moved).is_empty());
+    let double = call_item(&mut client, &uri, &moved, "double", 0);
+    assert_eq!(item_shown(&double), "double main.sg 31:33");
+    let down = ["Point.twice main.sg 17:19 [18:15]", "Point.format main.sg 21:23 [22:19]", "main main.sg 39:47 [41:32]", "test \"twice\" main.sg 49:51 [50:38]"];
+    assert_eq!(into(&mut client, &double), down);
+    // An item of a file no check has read has no calls.
+    let mut lost = double.clone();
+    if let Json::Obj(members) = &mut lost {
+        for (key, value) in members.iter_mut() {
+            if key == "uri" {
+                *value = Json::str(uri.replace("main.sg", "none.sg"));
+            }
+        }
+    }
+    let reply = client.request("callHierarchy/incomingCalls", Json::obj(vec![("item", lost)]));
+    assert_eq!(reply.get("result"), &Json::Null);
+    assert_eq!(client.finish(), 0);
+}
+
+#[test]
+fn goes_to_the_types_that_say_an_interface_and_their_methods() {
+    let (uri, stock_uri) = calls_folder("goes_to_the_types_that_say_an_interface");
+    let mut client = Client::start();
+    assert_eq!(client.capabilities.get("implementationProvider"), &Json::Bool(true));
+    client.open(&uri, CALLS);
+    let told = client.diagnostics(&uri);
+    assert!(told.is_empty(), "{told:?}");
+    let goes_in = |client: &mut Client, (uri, text): (&str, &str), word: &str, nth: usize, inside: usize| -> Vec<String> {
+        let found = client.asked_at("textDocument/implementation", uri, place(text, word, nth, inside));
+        let Json::Arr(places) = found else { panic!("{word}: {found:?}") };
+        places.iter().map(|place| {
+            let file = place.get("uri").as_str().unwrap().rsplit('/').next().unwrap().to_string();
+            let start = place.get("range").get("start");
+            format!("{file} {}:{}", start.get("line").as_u64().unwrap(), start.get("character").as_u64().unwrap())
+        }).collect()
+    };
+    let goes = |client: &mut Client, word: &str, nth: usize, inside: usize| goes_in(client, (&uri, CALLS), word, nth, inside);
+    // From an interface after `:`: the types of the program and its module that say it, from
+    // any letter of its name.
+    let equatable = ["main.sg 12:7", "main.sg 24:5", "stock.sg 0:14"];
+    assert_eq!(goes(&mut client, "Equatable", 0, 0), equatable);
+    assert_eq!(goes(&mut client, "Equatable", 1, 9), equatable);
+    assert_eq!(goes(&mut client, "Formattable", 0, 3), ["main.sg 12:7"]);
+    assert_eq!(goes_in(&mut client, (&stock_uri, STOCK), "Equatable", 0, 0), equatable);
+    // From a method an interface asks for: the method a type writes; for one the language makes,
+    // the type.
+    assert_eq!(goes(&mut client, "format", 0, 0), ["main.sg 19:9"]);
+    assert_eq!(goes(&mut client, "equals", 0, 0), equatable);
+    // From anything else, nothing.
+    for (word, nth) in [("double", 0), ("twice", 1), ("Point", 0), ("point", 1), ("x", 0)] {
+        assert!(goes(&mut client, word, nth, 0).is_empty(), "{word}");
+    }
+    assert_eq!(client.finish(), 0);
+}
