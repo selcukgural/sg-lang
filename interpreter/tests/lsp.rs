@@ -2139,7 +2139,8 @@ impl Client {
 fn lenses(client: &mut Client, uri: &str, root: &Path) -> (Vec<String>, Vec<Json>) {
     let (reply, before) = client.request_seeing("textDocument/codeLens", Json::obj(vec![("textDocument", Json::obj(vec![("uri", Json::str(uri))]))]));
     assert!(reply.get("error").is_null(), "{reply:?}");
-    let root = root.to_string_lossy().into_owned();
+    // The path as an editor has it, without the `\\?\` that `canonicalize` puts before it on Windows.
+    let root = sg::lsp::without_verbatim(root).to_string_lossy().into_owned();
     let shown = reply.get("result").as_array().iter().map(|lens| {
         let (range, command) = (lens.get("range"), lens.get("command"));
         assert_eq!(range.get("start").get("line"), range.get("end").get("line"));
