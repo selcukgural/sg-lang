@@ -1,0 +1,5 @@
+// `eq_ignore_case` is Rust's name; a `string` has `equalsIgnoreCase`.
+void main() {
+    string a = "Hello"
+    print(a.eq_ignore_case("hello"))
+}

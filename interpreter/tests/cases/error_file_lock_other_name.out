@@ -1,0 +1,5 @@
+error: `StreamReader` has no method `flock`
+  --> error_file_lock_other_name.sg:3:16
+ 3 |     try reader.flock()
+   |                ^^^^^
+  hint: `lock`

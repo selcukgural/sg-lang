@@ -1,0 +1,8 @@
+// Binding does not wait, so there is no `bindAsync`.
+async Result<void, IoError> serve() {
+    var listener = try UnixListener.bindAsync("/tmp/app.sock")
+    return Ok()
+}
+
+void main() {
+}

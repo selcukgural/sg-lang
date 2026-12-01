@@ -96,12 +96,13 @@ pub fn check(body: &Block, seen: &Seen, disposes: &dyn Fn(&Ty) -> bool, src: &st
         }
         return Err(match kind {
             Some(Kind::Let(_)) | None => diag.hint("take the line away; to run what it is given and drop the value on purpose, write `_ = ...`"),
-            Some(Kind::Loop(over)) => diag.hint(format!("when the loop needs no name: `for _ in {}`", &src[over.start..over.end])),
+            // The name becomes `_` (choice 2526).
+            Some(Kind::Loop(over)) => diag.hint(format!("when the loop needs no name: `for _ in {}`", &src[over.start..over.end])).fix(*span, "_"),
             Some(Kind::Pattern(Some(variant))) => {
                 let written = format!("{}_{}", &src[variant.start..span.start], &src[span.end..variant.end]);
-                diag.hint(format!("write `_` in its place: `{written}`"))
+                diag.hint(format!("write `_` in its place: `{written}`")).fix(*span, "_")
             }
-            Some(Kind::Pattern(None)) => diag.hint("write `_` in its place"),
+            Some(Kind::Pattern(None)) => diag.hint("write `_` in its place").fix(*span, "_"),
             Some(Kind::Block) => diag.note("the block is lent the value under this name and does nothing with it"),
         });
     }

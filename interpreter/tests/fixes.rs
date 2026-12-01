@@ -93,6 +93,6 @@ fn each_edit_takes_its_mistake_away() {
     });
     let (mistakes, fixes, guesses) = counts.into_inner().unwrap();
     println!("{} programs, {mistakes} mistakes: {fixes} with a fix, {guesses} with a guess", programs.len());
-    assert!(guesses >= 22 && fixes >= 62, "{guesses} guesses, {fixes} fixes");
+    assert!(guesses >= 22 && fixes >= 170, "{guesses} guesses, {fixes} fixes");
     assert!(wrong.is_empty(), "{} edits:\n{}", wrong.len(), wrong.join("\n"));
 }

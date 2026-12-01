@@ -1,0 +1,6 @@
+// A `Duration` is multiplied with `times`.
+void main() {
+    var step = Duration.fromSeconds(2)
+    var total = step * 3
+    print(total)
+}

@@ -525,7 +525,7 @@ fn conversion(from: &Ty, name: &str, span: Span) -> Res<IntTy> {
     };
     let spelled = to.title();
     if rest != spelled {
-        return Err(no_method().hint(format!("`{kind}{spelled}`")));
+        return Err(no_method().hint_fix(span, format!("{kind}{spelled}")));
     }
     match from {
         Ty::Float(_) if wrapping => Err(no_method().note(format!(
@@ -682,20 +682,27 @@ const UNICODE_PACKAGE: &str = "the normal forms are in the official package `uni
 /// What a `StringBuilder` of C# is here.
 const STRING_BUILDER: &str = "a `string` is built where it is: `var text = \"\"`, then `text.write(...)`";
 
+/// `diag` is said of the name of the method: a hint that names one method writes it there
+/// (choice 2526).
 fn text_method_hint(diag: Diag, target: &Ty, name: &str) -> Diag {
     let text = *target == Ty::Str;
     let lower = name.to_lowercase();
+    let at = diag.span;
+    let named = |diag: Diag, method: &str| diag.hint(format!("`{method}()`")).fix(at, method.to_string());
     match lower.as_str() {
         "touppercase" | "tolowercase" | "to_uppercase" | "to_lowercase" | "toupperinvariant" | "tolowerinvariant" => {
-            return diag.hint(format!("`{}()`", if lower.contains("upper") { "toUpper" } else { "toLower" }));
+            return named(diag, if lower.contains("upper") { "toUpper" } else { "toLower" });
         }
         "isdigit" | "isasciidigit" | "is_digit" | "is_numeric" | "isnumber" if !text => {
-            return diag.hint("`isAsciiDigit()`: the digits `parse` reads").note("`isNumeric()` says yes to the digits of every script, and to `'½'` and `'²'`, which `parse` does not read");
+            return diag
+                .hint("`isAsciiDigit()`: the digits `parse` reads")
+                .fix(at, "isAsciiDigit")
+                .note("`isNumeric()` says yes to the digits of every script, and to `'½'` and `'²'`, which `parse` does not read");
         }
-        "isalphabetic" | "is_alphabetic" if !text => return diag.hint("`isLetter()`"),
-        "isletterordigit" | "is_alphanumeric" if !text => return diag.hint("`isAlphanumeric()`"),
-        "isuppercase" | "is_uppercase" if !text => return diag.hint("`isUpper()`"),
-        "islowercase" | "is_lowercase" if !text => return diag.hint("`isLower()`"),
+        "isalphabetic" | "is_alphabetic" if !text => return named(diag, "isLetter"),
+        "isletterordigit" | "is_alphanumeric" if !text => return named(diag, "isAlphanumeric"),
+        "isuppercase" | "is_uppercase" if !text => return named(diag, "isUpper"),
+        "islowercase" | "is_lowercase" if !text => return named(diag, "isLower"),
         "casefold" | "tocasefold" | "fold" | "folded" | "tofoldcase" if text => return diag.hint("`foldCase()`: the text as it is compared without case"),
         // The normal forms are the official package `unicode`'s (choice 2293).
         "normalize" | "nfc" | "nfd" | "nfkc" | "nfkd" | "tonfc" | "tonfd" | "tonfkc" | "tonfkd" | "normalise" | "normalized" if text => {
@@ -710,7 +717,7 @@ fn text_method_hint(diag: Diag, target: &Ty, name: &str) -> Diag {
         }
         "totitle" | "totitlecase" | "capitalize" => return diag.note("the title case is not here yet"),
         "substring" | "substr" | "slice" if text => return diag.hint("a range of the text: `text[a..b]`, `text[a..]`"),
-        "equals_ignore_case" | "equalsignorecaseinvariant" | "eq_ignore_case" if text => return diag.hint("`equalsIgnoreCase`"),
+        "equals_ignore_case" | "equalsignorecaseinvariant" | "eq_ignore_case" if text => return diag.hint_fix(at, "equalsIgnoreCase"),
         "charat" | "at" if text => return diag.hint("the characters, one after the other: `for c in text.chars()`; one byte: `text[i]`"),
         "replacefirst" | "replacen" | "replace_all" | "replaceall" if text => {
             return diag.hint("`replaceAll(old, new)` gives a new text with every `old` replaced").note("replacing only the first ones is not here yet")
@@ -3427,7 +3434,9 @@ fn resolve_type(ty: &TypeExpr, names: &Names, allow_void: bool) -> Res<Ty> {
                 raw -= 1;
             }
         }
-        resolved = atomic_of(resolved, ty.span)?;
+        // The whole type is `atomic` and its name when nothing else is written (choice 2526).
+        let alone = ty.mode.is_none() && ty.holder.is_none() && ty.raw == 0 && ty.suffixes.is_empty() && ty.args.is_empty();
+        resolved = atomic_of(resolved, ty.span, alone)?;
     }
     // `vector byte[16]`: the first count makes the vector, and no other count follows (2413).
     let mut suffixes = &ty.suffixes[..];
@@ -3453,8 +3462,12 @@ fn resolve_type(ty: &TypeExpr, names: &Names, allow_void: bool) -> Res<Ty> {
     for suffix in suffixes {
         if *suffix == Suffix::Nullable {
             if raw > 0 {
-                return Err(Diag::error(ty.span, "a raw pointer can be `null` already, so it is not written with `?`")
-                    .hint(format!("write `{}{resolved}`, and compare it with `null` using `==` or `!=`", "raw ".repeat(raw as usize))));
+                let written = format!("{}{resolved}", "raw ".repeat(raw as usize));
+                let diag = Diag::error(ty.span, "a raw pointer can be `null` already, so it is not written with `?`")
+                    .hint(format!("write `{written}`, and compare it with `null` using `==` or `!=`"));
+                // The edit is the whole type, written so only when nothing else is (choice 2526).
+                let alone = ty.mode.is_none() && ty.holder.is_none() && ty.atomic.is_none() && std::ptr::eq(suffix, suffixes.last().expect("in the list"));
+                return Err(if alone { diag.fix(ty.span, written) } else { diag });
             }
             if let Some(word) = holder.take() {
                 resolved = held(word, resolved, ty, names)?;
@@ -3487,8 +3500,9 @@ fn resolve_type(ty: &TypeExpr, names: &Names, allow_void: bool) -> Res<Ty> {
                 // `MaybeInt?` with `alias MaybeInt = int?`: nobody wrote `??`.
                 let alias = names.full(&ty.name, ty.span)?.is_some_and(|full| names.kinds.get(&full) == Some(&TypeKind::Alias));
                 if alias {
-                    return Err(Diag::error(ty.span, format!("`{}` is `{resolved}` already, and a value is either there or `null`", ty.name))
-                        .hint(format!("`{}`", ty.name)));
+                    let diag = Diag::error(ty.span, format!("`{}` is `{resolved}` already, and a value is either there or `null`", ty.name));
+                    let alone = ty.mode.is_none() && ty.holder.is_none() && ty.atomic.is_none() && ty.raw == 0 && suffixes.len() == 1;
+                    return Err(if alone { diag.hint_fix(ty.span, ty.name.clone()) } else { diag.hint(format!("`{}`", ty.name)) });
                 }
                 return Err(Diag::error(ty.span, "`??` is not a type: a value is either there or `null`"));
             }
@@ -3533,8 +3547,8 @@ fn resolve_type(ty: &TypeExpr, names: &Names, allow_void: bool) -> Res<Ty> {
     };
     // A group is lent to a function that adds tasks to it, with `read` (1716).
     if resolved == Ty::Group && ty.mode == Some(Mode::Ref) {
-        return Err(Diag::error(ty.span, "a `TaskGroup` is lent with `read`: `add` works through it, and only its owner waits for it")
-            .hint("`read TaskGroup`"));
+        let diag = Diag::error(ty.span, "a `TaskGroup` is lent with `read`: `add` works through it, and only its owner waits for it");
+        return Err(if ty.suffixes.is_empty() { diag.hint_fix(ty.span, "read TaskGroup") } else { diag.hint("`read TaskGroup`") });
     }
     if nested || (ty.mode.is_some() && keeps_tasks(&resolved) && resolved != Ty::Group) {
         return Err(task_kept(ty.span));
@@ -3802,10 +3816,14 @@ fn call_in_const(name_span: Span) -> Diag {
 /// What a const is made of.
 const CONST_MADE_OF: &str = "a const is made of numbers, texts, other consts, operators and casts, and arrays, structs and enums of them";
 
-fn atomic_of(inner: Ty, span: Span) -> Res<Ty> {
+/// `the_type` is whether `span` is a type written as `atomic` and a name, and nothing else.
+fn atomic_of(inner: Ty, span: Span, the_type: bool) -> Res<Ty> {
     match inner {
-        Ty::Int(int) if int.is_c() => Err(Diag::error(span, format!("an atomic value is changed with arithmetic, and C's `{}` has none", c_spelling(int)))
-            .hint(format!("`atomic {}`", c_partner(int).name()))),
+        Ty::Int(int) if int.is_c() => {
+            let diag = Diag::error(span, format!("an atomic value is changed with arithmetic, and C's `{}` has none", c_spelling(int)));
+            let written = format!("atomic {}", c_partner(int).name());
+            Err(if the_type { diag.hint_fix(span, written) } else { diag.hint(format!("`{written}`")) })
+        }
         Ty::Int(_) | Ty::Bool | Ty::Float(_) | Ty::Raw(_) => Ok(Ty::Atomic(Box::new(inner))),
         Ty::Atomic(_) => Err(Diag::error(span, "`atomic` is written once")),
         other => Err(Diag::error(span, format!("an atomic value is an integer, a `bool`, a `float`, a `double` or a raw pointer, and this is `{other}`"))
@@ -3898,8 +3916,11 @@ fn held(holder: Holder, inner: Ty, ty: &TypeExpr, names: &Names) -> Res<Ty> {
     let refuse = |what: String| Err(Diag::error(ty.span, format!("`{word}` cannot hold {what}")));
     match &inner {
         Ty::Ptr(behind) => {
-            return Err(Diag::error(ty.span, format!("`{word}` cannot hold a `{inner}`: a `{word}` value is on the heap already"))
-                .hint(format!("`{word} {behind}`")));
+            let diag = Diag::error(ty.span, format!("`{word}` cannot hold a `{inner}`: a `{word}` value is on the heap already"));
+            let written = format!("{word} {behind}");
+            // The whole type when nothing else is written around it (choice 2526).
+            let alone = ty.mode.is_none() && !checked && !ty.locked && ty.atomic.is_none() && ty.raw == 0 && ty.suffixes.len() == 1;
+            return Err(if alone { diag.hint_fix(ty.span, written) } else { diag.hint(format!("`{written}`")) });
         }
         Ty::Nullable(behind) => {
             return Err(Diag::error(ty.span, format!("`{word}` cannot hold a `{inner}`: the `?` goes on the outside"))
@@ -4898,29 +4919,33 @@ fn unnamed_owner(expr: &Expr) -> bool {
 /// The hint for a number where a `bool` goes (`text` is how it is written): `0` and `1` are
 /// `false` and `true`, any other number is compared with 0, `n != 0`, or under a `!`
 /// (`negated`) `n == 0`.
-fn number_as_bool(expr: &Expr, text: &str, negated: bool) -> String {
+/// Gives the hint and the code it names.
+fn number_as_bool(expr: &Expr, text: &str, negated: bool) -> (String, String) {
     if let ExprKind::Int(value @ (0 | 1), _) = expr.kind {
         let meant = (value == 1) != negated;
-        return format!("a `bool` is `true` or `false`: write `{meant}`");
+        return (format!("a `bool` is `true` or `false`: write `{meant}`"), meant.to_string());
     }
     let text = match expr.kind {
         ExprKind::Coalesce { .. } | ExprKind::Cond { .. } => format!("({text})"),
         _ => text.to_string(),
     };
     let op = if negated { "==" } else { "!=" };
-    format!("a number is not a condition; compare it: `{text} {op} 0`")
+    (format!("a number is not a condition; compare it: `{text} {op} 0`"), format!("{text} {op} 0"))
 }
 
 /// The hint for a `T?` where a `bool` goes (`text` is how it is written): it is tested for
 /// `null`, `s is not null`, or under a `!` (`negated`) `s is null`.
-fn nullable_as_bool(ty: &Ty, expr: &Expr, text: &str, negated: bool) -> String {
+/// Gives the hint and the code it names.
+fn nullable_as_bool(ty: &Ty, expr: &Expr, text: &str, negated: bool) -> (String, String) {
     // A `bool?` is compared with `true`, which a missing value is not (choice 2131).
     if matches!(ty.strip_borrow(), Ty::Nullable(inner) if *inner.strip_borrow() == Ty::Bool) {
         let op = if negated { "!=" } else { "==" };
-        return format!("a `bool?` may be missing; compare it: `{} {op} true`", as_operand(expr, text));
+        let written = format!("{} {op} true", as_operand(expr, text));
+        return (format!("a `bool?` may be missing; compare it: `{written}`"), written);
     }
     let test = if negated { "is null" } else { "is not null" };
-    format!("a value that may be missing is not a condition; test it: `{} {test}`", as_operand(expr, text))
+    let written = format!("{} {test}", as_operand(expr, text));
+    (format!("a value that may be missing is not a condition; test it: `{written}`"), written)
 }
 
 /// How an expression is written as one operand in a hint, say after `!` or before `.`: in
@@ -6175,19 +6200,21 @@ impl<'a> Checker<'a> {
                 other if is_var && as_recv && (other.is_number() || matches!(other, Ty::Str | Ty::Char | Ty::Bool)) => *name = other.to_string(),
                 Ty::Shared(behind, _) => {
                     let written = short_name(name).to_string();
-                    return Err(Diag::error(span, format!("`{written}` is `shared {behind}`, which is made with `new`"))
-                        .hint(format!("`new {}`", self.src[span.start..span.end].trim())));
+                    let diag = Diag::error(span, format!("`{written}` is `shared {behind}`, which is made with `new`"));
+                    let built = format!("new {}", self.src[span.start..span.end].trim());
+                    return Err(if is_var { diag.hint(format!("`{built}`")) } else { diag.hint_fix(span, built) });
                 }
                 other @ (Ty::List(_) | Ty::Map(..) | Ty::Set(_)) => {
-                    return Err(Diag::error(span, format!("`{}` is `{other}`; a collection is built by the name of its type", short_name(name)))
-                        .hint(format!("`{other}()`")));
+                    let diag = Diag::error(span, format!("`{}` is `{other}`; a collection is built by the name of its type", short_name(name)));
+                    let empty = !is_var && after_name(&self.src[span.start..span.end]).trim() == "()";
+                    return Err(if empty { diag.hint_fix(span, format!("{other}()")) } else { diag.hint(format!("`{other}()`")) });
                 }
                 other => {
                     let diag = Diag::error(span, format!("`{}` is `{other}`, which is not built this way", short_name(name)));
                     let rest = after_name(&self.src[span.start..span.end]);
                     return Err(match (&other, is_var) {
-                        (Ty::Ptr(inner), false) => diag.hint(format!("`new {inner}{rest}`")),
-                        (Ty::Array(..), false) => diag.hint(format!("`{other}{rest}`")),
+                        (Ty::Ptr(inner), false) => diag.hint_fix(span, format!("new {inner}{rest}")),
+                        (Ty::Array(..), false) => diag.hint_fix(span, format!("{other}{rest}")),
                         _ => diag,
                     });
                 }
@@ -6287,7 +6314,16 @@ impl<'a> Checker<'a> {
         Err(match ty.strip_borrow() {
             Ty::Result(..) => Diag::error(subject.span, format!("`?.` goes past a `null`, and `{text}` is a `{ty}`, which holds a value or an error"))
                 .hint(format!("`(try {text})` passes the error on, and `({text} ?? fallback)` puts a value in its place")),
-            _ => Diag::error(subject.span, format!("`{text}` is a `{ty}`, which is never `null`")).hint("write `.` instead of `?.`"),
+            _ => {
+                let diag = Diag::error(subject.span, format!("`{text}` is a `{ty}`, which is never `null`")).hint("write `.` instead of `?.`");
+                // The `?.` right after the subject becomes `.` (choice 2526).
+                let after = &self.src[subject.span.end..];
+                let at = subject.span.end + (after.len() - after.trim_start().len());
+                match self.src[at..].starts_with("?.") {
+                    true => diag.fix(Span { start: at, end: at + 2 }, "."),
+                    false => diag,
+                }
+            }
         })
     }
 
@@ -6432,7 +6468,8 @@ impl<'a> Checker<'a> {
                         _ => "shared",
                     };
                     Err(match rest.strip_prefix('(').and_then(|rest| rest.strip_suffix(')')) {
-                        Some(value) if matches!(inner.kind, ExprKind::Call { .. }) && !value.trim().is_empty() => diag.hint(format!("`new {words} {}`", value.trim())),
+                        // `new` is written before the span already: the edit writes the rest.
+                        Some(value) if matches!(inner.kind, ExprKind::Call { .. }) && !value.trim().is_empty() => diag.hint(format!("`new {words} {}`", value.trim())).fix(span, format!("{words} {}", value.trim())),
                         _ => diag,
                     })
                 }
@@ -9435,6 +9472,14 @@ impl<'a> Checker<'a> {
                 None => diag,
             })
         };
+        // The hint and, when the code it names is written in the place of this expression, that
+        // edit (choice 2526).
+        let fixed = |hint: String, written: String| mismatch(Some(hint)).map_err(|diag| diag.fix(expr.span, written));
+        // `read` or another word in front of what is written, when that needs no parentheses.
+        let lend = |word: &str| match is_simple(expr) {
+            true => fixed(format!("lend it with `{word}`: `{word} {text}`"), format!("{word} {text}")),
+            false => mismatch(Some(format!("lend it with `{word}`: `{word} {text}`"))),
+        };
         match (&found, expected) {
             // An atomic value is read and written by its methods, each one step.
             (Ty::Atomic(_), _) if !matches!(expected.strip_borrow(), Ty::Atomic(_)) => mismatch(Some(format!("read it: `{text}.load()`"))),
@@ -9481,7 +9526,8 @@ impl<'a> Checker<'a> {
             ))),
             (Ty::Float(_), Ty::Float(to)) => mismatch(Some(format!("convert with `({})`, which rounds", to.name()))),
             (Ty::Float(_), Ty::Int(to)) => {
-                mismatch(Some(format!("convert with `{}`; it drops the fraction, and a value that does not fit panics, or becomes the nearest `{}` in a release build", cast_of(to.name(), expr, text), to.name())))
+                let cast = cast_of(to.name(), expr, text);
+                fixed(format!("convert with `{cast}`; it drops the fraction, and a value that does not fit panics, or becomes the nearest `{}` in a release build", to.name()), cast)
             }
             // A `char` is not a number, and a number is not a `char`.
             (Ty::Char, Ty::Int(to)) => mismatch(Some(format!("the code of the character: `({}){text}`", to.name()))),
@@ -9526,7 +9572,10 @@ impl<'a> Checker<'a> {
                 mismatch(Some(format!("a character is written in single quotes: `'{written}'`")))
             }
             // The habit from C: `if flags & 2 {`.
-            (Ty::Int(_) | Ty::Float(_), Ty::Bool) => mismatch(Some(number_as_bool(expr, text, false))),
+            (Ty::Int(_) | Ty::Float(_), Ty::Bool) => {
+                let (hint, written) = number_as_bool(expr, text, false);
+                fixed(hint, written)
+            }
             (Ty::Null, _) if matches!(expected.strip_borrow(), Ty::Nullable(_) | Ty::Raw(_) | Ty::CFunc(..)) => Ok(()),
             (Ty::Null, _) => Err(Diag::error(expr.span, format!("`{expected}` cannot be `null`"))
                 .hint(format!("a value that may be missing has the type `{expected}?`"))),
@@ -9544,10 +9593,7 @@ impl<'a> Checker<'a> {
                 expr.ty = expected.clone();
                 Ok(())
             }
-            (Ty::List(_) | Ty::Array(..), Ty::Read(to) | Ty::Ref(to)) if as_slice(&found, to) => {
-                let word = if matches!(expected, Ty::Ref(_)) { "ref" } else { "read" };
-                mismatch(Some(format!("lend it with `{word}`: `{word} {text}`")))
-            }
+            (Ty::List(_) | Ty::Array(..), Ty::Read(to) | Ty::Ref(to)) if as_slice(&found, to) => lend(if matches!(expected, Ty::Ref(_)) { "ref" } else { "read" }),
             (Ty::Str, Ty::Read(to)) if **to == Ty::Slice(Box::new(Ty::Int(IntTy::Byte))) => {
                 mismatch(Some(format!("the bytes of a text: `{text}.asBytes()`")))
             }
@@ -9578,11 +9624,12 @@ impl<'a> Checker<'a> {
                     // One more look or one more owner, not a copy (`weak` and `shared` have no
                     // `clone` of their own to call through `?.`).
                     let copy = match expected {
-                        Ty::Nullable(held) if matches!(**held, Ty::Weak(..)) => format!("`weak {text}`"),
-                        Ty::Nullable(held) if matches!(**held, Ty::Shared(..)) => format!("`share {text}`"),
-                        _ => format!("`{text}?.clone()`"),
+                        Ty::Nullable(held) if matches!(**held, Ty::Weak(..)) => format!("weak {text}"),
+                        Ty::Nullable(held) if matches!(**held, Ty::Shared(..)) => format!("share {text}"),
+                        _ => format!("{text}?.clone()"),
                     };
-                    return mismatch(Some(format!("`{found}` only borrows the value; `{expected}` needs to own it: {copy}")));
+                    let hint = format!("`{found}` only borrows the value; `{expected}` needs to own it: `{copy}`");
+                    return if is_simple(expr) { fixed(hint, copy) } else { mismatch(Some(hint)) };
                 }
                 wrap(expr, ExprKind::Load);
                 expr.ty = expected.clone();
@@ -9596,11 +9643,13 @@ impl<'a> Checker<'a> {
             }
             // One more owner of a `shared` value is made with `share`, where it can be seen.
             (Ty::Read(inner) | Ty::Ref(inner), Ty::Shared(..)) if **inner == *expected => {
-                mismatch(Some(format!("`{found}` only borrows it; one more owner is made with `share`: `share {text}`")))
+                let hint = format!("`{found}` only borrows it; one more owner is made with `share`: `share {text}`");
+                if is_simple(expr) { fixed(hint, format!("share {text}")) } else { mismatch(Some(hint)) }
             }
             // And one more look at it with `weak`.
             (Ty::Read(inner) | Ty::Ref(inner), Ty::Weak(..)) if **inner == *expected => {
-                mismatch(Some(format!("`{found}` only borrows it; one more look is made with `weak`: `weak {text}`")))
+                let hint = format!("`{found}` only borrows it; one more look is made with `weak`: `weak {text}`");
+                if is_simple(expr) { fixed(hint, format!("weak {text}")) } else { mismatch(Some(hint)) }
             }
             // A borrow of a copyable value stands in for the value.
             (Ty::Read(inner) | Ty::Ref(inner), _) if !expected.is_borrow() && inner.is_copyable(self.copyable) => {
@@ -9613,7 +9662,10 @@ impl<'a> Checker<'a> {
                 mismatch(Some(format!("`{found}` only borrows the text; to own a copy write `{text}.clone()`"))).map_err(|diag| diag.fix(expr.span, copy))
             }
             // A `T?` is tested with `is not null` (#30.3).
-            (Ty::Read(inner) | Ty::Ref(inner), Ty::Bool) if matches!(**inner, Ty::Nullable(_)) => mismatch(Some(self.null_condition(expr, &found))),
+            (Ty::Read(inner) | Ty::Ref(inner), Ty::Bool) if matches!(**inner, Ty::Nullable(_)) => {
+                let (hint, written) = self.null_condition(expr, &found);
+                fixed(hint, written)
+            }
             // `string k = x`, `x` a `read string?`: it may be `null`, and it is only lent.
             (Ty::Read(inner) | Ty::Ref(inner), _) if !expected.is_borrow() && matches!(&**inner, Ty::Nullable(held) if **held == *expected) => {
                 mismatch(Some(format!("it may be `null`, and `{found}` only borrows the value: test it with `is not null` and copy it with `.clone()`, or give a fallback to a copy: `{text}?.clone() ?? ...`")))
@@ -9674,8 +9726,8 @@ impl<'a> Checker<'a> {
                 expr.ty = expected.clone();
                 Ok(())
             }
-            (Ty::Ptr(inner), Ty::Read(to)) if inner == to => mismatch(Some(format!("lend it with `read`: `read {text}`"))),
-            (Ty::Ptr(inner), Ty::Ref(to)) if inner == to => mismatch(Some(format!("lend it with `ref`: `ref {text}`"))),
+            (Ty::Ptr(inner), Ty::Read(to)) if inner == to => lend("read"),
+            (Ty::Ptr(inner), Ty::Ref(to)) if inner == to => lend("ref"),
             // A `ref string` where a `read string` goes: a look at the same text.
             (Ty::Ref(from), Ty::Read(to)) if from == to && **from == Ty::Str => {
                 wrap(expr, |inner| ExprKind::Borrow { mutable: false, expr: inner });
@@ -9691,8 +9743,8 @@ impl<'a> Checker<'a> {
                 expr.ty = Ty::Read(Box::new(Ty::Str));
                 Ok(())
             }
-            (_, Ty::Read(to)) if found == **to => mismatch(Some(format!("lend it with `read`: `read {text}`"))),
-            (_, Ty::Ref(to)) if found == **to => mismatch(Some(format!("lend it with `ref`: `ref {text}`"))),
+            (_, Ty::Read(to)) if found == **to => lend("read"),
+            (_, Ty::Ref(to)) if found == **to => lend("ref"),
             // `var total = new shared atomic 0` is an `int`; its type is given where it is made.
             (Ty::Shared(from, _), Ty::Shared(to, _)) if matches!((&**from, &**to), (Ty::Atomic(a), Ty::Atomic(b)) if matches!((&**a, &**b), (Ty::Int(_), Ty::Int(_)))) => {
                 mismatch(Some(match &expr.kind {
@@ -9701,11 +9753,14 @@ impl<'a> Checker<'a> {
                 }))
             }
             // A value where a `read string?` goes: lent with `read`, as a value that is there.
-            (_, Ty::Read(to)) if **to == Ty::Nullable(Box::new(found.clone())) => mismatch(Some(format!("lend it with `read`: `read {text}`"))),
+            (_, Ty::Read(to)) if **to == Ty::Nullable(Box::new(found.clone())) => lend("read"),
             (Ty::Nullable(inner), _) if **inner == *expected => {
                 mismatch(Some(format!("it may be `null`: give a fallback with `{text} ?? ...`, or test it with `is null`")))
             }
-            (Ty::Nullable(_), Ty::Bool) => mismatch(Some(self.null_condition(expr, &found))),
+            (Ty::Nullable(_), Ty::Bool) => {
+                let (hint, written) = self.null_condition(expr, &found);
+                fixed(hint, written)
+            }
             // `clear(ref a)` with a `ref int?` parameter, inside `if a is not null`: the callee could
             // write `null` where the test said there is a value.
             (Ty::Ref(from), Ty::Ref(to)) if **to == Ty::Nullable(from.clone()) => {
@@ -9735,13 +9790,16 @@ impl<'a> Checker<'a> {
 
     /// The hint for a `T?` where a `bool` goes: a `T?` is no condition, `x is not null` is
     /// one, and on a variable it also narrows (#30.3).
-    fn null_condition(&self, expr: &Expr, found: &Ty) -> String {
+    /// Gives the hint and the code it names.
+    fn null_condition(&self, expr: &Expr, found: &Ty) -> (String, String) {
         let text = &self.src[expr.span.start..expr.span.end];
         let shown = if matches!(expr.kind, ExprKind::Coalesce { .. } | ExprKind::Cond { .. } | ExprKind::Binary(..)) { format!("({text})") } else { text.to_string() };
-        match (&expr.kind, without_null(found)) {
-            (ExprKind::Var(_), Some(held)) => format!("`{text} is not null` tells whether it holds a value; in a condition it also makes `{text}` a `{}` where the test holds", held.strip_borrow()),
-            _ => format!("`{shown} is not null` tells whether it holds a value"),
-        }
+        let written = format!("{shown} is not null");
+        let hint = match (&expr.kind, without_null(found)) {
+            (ExprKind::Var(_), Some(held)) => format!("`{written}` tells whether it holds a value; in a condition it also makes `{text}` a `{}` where the test holds", held.strip_borrow()),
+            _ => format!("`{written}` tells whether it holds a value"),
+        };
+        (hint, written)
     }
 
     /// The type of a variable or field, without using its value up. `None` if `expr` is
@@ -10323,7 +10381,10 @@ impl<'a> Checker<'a> {
         let diag = Diag::error(span, format!("overflow: {a} {} {b} does not fit in {}", op.symbol(), ty.name())).note("every number here is known when the program is compiled");
         let wide = [IntTy::Long, IntTy::Ulong].into_iter().find(|wide| ty.widens_to(*wide) && found.is_some_and(|value| wide.fits(value)));
         Err(match wide {
-            Some(wide) => diag.hint(format!("compute in `{}`: `{}`", wide.name(), cast_first(self.src, span, left, wide.name()))),
+            Some(wide) => {
+                let written = cast_first(self.src, span, left, wide.name());
+                diag.hint(format!("compute in `{}`: `{written}`", wide.name())).fix(span, written)
+            }
             None => diag,
         })
     }
@@ -10355,8 +10416,8 @@ impl<'a> Checker<'a> {
         let whole = &self.src[span.start..span.end];
         let diag = Diag::error(span, format!("`{whole}` is always {}: `NaN` is equal to no number, not even to itself", op == BinOp::Ne));
         Err(match op {
-            BinOp::Eq => diag.hint(format!("`{tested}`")),
-            BinOp::Ne => diag.hint(format!("`!{tested}`")),
+            BinOp::Eq => diag.hint_fix(span, tested),
+            BinOp::Ne => diag.hint_fix(span, format!("!{tested}")),
             _ => diag,
         })
     }
@@ -10722,8 +10783,8 @@ impl<'a> Checker<'a> {
                         Ty::Read(_) => Ok(ty),
                         _ => {
                             let text = &self.src[span.start..span.end];
-                            Err(Diag::error(span, format!("`{}` is a static of `{ty}`, which is copied where it is used, not lent", text.trim_start_matches("read").trim()))
-                                .hint(format!("`{}`", text.trim_start_matches("read").trim())))
+                            let name = text.trim_start_matches("read").trim();
+                            Err(Diag::error(span, format!("`{name}` is a static of `{ty}`, which is copied where it is used, not lent")).hint_fix(span, name))
                         }
                     };
                 }
@@ -10740,8 +10801,8 @@ impl<'a> Checker<'a> {
                         Ty::Read(_) => Ok(ty),
                         _ => {
                             let text = &self.src[span.start..span.end];
-                            Err(Diag::error(span, format!("`{}` is a const of `{ty}`, which is copied where it is used, not lent", text.trim_start_matches("read").trim()))
-                                .hint(format!("`{}`", text.trim_start_matches("read").trim())))
+                            let name = text.trim_start_matches("read").trim();
+                            Err(Diag::error(span, format!("`{name}` is a const of `{ty}`, which is copied where it is used, not lent")).hint_fix(span, name))
                         }
                     };
                 }
@@ -11190,14 +11251,14 @@ impl<'a> Checker<'a> {
                 if matches!(found.strip_borrow(), Ty::Int(_) | Ty::Float(_)) {
                     let text = &self.src[operand.span.start..operand.span.end];
                     let whole = &self.src[span.start..span.end];
-                    return Err(Diag::error(operand.span, format!("expected `bool`, found `{found}`"))
-                        .hint(format!("{}, in place of `{whole}`", number_as_bool(operand, text, true))));
+                    let (hint, written) = number_as_bool(operand, text, true);
+                    return Err(Diag::error(operand.span, format!("expected `bool`, found `{found}`")).hint(format!("{hint}, in place of `{whole}`")).fix(span, written));
                 }
                 if matches!(found.strip_borrow(), Ty::Nullable(_)) {
                     let text = &self.src[operand.span.start..operand.span.end];
                     let whole = &self.src[span.start..span.end];
-                    return Err(Diag::error(operand.span, format!("expected `bool`, found `{found}`"))
-                        .hint(format!("{}, in place of `{whole}`", nullable_as_bool(&found, operand, text, true))));
+                    let (hint, written) = nullable_as_bool(&found, operand, text, true);
+                    return Err(Diag::error(operand.span, format!("expected `bool`, found `{found}`")).hint(format!("{hint}, in place of `{whole}`")).fix(span, written));
                 }
                 self.coerce(operand, found, &Ty::Bool)?;
                 Ok(Ty::Bool)
@@ -11310,7 +11371,7 @@ impl<'a> Checker<'a> {
                         // A `bool` is not a number, and a number is not a `bool`.
                         (Ty::Bool, Ty::Int(_)) => diag.hint(format!("a `bool` is not a number: `{text} ? 1 : 0`")),
                         (Ty::Bool, Ty::Float(_)) => diag.hint(format!("a `bool` is not a number: `{text} ? 1.0 : 0.0`")),
-                        (Ty::Int(_) | Ty::Float(_), Ty::Bool) => diag.hint(number_as_bool(operand, text, false)),
+                        (Ty::Int(_) | Ty::Float(_), Ty::Bool) => diag.hint(number_as_bool(operand, text, false).0),
                         (Ty::Str, Ty::Bool) => diag.hint(format!("compare the text: `{text} == \"true\"`")),
                         (Ty::Bool, Ty::Bool) => diag.hint(format!("it is a `bool` already: `{text}`")),
                         (Ty::Char, Ty::Float(_)) | (Ty::Float(_), Ty::Char) => diag.note("a `char` becomes an integer, its code, and an integer becomes a `char`"),
@@ -11619,7 +11680,7 @@ impl<'a> Checker<'a> {
                     return Err(Diag::error(inner.span, "the type of an atomic pointer is not known from `null` alone")
                         .hint("write the type: `atomic raw Node head = atomic null`"));
                 }
-                atomic_of(ty, span)
+                atomic_of(ty, span, false)
             }
             ExprKind::Share(inner) => {
                 self.not_a_static_owner(inner, "share")?;
@@ -11656,7 +11717,7 @@ impl<'a> Checker<'a> {
                     let text = &self.src[inner.span.start..inner.span.end];
                     let Ty::Read(behind) = window else { unreachable!("a range is a `read` window") };
                     if !*mutable {
-                        return Err(Diag::error(span, "a range is already a borrow, so `read` is not written in front of it").hint(format!("`{text}`")));
+                        return Err(Diag::error(span, "a range is already a borrow, so `read` is not written in front of it").hint_fix(span, text));
                     }
                     if *behind == Ty::Str {
                         return Err(Diag::error(span, "a range is already a borrow, so `ref` is not written in front of it")
@@ -11719,7 +11780,7 @@ impl<'a> Checker<'a> {
                 if matches!(ty.strip_borrow(), Ty::Raw(_)) {
                     let text = &self.src[inner.span.start..inner.span.end];
                     let op = if *negated { "!=" } else { "==" };
-                    return Err(Diag::error(span, "a raw pointer is not a `T?`: it is an address, compared with `null`").hint(format!("`{text} {op} null`")));
+                    return Err(Diag::error(span, "a raw pointer is not a `T?`: it is an address, compared with `null`").hint_fix(span, format!("{text} {op} null")));
                 }
                 if !matches!(ty.strip_borrow(), Ty::Nullable(_) | Ty::Null) {
                     let diag = Diag::error(inner.span, format!("this is `{ty}`, which is never `null`")).note("only a `T?` can be `null`");
@@ -12024,7 +12085,7 @@ impl<'a> Checker<'a> {
         match (is_ok, args) {
             (true, []) if ok == Ty::Void => {}
             (true, _) if ok == Ty::Void => {
-                return Err(Diag::error(span, format!("success carries no value in `Result<void, {error}>`")).hint("`Ok()`"));
+                return Err(Diag::error(span, format!("success carries no value in `Result<void, {error}>`")).hint_fix(span, "Ok()"));
             }
             (true, [value]) => self.typed(value, &ok)?,
             (false, [cause]) => self.typed(cause, &error)?,
@@ -13707,19 +13768,26 @@ impl<'a> Checker<'a> {
             (Ty::Struct(name), _) if module_of(name) == STD_MODULE && !is_error_type(name) && matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul) => {
                 let (a, b) = (&self.src[left.span.start..left.span.end], &self.src[right.span.start..right.span.end]);
                 let call = match (op, short_name(name)) {
-                    (BinOp::Add, _) => format!("`{a}.plus({b})`"),
-                    (BinOp::Sub, "Duration") => format!("`{a}.minus({b})`"),
-                    (BinOp::Sub, _) => format!("`{a}.since({b})` for the time between two, `{a}.minus({b})` for a moment before"),
-                    _ => format!("`{a}.times({b})`"),
+                    (BinOp::Add, _) => Some(format!("{a}.plus({b})")),
+                    (BinOp::Sub, "Duration") => Some(format!("{a}.minus({b})")),
+                    (BinOp::Sub, _) => None,
+                    _ => Some(format!("{a}.times({b})")),
                 };
-                Err(undefined().hint(call))
+                Err(match call {
+                    // A method is called on the left side as it is written only when it needs no
+                    // parentheses (choice 2526).
+                    Some(call) if is_simple(left) => undefined().hint_fix(span, call),
+                    Some(call) => undefined().hint(format!("`{call}`")),
+                    None => undefined().hint(format!("`{a}.since({b})` for the time between two, `{a}.minus({b})` for a moment before")),
+                })
             }
             (Ty::Null, _) | (_, Ty::Null) if matches!(op, BinOp::Eq | BinOp::Ne) => {
                 let word = if op == BinOp::Eq { "is null" } else { "is not null" };
                 // The side that is not `null` is the one tested: `p != null` is `p is not null`.
                 let tested = if matches!(left.kind, ExprKind::Null) { right } else { left };
                 let text = &self.src[tested.span.start..tested.span.end];
-                Err(Diag::error(span, format!("`null` is not compared with `{}`", op.symbol())).hint(format!("write `{text} {word}`")))
+                let diag = Diag::error(span, format!("`null` is not compared with `{}`", op.symbol())).hint(format!("write `{text} {word}`"));
+                Err(if is_simple(tested) { diag.fix(span, format!("{text} {word}")) } else { diag })
             }
             // `18 <= age < 65`, from Python: two comparisons joined with `&&`.
             (Ty::Bool, Ty::Int(_) | Ty::Float(_)) if op.is_comparison() && !matches!(op, BinOp::Eq | BinOp::Ne) && matches!(&left.kind, ExprKind::Binary(inner, ..) if inner.is_comparison() && !matches!(inner, BinOp::Eq | BinOp::Ne)) && !self.src[left.span.start..left.span.end].starts_with('(') => {
@@ -14197,11 +14265,16 @@ impl<'a> Checker<'a> {
             return Ok(ty);
         }
         let diag = Diag::error(arg.span, format!("a `{ty}` does not go to C after `...`"));
+        // A cast in front of what is written is the edit when it needs no parentheses (choice 2526).
+        let cast = |diag: Diag, to: &str| match is_simple(arg) {
+            true => diag.hint_fix(arg.span, format!("({to}){text}")),
+            false => diag.hint(format!("`({to}){text}`")),
+        };
         Err(match &ty {
-            Ty::Int(_) => diag.note("C reads it there as an `int`, made wider without a word").hint(format!("`(int){text}`")),
+            Ty::Int(_) => cast(diag.note("C reads it there as an `int`, made wider without a word"), "int"),
             Ty::Bool => diag.note("C reads it there as an `int`, made wider without a word").hint("give C an `int`: 1 for `true`, 0 for `false`"),
-            Ty::Float(_) => diag.note("C reads it there as a `double`, made wider without a word").hint(format!("`(double){text}`")),
-            Ty::Char => diag.note("a `char` of SG is a Unicode character of 32 bits, and C has no type of it").hint(format!("`(uint){text}`")),
+            Ty::Float(_) => cast(diag.note("C reads it there as a `double`, made wider without a word"), "double"),
+            Ty::Char => cast(diag.note("a `char` of SG is a Unicode character of 32 bits, and C has no type of it"), "uint"),
             Ty::Struct(_) => diag.note("C is given a struct by value only where it declares one").hint(format!("its address, if C reads that: `ref {text}`")),
             Ty::Str => diag.hint("a text goes to C as `read CString`: `CString.from(text)` makes one"),
             Ty::CString => diag.hint(format!("a `CString` is lent to C: `read {text}`")),
@@ -14320,7 +14393,7 @@ impl<'a> Checker<'a> {
                 let text = &self.src[span.start..span.end];
                 let diag = Diag::error(*at_span, format!("`{shown}` takes a `{param}` here{what}, and a call without `await` starts it as a task of its own, which this cannot go to: {}", why_it_stays(&part, self.names)));
                 return Err(match &part {
-                    Ty::Read(_) | Ty::Ref(_) if self.is_async => diag.hint(format!("`await {text}` runs it as part of this task, where it can borrow")),
+                    Ty::Read(_) | Ty::Ref(_) if self.is_async => diag.hint(format!("`await {text}` runs it as part of this task, where it can borrow")).fix(span, format!("await {text}")),
                     Ty::Read(inner) | Ty::Ref(inner) => diag.hint(own_value_hint(inner)),
                     _ => diag.note(THREAD_RULE),
                 });
@@ -14595,7 +14668,8 @@ impl<'a> Checker<'a> {
                     _ => text.as_str(),
                 };
                 return Err(Diag::error(arg.span, "`Task.whenAny` takes the task that ends out of the list, so it is given the list with `ref`")
-                    .hint(format!("`Task.whenAny(ref {place})`")));
+                    .hint(format!("`Task.whenAny(ref {place})`"))
+                    .fix(arg.span, format!("ref {place}")));
             }
             (false, list) if task_list(list.strip_borrow()) => {
                 return Err(Diag::error(arg.span, "`Task.whenAll` takes the list and every task in it, so it is given the list itself, not a borrow")
@@ -14614,9 +14688,10 @@ impl<'a> Checker<'a> {
         };
         if !awaited {
             let diag = Diag::error(span, format!("`Task.{name}` is awaited, or waited for, where it is written"));
+            let written = &self.src[span.start..span.end];
             return Err(match self.is_async {
-                true => diag.hint(format!("`await {}`", &self.src[span.start..span.end])),
-                false => diag.hint(format!("`{}.wait()`", &self.src[span.start..span.end])),
+                true => diag.hint_fix(span, format!("await {written}")),
+                false => diag.hint_fix(span, format!("{written}.wait()")),
             });
         }
         let Ty::List(item) = list else { unreachable!("a list of tasks") };
@@ -15034,8 +15109,8 @@ impl<'a> Checker<'a> {
                     let diag = Diag::error(span, format!("`{name}` is awaited, or waited for, where it is written"));
                     let written = &self.src[span.start..span.end];
                     return Err(match self.is_async {
-                        true => diag.hint(format!("`await {written}`")),
-                        false => diag.hint(format!("`{written}.wait()`")),
+                        true => diag.hint_fix(span, format!("await {written}")),
+                        false => diag.hint_fix(span, format!("{written}.wait()")),
                     });
                 }
                 if call == GroupCall::WhenAll {
@@ -15138,7 +15213,7 @@ impl<'a> Checker<'a> {
             let text = &self.src[span.start..span.end];
             let diag = Diag::error(span, format!("`{name}` lends the end of the channel, and a call without `await` starts it as a task of its own, which a borrow cannot go to"));
             return Err(match self.is_async {
-                true => diag.hint(format!("`await {text}` runs it as part of this task, where it can borrow")),
+                true => diag.hint(format!("`await {text}` runs it as part of this task, where it can borrow")).fix(span, format!("await {text}")),
                 false => diag.note(format!("a channel is awaited in an async function; elsewhere `{base}` does the same work")),
             });
         }
@@ -15170,7 +15245,8 @@ impl<'a> Checker<'a> {
             (Ty::Reader(_), "buffered" | "consume") => {
                 let reader = &self.src[recv.span.start..recv.span.end];
                 return Err(Diag::error(name_span, format!("a `StreamReader` has no `{name}`: `{base}` does not wait"))
-                    .hint(format!("`{reader}.{base}({})`, in an async function too; `fillAsync` is what waits", if base == "consume" { "n" } else { "" })));
+                    .hint(format!("`{reader}.{base}({})`, in an async function too; `fillAsync` is what waits", if base == "consume" { "n" } else { "" }))
+                    .fix(name_span, base));
             }
             (Ty::Reader(_), "lines") => {
                 let reader = &self.src[recv.span.start..recv.span.end];
@@ -15180,7 +15256,8 @@ impl<'a> Checker<'a> {
             (_, "isTerminal" | "position") | (Ty::Writer, "openReader") => {
                 let stream = &self.src[recv.span.start..recv.span.end];
                 return Err(Diag::error(name_span, format!("a `{target}` has no `{name}`: `{base}` does not wait"))
-                    .hint(format!("`{stream}.{base}()`, in an async function too")));
+                    .hint(format!("`{stream}.{base}()`, in an async function too"))
+                    .fix(name_span, base));
             }
             (Ty::Writer, "write" | "writeLine" | "writeBytes" | "writePieces") => 1,
             (Ty::Writer, "flush" | "syncData" | "sync") => 0,
@@ -15191,7 +15268,8 @@ impl<'a> Checker<'a> {
             (_, "tryLock" | "tryLockShared" | "unlock") => {
                 let stream = &self.src[recv.span.start..recv.span.end];
                 return Err(Diag::error(name_span, format!("a `{target}` has no `{name}`: `{base}` does not wait"))
-                    .hint(format!("`{stream}.{base}()`, in an async function too")));
+                    .hint(format!("`{stream}.{base}()`, in an async function too"))
+                    .fix(name_span, base));
             }
             // `closeAsync` takes the writer, and is not cancelled: what the writer holds is
             // written, as when it ends without `close`.
@@ -15254,8 +15332,8 @@ impl<'a> Checker<'a> {
                 _ => Diag::error(span, format!("`{name}` lends the {stream}, and a call without `await` starts it as a task of its own, which a borrow cannot go to")),
             };
             return Err(match (self.is_async, matches!(target, Ty::Reader(_))) {
-                (true, _) if call == StreamCall::Close => diag.hint(format!("`await {text}`")),
-                (true, _) => diag.hint(format!("`await {text}` runs it as part of this task, where it can borrow")),
+                (true, _) if call == StreamCall::Close => diag.hint_fix(span, format!("await {text}")),
+                (true, _) => diag.hint(format!("`await {text}` runs it as part of this task, where it can borrow")).fix(span, format!("await {text}")),
                 (false, true) => diag.note("async input is awaited in an async function; elsewhere the methods without `Async` do the same work"),
                 (false, false) => diag.note("async output is awaited in an async function; elsewhere the methods without `Async` do the same work"),
             });
@@ -15672,7 +15750,7 @@ impl<'a> Checker<'a> {
                 };
                 if let Some(other) = other {
                     let suffix = if is_async { "Async" } else { "" };
-                    return Err(diag.hint(format!("`{other}{suffix}`")));
+                    return Err(diag.hint_fix(name_span, format!("{other}{suffix}")));
                 }
                 return Err(match nearest(name, known.iter().copied()) {
                     Some(close) => diag.meant(close),
@@ -15932,7 +16010,7 @@ impl<'a> Checker<'a> {
         let text = &self.src[span.start..span.end];
         let diag = Diag::error(arg.span, format!("`{name}` is given a `{}` here, and a call without `await` starts it as a task of its own, which a borrow cannot go to", arg.ty));
         Err(match self.is_async {
-            true => diag.hint(format!("`await {text}` runs it as part of this task, where it can borrow")),
+            true => diag.hint(format!("`await {text}` runs it as part of this task, where it can borrow")).fix(span, format!("await {text}")),
             false => diag.note("async input and output is awaited in an async function; elsewhere the functions without `Async` do the same work"),
         })
     }
@@ -15956,7 +16034,8 @@ impl<'a> Checker<'a> {
                 Ok(io(Ty::Listener(Net::Unix)))
             }
             ("UnixListener", "bindAsync") => Err(Diag::error(name_span, "`UnixListener` has no `bindAsync`: binding does not wait")
-                .hint("`UnixListener.bind(path)`, in an async function too")),
+                .hint("`UnixListener.bind(path)`, in an async function too")
+                .fix(name_span, "bind")),
             ("UnixStream", "connect") => {
                 self.args(name, args, &[text], span).map_err(|diag| diag.note("a `UnixStream` connects to the path a `UnixListener` listens at: `\"/run/app.sock\"`"))?;
                 *callee = Callee::Net(NetCall::UnixConnect);
@@ -15970,7 +16049,8 @@ impl<'a> Checker<'a> {
             }
             ("TcpListener", "bindAsync") => Err(Diag::error(name_span, "`TcpListener` has no `bindAsync`: binding does not wait")
                 .note("the address is not looked up by name, so `bind` never waits for the network")
-                .hint("`TcpListener.bind(address)`, in an async function too")),
+                .hint("`TcpListener.bind(address)`, in an async function too")
+                .fix(name_span, "bind")),
             ("TcpStream", "connect") => {
                 self.args(name, args, &[text], span).map_err(|diag| diag.note("an address is `host:port`: `\"example.com:80\"`, `\"127.0.0.1:8080\"`, `\"[::1]:8080\"`"))?;
                 *callee = Callee::Net(NetCall::Connect);
@@ -16153,7 +16233,7 @@ impl<'a> Checker<'a> {
             let what = if matches!(target, Ty::Listener(_)) { "listener" } else { "connection" };
             let diag = Diag::error(span, format!("`{name}` lends the {what}, and a call without `await` starts it as a task of its own, which a borrow cannot go to"));
             return Err(match self.is_async {
-                true => diag.hint(format!("`await {text}` runs it as part of this task, where it can borrow")),
+                true => diag.hint(format!("`await {text}` runs it as part of this task, where it can borrow")).fix(span, format!("await {text}")),
                 false => diag.note("the network is awaited in an async function; elsewhere the methods without `Async` do the same work"),
             });
         }
@@ -16243,7 +16323,7 @@ impl<'a> Checker<'a> {
             let stream = if matches!(target, Ty::Reader(_)) { "reader" } else { "writer" };
             let diag = Diag::error(span, format!("`{name}` lends the {stream}, and a call without `await` starts it as a task of its own, which a borrow cannot go to"));
             return Err(match self.is_async {
-                true => diag.hint(format!("`await {text}` runs it as part of this task, where it can borrow")),
+                true => diag.hint(format!("`await {text}` runs it as part of this task, where it can borrow")).fix(span, format!("await {text}")),
                 false => diag.note("a lock is awaited in an async function; elsewhere `lock` and `lockShared` wait for it"),
             });
         }
@@ -16307,8 +16387,9 @@ impl<'a> Checker<'a> {
     fn socket_reader(&mut self, recv: &mut Expr, shared: bool, name: &str, is_async: bool, args: &mut [Expr], callee: &mut Callee, span: Span) -> Res<Ty> {
         let conn = &self.src[recv.span.start..recv.span.end];
         if is_async {
-            return Err(Diag::error(span, format!("a `TcpStream` has no `{name}`: making a reader does not wait"))
-                .hint(format!("`{conn}.reader()`, in an async function too; its methods with `Async` wait")));
+            let diag = Diag::error(span, format!("a `TcpStream` has no `{name}`: making a reader does not wait"))
+                .hint(format!("`{conn}.reader()`, in an async function too; its methods with `Async` wait"));
+            return Err(if args.is_empty() { diag.fix(span, format!("{conn}.reader()")) } else { diag });
         }
         if shared {
             return Err(Diag::error(recv.span, "a reader cannot read a `shared` connection: several tasks could read it at once")
@@ -17604,7 +17685,7 @@ impl<'a> Checker<'a> {
                     let text = &self.src[recv.span.start..recv.span.end];
                     return Err(match name {
                         "isControl" => diag.hint(format!("the ASCII control characters: `{text} < 32 || {text} == 127`")).note(note),
-                        _ => diag.hint(format!("`{ascii}()`")).note(note),
+                        _ => diag.hint(format!("`{ascii}()`")).fix(name_span, ascii).note(note),
                     });
                 }
                 if let (Ty::Int(_), "fromLittleEndian" | "fromBigEndian") = (target, name) {
@@ -18042,7 +18123,7 @@ impl<'a> Checker<'a> {
                         "release" => "unlock",
                         _ => "lock",
                     };
-                    return Err(Diag::error(name_span, format!("`{target}` has no method `{name}`")).hint(format!("`{close}`")));
+                    return Err(Diag::error(name_span, format!("`{target}` has no method `{name}`")).hint_fix(name_span, close));
                 }
                 let diag = Diag::error(name_span, format!("`{target}` has no method `{name}`"));
                 let diag = match nearest(name, known.iter().copied()) {
@@ -18347,11 +18428,11 @@ impl<'a> Checker<'a> {
                 ExprKind::Borrow { mutable: true, .. } => {}
                 ExprKind::Borrow { mutable: false, expr } => {
                     let place = self.src[expr.span.start..expr.span.end].trim();
-                    return Err(Diag::error(arg.span, "`swap` changes both places, so each is lent as `ref`, not `read`").hint(format!("`ref {place}`")));
+                    return Err(Diag::error(arg.span, "`swap` changes both places, so each is lent as `ref`, not `read`").hint_fix(arg.span, format!("ref {place}")));
                 }
                 _ => {
                     let text = self.src[arg.span.start..arg.span.end].trim();
-                    return Err(Diag::error(arg.span, "`swap` is given two places, each lent as `ref`").hint(format!("`ref {text}`")));
+                    return Err(Diag::error(arg.span, "`swap` is given two places, each lent as `ref`").hint_fix(arg.span, format!("ref {text}")));
                 }
             }
         }
