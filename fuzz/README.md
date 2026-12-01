@@ -8,8 +8,9 @@ not part of `cargo test`.
 
 | Target  | What it runs on each input                                                                       |
 |---------|--------------------------------------------------------------------------------------------------|
-| `parse` | the lexer and the parser (`sg::parser::parse`), and the message of an error                      |
+| `parse` | the lexer and the parser (`sg::parser::parse`), which read a file to its end whatever is wrong in it, and the message of an error |
 | `check` | all `sg build` does before the C compiler runs (`sg::emit_c_sources`), and the message of an error |
+| `examine` | what the language server does with a file being written (`sg::examine`, choices 2516-2520): the parser reads it to its end whatever is wrong in it, the checker reads the tree of what could be read, and the index of the names is built; the message of each mistake |
 | `regex` | `Regex` of the language's own module (choice 1468): the input up to its first line break is a pattern compiled when the program runs, the rest a text it is matched against every way (`isMatch`, `find`, `findAll`, `captures`, `replaceAll`, `split`), in the interpreter |
 | `inflate` | the decompressors of the language's own module (choice 1492): the first byte chooses DEFLATE, zlib or gzip, the rest is opened with a limit of a megabyte; an input of up to 2 KB is also compressed at the level its second byte chooses and must open into itself, in the interpreter |
 | `zip` | the reader of zip archives of the language's own module (choice 1512): the input is written to a file and opened by `ZipReader`, each entry read with a limit of a megabyte; an input of up to 2 KB is also written by `ZipWriter` as an entry stored and one deflated, and must read back as itself, in the interpreter |

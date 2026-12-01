@@ -4,8 +4,8 @@
 
 | File | Role |
 |---|---|
-| `src/lexer.rs` | Tokens, the line-end rule, `$"..."` pieces |
-| `src/parser.rs` | Hand-written recursive descent parser |
+| `src/lexer.rs` | Tokens, the line-end rule, `$"..."` pieces; `lex_all` reads past text that makes no token, and after the first mistake closes a bracket by the line under it (2516, 2518) |
+| `src/parser.rs` | Hand-written recursive descent parser. `parse_all` reads a file to its end whatever is wrong in it: a line that went wrong is told, if it is the first mistake of its declaration or method, and passed over with the lines written further right (`lines`, `pass_line`, 2516-2520) |
 | `src/types.rs` | Types as the checker sees them |
 | `src/check.rs` | Static checks: names, types, `null` safety, use after move (per variable and per field), `match` covering every variant, `return` on every path, unused `Result`, what `try` may pass on, what `Copyable` and `Formattable` promise. Writes resolved details (literal types, field indexes, implicit conversions, what each call runs) into the tree. The declarations are read first and stop at a mistake; the bodies are then checked each by itself, and the first mistake of each is given, in the order of the files and of the places in them (`Diags`) |
 | `src/interp.rs` | Runs the checked tree; only data-dependent failures (panics) are left to it. Every task that runs code is a fiber, a thread of its own of which one runs at a time. The fields of a value of a `Disposable` type wait in a list when their last owner lets them go, and `dispose` runs on them between statements |

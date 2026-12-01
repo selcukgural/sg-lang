@@ -764,7 +764,10 @@ checked with its package (2511). A file of the sources of the language's own mod
 checked with the whole module (2512). The fifth is every place a name is used, and renaming a name everywhere the
 program writes it, given only when the program checked again with the edits finds nothing wrong and every name
 means what it meant (2482); a name against the naming rule is renamed by a quick fix, alone or with every such
-name of the file or the program (2485).
+name of the file or the program (2485). The sixth reads a file to its end whatever is wrong in its syntax: a line
+that went wrong is passed over with the lines written further right than it, a bracket or a body not closed is
+closed by the line under it, and the first mistake of each declaration and method is told; the editor checks what
+could be read for the outline and the names (2516-2520).
 The mended documents follow; `embed`, `Memory.offsetOf` and `(a..b).reversed()` stay (2436 withdrawn).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night, and the time clang

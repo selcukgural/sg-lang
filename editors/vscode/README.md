@@ -27,7 +27,9 @@ a folder is read with every module of the folder, also one no file names yet, an
 of each file. The first
 mistake of each function, method and `test` block is shown, each with its notes and its hint, in
 every file of the program; what follows a mistake in the same body is shown once that one is put
-right, and a mistake in the syntax or in a declaration is shown alone. A second place an error
+right, and a mistake in a declaration is shown alone; a mistake in the syntax is shown once for
+each declaration and method, and the outline and what is shown of the names still come from what
+could be read. A second place an error
 names (where a value was moved) is a link. A hint whose code is certain comes as a
 quick fix (the light bulb, or Ctrl+. / Cmd+.): a conversion `(int)x`, `.clone()` of a text that is
 only borrowed, `_ = ` before a value dropped on purpose, and a missing `use` line. When the program
