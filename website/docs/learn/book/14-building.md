@@ -256,7 +256,9 @@ only when nothing is wrong and every name means what it meant, so a new name tha
 is used is refused, with why. A name of the language, of a package of the cache, or one C knows is not renamed.
 A name against the naming rule has a quick fix that renames it as the rule writes it, and one that renames
 every such name of the file or of the program. Some hints are fixes applied with one click: a conversion `(int)x`, `.clone()` of a text that is only
-borrowed, `_ = ` before a value dropped on purpose, and a missing `use`. Asked to format a file, or the lines
+borrowed, `_ = ` before a value dropped on purpose, a missing `use`, and the hints of the syntax that name what to
+write (`count += 1` for `count++`). A name that is not known comes with the nearest one as a quick fix the editor
+never makes on its own. Asked to format a file, or the lines
 picked, it lays them out as `sg fmt` does, with the same `sg.format`, and a name against the naming rule is a
 warning on it. The extension for VS Code
 (`editors/vscode`) brings colours, an icon for `.sg` files, brackets, comments and indentation, snippets for the
