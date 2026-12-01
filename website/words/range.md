@@ -305,7 +305,7 @@ error: `..=` is written only in a pattern; a range of a text or a slice stops be
   --> example.sg:3:15
  3 |     print(xs[0..=1])
    |               ^^^
-  hint: `[a..b + 1]`
+  hint: `[0..2]`
 ```
 
 A `for` refuses `1..=3` the same way, with the hint `for i in a..b + 1`.

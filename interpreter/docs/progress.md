@@ -772,7 +772,8 @@ declarations are wrong again without the part each mistake is in, for what the e
 the first mistake alone is still told (2523, 2524); offers the nearest name to one that is not known as a guess,
 a quick fix that is not preferred (2525); and makes the hints of the lexer and the parser whose code and place are
 certain into fixes, held by a test that makes each and checks again (2526), then the hints of the checker that the
-tests meet most, a second batch. On the way, a line of many brackets
+tests meet most, a second batch, and those whose code goes in the definition of a type or the signature of a
+function, a third. On the way, a line of many brackets
 after the first mistake of a file no longer takes the lexer a time that grows with its square.
 The mended documents follow; `embed`, `Memory.offsetOf` and `(a..b).reversed()` stay (2436 withdrawn).
 
