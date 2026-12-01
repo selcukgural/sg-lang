@@ -315,7 +315,7 @@ fn fixes_give_code_that_compiles() {
 #[test]
 fn answers_what_it_does_not_serve_and_ends_as_told() {
     let mut client = Client::start();
-    let reply = client.request("textDocument/inlayHint", Json::obj(vec![]));
+    let reply = client.request("textDocument/codeLens", Json::obj(vec![]));
     assert_eq!(reply.get("error").get("code"), &Json::num(-32601));
     // A request it serves, asked about no file or no place: no answer, and no error.
     for method in ["textDocument/hover", "textDocument/definition", "textDocument/typeDefinition", "textDocument/completion"] {
@@ -1049,6 +1049,109 @@ fn folds_a_file_by_its_tokens() {
     let mut limited = Client::start_told(&[], &["lsp"], told);
     limited.open(&uri, KINDS);
     assert_eq!(folds(&mut limited, &uri), ["8-14 region", "12-13 region"]);
+}
+
+/// A text with the types the server shows in it (choice 2547) written in, each as `‹type› `
+/// where the editor shows it; of a range of lines, when one is given.
+fn with_types(client: &mut Client, uri: &str, text: &str, lines: Option<(u64, u64)>) -> String {
+    let (first, last) = lines.unwrap_or((0, text.lines().count() as u64));
+    let at = |line: u64| Json::obj(vec![("line", Json::num(line as f64)), ("character", Json::num(0))]);
+    let range = Json::obj(vec![("start", at(first)), ("end", at(last))]);
+    let reply = client.request("textDocument/inlayHint", Json::obj(vec![("textDocument", Json::obj(vec![("uri", Json::str(uri))])), ("range", range)]));
+    assert!(reply.get("error").is_null(), "{reply:?}");
+    let mut shown = text.to_string();
+    let mut hints: Vec<(usize, String)> = reply.get("result").as_array().iter().map(|hint| {
+        assert_eq!((hint.get("kind"), hint.get("paddingRight")), (&Json::num(1), &Json::Bool(true)));
+        (offset(text, hint.get("position")), hint.get("label").as_str().unwrap().to_string())
+    }).collect();
+    hints.sort();
+    for (at, label) in hints.into_iter().rev() {
+        shown.insert_str(at, &format!("‹{label}› "));
+    }
+    shown
+}
+
+#[test]
+fn shows_the_types_of_variables() {
+    let dir = folder("shows_the_types_of_variables");
+    std::fs::create_dir_all(&dir).unwrap();
+    let text = "struct Point {\n    int x\n}\n\nint? first(read List<int> xs) {\n    return xs.length() > 0 ? xs[0] : null\n}\n\nvoid main() {\n    var point = Point { x = 1 }\n    int size = 2\n    var  words = List<string>()\n    words.add(\"ö😀\")\n    for word in words {\n        var length = word.length()\n        print($\"{word} {length}\")\n    }\n    for i in 0..size {\n        print(i)\n    }\n    var found = first(read List<int>())\n    print((found ?? 0) + point.x)\n    var message = $\"{size}\"\n    print(message)\n}\n";
+    std::fs::write(dir.join("main.sg"), text).unwrap();
+    let uri = sg::lsp::path_to_uri(&dir.join("main.sg"));
+    let mut client = Client::start();
+    assert_eq!(client.capabilities.get("inlayHintProvider"), &Json::Bool(true));
+    client.open(&uri, text);
+    assert!(client.diagnostics(&uri).is_empty());
+    // After `var` and `for`, and nowhere else: not where a type is written, not after the name
+    // of a pattern; not the text `$"..."` makes, which is no type a program writes.
+    let expected = text
+        .replace("var point", "var ‹Point› point")
+        .replace("var  words", "var  ‹List<string>› words")
+        .replace("for word", "for ‹string› word")
+        .replace("var length", "var ‹nint› length")
+        .replace("for i", "for ‹int› i")
+        .replace("var found", "var ‹int?› found");
+    let shown = with_types(&mut client, &uri, text, None);
+    assert_eq!(shown, expected, "{shown}");
+    // Of the lines asked for only.
+    let lines = with_types(&mut client, &uri, text, Some((13, 15)));
+    assert_eq!(lines, text.replace("for word", "for ‹string› word").replace("var length", "var ‹nint› length"));
+    // A line written above everything, with a mistake: the types are of the check before,
+    // placed a line down.
+    let moved = format!("int broken(\n{text}");
+    assert!(!client.diagnostics_after(&uri, &moved).is_empty());
+    assert_eq!(with_types(&mut client, &uri, &moved, None), format!("int broken(\n{expected}"));
+    // A variable whose `var` was taken away since has none.
+    let typed = moved.replace("var length = word.length()", "nint length = word.length()");
+    client.change(&uri, &typed);
+    let shown = with_types(&mut client, &uri, &typed, None);
+    assert_eq!(shown, format!("int broken(\n{}", expected.replace("var ‹nint› length", "nint length")));
+}
+
+/// The declarations the server finds for a query (choice 2550), as `name kind file`.
+fn symbols_for(client: &mut Client, query: &str) -> Vec<String> {
+    let reply = client.request("workspace/symbol", Json::obj(vec![("query", Json::str(query))]));
+    assert!(reply.get("error").is_null(), "{reply:?}");
+    let named = |each: &Json| {
+        let uri = each.get("location").get("uri").as_str().unwrap();
+        let file = uri.rsplit('/').next().unwrap();
+        format!("{} {} {}{}", each.get("name").as_str().unwrap(), each.get("kind").as_u64().unwrap(), file, each.get("containerName").as_str().map(|module| format!(" {module}")).unwrap_or_default())
+    };
+    reply.get("result").as_array().iter().map(named).collect()
+}
+
+#[test]
+fn finds_the_declarations_of_every_program() {
+    let (_, uri, _) = kinds("finds_the_declarations_of_every_program");
+    let mut client = Client::start();
+    assert_eq!(client.capabilities.get("workspaceSymbolProvider"), &Json::Bool(true));
+    client.open(&uri, KINDS);
+    assert!(client.diagnostics(&uri).is_empty());
+    // Every declaration of the program and its modules, with no parameter and no variable, and
+    // nothing of the language's own module for an empty query.
+    let mut every = symbols_for(&mut client, "");
+    every.sort();
+    let expected = ["Base 13 main.sg", "Count 26 main.sg", "Limit 14 main.sg", "Point 23 main.sg", "Point.sum 6 main.sg", "Point.x 8 main.sg", "Point.y 8 main.sg", "Shape 10 main.sg", "Shape.Circle 22 main.sg", "Shape.Circle.radius 8 main.sg", "Shape.Empty 22 main.sg", "area 12 main.sg", "main 12 main.sg", "twice 12 math.sg tools"];
+    assert_eq!(every, expected);
+    // The letters in their order, whatever their case; a name that starts with them first.
+    assert_eq!(symbols_for(&mut client, "PNT"), ["Point 23 main.sg", "Point.x 8 main.sg", "Point.y 8 main.sg", "Point.sum 6 main.sg"]);
+    assert_eq!(symbols_for(&mut client, "rad"), ["Shape.Circle.radius 8 main.sg"]);
+    // Of a second program open too; and with a query, what the language's own module declares
+    // in the files a program reads, in the file written for the editor (choice 2479).
+    let other = folder("finds_the_declarations_of_every_program_too");
+    let code = "void wait() {\n    var instant = Instant.now()\n    print(instant.elapsed())\n}\n\nvoid main() {\n    wait()\n}\n";
+    std::fs::write(other.join("main.sg"), code).unwrap();
+    let other_uri = sg::lsp::path_to_uri(&other.join("main.sg"));
+    client.open(&other_uri, code);
+    assert!(client.diagnostics(&other_uri).is_empty());
+    let mut every = symbols_for(&mut client, "");
+    every.sort();
+    assert!(every.contains(&"wait 12 main.sg".to_string()) && every.len() == expected.len() + 2 && every.iter().all(|each| !each.contains("time.sg")), "{every:?}");
+    let std = symbols_for(&mut client, "instant");
+    assert!(std.first().is_some_and(|each| each == "Instant 23 time.sg std") && std.contains(&"Instant.elapsed 6 time.sg std".to_string()), "{std:?}");
+    assert!(!std.iter().any(|each| each.starts_with("instant ")), "{std:?}");
+    // No more than 200.
+    assert!(symbols_for(&mut client, "e").len() <= 200);
 }
 
 /// The type under the cursor: of each kind of name, as SG writes the line that declares it.
