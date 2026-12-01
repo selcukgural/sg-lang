@@ -339,7 +339,7 @@ pub fn serve(mut input: impl BufRead, output: impl Write + Send + 'static) -> i3
             }
             // What is answered from a check goes to the worker, which checks first if a change
             // waits: the fixes are those of the text the editor has now.
-            "textDocument/codeAction" | "codeAction/resolve" | "textDocument/hover" | "textDocument/definition" | "textDocument/typeDefinition" | "textDocument/documentSymbol" | "textDocument/references" | "textDocument/documentHighlight" | "textDocument/prepareRename" | "textDocument/rename" | "textDocument/completion" | "textDocument/signatureHelp" | "textDocument/semanticTokens/full" if is_request => {
+            "textDocument/codeAction" | "codeAction/resolve" | "textDocument/hover" | "textDocument/definition" | "textDocument/typeDefinition" | "textDocument/documentSymbol" | "textDocument/references" | "textDocument/documentHighlight" | "textDocument/prepareRename" | "textDocument/rename" | "textDocument/completion" | "textDocument/signatureHelp" | "textDocument/semanticTokens/full" | "textDocument/inlayHint" | "workspace/symbol" if is_request => {
                 let about = params.get("textDocument").get("uri").as_str().and_then(uri_to_path);
                 let mut locked = lock(&state);
                 let about = about.map(|path| {
@@ -471,6 +471,14 @@ fn answer(state: &Arc<Mutex<State>>, out: &Out, ask: Ask) {
             let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| semantic_tokens(state, &ask.params)));
             reply(ask.id, found.ok().flatten().unwrap_or(Json::Null))
         }
+        (false, false, "textDocument/inlayHint") => {
+            let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| inlay_hints(state, &ask.params)));
+            reply(ask.id, found.ok().flatten().unwrap_or(Json::Null))
+        }
+        (false, false, "workspace/symbol") => {
+            let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| workspace_symbols(state, &ask.params)));
+            reply(ask.id, found.unwrap_or(Json::Arr(Vec::new())))
+        }
         (false, false, "textDocument/documentSymbol") => {
             let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| document_symbols(state, &ask.params)));
             reply(ask.id, found.ok().flatten().unwrap_or(Json::Null))
@@ -522,6 +530,10 @@ fn capabilities() -> Json {
                     ]),
                 ),
                 ("foldingRangeProvider", Json::Bool(true)),
+                // The types of the variables `var` and `for` declare (choice 2547).
+                ("inlayHintProvider", Json::Bool(true)),
+                // The declarations of the programs checked (choice 2550).
+                ("workspaceSymbolProvider", Json::Bool(true)),
             ]),
         ),
         ("serverInfo", Json::obj(vec![("name", Json::str("sg")), ("version", Json::str(env!("CARGO_PKG_VERSION")))])),
@@ -1316,6 +1328,103 @@ fn semantic_tokens(state: &Arc<Mutex<State>>, params: &Json) -> Option<Json> {
     let now = state.docs.get(&path).map_or(indexed, |doc| doc.text.as_str());
     let data = semantic::encoded(&semantic::names(index, file), &Shift::between(indexed, now), now);
     Some(Json::obj(vec![("data", Json::Arr(data.into_iter().map(|number| Json::num(number as f64)).collect()))]))
+}
+
+/// The types the editor shows where none is written (`textDocument/inlayHint`, choice 2547):
+/// before the name of each variable `var` or `for` declares, in the range asked for. Of the
+/// newest check that read the file, placed in the text the editor has now.
+fn inlay_hints(state: &Arc<Mutex<State>>, params: &Json) -> Option<Json> {
+    let path = params.get("textDocument").get("uri").as_str().and_then(uri_to_path)?;
+    let state = lock(state);
+    let (analysis, file) = newest_index(&state, &path)?;
+    let (index, sources) = (analysis.index.as_ref()?, analysis.sources.as_ref()?);
+    let indexed = &sources.text[sources.files[file].start..sources.files[file].end];
+    let now = state.docs.get(&path).map_or(indexed, |doc| doc.text.as_str());
+    let lines = Lines::of(now);
+    let range = params.get("range");
+    let place = |at: &Json| Some(lines.offset(now, at.get("line").as_u64()?, at.get("character").as_u64()?));
+    let (from, to) = (place(range.get("start")).unwrap_or(0), place(range.get("end")).unwrap_or(now.len()));
+    let hints = crate::inlay::placed(&crate::inlay::types(index, file, indexed), &Shift::between(indexed, now), now);
+    let shown = hints.into_iter().filter(|(at, _)| (from..=to).contains(at)).map(|(at, label)| {
+        let (line, character, _, _) = lines.range(now, Span::new(at, at));
+        let position = Json::obj(vec![("line", Json::num(line as f64)), ("character", Json::num(character as f64))]);
+        Json::obj(vec![("position", position), ("label", Json::str(label)), ("kind", Json::num(1)), ("paddingRight", Json::Bool(true))])
+    });
+    Some(Json::Arr(shown.collect()))
+}
+
+/// Whether the letters of what is asked for stand in a name in their order, whatever the case of
+/// the letters of ASCII (the tables of the case of every letter are not worth their size here).
+fn in_order(asked: &str, name: &str) -> bool {
+    let mut letters = name.chars();
+    asked.chars().all(|wanted| letters.any(|letter| letter.eq_ignore_ascii_case(&wanted)))
+}
+
+/// The most declarations `workspace/symbol` gives (choice 2550).
+const MOST_SYMBOLS: usize = 200;
+
+/// The declarations whose names hold the letters asked for, in their order and whatever their
+/// case (`workspace/symbol`, choice 2550): of every program the server has checked, with no
+/// parameters and no variables. What the language's own module and the packages of the cache
+/// declare is given only for a query that is not empty. A member is named with its type
+/// (`Point.length`); a name that starts with what is asked comes first, then one that holds it,
+/// the shorter first; no more than 200.
+fn workspace_symbols(state: &Arc<Mutex<State>>, params: &Json) -> Json {
+    let asked = params.get("query").as_str().unwrap_or("").to_string();
+    let mut state = lock(state);
+    let mut analyses: Vec<Arc<Analysis>> = state.indexed.values().cloned().collect();
+    analyses.sort_by_key(|analysis| std::cmp::Reverse(analysis.generation));
+    let lower = asked.to_ascii_lowercase();
+    // Each found once, of the newest check that read its file: by the file and where its name is.
+    let mut seen: HashSet<(String, usize)> = HashSet::new();
+    let mut found: Vec<((u8, usize, String), usize, usize)> = Vec::new();
+    for (which, analysis) in analyses.iter().enumerate() {
+        let (Some(index), Some(sources)) = (analysis.index.as_ref(), analysis.sources.as_ref()) else { continue };
+        for (id, symbol) in index.symbols.iter().enumerate() {
+            if matches!(symbol.kind, SymbolKind::Parameter | SymbolKind::Local) {
+                continue;
+            }
+            if asked.is_empty() && matches!(symbol.origin, Origin::Std | Origin::CachedPackage) {
+                continue;
+            }
+            let mut label = symbol.name.clone();
+            let mut container = symbol.container;
+            while let Some(owner) = container {
+                label = format!("{}.{label}", index.symbols[owner].name);
+                container = index.symbols[owner].container;
+            }
+            if !in_order(&asked, &label) || !seen.insert((sources.files[symbol.file].path.clone(), symbol.name_span.start)) {
+                continue;
+            }
+            let name = symbol.name.to_ascii_lowercase();
+            let rank = match () {
+                _ if name.starts_with(&lower) || label.to_ascii_lowercase().starts_with(&lower) => 0,
+                _ if name.contains(&lower) => 1,
+                _ => 2,
+            };
+            found.push(((rank, label.len(), label), which, id));
+        }
+    }
+    found.sort();
+    let std_folder = if found.iter().any(|(_, which, id)| analyses[*which].index.as_ref().is_some_and(|index| index.symbols[*id].origin == Origin::Std)) { std_folder(&mut state) } else { None };
+    let mut given = Vec::new();
+    for ((_, _, label), which, id) in found {
+        if given.len() == MOST_SYMBOLS {
+            break;
+        }
+        let analysis = &analyses[which];
+        let (Some(index), Some(sources)) = (analysis.index.as_ref(), analysis.sources.as_ref()) else { continue };
+        let symbol = &index.symbols[id];
+        let seen = Seen { sources, indexed: "", shift: Shift::between("", ""), std_folder: std_folder.clone() };
+        let Some(location) = seen.location(&state, symbol.file, symbol.name_span) else { continue };
+        let mut fields = vec![("name", Json::str(label)), ("kind", Json::num(symbol_kind(symbol.kind))), ("location", location)];
+        let module = &index.files[symbol.file].module;
+        if !module.is_empty() {
+            fields.push(("containerName", Json::str(module.clone())));
+        }
+        given.push(Json::obj(fields));
+    }
+    Json::Arr(given)
 }
 
 /// The parts of a file that fold (`textDocument/foldingRange`, choice 2549), of the text the

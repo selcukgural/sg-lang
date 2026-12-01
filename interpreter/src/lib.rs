@@ -39,6 +39,7 @@ pub mod project;
 pub mod fetch;
 pub mod fmt;
 pub mod folding;
+pub mod inlay;
 pub mod semantic;
 pub mod sha256;
 pub mod opening;
