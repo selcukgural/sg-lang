@@ -1450,8 +1450,10 @@ fn code_lenses(state: &Arc<Mutex<State>>, params: &Json) -> Option<Json> {
         shown.extend(placed(clean, file, lens::references).unwrap_or_default());
     }
     shown.sort_by_key(|(name, _)| name.start);
-    // A program is run from the folder it is in, or that it is.
-    let root = without_verbatim(&analysis.root);
+    // A program is run from the folder it is in, or that it is. Its path is written with the separator
+    // of the system (`D:\a\shop` on Windows, where the URI gave `D:/a/shop`), as a task of the editor
+    // and a terminal there write it.
+    let root: PathBuf = without_verbatim(&analysis.root).components().collect();
     let folder = if root.is_dir() { root.clone() } else { root.parent().map_or_else(|| root.clone(), Path::to_path_buf) };
     let program = |test: Option<Json>| {
         let mut fields = vec![("program", Json::str(root.to_string_lossy().into_owned())), ("folder", Json::str(folder.to_string_lossy().into_owned()))];
