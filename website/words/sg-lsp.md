@@ -1,7 +1,7 @@
 ---
 name: sg lsp
 kind: command
-summary: The language server an editor starts: the mistakes of a program as you type, fixes applied with one click, what the name under the cursor is and where it is declared, the places it is used and renaming it, what may be written at the cursor, the parameters of the call it is in, the outline of a file, and the file laid out as sg fmt lays it out.
+summary: The language server an editor starts: the mistakes of a program as you type, fixes applied with one click, what the name under the cursor is and where it is declared, the places it is used and renaming it, what may be written at the cursor, the parameters of the call it is in, the names coloured by what they mean, the parts of a file that fold, the outline of a file, and the file laid out as sg fmt lays it out.
 see: sg, sg help, sg fmt, sg emit-c, sg test, use
 learn: ../docs/learn/book/14-building.md#the-editor
 ---
@@ -141,6 +141,21 @@ the language does for a type is shown as the type written: `File.exists(path)` w
 though another function does the work. In brackets, in braces and in parentheses with no name in front,
 nothing is shown; nor in the value of a `const`.
 
+The editor can ask for the colours of the names of a file, which it shows over those of its grammar. The server
+gives each name the last check knew, with what it is in the words of the protocol: a module is a `namespace`,
+an alias a `type`, a struct a `struct`, an enum an `enum` and its variant an `enumMember`, a field a `property`,
+then `function`, `method`, `parameter`, and `variable` for a variable, a `static` and a variable of C. What is
+said of a name besides: `declaration` where it is declared, `readonly` for a const, `static` for a `static` and a
+method that takes no `this`, and `defaultLibrary` for what the language has (`print`, `List.add`). The words of
+the language, `this` among them, the numbers and the texts keep the colours of the grammar, and so do a type of
+the language (`int`, `File`) and an interface named after `:`. In a text changed since the check, each name is
+placed where it is now, and one a change touches is left out until the next check.
+
+The editor can ask which parts of a file fold. The server reads them from the tokens of the text it has, with no
+check, so a file with a mistake folds too: what is between brackets that open and close on different lines, a
+raw text over lines, lines of comments one after the other, and `use` lines one after the other. A part ends on
+the line before its closing bracket when that bracket starts its line, so the `}` stays in sight.
+
 The editor can ask for a file to be laid out, the whole of it or the lines picked, and the server answers with
 what `sg fmt` would write, with the settings of the `sg.format` above the file: an edit for each run of lines
 that changes, whole lines, and none for a line that stays, so the cursor and what the editor marks on the other
@@ -161,8 +176,9 @@ whole text; that it wants to know when a file is opened, closed and saved; that 
 it lays out a file and lines of one, and makes the edit of a quick fix when it is chosen; that it tells what a
 name is, where it is declared and where its type is; that it finds the places of a name, marks them, and
 renames it, telling first what is renamed; that it offers what may be written at the cursor, asked again
-after a `.`, with each item whole; and that it shows the parameters of a call, asked after `(` and `,` and again
-after `)`. A
+after a `.`, with each item whole; that it shows the parameters of a call, asked after `(` and `,` and again
+after `)`; that it colours the names of a whole file, with the kinds and what may be said of them, in that order;
+and that it tells the parts that fold. A
 header line takes at most 8 KB and a message at most 64 MB; a `Content-Length` past that, or one too long for a
 number, is told as a message too large. The exit code is 0 when the editor asked to
 `shutdown` and then to `exit`, and 1 when the input ends before that or a message cannot be read, which is
@@ -235,8 +251,8 @@ done < "$1"
 $ cd talk
 $ sh frame.sh session.txt | sg lsp > replies.txt; echo $?
 0
-$ grep -o '"capabilities":{[^}]*{[^}]*}[^}]*{[^}]*}[^}]*{[^}]*}[^}]*{[^}]*}[^}]*{[^}]*}}' replies.txt
-"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1,"save":true},"codeActionProvider":{"codeActionKinds":["quickfix"],"resolveProvider":true},"documentFormattingProvider":true,"documentRangeFormattingProvider":true,"hoverProvider":true,"definitionProvider":true,"typeDefinitionProvider":true,"documentSymbolProvider":true,"referencesProvider":true,"documentHighlightProvider":true,"renameProvider":{"prepareProvider":true},"completionProvider":{"triggerCharacters":["."],"resolveProvider":false},"signatureHelpProvider":{"triggerCharacters":["(",","],"retriggerCharacters":[")"]}}
+$ grep -o '"capabilities":.*},"serverInfo"' replies.txt | sed 's/,"serverInfo"$//'
+"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1,"save":true},"codeActionProvider":{"codeActionKinds":["quickfix"],"resolveProvider":true},"documentFormattingProvider":true,"documentRangeFormattingProvider":true,"hoverProvider":true,"definitionProvider":true,"typeDefinitionProvider":true,"documentSymbolProvider":true,"referencesProvider":true,"documentHighlightProvider":true,"renameProvider":{"prepareProvider":true},"completionProvider":{"triggerCharacters":["."],"resolveProvider":false},"signatureHelpProvider":{"triggerCharacters":["(",","],"retriggerCharacters":[")"]},"semanticTokensProvider":{"legend":{"tokenTypes":["namespace","type","struct","enum","enumMember","property","function","method","parameter","variable"],"tokenModifiers":["declaration","readonly","static","defaultLibrary"]},"full":true,"range":false},"foldingRangeProvider":true}
 $ tr -d '\r' < replies.txt | sed 's/Content-Length: [0-9]*$//' | grep . | grep -v '"id":1,'
 {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///home/ada/seats/main.sg","diagnostics":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"severity":1,"source":"sg","message":"expected `int`, found `long`\nhint: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build"}]}}
 {"jsonrpc":"2.0","id":2,"result":[{"title":"sg: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build","kind":"quickfix","diagnostics":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"severity":1,"source":"sg","message":"expected `int`, found `long`\nhint: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build"}],"isPreferred":true,"edit":{"changes":{"file:///home/ada/seats/main.sg":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"newText":"(int)seats"}]}}}]}
@@ -379,11 +395,42 @@ its two parameters; `activeParameter` 1 is the second, `int guests`, after one c
 said nothing of what it reads, so each parameter is named by its text; an editor that says it reads places
 (`labelOffsetSupport`) gets where each one is in the label, in UTF-16 units: `[13, 22]` for `int seats`.
 
+### The colours of the names, and the parts that fold
+
+```text title="talk/colours.txt"
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg","languageId":"sg","version":1,"text":"const int Seats = 120\n\n// The seats each guest gets.\nint perGuest(int seats, int guests) {\n    return seats / guests\n}\n\nvoid main() {\n    print(perGuest(Seats, 8))\n}\n"}}}
+
+{"jsonrpc":"2.0","id":2,"method":"textDocument/semanticTokens/full","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/foldingRange","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"}}}
+
+{"jsonrpc":"2.0","id":4,"method":"shutdown"}
+{"jsonrpc":"2.0","method":"exit"}
+```
+
+```text
+$ cd talk
+$ sh frame.sh colours.txt | sg lsp | tr -d '\r' | sed 's/Content-Length: [0-9]*$//' | grep . | grep -v '"id":1,' | grep -v publishDiagnostics
+{"jsonrpc":"2.0","id":2,"result":{"data":[0,10,5,9,3,3,4,8,6,1,0,13,5,8,1,0,11,6,8,1,1,11,5,8,0,0,8,6,8,0,3,5,4,6,1,1,4,5,6,8,0,6,8,6,0,0,9,5,9,2]}}
+{"jsonrpc":"2.0","id":3,"result":[{"startLine":3,"endLine":4},{"startLine":7,"endLine":8}]}
+{"jsonrpc":"2.0","id":4,"result":null}
+```
+
+The colours come as five numbers a name: the line from the name before, the column from the name before when
+on the same line (in UTF-16 units), the length, the kind and the bits of what is said of it. The kinds and the
+bits are those the reply to `initialize` names, in its order: kind 9 is `variable`, 8 `parameter`, 6
+`function`; bit 1 is `declaration`, 2 `readonly`, 8 `defaultLibrary`. So `0,10,5,9,3` is `Seats` on line 0,
+column 10, a `variable` that is declared there and `readonly`, a const; `3,4,8,6,1` is `perGuest` three lines
+down, a function declared; then its two parameters, declared and then used; `main`; `print`, a function of the
+language (8); `perGuest` called; and `Seats` used, `readonly` (2). `int`, `const`, `return` and `120` are not
+among them: the grammar of the editor colours those. The parts that fold are the two bodies, each from the line
+of its `{` to the line before its `}`; one line of comment folds nothing.
+
 ### What it does not serve
 
 ```text title="talk/ask.txt"
 {"jsonrpc":"2.0","id":1,"method":"textDocument/inlayHint","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"},"range":{"start":{"line":0,"character":0},"end":{"line":6,"character":0}}}}
-{"jsonrpc":"2.0","id":2,"method":"textDocument/foldingRange","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/codeLens","params":{"textDocument":{"uri":"file:///home/ada/seats/main.sg"}}}
 {"jsonrpc":"2.0","method":"$/setTrace","params":{"value":"off"}}
 this is not JSON
 {"jsonrpc":"2.0","id":3,"method":"shutdown"}
@@ -394,7 +441,7 @@ this is not JSON
 $ cd talk
 $ sh frame.sh ask.txt | sg lsp | tr -d '\r' | sed 's/Content-Length: [0-9]*$//' | grep .
 {"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"`textDocument/inlayHint` is not served"}}
-{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"`textDocument/foldingRange` is not served"}}
+{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"`textDocument/codeLens` is not served"}}
 {"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"the message is not JSON"}}
 {"jsonrpc":"2.0","id":3,"result":null}
 ```

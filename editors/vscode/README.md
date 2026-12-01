@@ -80,6 +80,12 @@ The parameters of a call show as you type its `(` and each `,`, and with Ctrl+Sh
 (Cmd+Shift+Space on a Mac): the line that declares what is called, with its comment, and the
 parameter being written marked.
 
+Once a file has been checked, its names take the colours of what they mean, over those of the
+grammar: a variant as a variant, a const as a const, a field as a field, and what the language
+has as part of its library, in the colours of the theme (`editor.semanticHighlighting.enabled`
+turns them off). A file folds by its brackets, its raw texts, its comments and its `use` lines,
+also while it has a mistake.
+
 ## Laying out a file
 
 The extension is the formatter of `.sg` files: Format Document (Shift+Alt+F, Shift+Option+F on a

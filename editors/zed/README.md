@@ -22,7 +22,9 @@ It is not in Zed's registry yet. It is installed from this folder, as a dev exte
   declaration, going to a definition, the symbols of a file, the places a name is used, renaming
   a name and the quick fixes that rename a name against the naming rule, what may be written at the
   cursor, the parameters of the call it is in) reaches Zed as it is built into
-  `sg lsp`, with nothing to change here.
+  `sg lsp`, with nothing to change here. The server also colours the names by what they mean and
+  tells which parts of a file fold; Zed colours and folds by the tree-sitter grammar, and whether
+  it reads those of the server has not been looked at in a window yet.
 - **Laying out**: Zed formats with the language server where it has no formatter of its own for a
   language (`"formatter": "auto"`), so `editor: format` and `editor: format selections` lay the file
   or the lines picked out as `sg fmt` does, with the `sg.format` above the file. Formatting on
