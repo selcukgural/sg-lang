@@ -19,7 +19,7 @@ It is not in Zed's registry yet. It is installed from this folder, as a dev exte
   definition), the nearest name to one that is not known as a guess, a
   `use` that brings no name shown as not needed, and a name written against the naming rule as a
   warning. What else the server answers (the type under the cursor with the comment above its
-  declaration, going to a definition, the symbols of a file, the places a name is used, renaming
+  declaration, going to a definition or a declaration, the symbols of a file, the places a name is used, renaming
   a name and the quick fixes that rename a name against the naming rule, what may be written at the
   cursor, the parameters of the call it is in) reaches Zed as it is built into
   `sg lsp`, with nothing to change here. The server also colours the names by what they mean and
