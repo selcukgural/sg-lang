@@ -59,9 +59,16 @@ impl Diags {
         &self.0[0]
     }
 
-    /// Each one as it is shown alone, with an empty line between two.
+    /// Each one as it is shown alone, with an empty line between two; past the first
+    /// `MOST_TOLD`, how many more there are. A file of a mistake a line has as many as it has
+    /// lines, and a list of them all would be as long and as slow to write as they are many
+    /// (C7-F8).
     pub fn render_in(&self, sources: &crate::source::Sources) -> String {
-        self.0.iter().map(|diag| diag.render_in(sources)).collect::<Vec<_>>().join("\n")
+        let mut text = self.0.iter().take(MOST_TOLD).map(|diag| diag.render_in(sources)).collect::<Vec<_>>().join("\n");
+        if let Some(more) = self.0.len().checked_sub(MOST_TOLD).filter(|more| *more > 0) {
+            text.push_str(&format!("\n{}\n", more_not_shown(more)));
+        }
+        text
     }
 
     /// The same for a program that is one text.
@@ -279,13 +286,30 @@ fn unprefixed(text: &str) -> std::borrow::Cow<'_, str> {
     std::borrow::Cow::Owned(out)
 }
 
+/// How many of a check's mistakes are shown, by the command line in all and by the language
+/// server in a file.
+pub const MOST_TOLD: usize = 1000;
+
+/// What stands for the mistakes past the first `MOST_TOLD`.
+pub fn more_not_shown(more: usize) -> String {
+    match more {
+        1 => "1 more error is not shown".to_string(),
+        _ => format!("{more} more errors are not shown"),
+    }
+}
+
 /// Location, source line and a marker under the span.
 pub fn snippet(span: Span, src: &str, path: &str) -> String {
+    snippet_in(span, src, path, &crate::text::Lines::of(src))
+}
+
+/// The same, where each line starts in `src` known: a place is found without reading the
+/// file from its start each time.
+pub fn snippet_in(span: Span, src: &str, path: &str, lines: &crate::text::Lines) -> String {
     // A span from a byte count may end inside a character: the marker takes the whole character.
     let start = src.floor_char_boundary(span.start.min(src.len()));
-    let line_start = src[..start].rfind('\n').map_or(0, |i| i + 1);
-    let line_end = src[start..].find('\n').map_or(src.len(), |i| start + i);
-    let line_no = src[..start].matches('\n').count() + 1;
+    let (line, line_start, line_end) = lines.line_at(src.len(), start);
+    let line_no = line + 1;
     let line = &src[line_start..line_end];
     let col = src[line_start..start].chars().count();
     let span_end = src.ceil_char_boundary(span.end).clamp(start, line_end);

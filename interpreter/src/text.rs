@@ -20,6 +20,13 @@ impl Lines {
         Lines { starts: std::iter::once(0).chain(text.match_indices('\n').map(|(at, _)| at + 1)).collect() }
     }
 
+    /// The line a byte of a text of `len` bytes is in, counted from 0, with the byte the line
+    /// starts at and the byte of its `\n` (or the end of the text).
+    pub fn line_at(&self, len: usize, offset: usize) -> (usize, usize, usize) {
+        let line = self.starts.partition_point(|start| *start <= offset) - 1;
+        (line, self.starts[line], self.starts.get(line + 1).map_or(len, |next| next - 1))
+    }
+
     /// How many lines the text has, counting an empty last one.
     pub fn count(&self) -> usize {
         self.starts.len()

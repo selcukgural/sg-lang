@@ -232,3 +232,112 @@ pub fn show(pat: &Pat) -> String {
         Pat::Or(alternatives) => alternatives.iter().map(show).collect::<Vec<_>>().join(" or "),
     }
 }
+
+/// The numbers or characters the arms above take, when every arm so far is a number, a
+/// character, a range or an `or` of them on the subject itself: an arm is then looked up in
+/// these ranges, and not searched for against every arm above it, which costs as much as
+/// there are arms for each arm (C7-F8). What it finds is what the search finds.
+pub struct Taken {
+    /// The ranges taken, by their first value, none touching another.
+    ranges: std::collections::BTreeMap<i128, i128>,
+    of: Rc<Domain>,
+}
+
+impl Taken {
+    /// The ranges of a pattern on the subject, `None` for one that is not only numbers.
+    pub fn ranges_of(pat: &Pat) -> Option<Vec<(i128, i128)>> {
+        match pat {
+            Pat::Num { low, high, .. } => Some(vec![(*low, *high)]),
+            Pat::Or(alternatives) => alternatives.iter().map(Taken::ranges_of).try_fold(Vec::new(), |mut all, each| {
+                all.extend(each?);
+                Some(all)
+            }),
+            _ => None,
+        }
+    }
+
+    /// Nothing taken yet of the values of `pat`'s type, when `pat` is only numbers.
+    pub fn of(pat: &Pat) -> Option<Taken> {
+        Taken::ranges_of(pat)?;
+        let mut first = pat;
+        while let Pat::Or(alternatives) = first {
+            first = alternatives.first()?;
+        }
+        let Pat::Num { of, .. } = first else { return None };
+        Some(Taken { ranges: std::collections::BTreeMap::new(), of: of.clone() })
+    }
+
+    /// Whether every value from `low` to `high` is taken.
+    pub fn holds(&self, low: i128, high: i128) -> bool {
+        self.ranges.range(..=low).next_back().is_some_and(|(_, &end)| end >= high)
+    }
+
+    /// Whether every value from `low` to `high` is taken here or in `also`: each step passes
+    /// a range of one of them.
+    pub fn holds_with(&self, also: &Taken, low: i128, high: i128) -> bool {
+        let mut from = low;
+        loop {
+            let end = [&self.ranges, &also.ranges].into_iter().filter_map(|ranges| ranges.range(..=from).next_back().map(|(_, &end)| end).filter(|end| *end >= from)).max();
+            match end {
+                Some(end) if end >= high => return true,
+                Some(end) => from = end + 1,
+                None => return false,
+            }
+        }
+    }
+
+    /// Nothing taken, of the same type.
+    pub fn none_like(&self) -> Taken {
+        Taken { ranges: std::collections::BTreeMap::new(), of: self.of.clone() }
+    }
+
+    /// Takes the values from `low` to `high`.
+    pub fn add(&mut self, mut low: i128, mut high: i128) {
+        if let Some((&start, &end)) = self.ranges.range(..=low).next_back() {
+            if end >= low.saturating_sub(1) {
+                if end >= high {
+                    return;
+                }
+                low = start;
+                high = high.max(end);
+                self.ranges.remove(&start);
+            }
+        }
+        while let Some((&start, &end)) = self.ranges.range(low..).next() {
+            if start > high.saturating_add(1) {
+                break;
+            }
+            high = high.max(end);
+            self.ranges.remove(&start);
+        }
+        self.ranges.insert(low, high);
+    }
+
+    /// A value no arm takes, as the search names it: the first stretch of values of the type
+    /// nothing takes, up to the next value taken or the end of the stretch of the type; `_`
+    /// when no arm takes anything.
+    pub fn missing(&self) -> Option<Pat> {
+        if self.ranges.is_empty() {
+            return Some(Pat::Any);
+        }
+        for &(low, high) in &self.of.ranges {
+            let mut from = low;
+            while from <= high {
+                match self.ranges.range(..=from).next_back() {
+                    Some((_, &end)) if end >= from => {
+                        if end >= high {
+                            break;
+                        }
+                        from = end + 1;
+                    }
+                    _ => {
+                        let next = self.ranges.range(from..).next().map(|(&start, _)| start);
+                        let to = next.map_or(high, |start| (start - 1).min(high));
+                        return Some(Pat::Num { low: from, high: to, of: self.of.clone() });
+                    }
+                }
+            }
+        }
+        None
+    }
+}

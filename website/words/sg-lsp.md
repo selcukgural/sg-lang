@@ -49,7 +49,8 @@ A file whose syntax is wrong is read to its end: the first error of each declara
 and while there is one, only those. A line that went wrong is passed over with the lines written further right
 than it, so what comes after is read as the next statement, member or declaration; a `(` or a `{` left open is
 closed by the next line written no further right than the line that opened it. An error in another file of the
-program is shown in that file, open in the editor or not.
+program is shown in that file, open in the editor or not. At most 1,000 errors are shown in a file and 10,000 in a
+program; a file with more shows how many more at its start.
 
 A hint whose code is certain is a fix: the editor offers it as a quick fix, and one click writes it. Those are a
 conversion, `(int)seats`; `.clone()` of a text that is only borrowed; `_ = ` before a value dropped on purpose;
@@ -152,8 +153,8 @@ the language, `this` among them, the numbers and the texts keep the colours of t
 the language (`int`, `File`) and an interface named after `:`. In a text changed since the check, each name is
 placed where it is now, and one a change touches is left out until the next check.
 
-The editor can ask which parts of a file fold. The server reads them from the tokens of the text it has, with no
-check, so a file with a mistake folds too: what is between brackets that open and close on different lines, a
+The editor can ask which parts of a file fold. The server reads them from the tokens of the text it has, at once
+while a check runs and with no check, so a file with a mistake folds too: what is between brackets that open and close on different lines, a
 raw text over lines, lines of comments one after the other, and `use` lines one after the other. A part ends on
 the line before its closing bracket when that bracket starts its line, so the `}` stays in sight.
 

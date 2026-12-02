@@ -4813,3 +4813,33 @@ fn a_small_program_carries_a_small_runtime() {
         assert!(sg_size <= c_size + 24 * 1024, "hello is {sg_size} bytes in SG and {c_size} in C: SG adds {} bytes, more than 24 KB", sg_size - c_size);
     }
 }
+
+/// What `sg` does once for each static, for each `match` arm or for each mistake costs as much
+/// for the last as for the first (C7-F3, C7-F8): many statics after many empty lines are found
+/// without lexing the program again for each; the arms of a long `match` of numbers are looked
+/// up in the values the arms above take; and a file with a mistake on each line shows the first
+/// thousand and how many more.
+#[test]
+fn many_statics_arms_and_mistakes_cost_each_the_same() {
+    let dir = work("many_statics_arms_and_mistakes_cost_each_the_same");
+    let limit = std::time::Duration::from_secs(10);
+    let statics: String = (0..40_000).map(|at| format!("static int s{at} = {at} * 2\n")).collect();
+    write(&dir, "statics.sg", &format!("{statics}{}void main() {{\n    print(s0 + s39999)\n}}\n", "\n".repeat(200_000)));
+    let started = std::time::Instant::now();
+    let (code, out, err) = ran(&sg(&dir, &["statics.sg"]));
+    assert_eq!((code, out.as_str(), err.as_str()), (0, "79998\n", ""));
+    assert!(started.elapsed() < limit, "40,000 statics: {:?}", started.elapsed());
+    let arms: String = (0..40_000).map(|at| format!("        {at} => {}\n", at % 7)).collect();
+    write(&dir, "arms.sg", &format!("int f(int x) {{\n    return match x {{\n{arms}        _ => 0\n    }}\n}}\n\nvoid main() {{\n    print(f(39998))\n}}\n"));
+    let started = std::time::Instant::now();
+    let (code, out, err) = ran(&sg(&dir, &["arms.sg"]));
+    assert_eq!((code, out.as_str(), err.as_str()), (0, "0\n", ""));
+    assert!(started.elapsed() < limit, "40,000 arms: {:?}", started.elapsed());
+    write(&dir, "mistakes.sg", &format!("void main() {{\n}}\n{}", "a=1\n".repeat(200_000)));
+    let started = std::time::Instant::now();
+    let (code, out, err) = ran(&sg(&dir, &["mistakes.sg"]));
+    assert!(code == 1 && out.is_empty(), "{code} {out}");
+    assert_eq!(err.lines().filter(|line| line.starts_with("error: ")).count(), 1000);
+    assert!(err.ends_with("\n\n199000 more errors are not shown\n"), "{}", &err[err.len() - 200..]);
+    assert!(started.elapsed() < limit, "200,000 mistakes: {:?}", started.elapsed());
+}

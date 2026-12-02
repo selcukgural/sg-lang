@@ -341,11 +341,16 @@ struct Lexer<'a> {
     /// The start of the last line `indent_of` looked at, and how far it looked: the text is read
     /// forward, so a long line is not searched again for each bracket opened in it.
     line: (usize, usize),
+    /// The last run of blank and comment lines `next_code` passed over: from where it looked,
+    /// the first character of code after it and the start of that character's line. Each line
+    /// end of the run looks ahead to the same place, so the run is read once and not once for
+    /// each of its lines.
+    ahead: (usize, usize, usize),
 }
 
 impl<'a> Lexer<'a> {
     fn new(src: &'a str, range: Span, nested: bool, after: Option<usize>) -> Self {
-        Lexer { src, bytes: src.as_bytes(), pos: range.start, end: range.end, toks: Vec::new(), nest: Vec::new(), nested, after, indents: Vec::new(), wrong: Vec::new(), token: range.start, line: (0, 0) }
+        Lexer { src, bytes: src.as_bytes(), pos: range.start, end: range.end, toks: Vec::new(), nest: Vec::new(), nested, after, indents: Vec::new(), wrong: Vec::new(), token: range.start, line: (0, 0), ahead: (usize::MAX, 0, 0) }
     }
 
     /// How far right the line `at` is in starts: the spaces and tabs before its first character.
@@ -365,23 +370,7 @@ impl<'a> Lexer<'a> {
             return;
         }
         // The first character of the next line that holds code.
-        let mut i = self.pos;
-        let mut line = i;
-        while i < self.end {
-            match self.bytes[i] {
-                b' ' | b'\t' | b'\r' => i += 1,
-                b'\n' => {
-                    i += 1;
-                    line = i;
-                }
-                b'/' if self.bytes.get(i + 1) == Some(&b'/') => {
-                    while i < self.end && self.bytes[i] != b'\n' {
-                        i += 1;
-                    }
-                }
-                _ => break,
-            }
-        }
+        let (i, line) = self.next_code();
         if i >= self.end || i <= after || matches!(self.bytes[i], b')' | b']' | b'}' | b'.') {
             return;
         }
@@ -464,21 +453,38 @@ impl<'a> Lexer<'a> {
 
     /// A line starting with `.` continues the previous one, so method chains can be
     /// written one call per line.
-    fn next_line_starts_with_dot(&self) -> bool {
+    fn next_line_starts_with_dot(&mut self) -> bool {
+        let (i, _) = self.next_code();
+        i < self.end && self.bytes[i] == b'.' && self.bytes.get(i + 1) != Some(&b'.')
+    }
+
+    /// The first character of code from the start of a line on, past blank lines and comments
+    /// (`self.end` when there is none), and the start of its line. Asked at each line end of a
+    /// run of blank and comment lines, it reads the run once (C7-F3).
+    fn next_code(&mut self) -> (usize, usize) {
+        let (from, code, line) = self.ahead;
+        if from <= self.pos && self.pos <= line {
+            return (code, line);
+        }
         let mut i = self.pos;
+        let mut line = i;
         while i < self.end {
             match self.bytes[i] {
-                b' ' | b'\t' | b'\r' | b'\n' => i += 1,
+                b' ' | b'\t' | b'\r' => i += 1,
+                b'\n' => {
+                    i += 1;
+                    line = i;
+                }
                 b'/' if self.bytes.get(i + 1) == Some(&b'/') => {
                     while i < self.end && self.bytes[i] != b'\n' {
                         i += 1;
                     }
                 }
-                b'.' => return self.bytes.get(i + 1) != Some(&b'.'),
-                _ => return false,
+                _ => break,
             }
         }
-        false
+        self.ahead = (self.pos, i, line);
+        (i, line)
     }
 
     /// `42`, `0xde`, `0o755`, `0b1010`, and `_` between digits: `1_000_000`, `0xdead_beef`. A
@@ -1175,5 +1181,29 @@ fn utf8_len(lead: u8) -> usize {
         0xE0.. => 3,
         0xC0.. => 2,
         _ => 1,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each line end looks ahead past the empty lines and comments after it, for a line that
+    /// starts with `.` and, in a file read for all its mistakes, for one that closes a bracket:
+    /// a long run of them is read once, not once for each of its lines (C7-F3).
+    #[test]
+    fn a_long_run_of_empty_lines_or_comments_is_read_once() {
+        let started = std::time::Instant::now();
+        for run in ["\n".repeat(1 << 20), "// c\n".repeat(1 << 18)] {
+            let src = format!("void main() {{\n    print(1)\n{run}    print(2)\n        .x()\n{run}}}\n");
+            let toks = lex(&src, Span::new(0, src.len()), false).unwrap();
+            let newlines = toks.iter().filter(|tok| tok.tok == Tok::Newline).count();
+            // After `{`, after `print(1)` and after `.x()`; none before `.x()`.
+            assert_eq!(newlines, 3, "{:?}", toks.iter().map(|tok| &tok.tok).collect::<Vec<_>>());
+            let open = format!("void main() {{\n    print(1,\n{run}    print(2)\n}}\n");
+            let (_, wrong) = lex_all(&open, Span::new(0, open.len()), Some(0));
+            assert!(wrong.is_empty());
+        }
+        assert!(started.elapsed() < std::time::Duration::from_secs(10), "{:?}", started.elapsed());
     }
 }
