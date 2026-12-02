@@ -176,13 +176,15 @@ proxy in front of a server, and the ways a client makes a server hold more than 
 | `Content-Length` and `Transfer-Encoding` both; two lengths that differ; a length that is not digits | 400 |
 | `Transfer-Encoding` that is not `chunked` alone, or in HTTP/1.0 | 400, or 501 for a coding it does not know |
 | A chunk size that is not hex, a chunk longer than it said | 400 |
+| A line that ends in a line feed alone among lines that end in `\r\n`, or the other way round, in a head; a line of chunks (a size, the end of a chunk's data, a trailer, the last line) that does not end in `\r\n` | 400 |
 | A request line that has not ended within `maxHeadBytes` (8 KB) | 414 |
 | A head over `maxHeadBytes`, or more than `maxHeaders` headers (100) | 431 |
 | A body over `maxBodyBytes` (1 MB), when it is asked for | 413 |
 | `CONNECT` | 501 |
 | A version that is not 1.x | 505 |
 
-A line may end in a line feed alone, and empty lines before a request are let go of, as RFC 9112 asks.
+The lines of a head may all end in a line feed alone, as RFC 9112 lets a server take them, and empty lines
+before a request are let go of, as it asks; one head does not mix the two ends.
 An IPv6 address in brackets is looked at for the bytes it may hold (hex digits, colons, dots), not for its
 whole form.
 `Upgrade` is let be: the request is answered in HTTP/1.1. A client refused for a head or a body too large may
