@@ -1,0 +1,8 @@
+panic: the first panic, holding 1
+  --> panic_task_group_while_unwinding.sg:19:5
+ 19 |     panic($"the first panic, holding {held.n}")
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  in the task `breaks` started here:
+  --> panic_task_group_while_unwinding.sg:24:15
+ 24 |     group.add(breaks(1))
+    |               ^^^^^^^^^
