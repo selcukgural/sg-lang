@@ -516,7 +516,6 @@ fn unit_at(prog: &ast::Program, at: usize) -> Option<Unit> {
     Some(Unit { key, extent, used: false })
 }
 
-
 /// Takes a unit out of the program, with the consts and statics of the blocks written in it. A
 /// method the language calls by its name goes with what its type says it is that asks for it, so
 /// that the type stays.
@@ -643,15 +642,11 @@ pub fn missing_library(sources: &Sources, tests: bool, library: bool) -> Option<
 }
 
 pub(crate) fn on_large_stack<T: Send>(work: impl FnOnce() -> T + Send) -> T {
-    on_stack(STACK_BYTES, work)
-}
-
-fn on_stack<T: Send>(bytes: usize, work: impl FnOnce() -> T + Send) -> T {
     std::thread::scope(|scope| {
         std::thread::Builder::new()
-            .stack_size(bytes)
+            .stack_size(STACK_BYTES)
             .spawn_scoped(scope, || {
-                crate::interp::mark_stack(bytes);
+                crate::interp::mark_stack(STACK_BYTES);
                 work()
             })
             .expect("could not start the interpreter thread")

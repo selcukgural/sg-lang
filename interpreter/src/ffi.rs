@@ -147,23 +147,7 @@ fn wrapper_text(prog: &Program, name: &str, number: usize, addressed: bool, call
         }
     };
     let types: Vec<String> = params.iter().map(c_type).collect();
-    // A struct given by value lies elsewhere, and its slot holds its address; so does the room
-    // for one given back, in the slot after the arguments.
-    let args: Vec<String> = types
-        .iter()
-        .zip(params)
-        .enumerate()
-        .map(|(at, (ty, param))| match param {
-            Ty::Struct(_) | Ty::Vector(..) => format!("**({ty}**)sg_a[{at}]"),
-            _ => format!("*({ty}*)sg_a[{at}]"),
-        })
-        .collect();
-    let call = format!("{callee}({})", args.join(", "));
-    let body = match ret {
-        Ty::Void => format!("(void)sg_r; {call};"),
-        Ty::Struct(_) | Ty::Vector(..) => format!("(void)sg_r; **({}**)sg_a[{}] = {call};", c_type(ret), params.len()),
-        _ => format!("*({}*)sg_r = {call};", c_type(ret)),
-    };
+    let body = call_body(&callee, &types, params, ret);
     text.push_str(&format!("SG_W void sg_w{number}(void **sg_a, void *sg_r, int *sg_e) {{ (void)sg_a; SG_ENTER_C(sg_e); {body} SG_LEAVE_C(sg_e); }}\n"));
     // Its name is a `CFunc` somewhere: the address of the function itself.
     if addressed {
@@ -190,6 +174,14 @@ fn through_text(params: &[Ty], ret: &Ty, number: usize, plain: &crate::raw::Plai
     }
     let c_types: Vec<String> = params.iter().map(c_type).collect();
     let list = if c_types.is_empty() { "void".to_string() } else { c_types.join(", ") };
+    let body = call_body(&format!("(({} (*)({list}))sg_p)", c_type(ret)), &c_types, params, ret);
+    text.push_str(&format!("SG_W void sg_t{number}(void *sg_p, void **sg_a, void *sg_r, int *sg_e) {{ (void)sg_a; SG_ENTER_C(sg_e); {body} SG_LEAVE_C(sg_e); }}\n"));
+}
+
+/// What a wrapper does: calls `callee` with the arguments in their slots, of C types `c_types`,
+/// and writes what it gives into `sg_r`. A struct given by value lies elsewhere, and its slot
+/// holds its address; so does the room for one given back, in the slot after the arguments.
+fn call_body(callee: &str, c_types: &[String], params: &[Ty], ret: &Ty) -> String {
     let args: Vec<String> = c_types
         .iter()
         .zip(params)
@@ -199,13 +191,12 @@ fn through_text(params: &[Ty], ret: &Ty, number: usize, plain: &crate::raw::Plai
             _ => format!("*({ty}*)sg_a[{at}]"),
         })
         .collect();
-    let call = format!("(({} (*)({list}))sg_p)({})", c_type(ret), args.join(", "));
-    let body = match ret {
+    let call = format!("{callee}({})", args.join(", "));
+    match ret {
         Ty::Void => format!("(void)sg_r; {call};"),
         Ty::Struct(_) | Ty::Vector(..) => format!("(void)sg_r; **({}**)sg_a[{}] = {call};", c_type(ret), params.len()),
         _ => format!("*({}*)sg_r = {call};", c_type(ret)),
-    };
-    text.push_str(&format!("SG_W void sg_t{number}(void *sg_p, void **sg_a, void *sg_r, int *sg_e) {{ (void)sg_a; SG_ENTER_C(sg_e); {body} SG_LEAVE_C(sg_e); }}\n"));
+    }
 }
 
 /// Whether C files of the program are told about this `export` function before them: not
@@ -269,17 +260,7 @@ pub fn links<'p>(prog: &'p Program, used: &[String]) -> (Vec<&'p crate::ast::For
 
 /// The text a C file is taken into a unit with: as a string of C.
 pub fn include_line(path: &str) -> String {
-    let mut quoted = String::new();
-    for c in path.chars() {
-        match c {
-            '"' | '\\' => {
-                quoted.push('\\');
-                quoted.push(c);
-            }
-            other => quoted.push(other),
-        }
-    }
-    format!("#include \"{quoted}\"\n")
+    format!("#include \"{}\"\n", path.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
 impl Library {
@@ -431,11 +412,6 @@ impl Library {
     pub fn export(&self, number: usize) -> &(String, Vec<Ty>, Ty) {
         &self.exports[number]
     }
-}
-
-/// The full names of the functions of C the program calls, in a fixed order.
-pub fn called(prog: &Program, tests: bool) -> Vec<String> {
-    used(prog, tests).into_iter().filter(|name| !prog.cvar_types.contains_key(name)).collect()
 }
 
 /// The full names of the functions of C the program calls and of the variables of C it uses,

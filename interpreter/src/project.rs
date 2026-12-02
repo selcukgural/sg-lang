@@ -191,8 +191,7 @@ pub fn parse(text: &str, path: &Path) -> Result<Project, String> {
     }
     for local in &project.locals {
         if !names.contains_key(&local.name) {
-            let fail = format!("{}:{}: `local {}` names no package: a `require` line gives the package its name and address", path.display(), local.line, local.name);
-            return Err(fail);
+            return Err(format!("{}:{}: `local {}` names no package: a `require` line gives the package its name and address", path.display(), local.line, local.name));
         }
     }
     Ok(project)

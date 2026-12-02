@@ -44,7 +44,6 @@ fn range(least: i32, most: i32, kappa: i32) -> (i32, i32) {
 }
 
 /// A whole number of any size, its 32-bit parts from the lowest.
-#[derive(Clone)]
 struct Big(Vec<u32>);
 
 impl Big {

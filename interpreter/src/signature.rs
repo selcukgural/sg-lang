@@ -144,8 +144,8 @@ fn of_language(full: &str) -> Vec<Signature> {
             if found.iter().any(|each| each.label == way) {
                 continue;
             }
-            let called = if parameters(way, name).is_some() { name.to_string() } else { way.split('(').next().unwrap_or("").rsplit(' ').next().unwrap_or("").to_string() };
-            let parameters = parameters(way, &called).unwrap_or_default();
+            // A way that does not write the name (`U? tryToU()`) is read by the name it writes.
+            let parameters = parameters(way, name).or_else(|| parameters(way, way.split('(').next().unwrap_or("").rsplit(' ').next().unwrap_or(""))).unwrap_or_default();
             found.push(Signature { label: way.to_string(), parameters, doc: format!("{told}\n\n{link}") });
         }
     }

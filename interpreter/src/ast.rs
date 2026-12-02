@@ -4,6 +4,7 @@
 use crate::diag::Span;
 use crate::types::{FloatTy, IntTy, Ty};
 
+#[derive(Default)]
 pub struct Program {
     pub structs: Vec<StructDecl>,
     pub enums: Vec<EnumDecl>,
@@ -1984,14 +1985,6 @@ impl Pattern {
     /// Whether the pattern takes every value: `_` or a name.
     pub fn takes_all(&self) -> bool {
         matches!(self.kind, PatternKind::Wildcard | PatternKind::Bind(_))
-    }
-
-    /// Whether a pattern is written inside this one in place of a name or `_`.
-    pub fn is_nested(&self) -> bool {
-        match &self.kind {
-            PatternKind::Variant { args: Some(args), .. } => args.iter().any(|arg| !arg.takes_all()),
-            _ => false,
-        }
     }
 
     /// Whether the pattern needs the search of `exhaust` to tell what it takes: a pattern

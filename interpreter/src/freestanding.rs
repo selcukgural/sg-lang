@@ -25,7 +25,6 @@ const STD_PREFIX: &str = "std.";
 const NOTE: &str = "a program built with `--freestanding` runs where there is no operating system: what needs one is done through the machine itself, with raw memory and `Memory.writeVolatile`, or through a C file beside the program";
 
 /// Why a function of the language's own module needs a system.
-#[derive(Clone)]
 enum Why {
     /// It does this itself.
     Itself(String),
@@ -261,7 +260,7 @@ pub(crate) fn hold(prog: &Program, declared: &[(Span, Ty)], rule: &Rule) -> Res<
             Err((span, what)) => Diag::error(span, (rule.direct)(&what)).note(rule.note),
             Ok((callee, at)) => {
                 let what = inner(callee, &need);
-                Diag::error(at, (rule.call)(&shown(callee), &what)).note(rule.note)
+                Diag::error(at, (rule.call)(shown(callee), &what)).note(rule.note)
             }
         });
     }
@@ -283,6 +282,6 @@ fn inner(name: &str, need: &HashMap<String, Why>) -> String {
 }
 
 /// A function of the language's own module as the program names it: `Instant.now`.
-fn shown(name: &str) -> String {
-    name.strip_prefix(STD_PREFIX).unwrap_or(name).to_string()
+fn shown(name: &str) -> &str {
+    name.strip_prefix(STD_PREFIX).unwrap_or(name)
 }

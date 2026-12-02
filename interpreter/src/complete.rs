@@ -191,7 +191,7 @@ impl Offer<'_> {
     fn made(&mut self, owner: usize, of_type: bool) {
         let symbol = &self.index.symbols[owner];
         let every = if symbol.kind == SymbolKind::Enum { "enum" } else { "struct" };
-        for name in symbol.made.clone() {
+        for &name in &symbol.made {
             if help::member(every, name).first().is_some_and(|row| row.is_static == of_type) {
                 if let Some((signatures, told)) = crate::lsp::language_member(&format!("{every}.{name}")) {
                     self.push(Item { label: name.to_string(), kind: METHOD, detail: signatures, doc: told, sort: format!("1{name}") });
@@ -204,10 +204,9 @@ impl Offer<'_> {
     fn of_value(&mut self, ty: &Ty) {
         let whole = ty;
         let ty = peeled(ty);
-        if let Some(owner) = self.index.owner_symbol(ty) {
-            let members: Vec<usize> = (0..self.index.symbols.len()).filter(|id| self.index.symbols[*id].container == Some(owner)).collect();
-            for id in members {
-                let symbol = &self.index.symbols[id];
+        let index = self.index;
+        if let Some(owner) = index.owner_symbol(ty) {
+            for (id, symbol) in index.symbols.iter().enumerate().filter(|(_, symbol)| symbol.container == Some(owner)) {
                 let fits = match symbol.kind {
                     SymbolKind::Field => true,
                     SymbolKind::Method => !symbol.is_static,
@@ -235,13 +234,14 @@ impl Offer<'_> {
 
     /// What is written after a dot behind the name of a type.
     fn of_type(&mut self, id: usize) {
-        let symbol = &self.index.symbols[id];
+        let index = self.index;
+        let symbol = &index.symbols[id];
         if symbol.kind == SymbolKind::Alias {
-            if let Some(ty) = symbol.ty.clone() {
-                match self.index.owner_symbol(&ty) {
+            if let Some(ty) = &symbol.ty {
+                match index.owner_symbol(ty) {
                     Some(owner) if owner != id => self.of_type(owner),
                     _ => {
-                        if let Some(owner) = language_type(&ty) {
+                        if let Some(owner) = language_type(ty) {
                             self.language(&owner, true);
                         }
                     }
@@ -249,10 +249,7 @@ impl Offer<'_> {
             }
             return;
         }
-        let name = symbol.name.clone();
-        let members: Vec<usize> = (0..self.index.symbols.len()).filter(|member| self.index.symbols[*member].container == Some(id)).collect();
-        for member in members {
-            let symbol = &self.index.symbols[member];
+        for (member, symbol) in index.symbols.iter().enumerate().filter(|(_, member)| member.container == Some(id)) {
             let fits = match symbol.kind {
                 SymbolKind::Variant => true,
                 SymbolKind::Method => symbol.is_static,
@@ -263,7 +260,7 @@ impl Offer<'_> {
             }
         }
         // A type of the language's own module has its functions on its page too.
-        self.language(&name, true);
+        self.language(&symbol.name, true);
         self.made(id, true);
     }
 
@@ -664,7 +661,7 @@ fn member(offer: &mut Offer, file: usize, end: usize, text: &str) {
     }
     // A type of the language's own, written by its name: `File.`, `int.`; the streams of the
     // program, which are values.
-    let word: String = text[..end].chars().rev().take_while(|c| is_word(*c)).collect::<Vec<_>>().into_iter().rev().collect();
+    let word = &text[word_around(text, end).0..end];
     // `Task.whenAll(tasks).` and `group.whenAll().`: the task is waited for where it is
     // written, and has no type before.
     if let Some(call) = text[..end].strip_suffix(')').and_then(|inner| called(inner)) {
@@ -672,15 +669,15 @@ fn member(offer: &mut Offer, file: usize, end: usize, text: &str) {
             return offer.of_value(&Ty::Task(Box::new(Ty::Void)));
         }
     }
-    match word.as_str() {
+    match word {
         "Stdin" => return offer.of_value(&Ty::Reader(false)),
         "Stdout" | "Stderr" => return offer.of_value(&Ty::Writer),
         _ => {}
     }
-    if crate::check::is_language_type(&word) {
-        let owner = match Ty::from_name(&word) {
+    if crate::check::is_language_type(word) {
+        let owner = match Ty::from_name(word) {
             Some(ty) if ty.is_number() => "number".to_string(),
-            _ => short_name(&word).to_string(),
+            _ => short_name(word).to_string(),
         };
         offer.language(&owner, true);
     }
