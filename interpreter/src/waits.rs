@@ -789,8 +789,9 @@ fn holds_atomic(ty: &Ty) -> bool {
 /// The function a call reaches, by the name `bodies` gives it, and where its name is written.
 fn reached_by(expr: &Expr) -> Option<(String, Span)> {
     match &expr.kind {
-        ExprKind::Method { name, name_span, callee: Callee::Method { owner, .. }, .. } | ExprKind::Call { name_span, callee: Callee::Static { owner, name }, .. } => Some((format!("{owner}.{name}"), *name_span)),
-        ExprKind::Method { name_span, callee: Callee::Static { owner, name }, .. } => Some((format!("{owner}.{name}"), *name_span)),
+        ExprKind::Method { name, name_span, callee: Callee::Method { owner, .. }, .. }
+        | ExprKind::Call { name_span, callee: Callee::Static { owner, name }, .. }
+        | ExprKind::Method { name_span, callee: Callee::Static { owner, name }, .. } => Some((format!("{owner}.{name}"), *name_span)),
         ExprKind::Call { name, name_span, callee: Callee::Plain, .. } => Some((name.clone(), *name_span)),
         _ => None,
     }
@@ -982,8 +983,7 @@ fn stmt_arms<'a>(stmt: &'a Stmt, arms: &mut Vec<&'a Block>) {
         StmtKind::If { cond, .. } | StmtKind::While { cond, .. } => exprs.push(cond),
         StmtKind::For { from, to, .. } => exprs.extend([from, to]),
         StmtKind::ForEach { iter, .. } => exprs.push(iter),
-        StmtKind::As { value, .. } => exprs.push(value),
-        StmtKind::Return(Some(value)) | StmtKind::Expr(value) | StmtKind::Discard(value) => exprs.push(value),
+        StmtKind::As { value, .. } | StmtKind::Return(Some(value)) | StmtKind::Expr(value) | StmtKind::Discard(value) => exprs.push(value),
         _ => {}
     }
     for expr in exprs {
@@ -1040,8 +1040,8 @@ fn inside(body: &Block, waits: &HashMap<String, Why>, taken: &[(String, usize, T
                         .note(NO_WAIT)
                         .hint("wait before the block or after it; `lock ... when` waits for a condition of the locked value"),
                 ),
-                ExprKind::Method { name, name_span, callee: Callee::Method { owner, .. }, .. } => called(&format!("{owner}.{name}"), *name_span, waits),
-                ExprKind::Call { callee: Callee::Static { owner, name }, name_span, .. } => called(&format!("{owner}.{name}"), *name_span, waits),
+                ExprKind::Method { name, name_span, callee: Callee::Method { owner, .. }, .. }
+                | ExprKind::Call { callee: Callee::Static { owner, name }, name_span, .. } => called(&format!("{owner}.{name}"), *name_span, waits),
                 ExprKind::Call { name, name_span, callee: Callee::Plain, .. } => called(name, *name_span, waits),
                 ExprKind::Call { args, name_span, callee: Callee::Value | Callee::FieldValue(_), .. }
                 | ExprKind::Method { args, name_span, callee: Callee::FieldValue(_), .. } => value_target(taken, waits, args.len(), &expr.ty).map(|target| {

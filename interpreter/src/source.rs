@@ -548,10 +548,6 @@ fn named_paths(text: &str, range: Span) -> Vec<String> {
     paths
 }
 
-/// Reads the program at `path`. A file is a program of one file: it is the root module alone.
-/// A folder is a program whose root module is every file in it. The folders next to the root
-/// files are the modules; one is read when a file names it. With `every_module` all of them
-/// are read and their tests run: that is what the test command does with a folder.
 /// The name of the program a path holds: the file without `.sg`, or the folder, as the
 /// folder is called even when the path is `.`.
 pub fn program_name(path: &Path) -> String {
@@ -559,6 +555,10 @@ pub fn program_name(path: &Path) -> String {
     path.file_stem().map(crate::names::text_of_os).unwrap_or_else(|| "library".to_string())
 }
 
+/// Reads the program at `path`. A file is a program of one file: it is the root module alone.
+/// A folder is a program whose root module is every file in it. The folders next to the root
+/// files are the modules; one is read when a file names it. With `every_module` all of them
+/// are read and their tests run: that is what the test command does with a folder.
 pub fn load(path: &Path, every_module: bool) -> Result<Sources, String> {
     load_over(path, every_module, &HashMap::new())
 }

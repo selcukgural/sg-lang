@@ -63,11 +63,6 @@ fn take_folders(words_left: &mut Vec<String>) -> Option<Vec<PathBuf>> {
     Some(dirs)
 }
 
-
-/// Writes the program as C. Without `out` the C goes to the output; with it, the C compiler
-/// turns it into a program of that name. `release`: integer overflow wraps and the C compiler
-/// optimises; otherwise a debug build, which checks. `tests`: the program that runs the `test`
-/// blocks instead of `main`; with a folder, those of every module in it.
 /// What `sg build` makes: a program, the program that runs the tests, a library C calls,
 /// static (`.a`, `.lib` on Windows) or shared (`.so`, `.dylib` on macOS, `.dll` with its
 /// `.dll.lib` on Windows), or the object of a program that runs
@@ -90,6 +85,10 @@ struct Machine {
     flags: Vec<String>,
 }
 
+/// Writes the program as C. Without `out` the C goes to the output; with it, the C compiler
+/// turns it into a program of that name. `release`: integer overflow wraps and the C compiler
+/// optimises; otherwise a debug build, which checks. `made` with `Made::Tests`: the program that
+/// runs the `test` blocks instead of `main`; with a folder, those of every module in it.
 fn build(path: &str, out: Option<String>, release: bool, made: Made, machine: &Machine, dirs: &[PathBuf], only: Option<String>) -> ExitCode {
     let mut sources = match sg::load(&os_path(path), made == Made::Tests) {
         Ok(sources) => sources,
@@ -258,7 +257,7 @@ fn build(path: &str, out: Option<String>, release: bool, made: Made, machine: &M
     };
     let status = ran.map(|output| output.status);
     let fresh = std::fs::metadata(&written).and_then(|meta| meta.modified()).is_ok_and(|after| before != Some(after));
-    let cc_named = std::env::var("CC").ok().filter(|cc| !cc.is_empty()).is_some();
+    let cc_named = std::env::var("CC").is_ok_and(|cc| !cc.is_empty());
     let what_cc = || match cc_named {
         true => format!("is `{compiler}` a C compiler? `CC` names it"),
         false => format!("is `{compiler}` a C compiler?"),
@@ -438,7 +437,6 @@ fn program_c_error(files: &[PathBuf], said: &str, work: &Path) -> Option<(String
     Some((shown, lines))
 }
 
-/// The name of a library: that of its folder, or of its file without `.sg`.
 /// What the tool itself writes to the output: the C of `emit-c`, the line `built ...`. An output
 /// closed before the end ends the tool quietly, as it ends a program (choice 1399).
 fn say(text: &str) -> ExitCode {
@@ -462,6 +460,7 @@ fn os_path(path: &str) -> PathBuf {
     PathBuf::from(sg::names::os_of(path))
 }
 
+/// The name of a library: that of its folder, or of its file without `.sg`.
 fn library_name(path: &str) -> String {
     sg::source::program_name(&os_path(path))
 }
@@ -502,12 +501,10 @@ fn test_compiled(path: &str, dirs: &[PathBuf], only: Option<&str>) -> ExitCode {
     };
     let binary = sg::cc::program_file(&work.path().join("tests").to_string_lossy());
     let built = build(path, Some(binary.clone()), false, Made::Tests, &Machine::default(), dirs, only.map(str::to_string));
-    let status = match built == ExitCode::SUCCESS {
-        true => Some(std::process::Command::new(&binary).status()),
-        false => None,
-    };
-    let Some(status) = status else { return built };
-    match status {
+    if built != ExitCode::SUCCESS {
+        return built;
+    }
+    match std::process::Command::new(&binary).status() {
         Ok(status) if status.success() => ExitCode::SUCCESS,
         Ok(_) => ExitCode::FAILURE,
         Err(error) => {
@@ -610,17 +607,9 @@ fn writes_over_source(program: &Path, target: &Path) -> Option<&'static str> {
 
 /// The command whose page `--help` or `-h` asks for: `Some(None)` for `sg` itself, `Some(Some("build"))` for
 /// `sg build ... --help`; `None` when no help is asked for, or when the word belongs to a program.
-fn help_asked(args: &[String]) -> Option<Option<&str>> {
+/// The folders `-L` names may come before the program, or before `--help`: `lead` words.
+fn help_asked(args: &[String], lead: usize) -> Option<Option<&str>> {
     let asks = |word: &String| word == "--help" || word == "-h";
-    // The folders `-L` names may come before the program, or before `--help`.
-    let mut lead = 0;
-    while let Some(word) = args.get(lead) {
-        match word.as_str() {
-            "-L" => lead += 2,
-            _ if word.starts_with("-L") => lead += 1,
-            _ => break,
-        }
-    }
     let first = args.get(lead)?;
     if lead > 0 {
         return asks(first).then_some(None);
@@ -656,7 +645,7 @@ fn main() -> ExitCode {
     }
     // `sg --help` and `sg <command> --help` (or `-h`) print the page of the command (choice 2088); what follows
     // `--` is C's, and the words after a program are the program's own.
-    if let Some(command) = help_asked(&args) {
+    if let Some(command) = help_asked(&args, lead) {
         told(std::io::stdout().lock().write_all(sg::help::of_command(command).as_bytes()));
         return ExitCode::SUCCESS;
     }
@@ -850,7 +839,7 @@ fn main() -> ExitCode {
                 // refuses an output that is one of its inputs: the program's own file, a file of SG or of C, or
                 // a header that `sg build` did not write. A library writes its header beside it.
                 let header = matches!(made, Made::Static | Made::Shared).then(|| os_path(out).with_file_name(format!("{name}.h")));
-                for target in std::iter::once(os_path(&file).to_path_buf()).chain(header) {
+                for target in std::iter::once(os_path(&file)).chain(header) {
                     if let Some(what) = writes_over_source(&os_path(path), &target) {
                         tell!("error: cannot write {}: it is {what}, which the build would replace; name the output with -o", target.display());
                         return ExitCode::from(2);

@@ -452,10 +452,6 @@ fn answer(state: &Arc<Mutex<State>>, out: &Out, ask: Ask) {
             let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| code_actions(state, &ask.params)));
             reply(ask.id, found.unwrap_or(Json::Arr(Vec::new())))
         }
-        (false, false, "textDocument/references" | "textDocument/documentHighlight") => {
-            let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| references(state, &ask.params, ask.method == "textDocument/documentHighlight")));
-            reply(ask.id, found.ok().flatten().unwrap_or(Json::Null))
-        }
         // An edit that cannot be made is refused with why, which the editor shows.
         (false, false, method @ ("textDocument/prepareRename" | "textDocument/rename" | "codeAction/resolve")) => {
             let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match method {
@@ -469,45 +465,24 @@ fn answer(state: &Arc<Mutex<State>>, out: &Out, ask: Ask) {
                 Err(_) => error_reply(ask.id, -32803, "the rename stopped: this is a mistake in sg"),
             }
         }
-        // A mistake in what answers must not end the worker: such a request has no answer.
-        (false, false, "textDocument/hover" | "textDocument/definition" | "textDocument/declaration" | "textDocument/typeDefinition") => {
-            let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| at_cursor(state, &ask.method, &ask.params)));
-            reply(ask.id, found.ok().flatten().unwrap_or(Json::Null))
-        }
-        (false, false, "textDocument/completion") => {
-            let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| completion(state, &ask.params)));
-            reply(ask.id, found.ok().flatten().unwrap_or(Json::Null))
-        }
-        (false, false, "textDocument/signatureHelp") => {
-            let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| signature_help(state, &ask.params)));
-            reply(ask.id, found.ok().flatten().unwrap_or(Json::Null))
-        }
-        (false, false, "textDocument/semanticTokens/full") => {
-            let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| semantic_tokens(state, &ask.params)));
-            reply(ask.id, found.ok().flatten().unwrap_or(Json::Null))
-        }
-        (false, false, "textDocument/inlayHint") => {
-            let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| inlay_hints(state, &ask.params)));
-            reply(ask.id, found.ok().flatten().unwrap_or(Json::Null))
-        }
-        (false, false, method @ ("textDocument/prepareCallHierarchy" | "callHierarchy/incomingCalls" | "callHierarchy/outgoingCalls")) => {
-            let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| call_hierarchy(state, method, &ask.params)));
-            reply(ask.id, found.ok().flatten().unwrap_or(Json::Null))
-        }
-        (false, false, "textDocument/implementation") => {
-            let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| implementation(state, &ask.params)));
-            reply(ask.id, found.ok().flatten().unwrap_or(Json::Null))
-        }
-        (false, false, "textDocument/codeLens") => {
-            let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| code_lenses(state, &ask.params)));
-            reply(ask.id, found.ok().flatten().unwrap_or(Json::Null))
-        }
         (false, false, "workspace/symbol") => {
             let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| workspace_symbols(state, &ask.params)));
             reply(ask.id, found.unwrap_or(Json::Arr(Vec::new())))
         }
-        (false, false, "textDocument/documentSymbol") => {
-            let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| document_symbols(state, &ask.params)));
+        // A mistake in what answers must not end the worker: such a request has no answer.
+        (false, false, method @ ("textDocument/references" | "textDocument/documentHighlight" | "textDocument/hover" | "textDocument/definition" | "textDocument/declaration" | "textDocument/typeDefinition" | "textDocument/completion" | "textDocument/signatureHelp" | "textDocument/semanticTokens/full" | "textDocument/inlayHint" | "textDocument/prepareCallHierarchy" | "callHierarchy/incomingCalls" | "callHierarchy/outgoingCalls" | "textDocument/implementation" | "textDocument/codeLens" | "textDocument/documentSymbol")) => {
+            let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match method {
+                "textDocument/references" | "textDocument/documentHighlight" => references(state, &ask.params, method == "textDocument/documentHighlight"),
+                "textDocument/completion" => completion(state, &ask.params),
+                "textDocument/signatureHelp" => signature_help(state, &ask.params),
+                "textDocument/semanticTokens/full" => semantic_tokens(state, &ask.params),
+                "textDocument/inlayHint" => inlay_hints(state, &ask.params),
+                "textDocument/prepareCallHierarchy" | "callHierarchy/incomingCalls" | "callHierarchy/outgoingCalls" => call_hierarchy(state, method, &ask.params),
+                "textDocument/implementation" => implementation(state, &ask.params),
+                "textDocument/codeLens" => code_lenses(state, &ask.params),
+                "textDocument/documentSymbol" => document_symbols(state, &ask.params),
+                _ => at_cursor(state, method, &ask.params),
+            }));
             reply(ask.id, found.ok().flatten().unwrap_or(Json::Null))
         }
         (false, false, method) => error_reply(ask.id, -32601, &format!("`{method}` is not served")),
@@ -767,7 +742,7 @@ fn analyse(open: &Opened) -> Vec<Analysis> {
     // An open file of a package that the package's own files do not reach is read alone.
     let mut unread: Vec<PathBuf> = Vec::new();
     for program in programs.iter_mut().filter(|program| program.root.is_dir() && !reads_every_module(&program.root) && program.sources.as_ref().is_some_and(|read| read.is_ok())) {
-        let (read, left): (Vec<PathBuf>, Vec<PathBuf>) = program.open.drain(..).partition(|file| program.sources.as_ref().is_some_and(|sources| matches!(sources, Ok(sources) if sources.files.iter().any(|each| Path::new(&each.path) == file))));
+        let (read, left): (Vec<PathBuf>, Vec<PathBuf>) = std::mem::take(&mut program.open).into_iter().partition(|file| program.reads(file));
         program.open = read;
         unread.extend(left);
     }
@@ -901,12 +876,11 @@ fn publish(state: &Arc<Mutex<State>>, out: &Out, open: &Opened, analyses: Vec<An
     to_publish.dedup();
     state.shown.clear();
     for uri in to_publish {
-        let entries = found.remove(&uri).unwrap_or_default();
-        let diagnostics: Vec<Json> = entries.iter().map(|(diagnostic, _)| diagnostic.clone()).collect();
+        let (diagnostics, fixes): (Vec<Json>, Vec<Vec<Fixable>>) = found.remove(&uri).unwrap_or_default().into_iter().unzip();
         if !diagnostics.is_empty() {
             state.shown.insert(uri.clone());
         }
-        state.fixes.insert(uri.clone(), entries.into_iter().flat_map(|(_, fixes)| fixes).collect());
+        state.fixes.insert(uri.clone(), fixes.into_iter().flatten().collect());
         let params = Json::obj(vec![("uri", Json::str(uri)), ("diagnostics", Json::Arr(diagnostics))]);
         send(out, &Json::obj(vec![("jsonrpc", Json::str("2.0")), ("method", Json::str("textDocument/publishDiagnostics")), ("params", params)]));
     }
@@ -2006,10 +1980,7 @@ fn resolve_action(state: &Arc<Mutex<State>>, action: &Json) -> Result<Json, Stri
             edits
         }
         "file" => renamed_together(&held, &analysis, wanted(file, text_of(file)))?,
-        "program" => {
-            let files: Vec<usize> = editable_files(&analysis).map(|(file, _)| file).collect();
-            renamed_together(&held, &analysis, files.into_iter().flat_map(|file| wanted(file, text_of(file))).collect())?
-        }
+        "program" => renamed_together(&held, &analysis, editable_files(&analysis).flat_map(|(file, text)| wanted(file, text)).collect())?,
         _ => return Err(format!("`{what}` is not an action of sg")),
     };
     let Json::Obj(mut members) = action.clone() else { return Err("the action is not an object".to_string()) };

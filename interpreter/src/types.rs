@@ -519,7 +519,7 @@ impl fmt::Display for Ty {
             Ty::Locked(inner) => write!(f, "locked {inner}"),
             Ty::Atomic(inner) => write!(f, "atomic {inner}"),
             Ty::Task(result) => write!(f, "Task<{result}>"),
-            Ty::Group => write!(f, "TaskGroup"),
+            Ty::Group => f.write_str("TaskGroup"),
             Ty::Channel(item) => write!(f, "Channel<{item}>"),
             Ty::Sender(item) => write!(f, "Sender<{item}>"),
             Ty::Source => f.write_str("CancellationSource"),

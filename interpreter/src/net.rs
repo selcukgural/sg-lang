@@ -287,7 +287,7 @@ pub fn udp_adopt(fd: crate::sys::RawFd) -> io::Result<bool> {
 /// when it has none.
 pub fn lookup(host: &str) -> Option<Vec<IpAddr>> {
     #[cfg(unix)]
-    let found: Vec<SocketAddr> = (host, 0).to_socket_addrs().ok()?.collect();
+    let found = (host, 0).to_socket_addrs().ok()?;
     #[cfg(windows)]
     let found = crate::sys::net::lookup(host, 0)?;
     Some(found.into_iter().map(|at| at.ip()).collect())

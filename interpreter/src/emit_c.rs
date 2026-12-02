@@ -1061,7 +1061,7 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
         let file = sources.file_at(span.start);
         let before = &sources.text[file.start..span.start.max(file.start)];
         let line = before.matches('\n').count() + 1;
-        let column = before.rfind('\n').map_or(before.chars().count(), |at| before[at + 1..].chars().count()) + 1;
+        let column = before.rfind('\n').map_or_else(|| before.chars().count(), |at| before[at + 1..].chars().count()) + 1;
         out.insert_str(0, &format!("/* sg-vector: {}:{line}:{column} */\n", file.path.replace("*/", "* /")));
     }
     // The libraries to link, on the first line, where `link_flags` reads them.
@@ -1332,11 +1332,6 @@ fn not_yet(span: Span, what: &str) -> Diag {
         .note("the back end compiles integers, `bool`, text, functions, structs, enums and `match`, `Result` and `try`, the collections, arrays and slices, function values, `T*`, `T?`, `read` and `ref`, `shared` values, tasks, async functions and cancellation, the network, raw memory and calls of C, and `print`")
 }
 
-/// A C string literal for any text.
-/// Whether a value of this type is written by the helper of its type: a struct, an enum
-/// or a collection, also behind a borrow or a pointer.
-/// `Stdin`, `Stdout` and `Stderr`: every function has them, as `ref` parameters the program
-/// gives, which are the streams of the runtime.
 /// The type a borrow reaches, also inside: what a value of this type can get at.
 fn reached(ty: &Ty) -> Ty {
     match ty {
@@ -1347,6 +1342,8 @@ fn reached(ty: &Ty) -> Ty {
     }
 }
 
+/// `Stdin`, `Stdout` and `Stderr`: every function has them, as `ref` parameters the program
+/// gives, which are the streams of the runtime.
 fn streams() -> Vec<Local> {
     [("Stdin", "sg_stdin", Ty::Reader(false)), ("Stdout", "sg_stdout", Ty::Writer), ("Stderr", "sg_stderr", Ty::Writer)]
         .into_iter()
@@ -1578,6 +1575,8 @@ fn pointee(ty: &Ty) -> Option<&Ty> {
     }
 }
 
+/// Whether a value of this type is written by the helper of its type: a struct, an enum
+/// or a collection, also behind a borrow or a pointer.
 fn has_helper(ty: &Ty) -> bool {
     let mut core = ty.strip_borrow();
     while let Some(inner) = pointee(core) {
@@ -1623,6 +1622,7 @@ fn concatenated(format: &str, values: &[String]) -> Option<Vec<String>> {
     (taken == values.len() && !parts.is_empty()).then_some(parts)
 }
 
+/// A C string literal for any text.
 fn c_string(text: &str) -> String {
     let mut out = String::from("\"");
     for byte in text.bytes() {
@@ -1945,8 +1945,6 @@ fn is_text_behind_pointer(ty: &Ty) -> bool {
     behind && *ty == Ty::Str
 }
 
-/// The name a type has inside the names of its helpers: `sg_drop_P_S_Node`. `None` for a type
-/// the back end does not hold in a `T*` or a `T?` yet.
 /// A `List<Task<R>>`.
 fn is_task_list(ty: &Ty) -> bool {
     matches!(ty, Ty::List(item) if matches!(**item, Ty::Task(_)))
@@ -1961,6 +1959,8 @@ fn lent_item(ty: &Ty) -> bool {
     }
 }
 
+/// The name a type has inside the names of its helpers: `sg_drop_P_S_Node`. `None` for a type
+/// the back end does not hold in a `T*` or a `T?` yet.
 fn mangle(ty: &Ty) -> Option<String> {
     Some(match ty {
         Ty::Int(ty) => ty.name().to_string(),
@@ -2089,7 +2089,7 @@ fn may_leave_or_wait(expr: &Expr) -> bool {
 /// Whether the expression holds an `await`.
 fn holds_await(expr: &Expr) -> bool {
     let mut found = matches!(expr.kind, ExprKind::Await(_) | ExprKind::Select { awaited: true, .. });
-    sums::children(expr, &mut |inner| found |= holds_await(inner));
+    sums::children(expr, &mut |inner| found = found || holds_await(inner));
     found
 }
 
@@ -2111,8 +2111,6 @@ fn names_in(expr: &Expr, names: &[String], found: &mut bool) {
     sums::children(expr, &mut |inner| names_in(inner, names, found));
 }
 
-/// Whether computing the expression can leave the function: it holds a `try`, a `?? return`,
-/// or a `match`, whose arms may.
 /// `n` of an index written `^n`, read as `End - n` (1921).
 fn from_end(expr: &Expr) -> Option<&Expr> {
     match &expr.kind {
@@ -2121,16 +2119,17 @@ fn from_end(expr: &Expr) -> Option<&Expr> {
     }
 }
 
+/// Whether computing the expression can leave the function: it holds a `try`, a `?? return`,
+/// or a `match`, whose arms may.
 fn may_leave(expr: &Expr) -> bool {
     let any = |list: &mut dyn Iterator<Item = &Expr>| list.filter(|inner| may_leave(inner)).count() > 0;
     match &expr.kind {
         ExprKind::Try { .. } | ExprKind::Return(_) | ExprKind::Match { .. } | ExprKind::Select { .. } => true,
         ExprKind::Await(inner) | ExprKind::Unsafe(inner) | ExprKind::RawCast { expr: inner, .. } => may_leave(inner),
-        ExprKind::Allocate { args, .. } => any(&mut args.iter()),
         ExprKind::Int(..) | ExprKind::Float(..) | ExprKind::Bool(_) | ExprKind::Str(_) | ExprKind::Char(_) | ExprKind::Null | ExprKind::Var(_) | ExprKind::FuncRef(_) | ExprKind::CVar(_) | ExprKind::Constant { .. } | ExprKind::Const(_) | ExprKind::Static(_) | ExprKind::Embed(_) | ExprKind::SizeOf { .. } | ExprKind::End => false,
         ExprKind::Array { args, items, .. } => any(&mut args.iter().chain(items.iter().flatten())),
-        ExprKind::AsSlice(inner) => may_leave(inner),
-        ExprKind::Field { recv: inner, .. }
+        ExprKind::AsSlice(inner)
+        | ExprKind::Field { recv: inner, .. }
         | ExprKind::New(inner)
         | ExprKind::Atomic(inner)
         | ExprKind::NewShared { value: inner, .. }
@@ -2156,7 +2155,7 @@ fn may_leave(expr: &Expr) -> bool {
         })),
         ExprKind::StructLit { fields, .. } => any(&mut fields.iter().map(|field| &field.value)),
         ExprKind::With { base, fields } => any(&mut std::iter::once(&**base).chain(fields.iter().map(|field| &field.value))),
-        ExprKind::Variant { args, .. } | ExprKind::Call { args, .. } => any(&mut args.iter()),
+        ExprKind::Allocate { args, .. } | ExprKind::Variant { args, .. } | ExprKind::Call { args, .. } => any(&mut args.iter()),
         ExprKind::Method { recv, args, .. } => may_leave(recv) || any(&mut args.iter()),
         ExprKind::Collection { args, items, .. } => any(&mut args.iter()) || any(&mut items.iter().flatten().flat_map(|item| item.values.iter())),
     }
@@ -2738,14 +2737,6 @@ impl<'a> Emitter<'a> {
 
     // ---- types ----
 
-    /// The C type of a value.
-    /// A function of C: its declaration under a name of the runtime (`sg_c_compress`), bound
-    /// to the C name with a label, so that no header the runtime includes declares it
-    /// differently; and an adapter that takes the arguments as the program gives them
-    /// (`sg_x_compress`), where a `read CString` is the text it lends. Each is written once.
-    ///
-    /// A function of a C file is called by its name, from an adapter written after the file
-    /// (`after_c`): it may be `static inline`, and is then inlined.
     /// A `CFunc` about to be called, tested not to be `null` first.
     fn live_c_func(&mut self, place: &str, name: &str, span: Span) -> String {
         let loc = self.loc(span);
@@ -2857,6 +2848,13 @@ impl<'a> Emitter<'a> {
         Ok((c_types, sg_types, passed))
     }
 
+    /// A function of C: its declaration under a name of the runtime (`sg_c_compress`), bound
+    /// to the C name with a label, so that no header the runtime includes declares it
+    /// differently; and an adapter that takes the arguments as the program gives them
+    /// (`sg_x_compress`), where a `read CString` is the text it lends. Each is written once.
+    ///
+    /// A function of a C file is called by its name, from an adapter written after the file
+    /// (`after_c`): it may be `static inline`, and is then inlined.
     fn foreign_func(&mut self, func: &Func, prog: &Program, protos: &mut String, after_c: &mut String) -> Res<()> {
         self.made.insert("ffi".to_string());
         let (params, ret) = &prog.foreign[&func.name];
@@ -2948,6 +2946,7 @@ impl<'a> Emitter<'a> {
         Ok(())
     }
 
+    /// The C type of a value.
     fn ctype(&mut self, ty: &Ty, span: Span) -> Res<String> {
         let ty = flat(ty);
         Ok(match ty {
@@ -3777,7 +3776,7 @@ impl<'a> Emitter<'a> {
         }
         let public = |full: &str| {
             let alias = || self.aliases.get(full).map(|decl| decl.public);
-            self.structs.get(full).map(|decl| decl.public).or(self.enums.get(full).map(|decl| decl.public)).or_else(alias) == Some(true)
+            self.structs.get(full).map(|decl| decl.public).or_else(|| self.enums.get(full).map(|decl| decl.public)).or_else(alias) == Some(true)
         };
         file.uses.iter().map(|(used, _)| format!("{used}.{name}")).find(|full| public(full))
     }
@@ -4004,10 +4003,6 @@ impl<'a> Emitter<'a> {
         format!("sg_move_{}(&{place})", mangle(ty).expect("what is moved has a C type"))
     }
 
-    /// What `match` and `is` see of an enum or a `Result`: for each variant, the name and the
-    /// type of every value it carries. `None` for any other type. `span`: where to point for
-    /// a `Result`, whose variants are written nowhere.
-    /// What a const of an array, a struct or an enum holds, as the braces of C give it.
     /// The address of what the static `name` holds, as a `T*`: where it lies, or, for one whose
     /// value is found where it is first used, what gives it once it is found. For `static
     /// locked`, the value behind its lock.
@@ -4112,6 +4107,7 @@ impl<'a> Emitter<'a> {
         Ok(out)
     }
 
+    /// What a const of an array, a struct or an enum holds, as the braces of C give it.
     fn const_init(&mut self, ty: &Ty, value: &ConstVal) -> Res<String> {
         Ok(match (ty, value) {
             // The bytes as a text of C, which fills the array to its last byte: a file of `embed`
@@ -4179,6 +4175,9 @@ impl<'a> Emitter<'a> {
         index.to_string()
     }
 
+    /// What `match` and `is` see of an enum or a `Result`: for each variant, the name and the
+    /// type of every value it carries. `None` for any other type. `span`: where to point for
+    /// a `Result`, whose variants are written nowhere.
     fn variants(&self, ty: &Ty, span: Span) -> Res<Option<Vec<Carried>>> {
         match ty {
             Ty::Enum(name) => {
@@ -4431,18 +4430,12 @@ impl<'a> Emitter<'a> {
                 }
                 body.push_str(" default: break; } return true;");
             }
-            Ty::List(item) => {
-                let _ = write!(
-                    body,
-                    "if (a->len != b->len) return false; for (int64_t i = 0; i < a->len; i++) if (!{}) return false; return true;",
-                    self.same_at(item, "a->ptr[i]", "b->ptr[i]", span)?
-                );
-            }
             Ty::Array(item, length) => {
                 let _ = write!(body, "for (int64_t i = 0; i < {length}; i++) if (!{}(&a->items[i], &b->items[i])) return false; return true;", self.equaler(item, span)?);
             }
-            // Two windows are equal when they show the same items, wherever those are kept.
-            Ty::Slice(item) => {
+            // Two lists are equal when they hold the same items, and two windows when they show
+            // them, wherever those are kept.
+            Ty::List(item) | Ty::Slice(item) => {
                 let _ = write!(
                     body,
                     "if (a->len != b->len) return false; for (int64_t i = 0; i < a->len; i++) if (!{}) return false; return true;",
@@ -4594,7 +4587,6 @@ impl<'a> Emitter<'a> {
         Ok(format!("{}({at})", self.cloner(ty, span)?))
     }
 
-    /// A pointer to a value that is only looked at: `read x`, or a value kept for the statement.
     /// The pointer a `shared` or a `weak` value is (or a `T?` of one, or a borrow of one), only
     /// looked at: `share`, `weak` and `same` do not move it. Its type, behind the borrows.
     fn counted(&mut self, expr: &'a Expr) -> Res<(String, Ty)> {
@@ -4606,6 +4598,7 @@ impl<'a> Emitter<'a> {
         Ok((place, of))
     }
 
+    /// A pointer to a value that is only looked at: `read x`, or a value kept for the statement.
     fn pointer(&mut self, expr: &'a Expr) -> Res<String> {
         // A window is not a pointer to its items: it is pointed at where it is kept.
         if expr.ty.is_borrow() && !expr.is_place() && !is_window(&expr.ty) {
@@ -6980,8 +6973,7 @@ impl<'a> Emitter<'a> {
             }
             StmtKind::ForEach { var, iter, body, by, .. } => {
                 let list = match (by, list_behind(&iter.ty)) {
-                    (Some(_), Some((list, _))) => list.clone(),
-                    (None, Some((list, 0))) => list.clone(),
+                    (Some(_), Some((list, _))) | (None, Some((list, 0))) => list.clone(),
                     _ => return Err(not_yet(iter.span, &format!("a `for` over a `{}`", iter.ty))),
                 };
                 let Ty::List(item) = &list else { unreachable!("it is a list") };
@@ -8330,9 +8322,9 @@ impl<'a> Emitter<'a> {
             let holder = recv.ty.strip_borrow().clone();
             let before = self.mark();
             let (receiver, this_ty) = match this {
-                This::Value => (self.value(recv)?, holder.clone()),
-                _ if recv.ty.is_borrow() && !recv.is_place() => (self.value(recv)?, Ty::Read(Box::new(holder.clone()))),
-                _ => (self.address(recv)?, Ty::Read(Box::new(holder.clone()))),
+                This::Value => (self.value(recv)?, holder),
+                _ if recv.ty.is_borrow() && !recv.is_place() => (self.value(recv)?, Ty::Read(Box::new(holder))),
+                _ => (self.address(recv)?, Ty::Read(Box::new(holder))),
             };
             return Ok(self.part(recv, &this_ty, receiver, before));
         }
@@ -11282,12 +11274,11 @@ impl<'a> Emitter<'a> {
             // What a map keeps under a key: the key has to be there.
             ExprKind::Index { recv, index, kind: IndexKind::Map, .. } => {
                 let Some((table, _)) = table_behind(&recv.ty) else { return Err(not_yet(expr.span, "this place")) };
-                let table = table.clone();
                 let Ty::Map(_, value) = &table else { return Err(not_yet(expr.span, "this place")) };
-                let (name, held) = (mangle(&table).ok_or_else(|| not_yet(expr.span, &format!("the type `{table}`")))?, self.ctype(value, expr.span)?);
-                self.ctype(&table, expr.span)?;
+                let (name, held) = (mangle(table).ok_or_else(|| not_yet(expr.span, &format!("the type `{table}`")))?, self.ctype(value, expr.span)?);
+                self.ctype(table, expr.span)?;
                 let once = self.effect(index).max(self.effect(recv)) >= Effect::Acts;
-                let (address, key) = (self.list_address(recv)?, self.key(&table, index)?);
+                let (address, key) = (self.list_address(recv)?, self.key(table, index)?);
                 let loc = self.loc(expr.span);
                 let found = format!("sg_at_{name}({address}, {key}, {loc})");
                 if !once {
@@ -12696,7 +12687,7 @@ impl<'a> Emitter<'a> {
                 if sums.iter().all(Option::is_none) {
                     return Ok(sequence(&names, format!("sg_{helper}_{name}({}, {loc})", values.join(", "))));
                 }
-                let sums: Vec<String> = sums.into_iter().map(|sum| sum.map_or("NULL".to_string(), |sum| format!("&{sum}"))).collect();
+                let sums: Vec<String> = sums.into_iter().map(|sum| sum.map_or_else(|| "NULL".to_string(), |sum| format!("&{sum}"))).collect();
                 Ok(sequence(&names, format!("sg_{helper}s_{name}({}, {}, {loc})", values.join(", "), sums.join(", "))))
             }
             ExprKind::Slice { recv, from, to } => {
@@ -12717,7 +12708,7 @@ impl<'a> Emitter<'a> {
                         None => (self.value(end)?, None),
                     };
                     parts.push(self.part(end, &end.ty, value, before));
-                    sums.push(sum.map_or("NULL".to_string(), |sum| format!("&{sum}")));
+                    sums.push(sum.map_or_else(|| "NULL".to_string(), |sum| format!("&{sum}")));
                 }
                 let (values, names) = self.in_order(parts)?;
                 let (from, to, sf, st) = match (from, to) {
@@ -13104,12 +13095,11 @@ impl<'a> Emitter<'a> {
                 }
                 Callee::Plain if table_behind(&recv.ty).is_some() => {
                     let (table, _) = table_behind(&recv.ty).expect("just tested");
-                    let table = table.clone();
-                    let base = mangle(&table).ok_or_else(|| not_yet(expr.span, &format!("the type `{table}`")))?;
-                    self.ctype(&table, expr.span)?;
+                    let base = mangle(table).ok_or_else(|| not_yet(expr.span, &format!("the type `{table}`")))?;
+                    self.ctype(table, expr.span)?;
                     let before = self.mark();
                     let address = self.list_address(recv)?;
-                    let receiver = self.part(recv, &Ty::Read(Box::new(table.clone())), address.clone(), before);
+                    let receiver = self.part(recv, &Ty::Read(Box::new(table.clone())), address, before);
                     // A table in a `shared checked` value that the method changes: lent to read
                     // while the arguments are computed, then to change (`reserved`).
                     let reserved = self.reserving.take();
@@ -13126,7 +13116,7 @@ impl<'a> Emitter<'a> {
                                     let written = self.value_as(&args[0], key)?;
                                     self.part(&args[0], key, written, before)
                                 }
-                                _ => self.key_part(&table, &args[0])?,
+                                _ => self.key_part(table, &args[0])?,
                             };
                             parts.push(first);
                             let before = self.mark();
@@ -13138,7 +13128,7 @@ impl<'a> Emitter<'a> {
                             let written = self.value_as(&args[0], key)?;
                             parts.push(self.part(&args[0], key, written, before));
                         }
-                        _ => parts.push(self.key_part(&table, &args[0])?),
+                        _ => parts.push(self.key_part(table, &args[0])?),
                     }
                     let (mut values, names) = self.in_order(parts)?;
                     let address = values.remove(0);
@@ -13153,13 +13143,13 @@ impl<'a> Emitter<'a> {
                         ("add", false) => self.reserved(reserved, &format!("sg_add_{base}"), vec![address, values[0].clone()]),
                         ("remove", false) => self.reserved(reserved, &format!("sg_remove_{base}"), vec![address, values[0].clone()]),
                         ("remove", true) => {
-                            let helper = self.table_helper(&table, "remove", expr.span)?;
+                            let helper = self.table_helper(table, "remove", expr.span)?;
                             self.reserved(reserved, &helper, vec![address, values[0].clone()])
                         }
                         // A look at a value that may not be there; see `get` of a list.
                         ("get", true) => {
                             let Ty::Map(_, value) = &table else { unreachable!("it is a map") };
-                            let helper = self.table_helper(&table, "get", expr.span)?;
+                            let helper = self.table_helper(table, "get", expr.span)?;
                             let called = sequence(&names, format!("{helper}({address}, {})", values[0]));
                             if is_option(&Ty::Nullable(value.clone())) {
                                 return Ok(called);
@@ -13169,7 +13159,7 @@ impl<'a> Emitter<'a> {
                             return Ok(format!("(&{temp})"));
                         }
                         ("getOrAdd", true) => {
-                            let helper = self.table_helper(&table, "getOrAdd", expr.span)?;
+                            let helper = self.table_helper(table, "getOrAdd", expr.span)?;
                             self.reserved(reserved, &helper, vec![address, values[0].clone(), values[1].clone()])
                         }
                         _ => return Err(not_yet(expr.span, &format!("the method `{name}`"))),
@@ -13264,17 +13254,16 @@ impl<'a> Emitter<'a> {
                 Callee::Plain if list_behind(&recv.ty).is_some() && name == "indexOf" && is_byte_run(&args[0].ty) => self.find_run(recv, args, expr),
                 Callee::Plain if list_behind(&recv.ty).is_some() => {
                     let (list, _) = list_behind(&recv.ty).expect("just tested");
-                    let list = list.clone();
-                    let base = mangle(&list).ok_or_else(|| not_yet(expr.span, &format!("the type `{list}`")))?;
-                    self.ctype(&list, expr.span)?;
+                    let base = mangle(list).ok_or_else(|| not_yet(expr.span, &format!("the type `{list}`")))?;
+                    self.ctype(list, expr.span)?;
                     let helper = match name.as_str() {
                         "length" => return Ok(format!("{}->len", self.list_address(recv)?)),
                         "add" | "reverse" | "clear" => format!("sg_{name}_{base}"),
-                        "get" => self.list_helper(&list, "get", expr.span)?,
-                        "removeLast" => self.list_helper(&list, "pop", expr.span)?,
-                        "indexOf" | "contains" => self.list_helper(&list, "index", expr.span)?,
-                        "sort" => self.list_helper(&list, "sort", expr.span)?,
-                        "addAll" => self.list_helper(&list, "addAll", expr.span)?,
+                        "get" => self.list_helper(list, "get", expr.span)?,
+                        "removeLast" => self.list_helper(list, "pop", expr.span)?,
+                        "indexOf" | "contains" => self.list_helper(list, "index", expr.span)?,
+                        "sort" => self.list_helper(list, "sort", expr.span)?,
+                        "addAll" => self.list_helper(list, "addAll", expr.span)?,
                         _ => return Err(not_yet(expr.span, &format!("the method `{name}`"))),
                     };
                     let before = self.mark();
@@ -14329,7 +14318,6 @@ fn takes_null(pattern: &Pattern) -> bool {
     }
 }
 
-/// `T v_x_3 = init;` made into `T v_x_3;`.
 /// The parts of a chain of `&&`, left to right.
 fn links(expr: &Expr, op: BinOp) -> Vec<&Expr> {
     match &expr.kind {
@@ -14342,7 +14330,6 @@ fn links(expr: &Expr, op: BinOp) -> Vec<&Expr> {
     }
 }
 
-/// A chain of `&&` or `||` in which an `is` names values.
 /// A `match` or a `?:`: written as statements, giving its value to a place.
 fn branches(expr: &Expr) -> bool {
     matches!(expr.kind, ExprKind::Match { .. } | ExprKind::Cond { .. } | ExprKind::Select { .. })
@@ -14357,6 +14344,7 @@ fn branch_words(expr: &Expr) -> (&'static str, &'static str) {
     }
 }
 
+/// A chain of `&&` or `||` in which an `is` names values.
 fn names_in_chain(expr: &Expr) -> bool {
     match &expr.kind {
         ExprKind::Binary(op @ (BinOp::And | BinOp::Or), ..) => links(expr, *op).into_iter().any(names_tested),
@@ -14373,6 +14361,7 @@ fn names_tested(expr: &Expr) -> bool {
     }
 }
 
+/// `T v_x_3 = init;` made into `T v_x_3;`.
 fn declaration(line: &str, cname: &str) -> String {
     let marker = format!(" {cname} = ");
     let at = line.find(&marker).expect("a name is declared with its value");

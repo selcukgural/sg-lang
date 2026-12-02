@@ -260,7 +260,8 @@ impl Names {
     /// `use`, then a type of the language's own module. With a module in front (`billing.Line`)
     /// no `use` is needed.
     fn full(&self, written: &str, at: Span) -> Res<Option<String>> {
-        let (module, uses) = self.file(at).map_or(("", &[][..]), |file| (file.module.as_str(), file.uses.as_slice()));
+        let file = self.file(at);
+        let (module, uses) = file.map_or(("", &[][..]), |file| (file.module.as_str(), file.uses.as_slice()));
         let hidden = |name: &str, from: &str, full: &str| {
             let diag = Diag::error(at, format!("`{name}` exists in the `{from}` module but is not public"));
             match self.spans.get(full) {
@@ -269,20 +270,20 @@ impl Names {
             }
         };
         if let Some((from, name)) = written.rsplit_once('.') {
-            if let Some(file) = self.file(at) {
-                if self.known(written) && !file.map.reaches(from) {
+            if !self.known(written) {
+                return Ok(None);
+            }
+            if let Some(file) = file {
+                if !file.map.reaches(from) {
                     return Ok(None);
                 }
                 if let Some(parent) = crate::ast::internal_to(module, from) {
-                    if self.known(written) {
-                        return Err(internal_diag(at, &file.map, from, parent));
-                    }
+                    return Err(internal_diag(at, &file.map, from, parent));
                 }
             }
-            return match self.known(written) {
-                true if from == module || self.public.contains(written) => Ok(Some(written.to_string())),
-                true => Err(hidden(name, from, written)),
-                false => Ok(None),
+            return match from == module || self.public.contains(written) {
+                true => Ok(Some(written.to_string())),
+                false => Err(hidden(name, from, written)),
             };
         }
         let own = if module.is_empty() { written.to_string() } else { format!("{module}.{written}") };
@@ -342,21 +343,18 @@ impl Names {
         if module != STD_MODULE && self.kinds.contains_key(&own) {
             return Ok(Some(own));
         }
-        let found: Vec<(String, usize)> = uses.iter().map(|(used, at)| (format!("{used}.{written}"), at.start)).filter(|(full, _)| self.kinds.contains_key(full) && self.public.contains(full)).collect();
-        let found: Vec<String> = match found.as_slice() {
-            [(full, at)] => {
-                USED.with(|used| used.borrow_mut().insert(*at));
-                vec![full.clone()]
-            }
-            _ => found.into_iter().map(|(full, _)| full).collect(),
-        };
+        let mut found: Vec<(String, usize)> = uses.iter().map(|(used, at)| (format!("{used}.{written}"), at.start)).filter(|(full, _)| self.kinds.contains_key(full) && self.public.contains(full)).collect();
         match found.len() {
             0 => Ok(None),
-            1 => Ok(found.into_iter().next()),
+            1 => {
+                let (full, at) = found.pop().expect("one found");
+                USED.with(|used| used.borrow_mut().insert(at));
+                Ok(Some(full))
+            }
             _ => {
-                let modules: Vec<String> = found.iter().map(|full| format!("`{}`", module_of(full))).collect();
+                let modules: Vec<String> = found.iter().map(|(full, _)| format!("`{}`", module_of(full))).collect();
                 Err(Diag::error(at, format!("`{written}` exists in {}", modules.join(" and ")))
-                    .hint(format!("write the module in front: `{}`, or `{}` for the language's", found[0], crate::diag::language_type(written))))
+                    .hint(format!("write the module in front: `{}`, or `{}` for the language's", found[0].0, crate::diag::language_type(written))))
             }
         }
     }
@@ -491,8 +489,6 @@ fn exposes(what: &str, span: Span, ty: &Ty, names: &Names) -> Res<()> {
     })
 }
 
-/// One place a returned borrow may come from.
-/// The constants of a number type: `int.MaxValue`, `double.NaN`.
 /// The name the pages of the library give the type of a value, for its members of the
 /// language's own (choice 2480): `List` for every `List<T>`, `number` for every number, `T[N]`
 /// for an array; through what lends, holds or may be `null`. A struct or an enum by its name.
@@ -532,6 +528,7 @@ pub fn language_type(ty: &Ty) -> Option<String> {
     Some(name.to_string())
 }
 
+/// The constants of a number type: `int.MaxValue`, `double.NaN`.
 fn constant(ty: &Ty, name: &str, span: Span) -> Res<()> {
     let names: &[&str] = match ty {
         Ty::Int(_) => &["MinValue", "MaxValue"],
@@ -676,7 +673,6 @@ fn peel_try(expr: &Expr) -> &Expr {
     }
 }
 
-
 /// The methods of `char` and `byte` that test a character against ASCII.
 const ASCII_TESTS: &[&str] = &["isAscii", "isAsciiDigit", "isAsciiLetter", "isAsciiAlphanumeric", "isAsciiUpper", "isAsciiLower", "isAsciiWhitespace"];
 
@@ -741,14 +737,13 @@ fn by_key_hint(name: &str) -> Option<&'static str> {
     }
 }
 
-/// A method a `char` or a `string` does not have: the one it may have meant.
 /// Where the normal forms of Unicode are (choice 2293).
 const UNICODE_PACKAGE: &str = "the normal forms are in the official package `unicode`: add `require unicode sg-lang.org/unicode 0.1.0` to `sg.project` and `use unicode` at the top of the file";
 /// What a `StringBuilder` of C# is here.
 const STRING_BUILDER: &str = "a `string` is built where it is: `var text = \"\"`, then `text.write(...)`";
 
-/// `diag` is said of the name of the method: a hint that names one method writes it there
-/// (choice 2526).
+/// A method a `char` or a `string` does not have: the one it may have meant. `diag` is said of
+/// the name of the method: a hint that names one method writes it there (choice 2526).
 fn text_method_hint(diag: Diag, target: &Ty, name: &str) -> Diag {
     let text = *target == Ty::Str;
     let lower = name.to_lowercase();
@@ -951,6 +946,7 @@ fn io_error() -> EnumDecl {
     EnumDecl { public: true, name: IO_ERROR.to_string(), name_span: nowhere, sources: Vec::new(), interfaces, numbers: None, variants, methods: Vec::new() }
 }
 
+/// One place a returned borrow may come from.
 #[derive(Clone, PartialEq)]
 struct Source {
     /// The parameter, or `this`.
@@ -1017,7 +1013,6 @@ fn carrier<'n>(ty: &Ty, names: &'n Names) -> Option<(&'n str, &'n str)> {
     }
 }
 
-/// `owner`: the struct whose body the function is written in.
 /// Whether `T {}`, written as the default value of a field or a parameter, builds a value of
 /// `ty` (a `T?` too).
 fn literal_of(written: &str, ty: &Ty) -> bool {
@@ -1028,6 +1023,7 @@ fn literal_of(written: &str, ty: &Ty) -> bool {
     }
 }
 
+/// `owner`: the struct whose body the function is written in.
 fn func_sig(func: &Func, names: &Names, owner: Option<&str>) -> Res<FuncSig> {
     let mut params = Vec::new();
     for param in &func.params {
@@ -1158,13 +1154,12 @@ fn func_sig(func: &Func, names: &Names, owner: Option<&str>) -> Res<FuncSig> {
         // Rust's third rule of elision (choice 2303).
         if matches!(func.this, Some(This::Read | This::Ref)) {
             sources = borrowed.into_iter().filter(|source| source.param == "this").collect();
-            return Ok(FuncSig { public: func.public, is_async: func.is_async, this: func.this, holder, params, param_names, defaults, ret, sources, foreign: func.foreign.is_some(), export: func.export, variadic: func.variadic });
-        }
-        if borrowed.len() > 1 {
+        } else if borrowed.len() > 1 {
             return Err(Diag::error(func.name_span, format!("`{}` returns a borrow and borrows {} parameters, so it says which of them the result comes from", func.name, borrowed.len()))
                 .hint(format!("after the parameters: `from {list}`, or only the ones it can come from")));
+        } else {
+            sources = borrowed;
         }
-        sources = borrowed;
     }
     Ok(FuncSig { public: func.public, is_async: func.is_async, this: func.this, holder, params, param_names, defaults, ret, sources, foreign: func.foreign.is_some(), export: func.export, variadic: func.variadic })
 }
@@ -1230,11 +1225,6 @@ impl Decls {
     pub fn alias_type(&self, full: &str) -> Option<Ty> {
         self.names.resolved_aliases.borrow().get(full).cloned()
     }
-
-    /// The module of the file a place is in; empty for the root.
-    pub fn module_at(&self, at: Span) -> &str {
-        self.names.module(at)
-    }
 }
 
 /// A variant of an enum: its name, and what it carries, each under its name.
@@ -1285,6 +1275,24 @@ pub fn check_or_back<T, F: FnOnce(&Program, &Decls) -> T>(prog: &mut Program, sr
         true => Ok((Ok(()), seen)),
         false => Ok((Err(Diags(found)), seen)),
     }
+}
+
+/// Notes a variable of C, a const or a static of a module: where it is declared, and whether
+/// other modules see it. `twice`: the module already has a function, a variable of C, a const or
+/// a static of this name.
+fn declare_global(names: &mut Names, name: &str, span: Span, public: bool, twice: bool) -> Res<()> {
+    if twice {
+        let diag = Diag::error(span, format!("`{}` is declared twice in this module", short_name(name)));
+        return Err(match names.spans.get(name) {
+            Some(other) => diag.related(*other, "the other declaration"),
+            None => diag,
+        });
+    }
+    names.spans.insert(name.to_string(), span);
+    if public {
+        names.public.insert(name.to_string());
+    }
+    Ok(())
 }
 
 /// The declarations, in the order the rules are told: the names of the modules, of the functions,
@@ -1341,43 +1349,16 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
         }
     }
     for var in &prog.cvars {
-        if names.funcs.contains(&var.name) || !names.cvars.insert(var.name.clone()) {
-            let diag = Diag::error(var.name_span, format!("`{}` is declared twice in this module", short_name(&var.name)));
-            return Err(match names.spans.get(&var.name) {
-                Some(other) => diag.related(*other, "the other declaration"),
-                None => diag,
-            });
-        }
-        names.spans.insert(var.name.clone(), var.name_span);
-        if var.public {
-            names.public.insert(var.name.clone());
-        }
+        let twice = names.funcs.contains(&var.name) || !names.cvars.insert(var.name.clone());
+        declare_global(&mut names, &var.name, var.name_span, var.public, twice)?;
     }
     for decl in prog.consts.iter().filter(|decl| decl.local.is_none()) {
-        if names.funcs.contains(&decl.name) || names.cvars.contains(&decl.name) || !names.consts.insert(decl.name.clone()) {
-            let diag = Diag::error(decl.name_span, format!("`{}` is declared twice in this module", short_name(&decl.name)));
-            return Err(match names.spans.get(&decl.name) {
-                Some(other) => diag.related(*other, "the other declaration"),
-                None => diag,
-            });
-        }
-        names.spans.insert(decl.name.clone(), decl.name_span);
-        if decl.public {
-            names.public.insert(decl.name.clone());
-        }
+        let twice = names.funcs.contains(&decl.name) || names.cvars.contains(&decl.name) || !names.consts.insert(decl.name.clone());
+        declare_global(&mut names, &decl.name, decl.name_span, decl.public, twice)?;
     }
     for decl in prog.statics.iter().filter(|decl| decl.local.is_none()) {
-        if names.funcs.contains(&decl.name) || names.cvars.contains(&decl.name) || names.consts.contains(&decl.name) || !names.statics.insert(decl.name.clone()) {
-            let diag = Diag::error(decl.name_span, format!("`{}` is declared twice in this module", short_name(&decl.name)));
-            return Err(match names.spans.get(&decl.name) {
-                Some(other) => diag.related(*other, "the other declaration"),
-                None => diag,
-            });
-        }
-        names.spans.insert(decl.name.clone(), decl.name_span);
-        if decl.public {
-            names.public.insert(decl.name.clone());
-        }
+        let twice = names.funcs.contains(&decl.name) || names.cvars.contains(&decl.name) || names.consts.contains(&decl.name) || !names.statics.insert(decl.name.clone());
+        declare_global(&mut names, &decl.name, decl.name_span, decl.public, twice)?;
     }
     for decl in &prog.statics {
         if decl.locked {
@@ -1459,18 +1440,12 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
         }
         names.aliases.insert(alias.name.clone(), alias.ty.clone());
     }
-    names.kinds.insert(TEXT_ERROR.to_string(), TypeKind::Struct);
-    names.public.insert(TEXT_ERROR.to_string());
-    prog.structs.push(text_error());
-    names.kinds.insert(CANCELLED.to_string(), TypeKind::Struct);
-    names.public.insert(CANCELLED.to_string());
-    prog.structs.push(cancelled());
-    names.kinds.insert(NUMBER_ERROR.to_string(), TypeKind::Enum);
-    names.public.insert(NUMBER_ERROR.to_string());
-    prog.enums.push(number_error());
-    names.kinds.insert(IO_ERROR.to_string(), TypeKind::Enum);
-    names.public.insert(IO_ERROR.to_string());
-    prog.enums.push(io_error());
+    for (name, kind) in [(TEXT_ERROR, TypeKind::Struct), (CANCELLED, TypeKind::Struct), (NUMBER_ERROR, TypeKind::Enum), (IO_ERROR, TypeKind::Enum)] {
+        names.kinds.insert(name.to_string(), kind);
+        names.public.insert(name.to_string());
+    }
+    prog.structs.extend([text_error(), cancelled()]);
+    prog.enums.extend([number_error(), io_error()]);
 
     // The types that carry a borrow name where it comes from.
     let sourced = prog
@@ -1771,8 +1746,9 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
     // A function of C takes and gives what C can hold without a copy nobody sees.
     let mut by_c_name: HashMap<&str, &Func> = HashMap::new();
     for func in prog.funcs.iter().filter(|func| func.foreign.is_some()) {
-        foreign_sig(func, &sigs[&func.name], &structs)?;
-        prog.foreign.insert(func.name.clone(), (sigs[&func.name].params.clone(), sigs[&func.name].ret.clone()));
+        let sig = &sigs[&func.name];
+        foreign_sig(func, sig, &structs)?;
+        prog.foreign.insert(func.name.clone(), (sig.params.clone(), sig.ret.clone()));
         if func.variadic {
             prog.variadic.insert(func.name.clone());
         }
@@ -1938,31 +1914,27 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
     let root_end = end_of_root(prog, src);
     match prog.funcs.iter().find(|func| func.name == "main") {
         None if tests || prog.library || prog.freestanding => {}
-        // A program with an `onPanic` is one for a machine without an operating system.
-        None if prog.funcs.iter().any(|func| func.export) && prog.funcs.iter().any(|func| func.name == "onPanic") => {
-            return Err(Diag::error(Span::new(root_end, root_end), "there is no `main` function")
-                .hint("a program for a machine without an operating system, which starts it through its `export` functions, is built with `sg build <folder> --freestanding`"))
-        }
-        None if prog.funcs.iter().any(|func| func.export) => {
-            return Err(Diag::error(Span::new(root_end, root_end), "there is no `main` function")
-                .hint("a library that C calls through its `export` functions is built with `sg build <folder> --library`, or `--shared`"))
-        }
-        None if !prog.tests.is_empty() => {
-            return Err(Diag::error(Span::new(root_end, root_end), "there is no `main` function")
-                .hint("this file holds tests; they are run by the test command: `sg test <file>`"))
-        }
         None => {
-            return Err(Diag::error(Span::new(root_end, root_end), "there is no `main` function")
-                .hint("a program starts at `void main() { ... }`"))
+            let hint = match prog.funcs.iter().any(|func| func.export) {
+                // A program with an `onPanic` is one for a machine without an operating system.
+                true if prog.funcs.iter().any(|func| func.name == "onPanic") => {
+                    "a program for a machine without an operating system, which starts it through its `export` functions, is built with `sg build <folder> --freestanding`"
+                }
+                true => "a library that C calls through its `export` functions is built with `sg build <folder> --library`, or `--shared`",
+                false if !prog.tests.is_empty() => "this file holds tests; they are run by the test command: `sg test <file>`",
+                false => "a program starts at `void main() { ... }`",
+            };
+            return Err(Diag::error(Span::new(root_end, root_end), "there is no `main` function").hint(hint));
         }
         Some(main) => {
-            let ret_ok = match &sigs["main"].ret {
+            let sig = &sigs["main"];
+            let ret_ok = match &sig.ret {
                 Ty::Void => true,
                 Ty::Result(ok, _) => **ok == Ty::Void,
                 _ => false,
             };
             // The words after the program's name on the command line: `main(List<string> args)`.
-            let args_ok = match sigs["main"].params.as_slice() {
+            let args_ok = match sig.params.as_slice() {
                 [] => true,
                 [Ty::List(item)] => **item == Ty::Str,
                 _ => false,
@@ -1972,7 +1944,7 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
                     .note("to see the command line: `void main(List<string> args)`; to await, `async` in front"));
             }
             // The error `main` ends with is written out.
-            if let Ty::Result(_, error) = &sigs["main"].ret {
+            if let Ty::Result(_, error) = &sig.ret {
                 let written = match &**error {
                     Ty::Struct(name) | Ty::Enum(name) => formattable.contains(name),
                     other => can_format(other, &formattable),
@@ -2041,50 +2013,11 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
     }
     // The consts the parser made for the numbers of variants.
     let numbers: HashSet<String> = prog.enums.iter().flat_map(|decl| &decl.variants).filter_map(|variant| variant.number.clone()).collect();
+    let sets = Promised { names: &names, src, copyable: &copyable, formattable: &formattable, equatable: &equatable, keys: &names.keys, comparable: &comparable, clonable: &names.clonable };
     for decl in &mut prog.consts {
         let ty = const_table.types[&decl.name].clone();
-        let mut checker = Checker {
-            names: &names,
-            consts: &const_table,
-            in_const: true,
-            copyable: &copyable,
-            formattable: &formattable,
-            equatable: &equatable,
-            comparable: &comparable,
-            structs: &structs,
-            enums: &enums,
-            sigs: &sigs,
-            scopes: vec![Scope { consts: decl.visible.clone(), ..Scope::default() }],
-            locks: Vec::new(),
-            lock_blocks: Vec::new(),
-            borrows: Borrows::default(),
-            loops: 0,
-            loop_cx: Vec::new(),
-            nulls: Vec::new(),
-            ret: Ty::Void,
-            sources: Vec::new(),
-            from_this_by_default: false,
-            from_place: None,
-            func_name: decl.name.clone(),
-            in_test: false,
-            is_names: Vec::new(),
-            owner: None,
-            module: names.module(decl.name_span),
-            src,
-            is_async: false,
-            awaiting: false,
-            unsafe_at: None,
-            log_guarded: HashSet::new(),
-            null_under_condition: Vec::new(),
-            equals_made: false,
-            settling_recv: false,
-            const_texts: HashMap::new(),
-            writing: false,
-            written: Vec::new(),
-            extern_arg: false,
-            read_words: HashMap::new(),
-            seen: crate::unread::Seen::default(),
-        };
+        let first = Scope { consts: decl.visible.clone(), ..Scope::default() };
+        let mut checker = Checker { in_const: true, ..Checker::new(&sets, &const_table, &structs, &enums, &sigs, first, decl.name.clone(), names.module(decl.name_span)) };
         let default_of = defaults.get(&decl.name).copied();
         checker.typed(&mut decl.init, &ty).map_err(|diag| match (diag.msg.starts_with("there is no variable named"), default_of) {
             (true, Some(what)) => diag.note(default_note(what)),
@@ -2106,22 +2039,16 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
         constant_only(&decl.init, decl.assert.is_some()).map_err(|mut diag| {
             // A const the parser made speaks of what was written.
             if diag.msg == CALLS_NONE {
-                match () {
-                    _ if default_of.is_some() => {
-                        let what = default_of.unwrap_or_default();
-                        diag.msg = format!("the default value of {what} calls no function");
-                        diag.hint = None;
-                        diag.notes = vec![default_note(what)];
-                    }
-                    _ if numbers.contains(&decl.name) => {
-                        diag.msg = "the number of a variant calls no function".to_string();
-                        diag.hint = None;
-                    }
-                    _ if decl.assert.is_some() => {
-                        diag.msg = "a `const assert` calls no function".to_string();
-                        diag.hint = Some("what a function gives is checked by a `test`, or by `assert` when the program runs".to_string());
-                    }
-                    _ => {}
+                if let Some(what) = default_of {
+                    diag.msg = format!("the default value of {what} calls no function");
+                    diag.hint = None;
+                    diag.notes = vec![default_note(what)];
+                } else if numbers.contains(&decl.name) {
+                    diag.msg = "the number of a variant calls no function".to_string();
+                    diag.hint = None;
+                } else if decl.assert.is_some() {
+                    diag.msg = "a `const assert` calls no function".to_string();
+                    diag.hint = Some("what a function gives is checked by a `test`, or by `assert` when the program runs".to_string());
                 }
             }
             diag
@@ -2156,46 +2083,13 @@ fn bodies(prog: &mut Program, decls: &Decls, src: &str, tests: bool) -> Vec<Diag
     let body = |func: &mut Func, sig: &FuncSig, owner: Option<&str>, const_table: &ConstTable| -> Res<crate::unread::Seen> {
         let first = sees.get(&func.name).map_or_else(Scope::default, |scope| Scope { consts: scope.consts.clone(), statics: scope.statics.clone(), ..Scope::default() });
         let mut checker = Checker {
-            names,
-            consts: const_table,
-            in_const: false,
-            copyable,
-            formattable,
-            equatable,
-            comparable,
-            structs,
-            enums,
-            sigs,
-            scopes: vec![first],
-            locks: Vec::new(),
-            lock_blocks: Vec::new(),
-            borrows: Borrows::default(),
-            loops: 0,
-            loop_cx: Vec::new(),
-            nulls: Vec::new(),
             ret: sig.ret.clone(),
             sources: sig.sources.clone(),
             from_this_by_default: func.from.is_empty() && matches!(func.this, Some(This::Read | This::Ref)),
             from_place: from_place(src, func),
-            func_name: func.name.clone(),
-            in_test: false,
-            is_names: Vec::new(),
             owner,
-            module: names.module(func.name_span),
-            src,
             is_async: func.is_async,
-            awaiting: false,
-            unsafe_at: None,
-            log_guarded: HashSet::new(),
-            null_under_condition: Vec::new(),
-            equals_made: false,
-            settling_recv: false,
-            const_texts: HashMap::new(),
-            writing: false,
-            written: Vec::new(),
-            extern_arg: false,
-            read_words: HashMap::new(),
-            seen: crate::unread::Seen::default(),
+            ..Checker::new(&sets, const_table, structs, enums, sigs, first, func.name.clone(), names.module(func.name_span))
         };
         if let (Some(this), Some(owner)) = (func.this, owner) {
             let ty = match (&sig.holder, names.kinds[owner]) {
@@ -2540,7 +2434,6 @@ fn plain_constant(expr: &Expr) -> bool {
     }
 }
 
-/// A type whose value a const can hold, atomic values of numbers and of `bool` inside it too.
 /// Whether a value of `ty` holds a `Disposable` value by value anywhere: in a field, an item, a
 /// variant or a `T?` (choice 1592). Its `dispose` runs where such a value ends.
 fn holds_disposable(ty: &Ty, structs: &HashMap<String, StructInfo>, enums: &HashMap<String, EnumInfo>, seen: &mut Vec<String>) -> bool {
@@ -2552,11 +2445,7 @@ fn holds_disposable(ty: &Ty, structs: &HashMap<String, StructInfo>, enums: &Hash
                 return false;
             }
             seen.push(name.clone());
-            let found = match (structs.get(name), enums.get(name)) {
-                (Some(info), _) => info.disposable || info.fields.iter().any(|(_, field)| holds_disposable(field, structs, enums, seen)),
-                (_, Some(info)) => info.variants.iter().flat_map(|(_, fields)| fields).any(|(_, field)| holds_disposable(field, structs, enums, seen)),
-                _ => false,
-            };
+            let found = structs.get(name).is_some_and(|info| info.disposable) || fields_of(name, structs, enums).any(|(_, field)| holds_disposable(field, structs, enums, seen));
             seen.pop();
             found
         }
@@ -2564,6 +2453,7 @@ fn holds_disposable(ty: &Ty, structs: &HashMap<String, StructInfo>, enums: &Hash
     }
 }
 
+/// A type whose value a const can hold, atomic values of numbers and of `bool` inside it too.
 fn const_able(ty: &Ty, structs: &HashMap<String, StructInfo>, enums: &HashMap<String, EnumInfo>, seen: &mut Vec<String>) -> bool {
     match ty {
         Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char => true,
@@ -2618,7 +2508,6 @@ impl Place {
             Place::Enum(owner, _) => Some(prog.enums[owner].name.clone()),
         }
     }
-
 }
 
 /// Whether a `const assert` measures a type (`Memory.sizeOf`, `Memory.alignOf`) or reads a
@@ -2775,24 +2664,19 @@ fn value_layouts(prog: &Program, structs: &HashMap<String, StructInfo>, enums: &
             return Some(*found);
         }
         // What a type holds by value is measured first.
-        let fields: Vec<&Ty> = match (structs.get(name), enums.get(name)) {
-            (Some(info), _) => info.fields.iter().map(|(_, ty)| ty).collect(),
-            (_, Some(info)) => info.variants.iter().flat_map(|(_, fields)| fields.iter().map(|(_, ty)| ty)).collect(),
-            _ => Vec::new(),
-        };
-        for field in &fields {
+        for (_, field) in fields_of(name, structs, enums) {
             for other in by_value(field) {
                 measure(other, prog, structs, enums, layouts)?;
             }
         }
         let round = |size: u64, align: u64| size.checked_next_multiple_of(align.max(1));
         let found = match (structs.get(name), enums.get(name)) {
-            (Some(_), _) => {
+            (Some(info), _) => {
                 let decl = prog.structs.iter().find(|decl| decl.name == name).expect("a struct the checker knows");
                 let pack = decl.layout.packed.map(|(pack, _)| pack);
                 let mut size = 0u64;
                 let mut align = decl.layout.align.map_or(1, |(align, _)| align);
-                for (field, written) in fields.iter().zip(&decl.fields) {
+                for ((_, field), written) in info.fields.iter().zip(&decl.fields) {
                     let (field_size, field_align) = value_layout(field, layouts)?;
                     let field_align = field_align.max(written.align.map_or(0, |(align, _)| align));
                     let field_align = pack.map_or(field_align, |pack| field_align.min(pack));
@@ -3089,6 +2973,12 @@ fn static_type(decl: &StaticDecl, ty: &Ty, structs: &HashMap<String, StructInfo>
     Ok(())
 }
 
+/// The fields of the struct of this name, or those of every variant of the enum.
+fn fields_of<'a>(name: &str, structs: &'a HashMap<String, StructInfo>, enums: &'a HashMap<String, EnumInfo>) -> impl Iterator<Item = &'a (String, Ty)> {
+    let variants = enums.get(name).into_iter().flat_map(|info| info.variants.iter().flat_map(|(_, fields)| fields));
+    structs.get(name).into_iter().flat_map(|info| &info.fields).chain(variants)
+}
+
 /// The part of a type that is closed or disposed of when it ends, and where it lies: a file, a
 /// stream, a socket, a `Closable` or `Disposable` struct.
 fn kept_open(ty: &Ty, structs: &HashMap<String, StructInfo>, enums: &HashMap<String, EnumInfo>, seen: &mut Vec<String>) -> Option<(Ty, String)> {
@@ -3104,12 +2994,7 @@ fn kept_open(ty: &Ty, structs: &HashMap<String, StructInfo>, enums: &HashMap<Str
                 return None;
             }
             seen.push(name.clone());
-            let fields: Vec<&(String, Ty)> = match (structs.get(name), enums.get(name)) {
-                (Some(info), _) => info.fields.iter().collect(),
-                (_, Some(info)) => info.variants.iter().flat_map(|(_, fields)| fields).collect(),
-                _ => Vec::new(),
-            };
-            let found = fields.iter().find_map(|(field, field_ty)| {
+            let found = fields_of(name, structs, enums).find_map(|(field, field_ty)| {
                 inner(field_ty, seen).map(|(part, at)| match at.is_empty() {
                     true => (part, format!(" (the field `{field}` of `{}`)", short_name(name))),
                     false => (part, at),
@@ -3161,7 +3046,6 @@ fn check_tests(
     sigs: &HashMap<String, FuncSig>,
     src: &str,
 ) -> Vec<Res<crate::unread::Seen>> {
-    let (copyable, formattable, equatable, comparable) = (sets.copyable, sets.formattable, sets.equatable, sets.comparable);
     let count = prog.tests.len();
     // Each test is a body of its own: a mistake in one says nothing of the next (choice 2477).
     let mut one = |position: usize| -> Res<crate::unread::Seen> {
@@ -3186,48 +3070,7 @@ fn check_tests(
             return Err(Diag::error(test.name_span, format!("there are two tests named \"{}\"", test.name))
                 .related(first.name_span, "the other one is here"));
         }
-        let mut checker = Checker {
-            names,
-            consts,
-            in_const: false,
-            copyable,
-            formattable,
-            equatable,
-            comparable,
-            structs,
-            enums,
-            sigs,
-            scopes: vec![Scope::default()],
-            locks: Vec::new(),
-            lock_blocks: Vec::new(),
-            borrows: Borrows::default(),
-            loops: 0,
-            loop_cx: Vec::new(),
-            nulls: Vec::new(),
-            ret: Ty::Void,
-            sources: Vec::new(),
-            from_this_by_default: false,
-            from_place: None,
-            func_name: "test".to_string(),
-            in_test: true,
-            is_names: Vec::new(),
-            owner: None,
-            module: names.module(test_span),
-            src,
-            is_async: false,
-            awaiting: false,
-            unsafe_at: None,
-            log_guarded: HashSet::new(),
-            null_under_condition: Vec::new(),
-            equals_made: false,
-            settling_recv: false,
-            const_texts: HashMap::new(),
-            writing: false,
-            written: Vec::new(),
-            extern_arg: false,
-            read_words: HashMap::new(),
-            seen: crate::unread::Seen::default(),
-        };
+        let mut checker = Checker { in_test: true, ..Checker::new(sets, consts, structs, enums, sigs, Scope::default(), "test".to_string(), names.module(test_span)) };
         checker.declare_streams(test_span)?;
         checker.block(&mut prog.tests[position].body, &[])?;
         checker.borrow_conflicts()?;
@@ -3359,10 +3202,7 @@ fn resolve_type(ty: &TypeExpr, names: &Names, allow_void: bool) -> Res<Ty> {
                 return Err(Diag::error(ret.span, "a function value that returns a borrow is not in the interpreter yet")
                     .note("it needs the borrow check, which is not here yet"));
             }
-            let mut resolved = Vec::new();
-            for param in params {
-                resolved.push(resolve_type(param, names, false)?);
-            }
+            let resolved = params.iter().map(|param| resolve_type(param, names, false)).collect::<Res<Vec<_>>>()?;
             Ty::Func(resolved, Box::new(resolve_type(ret, names, true)?))
         }
         // A pointer to a function as C calls it: what it takes, then what it returns, all of
@@ -3378,10 +3218,7 @@ fn resolve_type(ty: &TypeExpr, names: &Names, allow_void: bool) -> Res<Ty> {
                         .hint("a pointer C gives is a `raw T`, read inside `unsafe`"));
                 }
             }
-            let mut resolved = Vec::new();
-            for param in params {
-                resolved.push(resolve_type(param, names, false)?);
-            }
+            let resolved = params.iter().map(|param| resolve_type(param, names, false)).collect::<Res<Vec<_>>>()?;
             let found = Ty::CFunc(resolved, Box::new(resolve_type(ret, names, true)?));
             CFUNCS.with(|found_all| found_all.borrow_mut().push((found.clone(), ty.span)));
             found
@@ -4117,7 +3954,6 @@ fn let_through(new: Span, other: Span) {
     });
 }
 
-/// Why a value may not go to another task, for the messages of the thread rule.
 /// The hint for a borrow that cannot go to a task: a value of its own, or one more owner of a `shared`
 /// one. A borrow of a `shared` value is pointed at an owner of its own, not at a `shared` around it.
 fn own_value_hint(inner: &Ty) -> String {
@@ -4127,6 +3963,7 @@ fn own_value_hint(inner: &Ty) -> String {
     }
 }
 
+/// Why a value may not go to another task, for the messages of the thread rule.
 const THREAD_RULE: &str = "what goes to another task, comes back from one or is held by a `locked` value owns all it holds: no borrow, no `shared checked` value, no `Task`";
 
 /// Whether a `Task` lies inside the type, not counting the types a `Func` takes and gives.
@@ -4145,6 +3982,22 @@ fn arguments(count: usize) -> String {
     match count {
         1 => "1 argument".to_string(),
         count => format!("{count} arguments"),
+    }
+}
+
+/// The name of `known` that `name` is close to, or else all of them, as `what` (`methods`).
+fn meant_among(diag: Diag, name: &str, known: &[&str], what: &str) -> Diag {
+    match nearest(name, known.iter().copied()) {
+        Some(close) => diag.meant(close),
+        None => diag.note(format!("{what}: {}", known.join(", "))),
+    }
+}
+
+/// That a call of `name` is given the `count` arguments it takes.
+fn takes(name: &str, count: usize, given: usize, span: Span) -> Res<()> {
+    match given == count {
+        true => Ok(()),
+        false => Err(Diag::error(span, format!("`{name}` takes {}, {given} given", arguments(count)))),
     }
 }
 
@@ -4238,12 +4091,7 @@ fn stays_in(ty: &Ty, structs: &HashMap<String, StructInfo>, enums: &HashMap<Stri
                 return None;
             }
             seen.push(name.clone());
-            let fields: Vec<&(String, Ty)> = match (structs.get(name), enums.get(name)) {
-                (Some(info), _) => info.fields.iter().collect(),
-                (_, Some(info)) => info.variants.iter().flat_map(|(_, fields)| fields).collect(),
-                _ => Vec::new(),
-            };
-            let found = fields.iter().find_map(|(field, field_ty)| {
+            let found = fields_of(name, structs, enums).find_map(|(field, field_ty)| {
                 stays_in(field_ty, structs, enums, names, seen, promised).map(|(part, at)| match at.is_empty() {
                     true => (part, format!(" (the field `{field}` of `{}`)", short_name(name))),
                     false => (part, at),
@@ -4270,12 +4118,7 @@ fn holds_writer(ty: &Ty, structs: &HashMap<String, StructInfo>, enums: &HashMap<
                 return false;
             }
             seen.push(name.clone());
-            let fields: Vec<&(String, Ty)> = match (structs.get(name), enums.get(name)) {
-                (Some(info), _) => info.fields.iter().collect(),
-                (_, Some(info)) => info.variants.iter().flat_map(|(_, fields)| fields).collect(),
-                _ => Vec::new(),
-            };
-            fields.iter().any(|(_, field)| holds_writer(field, structs, enums, seen))
+            fields_of(name, structs, enums).any(|(_, field)| holds_writer(field, structs, enums, seen))
         }
         _ => false,
     }
@@ -4833,7 +4676,6 @@ where
     }
     Ok(())
 }
-
 
 /// Whether `.clone()` makes a copy of a value of this type (choice 1818): numbers, `bool`, `char`,
 /// text, the types written `: Clonable` or `: Copyable`, a `shared` or `weak` value (one more
@@ -5802,6 +5644,55 @@ fn without_null(ty: &Ty) -> Option<Ty> {
 }
 
 impl<'a> Checker<'a> {
+    /// A checker of one body, in which nothing is seen yet: of a function, of a test, or what a
+    /// const is given. It sees `scope` first, calls the body `func_name` and finds names from
+    /// `module`; what else a body is (`async`, a method, what it returns) its caller sets.
+    #[allow(clippy::too_many_arguments)]
+    fn new(sets: &Promised<'a>, consts: &'a ConstTable, structs: &'a HashMap<String, StructInfo>, enums: &'a HashMap<String, EnumInfo>, sigs: &'a HashMap<String, FuncSig>, scope: Scope, func_name: String, module: &'a str) -> Checker<'a> {
+        Checker {
+            names: sets.names,
+            consts,
+            in_const: false,
+            copyable: sets.copyable,
+            formattable: sets.formattable,
+            equatable: sets.equatable,
+            comparable: sets.comparable,
+            structs,
+            enums,
+            sigs,
+            scopes: vec![scope],
+            locks: Vec::new(),
+            lock_blocks: Vec::new(),
+            borrows: Borrows::default(),
+            loops: 0,
+            loop_cx: Vec::new(),
+            nulls: Vec::new(),
+            ret: Ty::Void,
+            sources: Vec::new(),
+            from_this_by_default: false,
+            from_place: None,
+            func_name,
+            in_test: false,
+            is_names: Vec::new(),
+            owner: None,
+            module,
+            src: sets.src,
+            is_async: false,
+            awaiting: false,
+            unsafe_at: None,
+            log_guarded: HashSet::new(),
+            null_under_condition: Vec::new(),
+            equals_made: false,
+            settling_recv: false,
+            const_texts: HashMap::new(),
+            writing: false,
+            written: Vec::new(),
+            extern_arg: false,
+            read_words: HashMap::new(),
+            seen: crate::unread::Seen::default(),
+        }
+    }
+
     /// The functions written in the body of a struct or an enum.
     fn methods_of(&self, owner: &str) -> &'a HashMap<String, FuncSig> {
         let (structs, enums) = (self.structs, self.enums);
@@ -7222,9 +7113,9 @@ impl<'a> Checker<'a> {
             return self.touch(pointer, Access::Read);
         }
         let Some((name, path)) = store_path(expr) else { return };
-        let Some(var) = self.find(name) else { return };
+        let Some(var) = self.var_named(name) else { return };
         let root = var.id;
-        let behind = var.declared.strip_borrow().clone();
+        let behind = var.declared.strip_borrow();
         let carrier = path.is_empty() && !var.declared.is_borrow() && var.loans.iter().any(|loan| loan.mutable && !loan.held);
         let copy_as = (var.declared.is_borrow() && behind.is_copyable(self.copyable)).then(|| behind.to_string());
         // Changing a place behind a `ref` field (`w.items.clear()`, with `ref List<string>
@@ -7492,7 +7383,7 @@ impl<'a> Checker<'a> {
             .filter_map(|(place, _, borrow)| lent_path(place).and_then(|(name, path)| self.var_named(name).map(|var| (var.id, name, path, *place, *borrow))))
             .flat_map(|(root, name, path, place, borrow)| {
                 let aliased = self.aliased(name, &path).into_iter().map(move |(root, path, window)| (root, path, place, None, window));
-                std::iter::once((root, path.clone(), place, borrow, None)).chain(aliased)
+                std::iter::once((root, path, place, borrow, None)).chain(aliased)
             })
             .collect();
         if !changed.is_empty() {
@@ -7838,8 +7729,8 @@ impl<'a> Checker<'a> {
     fn set_moves(&mut self, moves: &Moves) {
         for (scope, saved) in self.scopes.iter_mut().zip(moves) {
             for (var, moved) in scope.vars.iter_mut().zip(saved) {
-                var.loans = moved.loans.clone();
-                var.moved = Moved { loans: Vec::new(), ..moved.clone() };
+                var.moved = moved.clone();
+                var.loans = std::mem::take(&mut var.moved.loans);
             }
         }
     }
@@ -7875,7 +7766,7 @@ impl<'a> Checker<'a> {
             for (var, before) in scope.vars.iter().zip(before) {
                 let whole = var.moved.whole.filter(|_| before.whole.is_none()).map(|at| (var.name.clone(), at));
                 let part = var.moved.parts.iter().find(|(path, _)| !before.parts.iter().any(|(old, _)| old == path));
-                let Some((what, at)) = whole.or(part.map(|(path, at)| (format!("{}.{path}", var.name), *at))) else { continue };
+                let Some((what, at)) = whole.or_else(|| part.map(|(path, at)| (format!("{}.{path}", var.name), *at))) else { continue };
                 return Err(Diag::error(at, format!("`{what}` cannot be moved in a `when` condition"))
                     .note("if the condition does not hold, the arms below still need the value")
                     .hint("a condition only looks: lend the value with `read`, or test it inside the arm"));
@@ -10252,24 +10143,7 @@ impl<'a> Checker<'a> {
                     Some(base) => base,
                     None => (self.expr(recv, None)?, true),
                 };
-                let mut inner = &ty;
-                loop {
-                    inner = match inner {
-                        Ty::Read(behind) => {
-                            writable = false;
-                            behind
-                        }
-                        // A `ref` reached through a `read` borrow only reads.
-                        Ty::Ref(behind) => behind,
-                        Ty::Ptr(behind) => behind,
-                        Ty::Locked(_) => return Err(self.locked_outside(recv.span)),
-                        Ty::Shared(behind, checked) => {
-                            writable = *checked;
-                            behind
-                        }
-                        _ => break,
-                    };
-                }
+                let inner = self.indexed(&ty, &mut writable, recv.span)?;
                 match inner {
                     Ty::Str => {
                         self.item_index(index, "an index")?;
@@ -12189,25 +12063,7 @@ impl<'a> Checker<'a> {
                 return Err(diag);
             }
         }
-        let mut inner = &ty;
-        loop {
-            inner = match inner {
-                Ty::Read(behind) => {
-                    writable = false;
-                    behind
-                }
-                // A `ref` reached through a `read` borrow only reads.
-                Ty::Ref(behind) => behind,
-                Ty::Ptr(behind) => behind,
-                Ty::Locked(_) => return Err(self.locked_outside(recv.span)),
-                Ty::Shared(behind, checked) => {
-                    writable = *checked;
-                    behind
-                }
-                _ => break,
-            };
-        }
-        let window = match inner {
+        let window = match self.indexed(&ty, &mut writable, recv.span)? {
             Ty::Str => Ty::Str,
             Ty::List(item) | Ty::Array(item, _) | Ty::Slice(item) => Ty::Slice(item.clone()),
             _ => {
@@ -12222,6 +12078,29 @@ impl<'a> Checker<'a> {
             self.item_index(to, "the end of the range")?;
         }
         Ok((Ty::Read(Box::new(window)), writable && (is_place || ty.is_borrow())))
+    }
+
+    /// What `x[i]` or `x[a..b]` looks into when `x` is of `ty`: what lies behind its borrows,
+    /// pointers and `shared` owners. `writable` becomes false through a `read` borrow, and what
+    /// `shared checked` says through a `shared` owner.
+    fn indexed<'t>(&self, ty: &'t Ty, writable: &mut bool, recv: Span) -> Res<&'t Ty> {
+        let mut inner = ty;
+        loop {
+            inner = match inner {
+                Ty::Read(behind) => {
+                    *writable = false;
+                    behind
+                }
+                // A `ref` reached through a `read` borrow only reads.
+                Ty::Ref(behind) | Ty::Ptr(behind) => behind,
+                Ty::Locked(_) => return Err(self.locked_outside(recv)),
+                Ty::Shared(behind, checked) => {
+                    *writable = *checked;
+                    behind
+                }
+                _ => return Ok(inner),
+            };
+        }
     }
 
     /// The message for a value that `x[i]` or `x[a..b]` cannot be written on.
@@ -12568,10 +12447,7 @@ impl<'a> Checker<'a> {
             }
             PatternKind::Or(_) => {
                 let PatternKind::Or(alternatives) = &mut pattern.kind else { unreachable!("just matched") };
-                let mut all = Vec::new();
-                for alternative in alternatives.iter_mut() {
-                    all.push(self.pattern_binds(alternative, of, mode, subject)?);
-                }
+                let all = alternatives.iter_mut().map(|alternative| self.pattern_binds(alternative, of, mode, subject)).collect::<Res<Vec<_>>>()?;
                 self.note_alternatives(&all);
                 same_names(alternatives, all)
             }
@@ -12838,10 +12714,7 @@ impl<'a> Checker<'a> {
             PatternKind::Int(value) => *value,
             PatternKind::Char(value) => byte_of(*value, span)?,
             PatternKind::Or(alternatives) => {
-                let mut all = Vec::new();
-                for alternative in alternatives.iter_mut() {
-                    all.push(self.int_pattern(alternative, ty, subject)?);
-                }
+                let all = alternatives.iter_mut().map(|alternative| self.int_pattern(alternative, ty, subject)).collect::<Res<Vec<_>>>()?;
                 return same_names(alternatives, all);
             }
             PatternKind::Range(low, high) => {
@@ -13225,33 +13098,27 @@ impl<'a> Checker<'a> {
             (false, true) => exhaust::useful(&rows, &[exhaust::Pat::Any]).map(|found| exhaust::show(&found[0])),
             _ => None,
         };
+        // An arm with `when` may not take what its pattern does.
         let guarded = arms.iter().any(|arm| arm.guard.is_some());
+        let unsettled = |diag: Diag| match guarded {
+            true => diag.note("an arm with `when` does not settle what it matches: the condition may be false"),
+            false => diag,
+        };
         match (missing, number) {
             (Some(value), Some(Literal::Other)) => {
                 let diag = Diag::error(subject.span, format!("this `match` does not handle `{value}`"))
                     .hint("add an arm for it, or `_ => ...` for everything else");
-                return Err(match guarded {
-                    true => diag.note("an arm with `when` does not settle what it matches: the condition may be false"),
-                    false => diag,
-                });
+                return Err(unsettled(diag));
             }
             (Some(value), _) if value != "_" => {
                 let diag = Diag::error(subject.span, format!("this `match` does not handle every `{owner}` value"))
                     .note(format!("no arm takes `{value}`"));
-                return Err(match guarded {
-                    true => diag.note("an arm with `when` does not settle what it matches: the condition may be false"),
-                    false => diag,
-                }
-                .hint("add `_ => ...` for everything else"));
+                return Err(unsettled(diag).hint("add `_ => ...` for everything else"));
             }
             (None, Some(_)) if nested => {}
             _ if !handled_all && number.is_some() => {
                 let diag = Diag::error(subject.span, format!("this `match` does not handle every `{owner}` value"));
-                return Err(match guarded {
-                    true => diag.note("an arm with `when` does not settle what it matches: the condition may be false"),
-                    false => diag,
-                }
-                .hint("add `_ => ...` for everything else"));
+                return Err(unsettled(diag).hint("add `_ => ...` for everything else"));
             }
             _ => {}
         }
@@ -13278,10 +13145,7 @@ impl<'a> Checker<'a> {
                 let value = exhaust::show(&found[0]);
                 let diag = Diag::error(subject.span, format!("this `match` does not handle `{value}`"))
                     .hint("add an arm for it, or `_ => ...` for everything else");
-                return Err(match arms.iter().any(|arm| arm.guard.is_some()) {
-                    true => diag.note("an arm with `when` does not settle what it matches: the condition may be false"),
-                    false => diag,
-                });
+                return Err(unsettled(diag));
             }
         }
         if let Some(after) = &after {
@@ -14271,9 +14135,7 @@ impl<'a> Checker<'a> {
     }
 
     fn args(&mut self, name: &str, args: &mut [Expr], params: &[Ty], span: Span) -> Res<()> {
-        if args.len() != params.len() {
-            return Err(Diag::error(span, format!("`{name}` takes {}, {} given", arguments(params.len()), args.len())));
-        }
+        takes(name, params.len(), args.len(), span)?;
         for (arg, param) in args.iter_mut().zip(params) {
             self.typed(arg, param)?;
         }
@@ -14282,13 +14144,7 @@ impl<'a> Checker<'a> {
 
     fn call(&mut self, name: &str, name_span: Span, args: &mut Vec<Expr>, callee: &mut Callee, span: Span) -> Res<Ty> {
         let awaited = std::mem::take(&mut self.awaiting);
-        let arity = |count: usize| {
-            if args.len() == count {
-                Ok(())
-            } else {
-                Err(Diag::error(span, format!("`{name}` takes {}, {} given", arguments(count), args.len())))
-            }
-        };
+        let arity = |count: usize| takes(name, count, args.len(), span);
         // A variable that holds a function value is called like a function; it wins over a
         // function of the same name.
         if let Some(var) = self.find(name) {
@@ -14501,9 +14357,7 @@ impl<'a> Checker<'a> {
             *callee = Callee::Variadic(params);
             return Ok(sig.ret.clone());
         }
-        if args.len() != sig.params.len() {
-            return Err(Diag::error(span, format!("`{short}` takes {}, {} given", arguments(sig.params.len()), args.len())));
-        }
+        takes(short, sig.params.len(), args.len(), span)?;
         self.needs_unsafe(span, &format!("`{short}` is a function of C, and the checker cannot see what it does"))?;
         self.c_args(args, &sig.params)?;
         *callee = Callee::Extern;
@@ -14512,9 +14366,7 @@ impl<'a> Checker<'a> {
 
     /// A call through a `CFunc`: it may reach any function of C, so it is a call of C.
     fn c_value_call(&mut self, name: &str, args: &mut [Expr], params: &[Ty], span: Span) -> Res<()> {
-        if args.len() != params.len() {
-            return Err(Diag::error(span, format!("`{name}` takes {}, {} given", arguments(params.len()), args.len())));
-        }
+        takes(name, params.len(), args.len(), span)?;
         self.needs_unsafe(span, &format!("`{name}` points at a function of C, and the checker cannot see what it does"))?;
         self.c_args(args, params)
     }
@@ -14792,7 +14644,6 @@ impl<'a> Checker<'a> {
         *callee = Callee::Static { owner: owner.to_string(), name: name.to_string() };
         self.method_gives(name, sig, None, args, span, awaited)
     }
-
 
     /// `ulong.fromLittleEndian(bytes)`: the integer that exactly as many bytes as the type
     /// takes write. Where the program shows how many bytes the window has, another number is
@@ -15089,17 +14940,16 @@ impl<'a> Checker<'a> {
                 let atomic = Ty::Atomic(Box::new(item.clone()));
                 let known: Vec<&str> = ATOMIC_METHODS.iter().copied().filter(|method| atomic_takes(item, method)).collect();
                 let diag = Diag::error(name_span, format!("`{atomic}` has no method `{name}`"));
-                return Err(match (name, nearest(name, known.iter().copied())) {
-                    ("add" | "increment", _) => diag.hint("`fetchAdd(1)`, which gives the value before"),
-                    ("sub" | "decrement", _) => diag.hint("`fetchSub(1)`, which gives the value before"),
-                    ("get" | "read" | "value", _) => diag.hint("`load()`"),
-                    ("set" | "write", _) => diag.hint("`store(value)`"),
-                    ("swap", _) => diag.hint("`exchange(value)`, which gives the value before"),
-                    ("compareAndSwap" | "compareAndSet" | "cas", _) => diag.hint("`compareExchange(expected, desired)`"),
-                    ("notify" | "wake" | "signal" | "wakeAll" | "broadcast", _) if !matches!(item, Ty::Float(_)) => diag.hint("`notifyOne()`, or `notifyAll()` for every thread that waits"),
-                    ("max" | "min", _) if matches!(item, Ty::Int(_)) => diag.hint(format!("`fetch{}{}(value)`, which gives the value before", name[..1].to_uppercase(), &name[1..])),
-                    (_, Some(close)) => diag.meant(close),
-                    (_, None) => diag.note(format!("methods: {}", known.join(", "))),
+                return Err(match name {
+                    "add" | "increment" => diag.hint("`fetchAdd(1)`, which gives the value before"),
+                    "sub" | "decrement" => diag.hint("`fetchSub(1)`, which gives the value before"),
+                    "get" | "read" | "value" => diag.hint("`load()`"),
+                    "set" | "write" => diag.hint("`store(value)`"),
+                    "swap" => diag.hint("`exchange(value)`, which gives the value before"),
+                    "compareAndSwap" | "compareAndSet" | "cas" => diag.hint("`compareExchange(expected, desired)`"),
+                    "notify" | "wake" | "signal" | "wakeAll" | "broadcast" if !matches!(item, Ty::Float(_)) => diag.hint("`notifyOne()`, or `notifyAll()` for every thread that waits"),
+                    "max" | "min" if matches!(item, Ty::Int(_)) => diag.hint(format!("`fetch{}{}(value)`, which gives the value before", name[..1].to_uppercase(), &name[1..])),
+                    _ => meant_among(diag, name, &known, "methods"),
                 });
             }
         };
@@ -15250,10 +15100,7 @@ impl<'a> Checker<'a> {
                     _ => &["isCancelled", "check", "clone", "canBeCancelled"],
                 };
                 let diag = Diag::error(name_span, format!("`{target}` has no method `{name}`"));
-                let diag = match nearest(name, known.iter().copied()) {
-                    Some(close) => diag.meant(close),
-                    None => diag.note(format!("methods: {}", known.join(", "))),
-                };
+                let diag = meant_among(diag, name, known, "methods");
                 let text = &self.src[recv.span.start..recv.span.end];
                 return Err(match (target, name) {
                     (Ty::Token, "cancel") => diag.note("a token only looks; its source cancels it: `source.cancel()`"),
@@ -15384,10 +15231,7 @@ impl<'a> Checker<'a> {
                     }),
                     "cancel" => diag.note("a group's tasks are cut where it is waited for: `whenAll(read token)` lets them go once the token is cancelled, and still waits for them"),
                     "length" | "size" => diag.hint("`count()`"),
-                    _ => match nearest(name, known.into_iter()) {
-                        Some(close) => diag.meant(close),
-                        None => diag.note(format!("methods: {}", known.join(", "))),
-                    },
+                    _ => meant_among(diag, name, &known, "methods"),
                 });
             }
         };
@@ -15490,10 +15334,7 @@ impl<'a> Checker<'a> {
                     (_, "tryReceive" | "trySend" | "tryRead" | "tryWrite" | "length" | "count" | "isEmpty" | "isFull") => {
                         diag.note("a loop that asks a channel without waiting would hold its thread; `receive` and `send` wait, and a token gives up after a time: `CancellationSource.after(ms)`")
                     }
-                    _ => match nearest(name, known.iter().copied()) {
-                        Some(close) => diag.meant(close),
-                        None => diag.note(format!("methods: {}", known.join(", "))),
-                    },
+                    _ => meant_among(diag, name, known, "methods"),
                 });
             }
         };
@@ -15503,8 +15344,8 @@ impl<'a> Checker<'a> {
             true if args.len() != count && args.len() != count + 1 => {
                 return Err(Diag::error(span, format!("`{name}` takes {}, or {} with a token last; {} given", arguments(count), count + 1, args.len())));
             }
-            false if args.len() != count => return Err(Diag::error(span, format!("`{name}` takes {}, {} given", arguments(count), args.len()))),
-            _ => {}
+            true => {}
+            false => takes(name, count, args.len(), span)?,
         }
         let (given, token) = args.split_at_mut(count);
         self.args(name, given, &params, span)?;
@@ -15627,10 +15468,7 @@ impl<'a> Checker<'a> {
                     _ => &["writeAsync", "writeLineAsync", "writeBytesAsync", "writePiecesAsync", "flushAsync", "closeAsync", "seekAsync", "syncDataAsync", "syncAsync", "setLengthAsync", "lockAsync", "lockSharedAsync", "unlockAsync"],
                 };
                 let diag = Diag::error(name_span, format!("`{target}` has no method `{name}`"));
-                return Err(match nearest(name, known.iter().copied()) {
-                    Some(close) => diag.meant(close),
-                    None => diag.note(format!("async methods: {}", known.join(", "))),
-                });
+                return Err(meant_among(diag, name, known, "async methods"));
             }
         };
         if args.len() != count && args.len() != count + 1 {
@@ -16084,10 +15922,7 @@ impl<'a> Checker<'a> {
                     let suffix = if is_async { "Async" } else { "" };
                     return Err(diag.hint_fix(name_span, format!("{other}{suffix}")));
                 }
-                return Err(match nearest(name, known.iter().copied()) {
-                    Some(close) => diag.meant(close),
-                    None => diag.note(format!("functions for now: {}", known.join(", "))),
-                });
+                return Err(meant_among(diag, name, known, "functions for now"));
             }
         };
         let result = Ty::Result(Box::new(ok), Box::new(Ty::Enum(IO_ERROR.to_string())));
@@ -16409,10 +16244,7 @@ impl<'a> Checker<'a> {
                     ("UnixStream", "open" | "create" | "new") => diag.hint("`UnixStream.connect(path)` connects to a path"),
                     ("UnixStream", "bind") => diag.note("a `UnixListener` listens: `UnixListener.bind(path)`"),
                     ("UnixListener", "connect" | "connectAsync") => diag.note(format!("a `UnixStream` connects: `UnixStream.{name}(path)`")),
-                    _ => match nearest(name, known.iter().copied()) {
-                        Some(close) => diag.meant(close),
-                        None => diag.note(format!("functions: {}", known.join(", "))),
-                    },
+                    _ => meant_among(diag, name, known, "functions"),
                 })
             }
         }
@@ -16455,7 +16287,7 @@ impl<'a> Checker<'a> {
             _ => unreachable!("only the network comes here"),
         };
         let (call, params, ty) = match (target, base) {
-            (Ty::Listener(_), "accept") => (NetCall::Accept, Vec::new(), io(stream.clone())),
+            (Ty::Listener(_), "accept") => (NetCall::Accept, Vec::new(), io(stream)),
             (Ty::Listener(Net::Tcp), "port") if !is_async => (NetCall::Port, Vec::new(), Ty::Int(IntTy::Int)),
             (Ty::Socket(_), "receive") => (NetCall::Receive, vec![bytes(Ty::Ref)], io(Ty::Int(IntTy::Nint))),
             (Ty::Socket(_), "send") => (NetCall::Send, vec![bytes(Ty::Read)], io(Ty::Void)),
@@ -16512,8 +16344,8 @@ impl<'a> Checker<'a> {
             if args.len() != count && args.len() != count + 1 {
                 return Err(Diag::error(span, format!("`{name}` takes {}, or {} with a token last; {} given", arguments(count), count + 1, args.len())));
             }
-        } else if args.len() != count {
-            return Err(Diag::error(span, format!("`{name}` takes {}, {} given", arguments(count), args.len())));
+        } else {
+            takes(name, count, args.len(), span)?;
         }
         let (given, token) = args.split_at_mut(count);
         if call == NetCall::Receive {
@@ -17430,29 +17262,24 @@ impl<'a> Checker<'a> {
             return self.collection_method(recv, target, target, writable, name, name_span, args, span);
         }
         if matches!(target, Ty::Reader(_)) && name == "info" {
-            let target = target.clone();
-            self.note_routed(name_span, &target, name);
-            return self.reader_info(recv, &target, args, callee, span);
+            self.note_routed(name_span, target, name);
+            return self.reader_info(recv, target, args, callee, span);
         }
         if matches!(target, Ty::Reader(_) | Ty::Writer) && matches!(name, "lockAsync" | "lockSharedAsync") {
-            let target = target.clone();
-            self.note_routed(name_span, &target, name);
-            return self.lock_async(recv, &target, writable, borrowed, name, name_span, args, callee, span, awaited);
+            self.note_routed(name_span, target, name);
+            return self.lock_async(recv, target, writable, borrowed, name, name_span, args, callee, span, awaited);
         }
         if matches!(target, Ty::Reader(_) | Ty::Writer) {
-            let target = target.clone();
             if let Some(base) = name.strip_suffix("Async") {
-                return self.stream_async(recv, &target, writable, borrowed, base, name, name_span, args, callee, span, awaited);
+                return self.stream_async(recv, target, writable, borrowed, base, name, name_span, args, callee, span, awaited);
             }
-            return self.stream_method(recv, &target, writable, borrowed, name, name, name_span, args, callee, span);
+            return self.stream_method(recv, target, writable, borrowed, name, name, name_span, args, callee, span);
         }
         if matches!(target, Ty::Source | Ty::Token) {
-            let target = target.clone();
-            return self.cancel_method(recv, &target, name, name_span, args, callee, span);
+            return self.cancel_method(recv, target, name, name_span, args, callee, span);
         }
         if matches!(target, Ty::Channel(_) | Ty::Sender(_)) {
-            let target = target.clone();
-            return self.chan_method(recv, &target, name, name_span, args, callee, span, awaited);
+            return self.chan_method(recv, target, name, name_span, args, callee, span, awaited);
         }
         if (*target == Ty::Socket(Net::Tcp) && STD_STREAM_CALLS.contains(&name)) || (*target == Ty::Socket(Net::Unix) && name == "closeSending") {
             self.note_routed(name_span, target, name);
@@ -17463,8 +17290,7 @@ impl<'a> Checker<'a> {
             return self.char_category(recv, args, callee, span);
         }
         if matches!(target, Ty::Listener(_) | Ty::Socket(_)) {
-            let target = target.clone();
-            return self.net_method(recv, &target, writable, shared, name, name_span, args, callee, span, awaited);
+            return self.net_method(recv, target, writable, shared, name, name_span, args, callee, span, awaited);
         }
         // An array and a slice have the methods of a list that only look, the two that
         // change the order of the items, and the one that copies over them, none changing how
@@ -17485,17 +17311,10 @@ impl<'a> Checker<'a> {
                     },
                 });
             }
-            let shown = target.clone();
-            return self.collection_method(recv, &Ty::List(item.clone()), &shown, writable, name, name_span, args, span);
+            return self.collection_method(recv, &Ty::List(item.clone()), target, writable, name, name_span, args, span);
         }
 
-        let arity = |count: usize| {
-            if args.len() == count {
-                Ok(())
-            } else {
-                Err(Diag::error(span, format!("`{name}` takes {}, {} given", arguments(count), args.len())))
-            }
-        };
+        let arity = |count: usize| takes(name, count, args.len(), span);
         // A number behind a pointer is read out first: `count.wrappingAdd(1)` with `int* count`.
         let target = target.clone();
         let mut recv_ty = recv_ty;
@@ -18103,13 +17922,7 @@ impl<'a> Checker<'a> {
         args: &mut [Expr],
         span: Span,
     ) -> Res<Ty> {
-        let arity = |count: usize| {
-            if args.len() == count {
-                Ok(())
-            } else {
-                Err(Diag::error(span, format!("`{name}` takes {}, {} given", arguments(count), args.len())))
-            }
-        };
+        let arity = |count: usize| takes(name, count, args.len(), span);
         let what = match shown {
             Ty::List(_) => "list",
             Ty::Map(..) => "map",
@@ -18419,10 +18232,7 @@ impl<'a> Checker<'a> {
         callee: &mut Callee,
         span: Span,
     ) -> Res<Ty> {
-        let arity = |count: usize| match args.len() == count {
-            true => Ok(()),
-            false => Err(Diag::error(span, format!("`{shown}` takes {}, {} given", arguments(count), args.len()))),
-        };
+        let arity = |count: usize| takes(shown, count, args.len(), span);
         let result = |ok: Ty| Ty::Result(Box::new(ok), Box::new(Ty::Enum(IO_ERROR.to_string())));
         let call = match (target, name) {
             (Ty::Reader(_), "readLine") => StreamCall::ReadLine,
@@ -18467,10 +18277,7 @@ impl<'a> Checker<'a> {
                     return Err(Diag::error(name_span, format!("`{target}` has no method `{name}`")).hint_fix(name_span, close));
                 }
                 let diag = Diag::error(name_span, format!("`{target}` has no method `{name}`"));
-                let diag = match nearest(name, known.iter().copied()) {
-                    Some(close) => diag.meant(close),
-                    None => diag.note(format!("methods: {}", known.join(", "))),
-                };
+                let diag = meant_among(diag, name, known, "methods");
                 return Err(match (target, name) {
                     (Ty::Reader(_), "close") => diag.note("a reader has nothing to lose: its file is closed when it ends"),
                     (Ty::Reader(_), "openReader") => diag.note("the writer of a file gives a reader of it: one of `File.openUpdate(path)` or `File.openTemp()`"),
@@ -18788,7 +18595,7 @@ impl<'a> Checker<'a> {
             return Err(Diag::error(args[1].span, format!("`swap` exchanges two values of one type, and these are `{slot}` and `{}`", other.strip_borrow()))
                 .related(args[0].span, format!("a `{slot}`")));
         }
-        self.lent_twice(None, args, &[ty.clone(), ty.clone()])?;
+        self.lent_twice(None, args, &[ty.clone(), ty])?;
         // The same item given twice changes nothing (choice 2334): the two are not checked
         // apart when the program runs. The rest of what was checked stays.
         let_through(args[1].span, args[0].span);

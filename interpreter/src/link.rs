@@ -283,10 +283,7 @@ fn dll_names(bytes: &[u8]) -> Vec<String> {
     }
     let mut at = MAGIC.len();
     while at + HEADER <= bytes.len() {
-        let size: usize = match std::str::from_utf8(&bytes[at + 48..at + 58]).ok().and_then(|size| size.trim().parse().ok()) {
-            Some(size) => size,
-            None => break,
-        };
+        let Some(size) = std::str::from_utf8(&bytes[at + 48..at + 58]).ok().and_then(|size| size.trim().parse::<usize>().ok()) else { break };
         let start = at + HEADER;
         let Some(data) = bytes.get(start..start.saturating_add(size)) else { break };
         // Sig1 0, Sig2 0xFFFF, then 16 bytes more; the name of the symbol and of the DLL follow.

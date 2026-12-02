@@ -41,8 +41,6 @@ pub enum Judged {
     Refused(String),
 }
 
-/// The flags of C after `--` judged together, so that a flag and the word after it (`-D SG_X`,
-/// `-z execstack`, `-Xlinker execstack`) are seen as one.
 /// The first flag of C that takes away the registers of SIMD, where a `vector` lives (choice
 /// 2417): a kernel's code is often built so, since the kernel does not keep those registers.
 pub fn no_simd_flag(flags: &[String]) -> Option<&str> {
@@ -50,6 +48,8 @@ pub fn no_simd_flag(flags: &[String]) -> Option<&str> {
     flags.iter().map(String::as_str).find(|flag| NO_SIMD.contains(flag))
 }
 
+/// The flags of C after `--` judged together, so that a flag and the word after it (`-D SG_X`,
+/// `-z execstack`, `-Xlinker execstack`) are seen as one.
 pub fn judge_flags(flags: &[String]) -> Judged {
     const FRACTIONS: &[&str] = &[
         "-ffast-math",
@@ -69,18 +69,17 @@ pub fn judge_flags(flags: &[String]) -> Judged {
     let mut words = flags.iter().map(String::as_str).peekable();
     while let Some(flag) = words.next() {
         let refused = match flag {
-            "-o" => Some("the output is sg's to name: write -o before `--`".to_string()),
-            _ if flag.starts_with("-o") => Some("the output is sg's to name: write -o before `--`".to_string()),
-            "-c" => Some("what is made is sg's to say: a program, --test, --library, --shared or --freestanding".to_string()),
-            "-S" | "-E" => Some("`sg emit-c` prints the C".to_string()),
-            _ if flag == "-x" || flag.starts_with("-x") => Some("the input is the C that sg writes".to_string()),
-            _ if flag.starts_with("-std=") => Some("the C that sg writes is C11".to_string()),
-            "-shared" => Some("a shared library is built with --shared".to_string()),
-            "-static" | "-static-pie" => Some("a program links the system's C library when it starts; a static program is not built yet".to_string()),
-            "--target" | "-target" => Some("the machine is named with --target before `--`, with --freestanding".to_string()),
-            _ if flag.starts_with("--target=") => Some("the machine is named with --target before `--`, with --freestanding".to_string()),
+            _ if flag.starts_with("-o") => Some("the output is sg's to name: write -o before `--`"),
+            "-c" => Some("what is made is sg's to say: a program, --test, --library, --shared or --freestanding"),
+            "-S" | "-E" => Some("`sg emit-c` prints the C"),
+            _ if flag.starts_with("-x") => Some("the input is the C that sg writes"),
+            _ if flag.starts_with("-std=") => Some("the C that sg writes is C11"),
+            "-shared" => Some("a shared library is built with --shared"),
+            "-static" | "-static-pie" => Some("a program links the system's C library when it starts; a static program is not built yet"),
+            "--target" | "-target" => Some("the machine is named with --target before `--`, with --freestanding"),
+            _ if flag.starts_with("--target=") => Some("the machine is named with --target before `--`, with --freestanding"),
             _ if LAYOUT.contains(&flag) || flag == "-fpack-struct" || flag.starts_with("-fpack-struct=") => {
-                Some("it changes the size or the layout of C's types, which the C that sg writes, and the libraries it calls, are written for".to_string())
+                Some("it changes the size or the layout of C's types, which the C that sg writes, and the libraries it calls, are written for")
             }
             _ => None,
         };
@@ -117,8 +116,8 @@ pub fn judge_flags(flags: &[String]) -> Judged {
             _ if flag.starts_with("-D") || flag.starts_with("-U") => Some(&flag[2..]),
             _ => None,
         };
-        if name.is_some_and(|name| name.starts_with("SG_")) {
-            let shown = if flag.len() == 2 { format!("{flag} {}", name.unwrap_or_default()) } else { flag.to_string() };
+        if let Some(name) = name.filter(|name| name.starts_with("SG_")) {
+            let shown = if flag.len() == 2 { format!("{flag} {name}") } else { flag.to_string() };
             warnings.push(format!("{shown}: it changes a setting of SG's runtime, which is not a promise and may change from one version to the next"));
         }
     }

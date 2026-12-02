@@ -440,8 +440,8 @@ fn space(settings: &Settings, file: &Tokens, row_start: usize, at: usize) -> Opt
             return Some(true);
         }
     }
-    let binary_a = is_binary(a) && !(ra == Role::Type) && !a_unary;
-    let binary_b = is_binary(b) && !(rb == Role::Type) && !b_unary;
+    let binary_a = is_binary(a) && ra != Role::Type && !a_unary;
+    let binary_b = is_binary(b) && rb != Role::Type && !b_unary;
     if binary_a || binary_b {
         return Some(settings.space_around_operators);
     }
@@ -803,13 +803,13 @@ pub fn format(src: &str, settings: &Settings, unused: &[Span]) -> Result<String,
     Ok(text)
 }
 
-/// The tokens with each run of `use` lines in one order, as `sortUses` puts them: the order of
-/// the `use` lines is not part of what a program does.
 /// A token as `check_same` compares it: its kind, the text of a `$"..."`, and whether a `>` touches
 /// the one before.
 type Compared = (Tok, String, bool);
 
-fn uses_in_order<T: std::fmt::Debug + Clone>(tokens: Vec<(Compared, T)>) -> Vec<(Compared, T)> {
+/// The tokens with each run of `use` lines in one order, as `sortUses` puts them: the order of
+/// the `use` lines is not part of what a program does.
+fn uses_in_order<T: Clone>(tokens: Vec<(Compared, T)>) -> Vec<(Compared, T)> {
     let mut out = Vec::with_capacity(tokens.len());
     let mut at = 0;
     while at < tokens.len() {
@@ -841,9 +841,9 @@ fn check_same(before: &str, after: &str, unused: &[Span]) -> Result<(), Diag> {
     // The tokens of the lines that went are left out of the old, with the line end after them.
     let lines = lines_of(before);
     let gone_lines: Vec<usize> = unused.iter().map(|span| line_at(&lines, span.start)).collect();
-    let kept = |tokens: &[Token], src: &str, drop: bool| -> Vec<((Tok, String, bool), Span)> {
+    let kept = |tokens: &[Token], src: &str, drop: bool| -> Vec<(Compared, Span)> {
         let lines = lines_of(src);
-        let mut out: Vec<((Tok, String, bool), Span)> = Vec::new();
+        let mut out: Vec<(Compared, Span)> = Vec::new();
         for (at, token) in tokens.iter().enumerate() {
             if drop && gone_lines.contains(&line_at(&lines, token.span.start)) {
                 continue;
@@ -1333,13 +1333,11 @@ fn settings_used(file: &Path, given: Option<&Path>) -> u8 {
     let (text, warnings) = match &found {
         Some(path) => {
             let (_, warnings) = read_settings(path);
+            tell_warnings(path, &warnings);
             (std::fs::read_to_string(path).unwrap_or_default(), warnings)
         }
         None => (String::new(), Vec::new()),
     };
-    if let Some(path) = &found {
-        tell_warnings(path, &warnings);
-    }
     let (settings, _) = parse_settings(&text);
     let width = SETTINGS.iter().map(|(name, _, _)| name.len()).max().unwrap_or(0);
     for (name, _, _) in SETTINGS {

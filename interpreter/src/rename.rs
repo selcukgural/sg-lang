@@ -80,7 +80,6 @@ pub fn edits(index: &Index, renames: &[(usize, String)]) -> Result<Edits, String
             return Err("two names to rename share a place".to_string());
         }
     }
-    edits.retain(|_, list| !list.is_empty());
     Ok(edits)
 }
 

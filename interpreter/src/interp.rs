@@ -877,26 +877,17 @@ impl Streams {
                 2 => (Stdio::null(), twice.then(Stdio::null), None),
                 3 | 4 => {
                     let file = std::fs::OpenOptions::new().write(true).create(true).truncate(way == 3).append(way == 4).open(os(path))?;
-                    let second = match twice {
-                        true => Some(Stdio::from(file.try_clone()?)),
-                        false => None,
-                    };
+                    let second = twice.then(|| file.try_clone()).transpose()?.map(Stdio::from);
                     (Stdio::from(file), second, None)
                 }
                 5 => {
                     let file = end_copy(end)?;
-                    let second = match twice {
-                        true => Some(Stdio::from(file.try_clone()?)),
-                        false => None,
-                    };
+                    let second = twice.then(|| file.try_clone()).transpose()?.map(Stdio::from);
                     (Stdio::from(file), second, None)
                 }
                 _ => {
                     let (reader, writer) = std::io::pipe()?;
-                    let second = match twice {
-                        true => Some(Stdio::from(writer.try_clone()?)),
-                        false => None,
-                    };
+                    let second = twice.then(|| writer.try_clone()).transpose()?.map(Stdio::from);
                     (Stdio::from(writer), second, Some(reader))
                 }
             })
@@ -1623,11 +1614,11 @@ impl<V> Table<V> {
         Some(value)
     }
 
-    fn keys(&self) -> impl Iterator<Item = &Key> {
+    fn keys(&self) -> std::slice::Iter<'_, Key> {
         self.keys.iter()
     }
 
-    fn values(&self) -> impl Iterator<Item = &V> {
+    fn values(&self) -> std::slice::Iter<'_, V> {
         self.held.iter()
     }
 }
@@ -1900,7 +1891,7 @@ fn key_of(value: &Value) -> Key {
     Key::Parts(parts)
 }
 
-/// The key of a value that is not made of parts, as `part_key` makes it; `None` for any other.
+/// The key of a value that is not made of parts; `None` for any other.
 fn leaf_key(value: &Value) -> Option<Key> {
     Some(match value {
         Value::Bool(value) => Key::Bool(*value),
@@ -1976,15 +1967,7 @@ fn open_parts(value: &Value, parts: &mut Vec<Key>, left: &mut Vec<Option<Cell>>)
 
 /// The key of a value that is not made of parts.
 fn part_key(value: &Value) -> Key {
-    match value {
-        Value::Bool(value) => Key::Bool(*value),
-        Value::Int(_, value) => Key::Int(*value),
-        Value::Char(value) => Key::Int(*value as i128),
-        Value::Float(_, value) => Key::Float(float_key(*value)),
-        Value::Str(text) => Key::Str(text.clone()),
-        Value::Null => Key::Null,
-        _ => unreachable!("the checker only lets `Hashable` values be keys"),
-    }
+    leaf_key(value).unwrap_or_else(|| unreachable!("the checker only lets `Hashable` values be keys"))
 }
 
 /// `map.add(key, value)`: a key that is already there is a mistake, not a silent overwrite.
@@ -2005,7 +1988,6 @@ fn already_in_map(shown: &str, span: Span) -> Diag {
         .note("to change what is kept under a key, write `map[key] = value`")
 }
 
-/// `IoError.Cancelled(Cancelled { })`
 /// `IoError.HostNotFound`: the host could not be found, or the address is not `host:port`.
 fn io_host_not_found() -> Value {
     Value::Enum("std.IoError".into(), 10, Rc::new(Vec::new()))
@@ -2027,6 +2009,7 @@ fn io_too_long() -> Value {
     Value::Enum("std.IoError".into(), 18, Rc::new(Vec::new()))
 }
 
+/// `IoError.Cancelled(Cancelled { })`
 fn io_cancelled() -> Value {
     Value::Enum("std.IoError".into(), 6, Rc::new(vec![cell(cancelled())]))
 }
@@ -2127,8 +2110,19 @@ fn text_read(bytes: Vec<u8>, at: u64) -> Value {
     }
 }
 
-/// The kind of a file as `System.list` and `System.status` give it: 0 a file, 1 a folder, 2 a
-/// link, 3 anything else.
+/// `Ok` with the text the bytes write, or a `TextError` at the first byte that is not UTF-8.
+fn text_of_utf8(bytes: Vec<u8>) -> Value {
+    match String::from_utf8(bytes) {
+        Ok(text) => ok(Value::Str(Rc::new(text))),
+        Err(error) => failed(text_error(error.utf8_error().valid_up_to())),
+    }
+}
+
+/// `TextError { position }`
+fn text_error(position: usize) -> Value {
+    Value::Struct("std.TextError".into(), Fields::plain(vec![cell(Value::Int(IntTy::Nint, position as i128))]))
+}
+
 /// `System.status` and `System.readerStatus`: the kind, the size and the time of the last write
 /// in nanoseconds since 1970, into the three fields.
 fn status_fields(info: &std::fs::Metadata, fields: &Value) -> Value {
@@ -2144,6 +2138,8 @@ fn status_fields(info: &std::fs::Metadata, fields: &Value) -> Value {
     ok(Value::Void)
 }
 
+/// The kind of a file as `System.list` and `System.status` give it: 0 a file, 1 a folder, 2 a
+/// link, 3 anything else.
 fn kind_code(kind: &std::fs::FileType) -> u8 {
     match () {
         _ if kind.is_file() => 0,
@@ -2335,8 +2331,6 @@ fn bytes_at(addr: usize, count: usize) -> Vec<u8> {
     unsafe { std::slice::from_raw_parts(addr as *const u8, count) }.to_vec()
 }
 
-/// Writes what the program changed in a window into the memory under it, and lets go of the
-/// windows nothing uses any more.
 /// Why `Memory.free` or `Memory.reallocate` (`call`) could not give back a block, given
 /// through a `ty`.
 fn free_error(call: &str, why: raw::FreeError, ty: &Ty) -> String {
@@ -2359,6 +2353,8 @@ fn free_error(call: &str, why: raw::FreeError, ty: &Ty) -> String {
 /// Raw memory reached through a pointer from before `Memory.reallocate`; `{verb}` says how.
 const MOVED_NOTE: &str = "raw memory is {verb} through a pointer from before `Memory.reallocate`, which gave a new one for what the block held";
 
+/// Writes what the program changed in a window into the memory under it, and lets go of the
+/// windows nothing uses any more.
 fn windows_out(plain: &crate::raw::PlainTypes) {
     WINDOWS.with(|windows| {
         let mut windows = windows.borrow_mut();
@@ -2626,8 +2622,8 @@ fn byte_values(value: &Value) -> Vec<u8> {
 /// What a method of a list finds when it is called on an array or a slice: the same cells.
 fn as_list(value: Value) -> Value {
     match value {
-        Value::Array(items) | Value::Slice(items) => Value::List(Rc::new(RefCell::new((*items).clone()))),
-        Value::Bytes(..) => Value::List(Rc::new(RefCell::new((*cells_of(&value)).clone()))),
+        Value::Array(items) | Value::Slice(items) => Value::List(Rc::new(RefCell::new(Rc::unwrap_or_clone(items)))),
+        Value::Bytes(..) => Value::List(Rc::new(RefCell::new(Rc::unwrap_or_clone(cells_of(&value))))),
         other => other,
     }
 }
@@ -2652,7 +2648,6 @@ fn zero(ty: &Ty) -> Value {
     }
 }
 
-/// The cell a `ref` or `read` variable stands for.
 /// A `string`, also behind borrows and pointers: `p.write(x)` with `string* p`.
 fn is_text_behind(mut ty: &Ty) -> bool {
     while let Ty::Read(inner) | Ty::Ref(inner) | Ty::Ptr(inner) = ty {
@@ -2661,6 +2656,7 @@ fn is_text_behind(mut ty: &Ty) -> bool {
     *ty == Ty::Str
 }
 
+/// The cell a `ref` or `read` variable stands for.
 fn behind_borrows(mut target: Cell) -> Cell {
     loop {
         let inner = match &*target.borrow() {
@@ -3577,7 +3573,6 @@ fn in_library(libraries: &[(usize, usize)], at: usize) -> bool {
 }
 
 impl<'a, 'e> Interp<'a, 'e> {
-    /// The cell of a const, made the first time it is read.
     /// The number of a variant of an enum with numbers: the const written for it, or one more
     /// than the variant above it, the first 0.
     fn variant_number(&mut self, owner: &str, index: usize, span: Span) -> Res<Value> {
@@ -3596,6 +3591,7 @@ impl<'a, 'e> Interp<'a, 'e> {
         }
     }
 
+    /// The cell of a const, made the first time it is read.
     fn const_cell(&mut self, name: &str, span: Span) -> Res<Cell> {
         if let Some(found) = self.consts.cells.borrow().get(name) {
             return Ok(found.clone());
@@ -3653,7 +3649,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                         at = finder;
                     }
                     self.consts.static_waits.borrow_mut().insert(self.me, name.to_string());
-                    let passed = self.hand_turn(span);
+                    let passed = self.hand_turn();
                     self.consts.static_waits.borrow_mut().remove(&self.me);
                     passed?;
                 }
@@ -3850,17 +3846,16 @@ impl<'a, 'e> Interp<'a, 'e> {
     /// Ends the process from inside a function C called, where nothing can be unwound: what
     /// was printed goes out, then the panic or the error, shown as at the end of a run.
     fn die(&self, stop: Stop) -> ! {
-        ENDING.with(|ending| ending.set(true));
+        ending();
         crate::sys::terminal_back();
         if let Ok(mut out) = self.io.out.try_borrow_mut() {
             let _ = out.flush();
         }
         crate::tell_at_end(&stop, self.io.sources);
         let code = match stop {
-            Stop::Diag(_) | Stop::Errors(_) | Stop::Failed(_) | Stop::OutputFailed(_) => 1,
+            Stop::Diag(_) | Stop::Errors(_) | Stop::Failed(_) | Stop::OutputFailed(_) | Stop::TestsFailed => 1,
             Stop::Exit(code) => i32::from(code),
             Stop::OutputClosed => 0,
-            Stop::TestsFailed => 1,
         };
         std::process::exit(code)
     }
@@ -4215,7 +4210,6 @@ impl<'a, 'e> Interp<'a, 'e> {
         Ok(told || self.cut_now())
     }
 
-    /// The source a token argument looks at; `None` for `CancellationToken.None`.
     /// The methods of the ends of a channel. One that waits gives its value in a `Result`
     /// when a token is given (`told`), `Error(Cancelled)` when the token cuts the wait short.
     fn chan(&mut self, call: ChanCall, told: bool, recv: &'a Expr, args: &'a [Expr], at: Span, frame: &mut Frame) -> Res<Value> {
@@ -4315,6 +4309,7 @@ impl<'a, 'e> Interp<'a, 'e> {
         Ok(cut)
     }
 
+    /// The source a token argument looks at; `None` for `CancellationToken.None`.
     fn token(&mut self, arg: &'a Expr, frame: &mut Frame) -> Res<Option<Rc<RefCell<Cancel>>>> {
         match owned(self.expr(arg, frame)?) {
             Value::Token(source) => Ok(source),
@@ -4322,8 +4317,6 @@ impl<'a, 'e> Interp<'a, 'e> {
         }
     }
 
-    /// The tasks of `Task.run` that have not run start now, as they would on threads of their
-    /// own in compiled code, and each runs until it waits.
     /// An atomic operation, or a function of `Atomic`. One task runs at a time, so each is
     /// one step whatever its order, and every order acts as `SequentiallyConsistent`. The turn
     /// changes hands at `Atomic.spinLoop()` and every `ATOMICS_PER_TURN` operations, so that a
@@ -4332,7 +4325,7 @@ impl<'a, 'e> Interp<'a, 'e> {
         match op {
             AtomicOp::Fence | AtomicOp::CompilerFence => return Ok(Value::Void),
             AtomicOp::SpinLoop => {
-                self.pass_turn(span)?;
+                self.pass_turn()?;
                 return Ok(Value::Void);
             }
             _ => {}
@@ -4399,19 +4392,19 @@ impl<'a, 'e> Interp<'a, 'e> {
         // loop that spins on a value does at least one in each round.
         self.atomics = self.atomics.wrapping_add(1);
         if self.atomics.is_multiple_of(ATOMICS_PER_TURN) {
-            self.pass_turn(span)?;
+            self.pass_turn()?;
         }
         let old = match &spot {
             Ok(at) => strip(at.borrow().clone()),
             Err(raw) => raw.read(self.plain, span)?,
         };
         let (new, gives) = match op {
-            AtomicOp::Load => (None, old.clone()),
+            AtomicOp::Load => (None, old),
             AtomicOp::Store => (Some(values[0].clone()), Value::Void),
-            AtomicOp::Exchange => (Some(values[0].clone()), old.clone()),
+            AtomicOp::Exchange => (Some(values[0].clone()), old),
             AtomicOp::CompareExchange(_) => match same_bits(&old, &values[0]) {
-                true => (Some(values[1].clone()), ok(old.clone())),
-                false => (None, failed(old.clone())),
+                true => (Some(values[1].clone()), ok(old)),
+                false => (None, failed(old)),
             },
             AtomicOp::FetchAdd(wrapping) | AtomicOp::FetchSub(wrapping) => {
                 let add = matches!(op, AtomicOp::FetchAdd(_));
@@ -4428,7 +4421,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                     }
                     _ => binary(if add { BinOp::Add } else { BinOp::Sub }, old.clone(), values[0].clone(), span)?,
                 };
-                (Some(new), old.clone())
+                (Some(new), old)
             }
             AtomicOp::FetchAnd | AtomicOp::FetchOr | AtomicOp::FetchXor => {
                 let new = match (&old, &values[0]) {
@@ -4444,14 +4437,14 @@ impl<'a, 'e> Interp<'a, 'e> {
                     })),
                     _ => unreachable!("the checker takes the bits of integers and of `bool`"),
                 };
-                (Some(new), old.clone())
+                (Some(new), old)
             }
             AtomicOp::FetchMax | AtomicOp::FetchMin => {
                 let new = match (&old, &values[0]) {
                     (Value::Int(ty, a), Value::Int(_, b)) => Value::Int(*ty, if op == AtomicOp::FetchMax { *a.max(b) } else { *a.min(b) }),
                     _ => unreachable!("the checker takes the larger and the smaller of integers"),
                 };
-                (Some(new), old.clone())
+                (Some(new), old)
             }
             AtomicOp::Fence | AtomicOp::CompilerFence | AtomicOp::SpinLoop | AtomicOp::Wait | AtomicOp::NotifyOne | AtomicOp::NotifyAll => unreachable!("handled above"),
         };
@@ -4470,10 +4463,10 @@ impl<'a, 'e> Interp<'a, 'e> {
     /// `lock ... when`: the condition is computed with the values locked; while it fails, this
     /// fiber lets them go and waits until a `lock` block on one of them ends, then looks again.
     /// A fiber that is the only owner of every value waits for what nobody could change: a panic.
-    #[allow(clippy::too_many_arguments)]
     /// With a token (`source`: `Some(None)` for `CancellationToken.None`), gives `true` when the
     /// token is cancelled before the condition holds: the condition is looked at first, so a
     /// condition that holds runs the block even then (2386).
+    #[allow(clippy::too_many_arguments)]
     fn lock_wait(&mut self, items: &'a [LockItem], when: &'a Expr, taken: &[Rc<Held>], placed: &[bool], keys: &[usize], statics: bool, source: Option<&Option<Rc<RefCell<Cancel>>>>, at: Span, frame: &mut Frame) -> Res<bool> {
         let told = source.is_some();
         let source = source.and_then(Option::as_ref);
@@ -4531,15 +4524,15 @@ impl<'a, 'e> Interp<'a, 'e> {
     /// Where an atomic operation lets the other tasks run: the turn goes to the next fiber that
     /// is ready, the tasks of `Task.run` not started yet start, and this fiber is ready again
     /// after them. A fiber alone, or one inside a `lock` block, keeps the turn.
-    fn pass_turn(&mut self, at: Span) -> Res<()> {
+    fn pass_turn(&mut self) -> Res<()> {
         if self.locking > 0 {
             return Ok(());
         }
-        self.hand_turn(at)
+        self.hand_turn()
     }
 
     /// `pass_turn`, inside a `lock` block too: a fiber that waits for a static another finds.
-    fn hand_turn(&mut self, at: Span) -> Res<()> {
+    fn hand_turn(&mut self) -> Res<()> {
         {
             let state = self.io.sched.lock();
             let lazy = state.lazy.iter().any(|task| task.upgrade().is_some_and(|task| matches!(task.borrow().state, TaskState::Lazy(..))));
@@ -4555,10 +4548,11 @@ impl<'a, 'e> Interp<'a, 'e> {
         }
         let Some(next) = state.ready.pop_front() else { return Ok(()) };
         state.ready.push_back(self.me);
-        let _ = at;
         self.io.sched.hand(state, self.me, next)
     }
 
+    /// The tasks of `Task.run` that have not run start now, as they would on threads of their
+    /// own in compiled code, and each runs until it waits.
     fn start_lazy(&mut self) -> Res<()> {
         loop {
             let lazy = std::mem::take(&mut self.io.sched.lock().lazy);
@@ -4919,7 +4913,6 @@ impl<'a, 'e> Interp<'a, 'e> {
             io: self.io,
             scope: self.scope,
             me: id,
-           
             in_test: self.in_test,
             guards: Vec::new(),
             aliases: self.aliases.clone(),
@@ -5151,9 +5144,9 @@ impl<'a, 'e> Interp<'a, 'e> {
                 frame.declare(name, value);
             }
             // A write into raw memory: the right side first, as for any place.
-            StmtKind::Assign { target, op, value, .. } if target.in_raw_memory() => return self.stmt_assign_raw(stmt, frame),
+            StmtKind::Assign { target, .. } if target.in_raw_memory() => return self.stmt_assign_raw(stmt, frame),
             // `u.word = 3`: the bytes of the field are written over those of the union.
-            StmtKind::Assign { target: place @ Expr { kind: ExprKind::Field { recv, index, .. }, .. }, value, .. } if self.union_of(recv).is_some() => return self.stmt_assign_union(stmt, frame),
+            StmtKind::Assign { target: Expr { kind: ExprKind::Field { recv, .. }, .. }, .. } if self.union_of(recv).is_some() => return self.stmt_assign_union(stmt, frame),
             StmtKind::Assign { .. } => return self.stmt_assign(stmt, frame),
             StmtKind::If { .. } => return self.stmt_if(stmt, frame),
             StmtKind::While { .. } => return self.stmt_while(stmt, frame),
@@ -5195,46 +5188,42 @@ impl<'a, 'e> Interp<'a, 'e> {
     #[inline(never)]
     fn stmt_assign_raw(&mut self, stmt: &'a Stmt, frame: &mut Frame) -> Res<Flow> {
         let StmtKind::Assign { target, op, value, .. } = &stmt.kind else { unreachable!() };
-        {
-            let mut new = strip(self.expr(value, frame)?);
-            let verb = if op.is_some() { "read" } else { "written" };
-            let spot = self.raw_place(target, verb, frame)?;
-            if let Some(op) = op {
-                let old = spot.read(self.plain, target.span)?;
-                new = binary(*op, old, new, stmt.span)?;
-            }
-            if let Some((_, width)) = spot.bits {
-                fits_bits(&new, width, stmt.span)?;
-            }
-            spot.write(&new, self.plain);
-            windows_in(self.plain, stmt.span)?;
+        let mut new = strip(self.expr(value, frame)?);
+        let verb = if op.is_some() { "read" } else { "written" };
+        let spot = self.raw_place(target, verb, frame)?;
+        if let Some(op) = op {
+            let old = spot.read(self.plain, target.span)?;
+            new = binary(*op, old, new, stmt.span)?;
         }
+        if let Some((_, width)) = spot.bits {
+            fits_bits(&new, width, stmt.span)?;
+        }
+        spot.write(&new, self.plain);
+        windows_in(self.plain, stmt.span)?;
         Ok(Flow::Next)
     }
 
     #[inline(never)]
     fn stmt_assign_union(&mut self, stmt: &'a Stmt, frame: &mut Frame) -> Res<Flow> {
         let StmtKind::Assign { target: place @ Expr { kind: ExprKind::Field { recv, index, .. }, .. }, value, .. } = &stmt.kind else { unreachable!() };
-        {
-            let name = self.union_of(recv).expect("matched above");
-            let new = self.expr(value, frame)?;
-            let ty = self.plain[&name].fields[*index].clone();
-            let mut holder = self.place(recv, frame)?;
-            loop {
-                let found = holder.borrow().clone();
-                match found {
-                    Value::Ptr(inner) | Value::Borrow(inner) => holder = inner,
-                    Value::Shared(held) => holder = held.value.clone(),
-                    Value::Struct(_, fields) => {
-                        let mut bytes = union_bytes(&fields);
-                        remember_pointer(&new);
-                        let given = bytes_of(&new, &ty, self.plain);
-                        bytes[..given.len()].copy_from_slice(&given);
-                        *holder.borrow_mut() = union_value(&name, &bytes);
-                        break;
-                    }
-                    _ => unreachable!("the checker found a union at {}", place.span.start),
+        let name = self.union_of(recv).expect("matched above");
+        let new = self.expr(value, frame)?;
+        let ty = self.plain[&name].fields[*index].clone();
+        let mut holder = self.place(recv, frame)?;
+        loop {
+            let found = holder.borrow().clone();
+            match found {
+                Value::Ptr(inner) | Value::Borrow(inner) => holder = inner,
+                Value::Shared(held) => holder = held.value.clone(),
+                Value::Struct(_, fields) => {
+                    let mut bytes = union_bytes(&fields);
+                    remember_pointer(&new);
+                    let given = bytes_of(&new, &ty, self.plain);
+                    bytes[..given.len()].copy_from_slice(&given);
+                    *holder.borrow_mut() = union_value(&name, &bytes);
+                    break;
                 }
+                _ => unreachable!("the checker found a union at {}", place.span.start),
             }
         }
         Ok(Flow::Next)
@@ -5243,80 +5232,74 @@ impl<'a, 'e> Interp<'a, 'e> {
     #[inline(never)]
     fn stmt_assign(&mut self, stmt: &'a Stmt, frame: &mut Frame) -> Res<Flow> {
         let StmtKind::Assign { target, op, value, through } = &stmt.kind else { unreachable!() };
-        {
-            let mut new = self.expr(value, frame)?;
-            let width = match &target.kind {
-                ExprKind::Field { recv, index, .. } => struct_name(&recv.ty).and_then(|name| self.plain.get(name)).and_then(|plain| plain.bits[*index]),
-                _ => None,
-            };
-            let mut target = self.place(target, frame)?;
-            if *through {
-                target = behind_borrows(target);
-            }
-            if let Some(op) = op {
-                let old = strip(target.borrow().clone());
-                new = binary(*op, old, new, stmt.span)?;
-            }
-            if let Some(width) = width {
-                fits_bits(&new, width, stmt.span)?;
-            }
-            let old = std::mem::replace(&mut *target.borrow_mut(), new);
-            let_go(old);
+        let mut new = self.expr(value, frame)?;
+        let width = match &target.kind {
+            ExprKind::Field { recv, index, .. } => struct_name(&recv.ty).and_then(|name| self.plain.get(name)).and_then(|plain| plain.bits[*index]),
+            _ => None,
+        };
+        let mut target = self.place(target, frame)?;
+        if *through {
+            target = behind_borrows(target);
         }
+        if let Some(op) = op {
+            let old = strip(target.borrow().clone());
+            new = binary(*op, old, new, stmt.span)?;
+        }
+        if let Some(width) = width {
+            fits_bits(&new, width, stmt.span)?;
+        }
+        let old = std::mem::replace(&mut *target.borrow_mut(), new);
+        let_go(old);
         Ok(Flow::Next)
     }
 
     #[inline(never)]
     fn stmt_if(&mut self, stmt: &'a Stmt, frame: &mut Frame) -> Res<Flow> {
         let StmtKind::If { cond, then, els, after } = &stmt.kind else { unreachable!() };
-        {
-            // The scope holds the names of an `is` pattern in the condition.
-            frame.scopes.push(Scope::default());
-            let temps = frame.temps.len();
-            let test = self.condition(cond, frame)?;
-            self.settle(frame, temps)?;
-            let flow = if test {
-                self.block(then, frame)?
-            } else if let Some(els) = els {
-                self.block(els, frame)?
-            } else {
-                Flow::Next
-            };
-            let names = frame.scopes.pop().expect("the scope of the condition");
-            // `if r is not Ok(value) { return }`: the code after it sees `value`.
-            keep_names(after, names, frame);
-            Ok(flow)
-        }
+        // The scope holds the names of an `is` pattern in the condition.
+        frame.scopes.push(Scope::default());
+        let temps = frame.temps.len();
+        let test = self.condition(cond, frame)?;
+        self.settle(frame, temps)?;
+        let flow = if test {
+            self.block(then, frame)?
+        } else if let Some(els) = els {
+            self.block(els, frame)?
+        } else {
+            Flow::Next
+        };
+        let names = frame.scopes.pop().expect("the scope of the condition");
+        // `if r is not Ok(value) { return }`: the code after it sees `value`.
+        keep_names(after, names, frame);
+        Ok(flow)
     }
 
     #[inline(never)]
     fn stmt_while(&mut self, stmt: &'a Stmt, frame: &mut Frame) -> Res<Flow> {
         let StmtKind::While { cond, body, after, label } = &stmt.kind else { unreachable!() };
-        {
-            let depth = frame.scopes.len();
-            let mark = self.guards.len();
-            loop {
-                // What the condition lent for the names it gave ends with the round.
-                self.guards.truncate(mark);
-                frame.scopes.push(Scope::default());
-                let temps = frame.temps.len();
-                let test = self.condition(cond, frame)?;
-                self.settle(frame, temps)?;
-                let flow = match test {
-                    true => loop_flow(self.block(body, frame))?,
-                    false => {
-                        // `while r is not Ok(value) { ... }`: the code after it sees `value`.
-                        let names = frame.scopes.pop().expect("the scope of the condition");
-                        keep_names(after, names, frame);
-                        Flow::Break(None)
-                    }
-                };
-                frame.scopes.truncate(depth);
-                match round(flow, label.as_ref()) {
-                    Round::Next => {}
-                    Round::Stop => break,
-                    Round::Leave(flow) => return Ok(flow),
+        let depth = frame.scopes.len();
+        let mark = self.guards.len();
+        loop {
+            // What the condition lent for the names it gave ends with the round.
+            self.guards.truncate(mark);
+            frame.scopes.push(Scope::default());
+            let temps = frame.temps.len();
+            let test = self.condition(cond, frame)?;
+            self.settle(frame, temps)?;
+            let flow = match test {
+                true => loop_flow(self.block(body, frame))?,
+                false => {
+                    // `while r is not Ok(value) { ... }`: the code after it sees `value`.
+                    let names = frame.scopes.pop().expect("the scope of the condition");
+                    keep_names(after, names, frame);
+                    Flow::Break(None)
                 }
+            };
+            frame.scopes.truncate(depth);
+            match round(flow, label.as_ref()) {
+                Round::Next => {}
+                Round::Stop => break,
+                Round::Leave(flow) => return Ok(flow),
             }
         }
         Ok(Flow::Next)
@@ -5325,24 +5308,22 @@ impl<'a, 'e> Interp<'a, 'e> {
     #[inline(never)]
     fn stmt_for(&mut self, stmt: &'a Stmt, frame: &mut Frame) -> Res<Flow> {
         let StmtKind::For { var, from, to, body, reversed, label, .. } = &stmt.kind else { unreachable!() };
-        {
-            let temps = frame.temps.len();
-            let (Value::Int(ty, start), Value::Int(_, end)) = (self.expr(from, frame)?, self.expr(to, frame)?) else {
-                unreachable!("the checker makes range bounds integers")
-            };
-            self.settle(frame, temps)?;
-            let depth = frame.scopes.len();
-            let rounds: Box<dyn Iterator<Item = _>> = if *reversed { Box::new((start..end).rev()) } else { Box::new(start..end) };
-            for i in rounds {
-                frame.scopes.push(Scope::default());
-                frame.declare(var, Value::Int(ty, i));
-                let flow = loop_flow(self.block(body, frame))?;
-                frame.scopes.truncate(depth);
-                match round(flow, label.as_ref()) {
-                    Round::Next => {}
-                    Round::Stop => break,
-                    Round::Leave(flow) => return Ok(flow),
-                }
+        let temps = frame.temps.len();
+        let (Value::Int(ty, start), Value::Int(_, end)) = (self.expr(from, frame)?, self.expr(to, frame)?) else {
+            unreachable!("the checker makes range bounds integers")
+        };
+        self.settle(frame, temps)?;
+        let depth = frame.scopes.len();
+        let rounds: Box<dyn Iterator<Item = _>> = if *reversed { Box::new((start..end).rev()) } else { Box::new(start..end) };
+        for i in rounds {
+            frame.scopes.push(Scope::default());
+            frame.declare(var, Value::Int(ty, i));
+            let flow = loop_flow(self.block(body, frame))?;
+            frame.scopes.truncate(depth);
+            match round(flow, label.as_ref()) {
+                Round::Next => {}
+                Round::Stop => break,
+                Round::Leave(flow) => return Ok(flow),
             }
         }
         Ok(Flow::Next)
@@ -5351,64 +5332,62 @@ impl<'a, 'e> Interp<'a, 'e> {
     #[inline(never)]
     fn stmt_for_each(&mut self, stmt: &'a Stmt, frame: &mut Frame) -> Res<Flow> {
         let StmtKind::ForEach { var, iter, body, by, label, .. } = &stmt.kind else { unreachable!() };
-        {
-            // A const is gone over where it is, each item copied as it comes: an array of
-            // 64 MB of `embed` is not copied whole first (#45).
-            let constant = matches!(iter.kind, ExprKind::Const(_));
-            let temps = frame.temps.len();
-            let collection = match constant {
-                true => owned(self.place(iter, frame)?.borrow().clone()),
-                false => owned(self.expr(iter, frame)?),
+        // A const is gone over where it is, each item copied as it comes: an array of
+        // 64 MB of `embed` is not copied whole first (#45).
+        let constant = matches!(iter.kind, ExprKind::Const(_));
+        let temps = frame.temps.len();
+        let collection = match constant {
+            true => owned(self.place(iter, frame)?.borrow().clone()),
+            false => owned(self.expr(iter, frame)?),
+        };
+        self.settle(frame, temps)?;
+        // A loop handed the collection owns its items one by one: each ends with its
+        // turn, as in compiled code, and not with the collection.
+        let owns = by.is_none() && !constant && (iter.moved || !iter.is_place());
+        // A map or a set is gone over as it was when the loop started.
+        let entry = |(key, value): &(Value, Cell)| {
+            let value = if owns { cell(value.replace(Value::Null)) } else { value.clone() };
+            cell(Value::Struct("entry".into(), Fields::plain(vec![cell(key.clone()), value])))
+        };
+        let snapshot: Option<Vec<Cell>> = match &collection {
+            Value::Map(entries) => Some(entries.borrow().values().map(entry).collect()),
+            Value::Set(items) => Some(items.borrow().values().cloned().map(cell).collect()),
+            _ => None,
+        };
+        let depth = frame.scopes.len();
+        let mut next = 0;
+        loop {
+            let item = match (&collection, &snapshot) {
+                (_, Some(items)) => items.get(next).cloned(),
+                (Value::Iter(cursor), _) => cursor.borrow_mut().next().map(cell),
+                (Value::Lines(lines), _) => self.next_line(lines, iter.span)?.map(cell),
+                (Value::Chan(end), _) => match self.receive(&end.chan, None, false, iter.span)? {
+                    Ok(Value::Null) => None,
+                    Ok(item) => Some(cell(item)),
+                    Err(_) => unreachable!("no token is given"),
+                },
+                (Value::List(items), _) => items.borrow().get(next).cloned(),
+                (Value::Array(items) | Value::Slice(items), _) => items.get(next).cloned(),
+                (Value::Bytes(text, start, end), _) => text.as_bytes()[*start..*end].get(next).copied().map(byte_cell),
+                _ => unreachable!("the checker only lets `for` go over a collection"),
             };
-            self.settle(frame, temps)?;
-            // A loop handed the collection owns its items one by one: each ends with its
-            // turn, as in compiled code, and not with the collection.
-            let owns = by.is_none() && !constant && (iter.moved || !iter.is_place());
-            // A map or a set is gone over as it was when the loop started.
-            let entry = |(key, value): &(Value, Cell)| {
-                let value = if owns { cell(value.replace(Value::Null)) } else { value.clone() };
-                cell(Value::Struct("entry".into(), Fields::plain(vec![cell(key.clone()), value])))
+            let Some(item) = item else { break };
+            next += 1;
+            let bound = match (by, owns) {
+                (Some(_), _) => Value::Borrow(item),
+                (None, true) => item.replace(Value::Null),
+                (None, false) if matches!(collection, Value::Chan(_)) => item.replace(Value::Null),
+                (None, false) if constant => fresh(&item.borrow()),
+                (None, false) => item.borrow().clone(),
             };
-            let snapshot: Option<Vec<Cell>> = match &collection {
-                Value::Map(entries) => Some(entries.borrow().values().map(entry).collect()),
-                Value::Set(items) => Some(items.borrow().values().cloned().map(cell).collect()),
-                _ => None,
-            };
-            let depth = frame.scopes.len();
-            let mut next = 0;
-            loop {
-                let item = match (&collection, &snapshot) {
-                    (_, Some(items)) => items.get(next).cloned(),
-                    (Value::Iter(cursor), _) => cursor.borrow_mut().next().map(cell),
-                    (Value::Lines(lines), _) => self.next_line(lines, iter.span)?.map(cell),
-                    (Value::Chan(end), _) => match self.receive(&end.chan, None, false, iter.span)? {
-                        Ok(Value::Null) => None,
-                        Ok(item) => Some(cell(item)),
-                        Err(_) => unreachable!("no token is given"),
-                    },
-                    (Value::List(items), _) => items.borrow().get(next).cloned(),
-                    (Value::Array(items) | Value::Slice(items), _) => items.get(next).cloned(),
-                    (Value::Bytes(text, start, end), _) => text.as_bytes()[*start..*end].get(next).copied().map(byte_cell),
-                    _ => unreachable!("the checker only lets `for` go over a collection"),
-                };
-                let Some(item) = item else { break };
-                next += 1;
-                let bound = match (by, owns) {
-                    (Some(_), _) => Value::Borrow(item),
-                    (None, true) => item.replace(Value::Null),
-                    (None, false) if matches!(collection, Value::Chan(_)) => item.replace(Value::Null),
-                    (None, false) if constant => fresh(&item.borrow()),
-                    (None, false) => item.borrow().clone(),
-                };
-                frame.scopes.push(Scope::default());
-                frame.declare(var, bound);
-                let flow = loop_flow(self.block(body, frame))?;
-                frame.scopes.truncate(depth);
-                match round(flow, label.as_ref()) {
-                    Round::Next => {}
-                    Round::Stop => break,
-                    Round::Leave(flow) => return Ok(flow),
-                }
+            frame.scopes.push(Scope::default());
+            frame.declare(var, bound);
+            let flow = loop_flow(self.block(body, frame))?;
+            frame.scopes.truncate(depth);
+            match round(flow, label.as_ref()) {
+                Round::Next => {}
+                Round::Stop => break,
+                Round::Leave(flow) => return Ok(flow),
             }
         }
         Ok(Flow::Next)
@@ -5422,58 +5401,56 @@ impl<'a, 'e> Interp<'a, 'e> {
             Some(token) => Some(self.token(token, frame)?),
             None => None,
         };
-        {
-            let mut taken: Vec<Rc<Held>> = Vec::new();
-            let mut keys: Vec<usize> = Vec::new();
-            let mut placed: Vec<bool> = Vec::new();
-            frame.scopes.push(Scope::default());
-            let mut statics: Vec<(&str, usize)> = Vec::new();
-            for (position, item) in items.iter().enumerate() {
-                // `lock Settings as s`: a `static locked` value, in its cell.
-                if let ExprKind::Static(name) = &item.value.kind {
-                    if let Some(&(_, first)) = statics.iter().find(|(other, _)| *other == name) {
-                        frame.scopes.pop();
-                        return Err(Diag::panic(item.value.span, format!("`{}` and `{}` are one value, which a `lock` takes once", items[first].name, item.name)).into());
-                    }
-                    let slot = self.static_cell(name, item.value.span)?;
-                    keys.push(Rc::as_ptr(&slot) as *const () as usize);
-                    frame.declare(&item.name, Value::Borrow(slot));
-                    statics.push((name, position));
-                    continue;
-                }
-                let holder = self.expr(&item.value, frame)?;
-                let Some(held) = held_of(&holder) else { unreachable!("the checker locks only a `shared locked` value") };
-                if let Some(first) = taken.iter().position(|other| Rc::ptr_eq(other, &held)) {
+        let mut taken: Vec<Rc<Held>> = Vec::new();
+        let mut keys: Vec<usize> = Vec::new();
+        let mut placed: Vec<bool> = Vec::new();
+        frame.scopes.push(Scope::default());
+        let mut statics: Vec<(&str, usize)> = Vec::new();
+        for (position, item) in items.iter().enumerate() {
+            // `lock Settings as s`: a `static locked` value, in its cell.
+            if let ExprKind::Static(name) = &item.value.kind {
+                if let Some(&(_, first)) = statics.iter().find(|(other, _)| *other == name) {
                     frame.scopes.pop();
                     return Err(Diag::panic(item.value.span, format!("`{}` and `{}` are one value, which a `lock` takes once", items[first].name, item.name)).into());
                 }
-                keys.push(Rc::as_ptr(&held.value) as *const () as usize);
-                frame.declare(&item.name, Value::Borrow(held.value.clone()));
-                placed.push(item.value.is_place());
-                taken.push(held);
+                let slot = self.static_cell(name, item.value.span)?;
+                keys.push(Rc::as_ptr(&slot) as *const () as usize);
+                frame.declare(&item.name, Value::Borrow(slot));
+                statics.push((name, position));
+                continue;
             }
-            if let Some(when) = when {
-                match self.lock_wait(items, when, &taken, &placed, &keys, !statics.is_empty(), source.as_ref(), stmt.span, frame) {
-                    Err(unwind) => {
-                        frame.scopes.pop();
-                        return Err(unwind);
-                    }
-                    // Cancelled first: the `cancelled` block runs without the locks.
-                    Ok(true) => {
-                        frame.scopes.pop();
-                        let cancelled = cancelled.as_ref().expect("the checker gives a token a `cancelled` block");
-                        return self.block(cancelled, frame);
-                    }
-                    Ok(false) => {}
-                }
+            let holder = self.expr(&item.value, frame)?;
+            let Some(held) = held_of(&holder) else { unreachable!("the checker locks only a `shared locked` value") };
+            if let Some(first) = taken.iter().position(|other| Rc::ptr_eq(other, &held)) {
+                frame.scopes.pop();
+                return Err(Diag::panic(item.value.span, format!("`{}` and `{}` are one value, which a `lock` takes once", items[first].name, item.name)).into());
             }
-            self.locking += 1;
-            let flow = self.block(body, frame);
-            self.locking -= 1;
-            frame.scopes.pop();
-            self.lock_ended(&keys);
-            flow
+            keys.push(Rc::as_ptr(&held.value) as *const () as usize);
+            frame.declare(&item.name, Value::Borrow(held.value.clone()));
+            placed.push(item.value.is_place());
+            taken.push(held);
         }
+        if let Some(when) = when {
+            match self.lock_wait(items, when, &taken, &placed, &keys, !statics.is_empty(), source.as_ref(), stmt.span, frame) {
+                Err(unwind) => {
+                    frame.scopes.pop();
+                    return Err(unwind);
+                }
+                // Cancelled first: the `cancelled` block runs without the locks.
+                Ok(true) => {
+                    frame.scopes.pop();
+                    let cancelled = cancelled.as_ref().expect("the checker gives a token a `cancelled` block");
+                    return self.block(cancelled, frame);
+                }
+                Ok(false) => {}
+            }
+        }
+        self.locking += 1;
+        let flow = self.block(body, frame);
+        self.locking -= 1;
+        frame.scopes.pop();
+        self.lock_ended(&keys);
+        flow
     }
 
     /// A part of an expression that runs only sometimes: what it makes with no name ends
@@ -5612,10 +5589,6 @@ impl<'a, 'e> Interp<'a, 'e> {
     }
 
     fn expr(&mut self, expr: &'a Expr, frame: &mut Frame) -> Res<Value> {
-        self.expr_value(expr, frame)
-    }
-
-    fn expr_value(&mut self, expr: &'a Expr, frame: &mut Frame) -> Res<Value> {
         if !self.windows.kept.is_empty() && matches!(expr.kind, ExprKind::Borrow { .. } | ExprKind::Slice { .. }) && self.windows.kept.contains(&(expr.span.start, expr.span.end)) {
             return self.window_value(expr, frame);
         }
@@ -5714,19 +5687,19 @@ impl<'a, 'e> Interp<'a, 'e> {
         Ok(Value::Bool((left.addr == right.addr) == (*op == BinOp::Eq)))
     }
 
-    /// What the program writes less often, apart from `expr_value`, so that the frame of
+    /// What the program writes less often, apart from `plain_value`, so that the frame of
     /// the walk every call goes through stays small (choice 1823).
     #[inline(never)]
     fn expr_rare(&mut self, expr: &'a Expr, frame: &mut Frame) -> Res<Value> {
         match &expr.kind {
             ExprKind::Interp(..) => self.interp_value(expr, frame),
             // `Channel<T>(n)`: the end that receives, of a channel with room for `n` items.
-            ExprKind::Collection { ty, args, .. } if ty.name == "Channel" => self.collection_value2(expr, frame),
+            ExprKind::Collection { ty, .. } if ty.name == "Channel" => self.collection_value2(expr, frame),
             ExprKind::Collection { .. } => self.collection_value(expr, frame),
             ExprKind::Unsafe(inner) => self.expr(inner, frame),
             // `(ref State)data`: the value whose address `Memory.addressOf` gave, if it is
             // still there and of that type.
-            ExprKind::RawCast { expr: inner, .. } if expr.ty.is_borrow() => self.raw_cast_value2(expr, frame),
+            ExprKind::RawCast { .. } if expr.ty.is_borrow() => self.raw_cast_value2(expr, frame),
             ExprKind::RawCast { .. } => self.raw_cast_value(expr, frame),
             // `Memory.allocate<T>(n)`
             ExprKind::Allocate { .. } => self.allocate_value(expr, frame),
@@ -5734,7 +5707,7 @@ impl<'a, 'e> Interp<'a, 'e> {
             ExprKind::Slice { .. } => self.slice_value(expr, frame),
             ExprKind::Cast { .. } => self.cast_value(expr, frame),
             // A union is its bytes: zero, with the one field given written over them.
-            ExprKind::StructLit { name, fields, .. } if self.plain.get(name.as_str()).is_some_and(|plain| plain.union) => self.struct_lit_value2(expr, frame),
+            ExprKind::StructLit { name, .. } if self.plain.get(name.as_str()).is_some_and(|plain| plain.union) => self.struct_lit_value2(expr, frame),
             ExprKind::StructLit { .. } => self.struct_lit_value(expr, frame),
             // The value of `base`, owned here, with the fields written given anew: what they
             // held is dropped as each is replaced.
@@ -5854,7 +5827,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                 Value::Null => Value::Null,
                 _ => unreachable!("the checker lets `weak` take only `shared` and `weak` values"),
             }),
-            _ => unreachable!("`expr_value` takes the others"),
+            _ => unreachable!("`plain_value` takes the others"),
         }
     }
 
@@ -5925,47 +5898,43 @@ impl<'a, 'e> Interp<'a, 'e> {
     #[inline(never)]
     fn collection_value2(&mut self, expr: &'a Expr, frame: &mut Frame) -> Res<Value> {
         let ExprKind::Collection { args, .. } = &expr.kind else { unreachable!() };
-        {
-            let Value::Int(_, room) = strip(self.expr(&args[0], frame)?) else { unreachable!("the checker makes the room an `nint`") };
-            if room < 1 {
-                return Err(Diag::panic(args[0].span, format!("a channel has room for at least one item, and this is {room}")).into());
-            }
-            let chan = Rc::new(Chan { items: RefCell::new(VecDeque::new()), room: usize::try_from(room).unwrap_or(usize::MAX), senders: std::cell::Cell::new(0), receivers: std::cell::Cell::new(0) });
-            Ok(Value::Chan(ChanEnd::new(&chan, false)))
+        let Value::Int(_, room) = strip(self.expr(&args[0], frame)?) else { unreachable!("the checker makes the room an `nint`") };
+        if room < 1 {
+            return Err(Diag::panic(args[0].span, format!("a channel has room for at least one item, and this is {room}")).into());
         }
+        let chan = Rc::new(Chan { items: RefCell::new(VecDeque::new()), room: usize::try_from(room).unwrap_or(usize::MAX), senders: std::cell::Cell::new(0), receivers: std::cell::Cell::new(0) });
+        Ok(Value::Chan(ChanEnd::new(&chan, false)))
     }
 
     #[inline(never)]
     fn collection_value(&mut self, expr: &'a Expr, frame: &mut Frame) -> Res<Value> {
         let ExprKind::Collection { ty, items, .. } = &expr.kind else { unreachable!() };
-        {
-            let given = items.iter().flatten();
-            if ty.name == "List" {
-                let mut cells = Vec::new();
-                for item in given {
-                    cells.push(cell(self.expr(&item.values[0], frame)?));
-                }
-                return Ok(Value::List(Rc::new(RefCell::new(cells))));
-            }
-            if ty.name == "HashSet" {
-                let mut set = Table::new();
-                for item in given {
-                    let value = strip(self.expr(&item.values[0], frame)?);
-                    set.insert(key_of(&value), value);
-                }
-                return Ok(Value::Set(Rc::new(RefCell::new(set))));
-            }
-            let mut entries = Entries::new();
+        let given = items.iter().flatten();
+        if ty.name == "List" {
+            let mut cells = Vec::new();
             for item in given {
-                let key = strip(self.expr(&item.values[0], frame)?);
-                let value = self.expr(&item.values[1], frame)?;
-                if let Err(key) = map_add(&mut entries, key, value) {
-                    let shown = self.show(&key, true, item.span)?;
-                    return Err(already_in_map(&shown, item.span).into());
-                }
+                cells.push(cell(self.expr(&item.values[0], frame)?));
             }
-            Ok(Value::Map(Rc::new(RefCell::new(entries))))
+            return Ok(Value::List(Rc::new(RefCell::new(cells))));
         }
+        if ty.name == "HashSet" {
+            let mut set = Table::new();
+            for item in given {
+                let value = strip(self.expr(&item.values[0], frame)?);
+                set.insert(key_of(&value), value);
+            }
+            return Ok(Value::Set(Rc::new(RefCell::new(set))));
+        }
+        let mut entries = Entries::new();
+        for item in given {
+            let key = strip(self.expr(&item.values[0], frame)?);
+            let value = self.expr(&item.values[1], frame)?;
+            if let Err(key) = map_add(&mut entries, key, value) {
+                let shown = self.show(&key, true, item.span)?;
+                return Err(already_in_map(&shown, item.span).into());
+            }
+        }
+        Ok(Value::Map(Rc::new(RefCell::new(entries))))
     }
 
     #[inline(never)]
@@ -5988,85 +5957,77 @@ impl<'a, 'e> Interp<'a, 'e> {
     #[inline(never)]
     fn binary_value3(&mut self, expr: &'a Expr, frame: &mut Frame) -> Res<Value> {
         let ExprKind::Binary(op @ (BinOp::And | BinOp::Or), left, right) = &expr.kind else { unreachable!() };
-        {
-            let left_value = self.condition(left, frame)?;
-            // Short circuit: when the left side decides the result, the right side does not run.
-            if left_value == (*op == BinOp::Or) {
-                return Ok(Value::Bool(left_value));
-            }
-            let temps = frame.temps.len();
-            let right = self.condition(right, frame)?;
-            self.settle(frame, temps)?;
-            Ok(Value::Bool(right))
+        let left_value = self.condition(left, frame)?;
+        // Short circuit: when the left side decides the result, the right side does not run.
+        if left_value == (*op == BinOp::Or) {
+            return Ok(Value::Bool(left_value));
         }
+        let temps = frame.temps.len();
+        let right = self.condition(right, frame)?;
+        self.settle(frame, temps)?;
+        Ok(Value::Bool(right))
     }
 
     #[inline(never)]
     fn binary_value2(&mut self, expr: &'a Expr, frame: &mut Frame) -> Res<Value> {
         let ExprKind::Binary(op, left, right) = &expr.kind else { unreachable!() };
-        {
-            let Ty::Raw(item) = &expr.ty else { unreachable!("tested above") };
-            let base = raw_of(&strip(self.expr(left, frame)?));
-            let count = self.int(right, frame)?;
-            let (size, _) = raw::layout(item, self.plain);
-            let count = if *op == BinOp::Sub { count.wrapping_neg() } else { count };
-            Ok(Value::Raw(base.offset(count.wrapping_mul(size as i128))))
-        }
+        let Ty::Raw(item) = &expr.ty else { unreachable!("tested above") };
+        let base = raw_of(&strip(self.expr(left, frame)?));
+        let count = self.int(right, frame)?;
+        let (size, _) = raw::layout(item, self.plain);
+        let count = if *op == BinOp::Sub { count.wrapping_neg() } else { count };
+        Ok(Value::Raw(base.offset(count.wrapping_mul(size as i128))))
     }
 
     #[inline(never)]
     fn binary_value(&mut self, expr: &'a Expr, frame: &mut Frame) -> Res<Value> {
         let ExprKind::Binary(op, left, right) = &expr.kind else { unreachable!() };
-        {
-            let item = match left.ty.strip_borrow() {
-                Ty::Raw(item) => (**item).clone(),
-                _ => Ty::Void,
-            };
-            let left = raw_of(&strip(self.expr(left, frame)?));
-            let right = raw_of(&strip(self.expr(right, frame)?));
-            Ok(match op {
-                BinOp::Lt => Value::Bool(left.addr < right.addr),
-                BinOp::Le => Value::Bool(left.addr <= right.addr),
-                BinOp::Gt => Value::Bool(left.addr > right.addr),
-                BinOp::Ge => Value::Bool(left.addr >= right.addr),
-                // Two pointers into two blocks have nothing between them to count.
-                BinOp::Sub => {
-                    if let (Some(a), Some(b)) = (left.block, right.block) {
-                        if a != b {
-                            return Err(Diag::panic(expr.span, "the items between two pointers are counted, and the two point into two blocks of raw memory").into());
-                        }
+        let item = match left.ty.strip_borrow() {
+            Ty::Raw(item) => (**item).clone(),
+            _ => Ty::Void,
+        };
+        let left = raw_of(&strip(self.expr(left, frame)?));
+        let right = raw_of(&strip(self.expr(right, frame)?));
+        Ok(match op {
+            BinOp::Lt => Value::Bool(left.addr < right.addr),
+            BinOp::Le => Value::Bool(left.addr <= right.addr),
+            BinOp::Gt => Value::Bool(left.addr > right.addr),
+            BinOp::Ge => Value::Bool(left.addr >= right.addr),
+            // Two pointers into two blocks have nothing between them to count.
+            BinOp::Sub => {
+                if let (Some(a), Some(b)) = (left.block, right.block) {
+                    if a != b {
+                        return Err(Diag::panic(expr.span, "the items between two pointers are counted, and the two point into two blocks of raw memory").into());
                     }
-                    let (size, _) = raw::layout(&item, self.plain);
-                    let bytes = left.addr as i128 - right.addr as i128;
-                    Value::Int(IntTy::Nint, if size == 0 { 0 } else { bytes / size as i128 })
                 }
-                _ => Value::Bool((left.addr == right.addr) == (*op == BinOp::Eq)),
-            })
-        }
+                let (size, _) = raw::layout(&item, self.plain);
+                let bytes = left.addr as i128 - right.addr as i128;
+                Value::Int(IntTy::Nint, if size == 0 { 0 } else { bytes / size as i128 })
+            }
+            _ => Value::Bool((left.addr == right.addr) == (*op == BinOp::Eq)),
+        })
     }
 
     #[inline(never)]
     fn raw_cast_value2(&mut self, expr: &'a Expr, frame: &mut Frame) -> Res<Value> {
         let ExprKind::RawCast { expr: inner, .. } = &expr.kind else { unreachable!() };
-        {
-            let pointer = raw_of(&strip(self.expr(inner, frame)?));
-            let wanted = expr.ty.strip_borrow();
-            let lent = if matches!(expr.ty, Ty::Ref(_)) { "ref" } else { "read" };
-            let found = ADDRESSES.with(|given| given.borrow().get(&pointer.addr).cloned());
-            let why = match found {
-                _ if pointer.addr == 0 => format!("`({lent} {wanted})` is given an address that is `null`"),
-                None => format!("`({lent} {wanted})` is given an address that `Memory.addressOf` did not give"),
-                Some((_, ty)) if ty != *wanted => format!("`({lent} {wanted})` is given the address of a `{ty}`"),
-                Some((held, ty)) => match held.upgrade() {
-                    None => format!("`({lent} {wanted})` is given the address of a value that has ended"),
-                    Some(held) if matches!(*held.borrow(), Value::Null) && !matches!(ty, Ty::Nullable(_)) => {
-                        format!("`({lent} {wanted})` is given the address of a value that was moved away")
-                    }
-                    Some(held) => return Ok(Value::Borrow(held)),
-                },
-            };
-            Err(Diag::panic(expr.span, why).into())
-        }
+        let pointer = raw_of(&strip(self.expr(inner, frame)?));
+        let wanted = expr.ty.strip_borrow();
+        let lent = if matches!(expr.ty, Ty::Ref(_)) { "ref" } else { "read" };
+        let found = ADDRESSES.with(|given| given.borrow().get(&pointer.addr).cloned());
+        let why = match found {
+            _ if pointer.addr == 0 => format!("`({lent} {wanted})` is given an address that is `null`"),
+            None => format!("`({lent} {wanted})` is given an address that `Memory.addressOf` did not give"),
+            Some((_, ty)) if ty != *wanted => format!("`({lent} {wanted})` is given the address of a `{ty}`"),
+            Some((held, ty)) => match held.upgrade() {
+                None => format!("`({lent} {wanted})` is given the address of a value that has ended"),
+                Some(held) if matches!(*held.borrow(), Value::Null) && !matches!(ty, Ty::Nullable(_)) => {
+                    format!("`({lent} {wanted})` is given the address of a value that was moved away")
+                }
+                Some(held) => return Ok(Value::Borrow(held)),
+            },
+        };
+        Err(Diag::panic(expr.span, why).into())
     }
 
     #[inline(never)]
@@ -6084,112 +6045,106 @@ impl<'a, 'e> Interp<'a, 'e> {
     #[inline(never)]
     fn allocate_value(&mut self, expr: &'a Expr, frame: &mut Frame) -> Res<Value> {
         let ExprKind::Allocate { args, .. } = &expr.kind else { unreachable!() };
-        {
-            let Ty::Raw(item) = &expr.ty else { unreachable!("the checker gives a raw pointer") };
-            let count = self.int(&args[0], frame)?;
-            if count < 0 {
-                return Err(Diag::panic(expr.span, format!("`Memory.allocate` is given a count below 0: {count}")).into());
+        let Ty::Raw(item) = &expr.ty else { unreachable!("the checker gives a raw pointer") };
+        let count = self.int(&args[0], frame)?;
+        if count < 0 {
+            return Err(Diag::panic(expr.span, format!("`Memory.allocate` is given a count below 0: {count}")).into());
+        }
+        let (size, align) = raw::layout(item, self.plain);
+        match raw::allocate(count as usize, size, align) {
+            Ok(pointer) => Ok(Value::Raw(pointer)),
+            Err(raw::AllocError::TooLarge) => {
+                Err(Diag::panic(expr.span, format!("`Memory.allocate` is asked for more memory than an address can count: {count} items of `{item}`")).into())
             }
-            let (size, align) = raw::layout(item, self.plain);
-            match raw::allocate(count as usize, size, align) {
-                Ok(pointer) => Ok(Value::Raw(pointer)),
-                Err(raw::AllocError::TooLarge) => {
-                    Err(Diag::panic(expr.span, format!("`Memory.allocate` is asked for more memory than an address can count: {count} items of `{item}`")).into())
-                }
-                Err(raw::AllocError::OutOfMemory) => Err(Diag::panic(expr.span, format!("`Memory.allocate` found no memory for {count} items of `{item}`")).into()),
-            }
+            Err(raw::AllocError::OutOfMemory) => Err(Diag::panic(expr.span, format!("`Memory.allocate` found no memory for {count} items of `{item}`")).into()),
         }
     }
 
     #[inline(never)]
     fn array_value(&mut self, expr: &'a Expr, frame: &mut Frame) -> Res<Value> {
         let ExprKind::Array { args, items, .. } = &expr.kind else { unreachable!() };
-        {
-            let Ty::Array(item, length) = &expr.ty else { unreachable!("the checker gives an array its type") };
-            // An array the checker allows may still be more than the memory holds: that is
-            // a panic, as in compiled code, not an abort. Each item is a cell of its own here.
-            let mut cells = Vec::new();
-            if cells.try_reserve_exact(*length).is_err() {
-                return Err(Diag::panic(expr.span, format!("there is no memory for an array of {length} items")).into());
-            }
-            match (items, args.first()) {
-                (Some(items), _) => {
-                    for given in items {
-                        cells.push(cell(self.expr(given, frame)?));
-                    }
-                }
-                (None, Some(value)) => {
-                    let value = self.expr(value, frame)?;
-                    cells.extend((0..*length).map(|_| cell(filled(item, &value))));
-                }
-                (None, None) => cells.extend((0..*length).map(|_| cell(zero(item)))),
-            }
-            Ok(Value::Array(Rc::new(cells)))
+        let Ty::Array(item, length) = &expr.ty else { unreachable!("the checker gives an array its type") };
+        // An array the checker allows may still be more than the memory holds: that is
+        // a panic, as in compiled code, not an abort. Each item is a cell of its own here.
+        let mut cells = Vec::new();
+        if cells.try_reserve_exact(*length).is_err() {
+            return Err(Diag::panic(expr.span, format!("there is no memory for an array of {length} items")).into());
         }
+        match (items, args.first()) {
+            (Some(items), _) => {
+                for given in items {
+                    cells.push(cell(self.expr(given, frame)?));
+                }
+            }
+            (None, Some(value)) => {
+                let value = self.expr(value, frame)?;
+                cells.extend((0..*length).map(|_| cell(filled(item, &value))));
+            }
+            (None, None) => cells.extend((0..*length).map(|_| cell(zero(item)))),
+        }
+        Ok(Value::Array(Rc::new(cells)))
     }
 
     #[inline(never)]
     fn slice_value(&mut self, expr: &'a Expr, frame: &mut Frame) -> Res<Value> {
         let ExprKind::Slice { recv, from, to } = &expr.kind else { unreachable!() };
-        {
-            // The items where they are, not a copy of them: a place is looked into.
-            let holder = match recv.is_place() {
-                true => owned(self.place(recv, frame)?.borrow().clone()),
-                false => owned(self.expr(recv, frame)?),
-            };
-            // A list's length and its part are read where it is: copying all of its cells to
-            // cut a few out would make each slice of a long list as slow as the list is long.
-            let length = length_of(&holder);
-            // `xs[a..^n]` (1921): an end from the end lies from 0 to the length back.
-            let mut bound = |end: &'a Expr, this: &mut Self| -> Res<i128> {
-                let Some(count) = from_end(end) else { return this.int(end, frame) };
-                let count = this.int(count, frame)?;
-                if count < 0 || count > length {
-                    return Err(from_end_panic(expr.span, count, length, true).into());
-                }
-                Ok(length - count)
-            };
-            let from = match from {
-                Some(from) => bound(from, self)?,
-                None => 0,
-            };
-            let to = match to {
-                Some(to) => bound(to, self)?,
-                None => length,
-            };
-            // An end that lies outside is said first: `xs[4..]` on three items is out of
-            // range, not a range that ends before it starts.
-            if from < 0 || from > length || to < 0 || to > length {
-                return Err(Diag::panic(expr.span, format!("range {from}..{to} is out of range: the length is {length}")).into());
+        // The items where they are, not a copy of them: a place is looked into.
+        let holder = match recv.is_place() {
+            true => owned(self.place(recv, frame)?.borrow().clone()),
+            false => owned(self.expr(recv, frame)?),
+        };
+        // A list's length and its part are read where it is: copying all of its cells to
+        // cut a few out would make each slice of a long list as slow as the list is long.
+        let length = length_of(&holder);
+        // `xs[a..^n]` (1921): an end from the end lies from 0 to the length back.
+        let mut bound = |end: &'a Expr, this: &mut Self| -> Res<i128> {
+            let Some(count) = from_end(end) else { return this.int(end, frame) };
+            let count = this.int(count, frame)?;
+            if count < 0 || count > length {
+                return Err(from_end_panic(expr.span, count, length, true).into());
             }
-            if from > to {
-                return Err(Diag::panic(expr.span, format!("range {from}..{to} ends before it starts")).into());
-            }
-            if std::ptr::eq(expr, self.capture) {
-                self.captured = Some((from, to));
-            }
-            if let Value::Bytes(text, start, _) = holder {
-                return Ok(Value::Bytes(text, start + from as usize, start + to as usize));
-            }
-            let Value::Str(text) = holder else {
-                let part = match &holder {
-                    Value::List(items) => items.borrow()[from as usize..to as usize].to_vec(),
-                    Value::Array(items) | Value::Slice(items) => items[from as usize..to as usize].to_vec(),
-                    other => cells_of(other)[from as usize..to as usize].to_vec(),
-                };
-                return Ok(Value::Slice(Rc::new(part)));
-            };
-            let (start, end) = (from as usize, to as usize);
-            if let Some(cut) = [start, end].into_iter().find(|at| !text.is_char_boundary(*at)) {
-                let inside = text.char_indices().take_while(|(at, _)| *at < cut).last().expect("a character starts before the cut");
-                let (first, last) = (inside.0, inside.0 + inside.1.len_utf8());
-                return Err(Diag::panic(expr.span, format!("range {from}..{to} cuts a character in half"))
-                    .note(format!("`{}` takes bytes {first}..{last}; a `string` is always valid UTF-8", inside.1))
-                    .into());
-            }
-            // A window in the design; a copy here, which cannot be told apart.
-            Ok(Value::Str(text[start..end].to_string().into()))
+            Ok(length - count)
+        };
+        let from = match from {
+            Some(from) => bound(from, self)?,
+            None => 0,
+        };
+        let to = match to {
+            Some(to) => bound(to, self)?,
+            None => length,
+        };
+        // An end that lies outside is said first: `xs[4..]` on three items is out of
+        // range, not a range that ends before it starts.
+        if from < 0 || from > length || to < 0 || to > length {
+            return Err(Diag::panic(expr.span, format!("range {from}..{to} is out of range: the length is {length}")).into());
         }
+        if from > to {
+            return Err(Diag::panic(expr.span, format!("range {from}..{to} ends before it starts")).into());
+        }
+        if std::ptr::eq(expr, self.capture) {
+            self.captured = Some((from, to));
+        }
+        if let Value::Bytes(text, start, _) = holder {
+            return Ok(Value::Bytes(text, start + from as usize, start + to as usize));
+        }
+        let Value::Str(text) = holder else {
+            let part = match &holder {
+                Value::List(items) => items.borrow()[from as usize..to as usize].to_vec(),
+                Value::Array(items) | Value::Slice(items) => items[from as usize..to as usize].to_vec(),
+                other => cells_of(other)[from as usize..to as usize].to_vec(),
+            };
+            return Ok(Value::Slice(Rc::new(part)));
+        };
+        let (start, end) = (from as usize, to as usize);
+        if let Some(cut) = [start, end].into_iter().find(|at| !text.is_char_boundary(*at)) {
+            let inside = text.char_indices().take_while(|(at, _)| *at < cut).last().expect("a character starts before the cut");
+            let (first, last) = (inside.0, inside.0 + inside.1.len_utf8());
+            return Err(Diag::panic(expr.span, format!("range {from}..{to} cuts a character in half"))
+                .note(format!("`{}` takes bytes {first}..{last}; a `string` is always valid UTF-8", inside.1))
+                .into());
+        }
+        // A window in the design; a copy here, which cannot be told apart.
+        Ok(Value::Str(text[start..end].to_string().into()))
     }
 
     #[inline(never)]
@@ -6237,93 +6192,83 @@ impl<'a, 'e> Interp<'a, 'e> {
     #[inline(never)]
     fn struct_lit_value2(&mut self, expr: &'a Expr, frame: &mut Frame) -> Res<Value> {
         let ExprKind::StructLit { name, fields, .. } = &expr.kind else { unreachable!() };
-        {
-            let value = self.expr(&fields[0].value, frame)?;
-            let ty = Ty::Struct(name.clone());
-            let (size, _) = raw::layout(&ty, self.plain);
-            let mut bytes = vec![0u8; size];
-            remember_pointer(&value);
-            let given = bytes_of(&value, &self.plain[name.as_str()].fields[fields[0].index], self.plain);
-            bytes[..given.len()].copy_from_slice(&given);
-            Ok(union_value(name, &bytes))
-        }
+        let value = self.expr(&fields[0].value, frame)?;
+        let ty = Ty::Struct(name.clone());
+        let (size, _) = raw::layout(&ty, self.plain);
+        let mut bytes = vec![0u8; size];
+        remember_pointer(&value);
+        let given = bytes_of(&value, &self.plain[name.as_str()].fields[fields[0].index], self.plain);
+        bytes[..given.len()].copy_from_slice(&given);
+        Ok(union_value(name, &bytes))
     }
 
     #[inline(never)]
     fn struct_lit_value(&mut self, expr: &'a Expr, frame: &mut Frame) -> Res<Value> {
         let ExprKind::StructLit { name, fields, .. } = &expr.kind else { unreachable!() };
-        {
-            let mut cells: Vec<Option<Cell>> = vec![None; fields.len()];
-            for init in fields {
-                let value = self.expr(&init.value, frame)?;
-                if let Some(width) = self.plain.get(name.as_str()).and_then(|plain| plain.bits[init.index]) {
-                    fits_bits(&value, width, init.value.span)?;
-                }
-                cells[init.index] = Some(cell(value));
+        let mut cells: Vec<Option<Cell>> = vec![None; fields.len()];
+        for init in fields {
+            let value = self.expr(&init.value, frame)?;
+            if let Some(width) = self.plain.get(name.as_str()).and_then(|plain| plain.bits[init.index]) {
+                fits_bits(&value, width, init.value.span)?;
             }
-            let cells = cells.into_iter().map(|field| field.expect("the checker requires every field")).collect();
-            // One of a `Disposable` type is disposed of when its last owner lets it go.
-            let disposed_as = self.structs[name.as_str()].disposable().then(|| name.as_str().into());
-            Ok(Value::Struct(name.as_str().into(), Rc::new(Fields { cells, disposed_as })))
+            cells[init.index] = Some(cell(value));
         }
+        let cells = cells.into_iter().map(|field| field.expect("the checker requires every field")).collect();
+        // One of a `Disposable` type is disposed of when its last owner lets it go.
+        let disposed_as = self.structs[name.as_str()].disposable().then(|| name.as_str().into());
+        Ok(Value::Struct(name.as_str().into(), Rc::new(Fields { cells, disposed_as })))
     }
 
     #[inline(never)]
     fn with_value(&mut self, expr: &'a Expr, frame: &mut Frame) -> Res<Value> {
         let ExprKind::With { base, fields } = &expr.kind else { unreachable!() };
-        {
-            let Value::Struct(name, old) = self.expr(base, frame)? else { unreachable!("the checker gives `with` a struct") };
-            let mut values: Vec<Value> = match Rc::try_unwrap(old) {
-                // Moved here: the value is this one, so it is not disposed of.
-                Ok(mut whole) => {
-                    whole.disposed_as = None;
-                    std::mem::take(&mut whole.cells).into_iter().map(|field| field.borrow().clone()).collect()
-                }
-                Err(copied) => copied.cells.iter().map(|field| field.borrow().clone()).collect(),
-            };
-            for init in fields {
-                let value = self.expr(&init.value, frame)?;
-                if let Some(width) = self.plain.get(&*name).and_then(|plain| plain.bits[init.index]) {
-                    fits_bits(&value, width, init.value.span)?;
-                }
-                drop(std::mem::replace(&mut values[init.index], value));
+        let Value::Struct(name, old) = self.expr(base, frame)? else { unreachable!("the checker gives `with` a struct") };
+        let mut values: Vec<Value> = match Rc::try_unwrap(old) {
+            // Moved here: the value is this one, so it is not disposed of.
+            Ok(mut whole) => {
+                whole.disposed_as = None;
+                std::mem::take(&mut whole.cells).into_iter().map(|field| field.borrow().clone()).collect()
             }
-            let disposed_as = self.structs[&*name].disposable().then(|| name.clone());
-            Ok(Value::Struct(name, Rc::new(Fields { cells: values.into_iter().map(cell).collect(), disposed_as })))
+            Err(copied) => copied.cells.iter().map(|field| field.borrow().clone()).collect(),
+        };
+        for init in fields {
+            let value = self.expr(&init.value, frame)?;
+            if let Some(width) = self.plain.get(&*name).and_then(|plain| plain.bits[init.index]) {
+                fits_bits(&value, width, init.value.span)?;
+            }
+            drop(std::mem::replace(&mut values[init.index], value));
         }
+        let disposed_as = self.structs[&*name].disposable().then(|| name.clone());
+        Ok(Value::Struct(name, Rc::new(Fields { cells: values.into_iter().map(cell).collect(), disposed_as })))
     }
 
     #[inline(never)]
     fn coalesce_value(&mut self, expr: &'a Expr, frame: &mut Frame) -> Res<Value> {
         let ExprKind::Coalesce { left, right, on_result: false } = &expr.kind else { unreachable!() };
-        {
-            let value = self.expr(left, frame)?;
-            if matches!(strip(value.clone()), Value::Null) {
-                self.part(right, frame)
-            } else {
-                Ok(value)
-            }
+        let value = self.expr(left, frame)?;
+        if matches!(strip(value.clone()), Value::Null) {
+            self.part(right, frame)
+        } else {
+            Ok(value)
         }
     }
 
     #[inline(never)]
     fn try_value(&mut self, expr: &'a Expr, frame: &mut Frame) -> Res<Value> {
         let ExprKind::Try { expr: inner, kind } = &expr.kind else { unreachable!() };
-        {
-            let value = self.expr(inner, frame)?;
-            match (kind, value) {
-                (TryKind::Null, Value::Null) => Err(Unwind::Return(Value::Null)),
-                (TryKind::Null, value) => Ok(value),
-                (TryKind::Result(_), Value::Enum(_, 0, fields)) => Ok(fields.first().map_or(Value::Void, |field| field.borrow().clone())),
-                (TryKind::Result(convert), Value::Enum(result, _, fields)) => {
-                    let mut cause = fields[0].borrow().clone();
-                    if let Some((owner, variant)) = convert {
-                        cause = Value::Enum(owner.as_str().into(), *variant, Rc::new(vec![cell(cause)]));
-                    }
-                    Err(Unwind::Return(Value::Enum(result, 1, Rc::new(vec![cell(cause)]))))
+        let value = self.expr(inner, frame)?;
+        match (kind, value) {
+            (TryKind::Null, Value::Null) => Err(Unwind::Return(Value::Null)),
+            (TryKind::Null, value) => Ok(value),
+            (TryKind::Result(_), Value::Enum(_, 0, fields)) => Ok(fields.first().map_or(Value::Void, |field| field.borrow().clone())),
+            (TryKind::Result(convert), Value::Enum(result, _, fields)) => {
+                let mut cause = fields[0].borrow().clone();
+                if let Some((owner, variant)) = convert {
+                    cause = Value::Enum(owner.as_str().into(), *variant, Rc::new(vec![cell(cause)]));
                 }
-                _ => unreachable!("the checker only lets `try` open a `Result` or a `T?`"),
+                Err(Unwind::Return(Value::Enum(result, 1, Rc::new(vec![cell(cause)]))))
             }
+            _ => unreachable!("the checker only lets `try` open a `Result` or a `T?`"),
         }
     }
 
@@ -6343,77 +6288,73 @@ impl<'a, 'e> Interp<'a, 'e> {
     #[inline(never)]
     fn is_variant_value(&mut self, expr: &'a Expr, frame: &mut Frame) -> Res<Value> {
         let ExprKind::IsVariant { expr: inner, negated, pattern, .. } = &expr.kind else { unreachable!() };
-        {
-            let value = cell(self.expr(inner, frame)?);
-            // `is` only looks, so the names borrow.
-            let mut binds = Vec::new();
-            let found = fits(pattern, &value, true, &mut binds);
-            if found {
-                for (name, bound) in binds {
-                    frame.scopes.last_mut().expect("an open scope").insert(name, cell(bound));
-                }
+        let value = cell(self.expr(inner, frame)?);
+        // `is` only looks, so the names borrow.
+        let mut binds = Vec::new();
+        let found = fits(pattern, &value, true, &mut binds);
+        if found {
+            for (name, bound) in binds {
+                frame.scopes.last_mut().expect("an open scope").insert(name, cell(bound));
             }
-            Ok(Value::Bool(found != *negated))
         }
+        Ok(Value::Bool(found != *negated))
     }
 
     #[inline(never)]
     fn match_value(&mut self, expr: &'a Expr, frame: &mut Frame) -> Res<Value> {
         let ExprKind::Match { subject, arms, borrowed } = &expr.kind else { unreachable!() };
-        {
-            let value = self.expr(subject, frame)?;
-            let held = cell(value.clone());
-            let depth = frame.scopes.len();
-            for arm in arms {
-                frame.scopes.push(Scope::default());
-                // `var other` takes the value as it was given; any other pattern looks inside.
-                let mut binds = Vec::new();
-                let fits = match &arm.pattern.kind {
-                    PatternKind::Bind(name) => {
-                        binds.push((name.clone(), value.clone()));
-                        true
-                    }
-                    _ => fits(&arm.pattern, &held, *borrowed, &mut binds),
-                };
-                if fits {
-                    for (name, bound) in binds {
-                        frame.declare(&name, bound);
-                    }
+        let value = self.expr(subject, frame)?;
+        let held = cell(value.clone());
+        let depth = frame.scopes.len();
+        for arm in arms {
+            frame.scopes.push(Scope::default());
+            // `var other` takes the value as it was given; any other pattern looks inside.
+            let mut binds = Vec::new();
+            let fits = match &arm.pattern.kind {
+                PatternKind::Bind(name) => {
+                    binds.push((name.clone(), value.clone()));
+                    true
                 }
-                let chosen = fits
-                    && match &arm.guard {
-                        Some(guard) => {
-                            let temps = frame.temps.len();
-                            let test = self.condition(guard, frame)?;
-                            self.settle(frame, temps)?;
-                            test
-                        }
-                        None => true,
-                    };
-                if chosen {
-                    for stmt in &arm.body {
-                        match self.stmt(stmt, frame)? {
-                            Flow::Next => {}
-                            Flow::Break(label) => return Err(Unwind::Break(label)),
-                            Flow::Continue(label) => return Err(Unwind::Continue(label)),
-                            Flow::Return(value) => return Err(Unwind::Return(value)),
-                        }
-                    }
-                    // An arm runs only sometimes: what its value made with no name ends with it
-                    // (choice 2349).
-                    let temps = frame.temps.len();
-                    let result = match &arm.value {
-                        Some(value) => self.expr(value, frame)?,
-                        None => Value::Void,
-                    };
-                    frame.scopes.truncate(depth);
-                    self.settle(frame, temps)?;
-                    return Ok(result);
+                _ => fits(&arm.pattern, &held, *borrowed, &mut binds),
+            };
+            if fits {
+                for (name, bound) in binds {
+                    frame.declare(&name, bound);
                 }
-                frame.scopes.truncate(depth);
             }
-            unreachable!("the checker requires an arm for every variant")
+            let chosen = fits
+                && match &arm.guard {
+                    Some(guard) => {
+                        let temps = frame.temps.len();
+                        let test = self.condition(guard, frame)?;
+                        self.settle(frame, temps)?;
+                        test
+                    }
+                    None => true,
+                };
+            if chosen {
+                for stmt in &arm.body {
+                    match self.stmt(stmt, frame)? {
+                        Flow::Next => {}
+                        Flow::Break(label) => return Err(Unwind::Break(label)),
+                        Flow::Continue(label) => return Err(Unwind::Continue(label)),
+                        Flow::Return(value) => return Err(Unwind::Return(value)),
+                    }
+                }
+                // An arm runs only sometimes: what its value made with no name ends with it
+                // (choice 2349).
+                let temps = frame.temps.len();
+                let result = match &arm.value {
+                    Some(value) => self.expr(value, frame)?,
+                    None => Value::Void,
+                };
+                frame.scopes.truncate(depth);
+                self.settle(frame, temps)?;
+                return Ok(result);
+            }
+            frame.scopes.truncate(depth);
         }
+        unreachable!("the checker requires an arm for every variant")
     }
 
     /// `select { ... }`: the token and the ends of the channels are computed in the order they
@@ -6558,29 +6499,27 @@ impl<'a, 'e> Interp<'a, 'e> {
     #[inline(never)]
     fn await_value(&mut self, expr: &'a Expr, frame: &mut Frame) -> Res<Value> {
         let ExprKind::Await(inner) = &expr.kind else { unreachable!() };
-        {
-            if let ExprKind::Call { name, args, callee: Callee::Plain, .. } = &inner.kind {
-                if let Some(func) = self.funcs.get(name.as_str()).copied().filter(|func| func.is_async) {
-                    let values = self.values(args, frame)?;
-                    return self.call(func, None, values, inner.span);
-                }
+        if let ExprKind::Call { name, args, callee: Callee::Plain, .. } = &inner.kind {
+            if let Some(func) = self.funcs.get(name.as_str()).copied().filter(|func| func.is_async) {
+                let values = self.values(args, frame)?;
+                return self.call(func, None, values, inner.span);
             }
-            // `await x.load()` of an async method runs it here too.
-            if let ExprKind::Method { recv, name, args, callee: Callee::Method { owner, this, whole }, .. } = &inner.kind {
-                if self.methods[owner.as_str()][name.as_str()].is_async {
-                    return self.method_call(inner, recv, owner, name, *this, *whole, args, frame, true);
-                }
-            }
-            if let ExprKind::Call { args, callee: Callee::Static { owner, name }, .. } = &inner.kind {
-                let func = self.methods[owner.as_str()][name.as_str()];
-                if func.is_async {
-                    let values = self.values(args, frame)?;
-                    return self.call(func, None, values, inner.span);
-                }
-            }
-            let Value::Task(task) = strip(self.expr(inner, frame)?) else { unreachable!("the checker lets only a task be awaited") };
-            self.await_task(&task, expr.span)
         }
+        // `await x.load()` of an async method runs it here too.
+        if let ExprKind::Method { recv, name, args, callee: Callee::Method { owner, this, whole }, .. } = &inner.kind {
+            if self.methods[owner.as_str()][name.as_str()].is_async {
+                return self.method_call(inner, recv, owner, name, *this, *whole, args, frame, true);
+            }
+        }
+        if let ExprKind::Call { args, callee: Callee::Static { owner, name }, .. } = &inner.kind {
+            let func = self.methods[owner.as_str()][name.as_str()];
+            if func.is_async {
+                let values = self.values(args, frame)?;
+                return self.call(func, None, values, inner.span);
+            }
+        }
+        let Value::Task(task) = strip(self.expr(inner, frame)?) else { unreachable!("the checker lets only a task be awaited") };
+        self.await_task(&task, expr.span)
     }
 
     #[inline(never)]
@@ -6661,14 +6600,7 @@ impl<'a, 'e> Interp<'a, 'e> {
             Callee::FromCString => {
                 let given = strip(self.expr(&args[0], frame)?);
                 if let Value::CStr(text) = &given {
-                    return Ok(match String::from_utf8(text.as_bytes().to_vec()) {
-                        Ok(text) => Value::Enum("Result".into(), 0, Rc::new(vec![cell(Value::Str(text.into()))])),
-                        Err(error) => {
-                            let position = cell(Value::Int(IntTy::Nint, error.utf8_error().valid_up_to() as i128));
-                            let cause = Value::Struct("std.TextError".into(), Fields::plain(vec![position]));
-                            Value::Enum("Result".into(), 1, Rc::new(vec![cell(cause)]))
-                        }
-                    });
+                    return Ok(text_of_utf8(text.as_bytes().to_vec()));
                 }
                 let pointer = raw_of(&given);
                 if pointer.addr == 0 {
@@ -6684,25 +6616,14 @@ impl<'a, 'e> Interp<'a, 'e> {
                 };
                 // SAFETY: `length` bytes lie at the pointer: in its block, or C said so.
                 let bytes = unsafe { std::slice::from_raw_parts(pointer.addr as *const u8, length) }.to_vec();
-                Ok(match String::from_utf8(bytes) {
-                    Ok(text) => Value::Enum("Result".into(), 0, Rc::new(vec![cell(Value::Str(text.into()))])),
-                    Err(error) => {
-                        let position = cell(Value::Int(IntTy::Nint, error.utf8_error().valid_up_to() as i128));
-                        let cause = Value::Struct("std.TextError".into(), Fields::plain(vec![position]));
-                        Value::Enum("Result".into(), 1, Rc::new(vec![cell(cause)]))
-                    }
-                })
+                Ok(text_of_utf8(bytes))
             }
             // `CString.from(text)`: a zero byte inside is an error at its position.
             Callee::ToCString => {
                 let Value::Str(text) = strip(self.expr(&args[0], frame)?) else { unreachable!("the checker gives `CString.from` a text") };
                 Ok(match std::ffi::CString::new(text.as_bytes()) {
-                    Ok(made) => Value::Enum("Result".into(), 0, Rc::new(vec![cell(Value::CStr(Rc::new(made)))])),
-                    Err(error) => {
-                        let position = cell(Value::Int(IntTy::Nint, error.nul_position() as i128));
-                        let cause = Value::Struct("std.TextError".into(), Fields::plain(vec![position]));
-                        Value::Enum("Result".into(), 1, Rc::new(vec![cell(cause)]))
-                    }
+                    Ok(made) => ok(Value::CStr(Rc::new(made))),
+                    Err(error) => failed(text_error(error.nul_position())),
                 })
             }
             Callee::Static { owner, name } => {
@@ -6785,17 +6706,8 @@ impl<'a, 'e> Interp<'a, 'e> {
             }
             Callee::FromUtf8 => {
                 let bytes = byte_values(&owned(self.expr(&args[0], frame)?));
-                Ok(match String::from_utf8(bytes) {
-                    Ok(text) => Value::Enum("Result".into(), 0, Rc::new(vec![cell(Value::Str(text.into()))])),
-                    Err(error) => {
-                        let position = cell(Value::Int(IntTy::Nint, error.utf8_error().valid_up_to() as i128));
-                        let cause = Value::Struct("std.TextError".into(), Fields::plain(vec![position]));
-                        Value::Enum("Result".into(), 1, Rc::new(vec![cell(cause)]))
-                    }
-                })
+                Ok(text_of_utf8(bytes))
             }
-            // `ulong.fromLittleEndian(bytes)`: exactly as many bytes as the type takes.
-            // The bytes, laid where a value of the type lies.
             Callee::FromValue(owner) => {
                 let Value::Int(_, wanted) = owned(self.expr(&args[0], frame)?) else { unreachable!("the checker makes the argument an integer") };
                 let decl = self.enums[owner.as_str()];
@@ -6808,6 +6720,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                 }
                 Ok(Value::Null)
             }
+            // The bytes, laid where a value of the type lies.
             Callee::StructFromBytes(name) => {
                 let cells = cells_of(&owned(self.expr(&args[0], frame)?));
                 let ty = Ty::Struct(name.clone());
@@ -6835,6 +6748,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                     },
                 ))
             }
+            // `ulong.fromLittleEndian(bytes)`: exactly as many bytes as the type takes.
             Callee::FromBytes { ty, big } => {
                 let cells = cells_of(&owned(self.expr(&args[0], frame)?));
                 let size = (ty.bits() / 8) as usize;
@@ -6856,14 +6770,9 @@ impl<'a, 'e> Interp<'a, 'e> {
                 };
                 let Ty::Result(ty, _) = &expr.ty else { unreachable!("`parse` gives a `Result`") };
                 Ok(match parse_number(text.as_bytes(), ty, *radix) {
-                    Ok(value) => Value::Enum("Result".into(), 0, Rc::new(vec![cell(value)])),
-                    Err(error) => {
-                        let cause = match error {
-                            Some(position) => Value::Enum("std.NumberError".into(), 0, Rc::new(vec![cell(Value::Int(IntTy::Nint, position as i128))])),
-                            None => Value::Enum("std.NumberError".into(), 1, Rc::new(Vec::new())),
-                        };
-                        Value::Enum("Result".into(), 1, Rc::new(vec![cell(cause)]))
-                    }
+                    Ok(value) => ok(value),
+                    Err(Some(position)) => failed(Value::Enum("std.NumberError".into(), 0, Rc::new(vec![cell(Value::Int(IntTy::Nint, position as i128))]))),
+                    Err(None) => failed(Value::Enum("std.NumberError".into(), 1, Rc::new(Vec::new()))),
                 })
             }
             Callee::Io(call) => self.io(*call, args, frame),
@@ -7108,14 +7017,12 @@ impl<'a, 'e> Interp<'a, 'e> {
             }
             Callee::Take => {
                 let slot = behind_borrows(self.place(recv, frame)?);
-                let old = slot.replace(Value::Null);
-                Ok(old)
+                Ok(slot.replace(Value::Null))
             }
             Callee::Replace => {
                 let slot = behind_borrows(self.place(recv, frame)?);
                 let new = self.expr(&args[0], frame)?;
-                let old = slot.replace(new);
-                Ok(old)
+                Ok(slot.replace(new))
             }
             // `text.write(x)` and `text.clear()` change the text where it is. A text that
             // nothing else holds grows in place; one that is shared is copied first.
@@ -7641,13 +7548,13 @@ impl<'a, 'e> Interp<'a, 'e> {
         }
     }
 
-    /// Whether `size` bytes of raw memory, a `ty`, can be read or written at `at`; a panic
-    /// that says why not.
     /// The union a field is reached in, when it is one.
     fn union_of(&self, recv: &Expr) -> Option<String> {
         struct_name(&recv.ty).filter(|name| self.plain.get(*name).is_some_and(|plain| plain.union)).map(str::to_string)
     }
 
+    /// Whether `size` bytes of raw memory, a `ty`, can be read or written at `at`; a panic
+    /// that says why not.
     fn reach(&self, at: RawPtr, count: usize, ty: &Ty, verb: &str, span: Span) -> Res<()> {
         self.reach_unaligned(at, count, ty, verb, span)?;
         let (_, align) = raw::layout(ty, self.plain);
@@ -8090,7 +7997,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                     out.push('{');
                     left.push(Writing::Text("}"));
                     let entries = entries.borrow();
-                    for (at, (key, item)) in entries.values().enumerate().collect::<Vec<_>>().into_iter().rev() {
+                    for (at, (key, item)) in entries.values().enumerate().rev() {
                         left.push(Writing::Part(item.clone()));
                         left.push(Writing::Text(": "));
                         left.push(Writing::Value(key.clone(), true));
@@ -8274,8 +8181,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                 if a.len() != b.len() || !a.keys().all(|key| b.contains_key(key)) {
                     return Ok(false);
                 }
-                let found: Vec<(Cell, Cell)> = a.keys().zip(a.values()).map(|(key, (_, value))| (value.clone(), b.get(key).expect("just tested").1.clone())).collect();
-                left_over.extend(found.into_iter().rev());
+                left_over.extend(a.keys().zip(a.values()).map(|(key, (_, value))| (value.clone(), b.get(key).expect("just tested").1.clone())).rev());
             }
             (Value::List(_) | Value::Map(_), _) => {}
             (Value::Struct(_, a), Value::Struct(_, b)) => pairs(&a.cells, &b.cells),
@@ -8914,7 +8820,7 @@ impl<'a, 'e> Interp<'a, 'e> {
             SystemCall::MapRead => {
                 let file = match crate::sys::open_regular(&text(0)) {
                     Ok(Some(file)) => file,
-                    Ok(None) => return Ok(failed(Value::Enum("std.IoError".into(), 20, Rc::new(Vec::new())))),
+                    Ok(None) => return Ok(failed(io_not_a_file())),
                     Err(error) => return Ok(done(Err(error))),
                 };
                 let mut bytes = Vec::new();
@@ -10100,7 +10006,7 @@ impl<'a, 'e> Interp<'a, 'e> {
             StreamCall::TryLockShared => 3,
             _ => 4,
         };
-        let not_a_file = || failed(Value::Enum("std.IoError".into(), 20, Rc::new(Vec::new())));
+        let not_a_file = || failed(io_not_a_file());
         let flushed = match stream {
             Value::Writer(writer) if kind == 4 && matches!(writer.borrow().sink, Sink::File(Some(_))) && !writer.borrow().pipe => Some(self.write_stream(writer, &[], true)?),
             _ => None,

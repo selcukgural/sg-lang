@@ -39,7 +39,7 @@ pub fn parse_files(src: &str, files: &[FileIn]) -> Res<Program> {
 /// first is read the same way, and the first is the one `parse_files` finds.
 pub fn parse_all(src: &str, files: &[FileIn]) -> (Program, Vec<Diag>) {
     let mut wrong = Vec::new();
-    let mut program = Program { structs: Vec::new(), enums: Vec::new(), funcs: Vec::new(), tests: Vec::new(), aliases: Vec::new(), files: Vec::new(), plain: Default::default(), foreign: Default::default(), cvars: Vec::new(), cvar_types: Default::default(), blocks: Vec::new(), exported: Default::default(), variadic: Default::default(), library: false, freestanding: false, other_machine: false, left_out: Default::default(), lib_dirs: Vec::new(), home: None, consts: Vec::new(), const_values: Default::default(), embeds: Vec::new(), sizes: Default::default(), statics: Vec::new(), value_layouts: Default::default(), windows: Default::default(), extents: Default::default() };
+    let mut program = Program::default();
     for (start, end, module, map) in files {
         let range = Span::new(*start, *end);
         let (toks, lex_wrong) = match lex(src, range, false) {
@@ -244,7 +244,7 @@ pub fn roles(src: &str) -> Res<Marked> {
     let toks = lex(src, Span::new(0, src.len()), false)?;
     let roles = vec![Role::Plain; toks.len()];
     let mut parser = Parser { roles, ..Parser::new(src, Default::default(), toks) };
-    let mut program = Program { structs: Vec::new(), enums: Vec::new(), funcs: Vec::new(), tests: Vec::new(), aliases: Vec::new(), files: Vec::new(), plain: Default::default(), foreign: Default::default(), cvars: Vec::new(), cvar_types: Default::default(), blocks: Vec::new(), exported: Default::default(), variadic: Default::default(), library: false, freestanding: false, other_machine: false, left_out: Default::default(), lib_dirs: Vec::new(), home: None, consts: Vec::new(), const_values: Default::default(), embeds: Vec::new(), sizes: Default::default(), statics: Vec::new(), value_layouts: Default::default(), windows: Default::default(), extents: Default::default() };
+    let mut program = Program::default();
     parser.file(&mut program)?;
     Ok(Marked { toks: parser.toks, roles: parser.roles, names: parser.names })
 }
@@ -425,7 +425,6 @@ impl<'a> Parser<'a> {
             }
         }
     }
-
 
     /// Reads one level deeper; the level is given back however the reading ends.
     fn nest<T>(&mut self, read: impl FnOnce(&mut Self) -> Res<T>) -> Res<T> {
@@ -2248,7 +2247,7 @@ impl<'a> Parser<'a> {
             }
             // `read folder as f { ... }`; anything else that starts with `read` or `ref` is read
             // again as an expression.
-            Tok::Read | Tok::Ref if self.as_block_ahead()? => {
+            Tok::Read | Tok::Ref if self.as_block_ahead() => {
                 let mutable = self.bump().tok == Tok::Ref;
                 let value = self.head_expr(false)?;
                 self.bump();
@@ -2644,12 +2643,12 @@ impl<'a> Parser<'a> {
         Ok(StmtKind::Lock { items, when, awaited, body, token, cancelled })
     }
 
-    fn as_block_ahead(&mut self) -> Res<bool> {
+    fn as_block_ahead(&mut self) -> bool {
         let at = self.i;
         self.bump();
         let found = self.trial(|parser| parser.head_expr(false)).is_ok() && matches!(self.peek(), Tok::Ident(word) if word == "as");
         self.i = at;
-        Ok(found)
+        found
     }
 
     /// `match subject { pattern [when condition] => body ... }`: one arm per line.
