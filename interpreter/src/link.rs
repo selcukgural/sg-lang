@@ -215,7 +215,8 @@ pub fn copy_dlls(libs: &[String], dirs: &[PathBuf], out: &Path) -> Vec<String> {
         if std::fs::read(&target).ok().as_ref() == Some(&bytes) {
             continue;
         }
-        match std::fs::write(&target, &bytes) {
+        // A link at its name is replaced, not written through (choice 2605).
+        match crate::cc::write_new(&target, &bytes) {
             Ok(()) => said.push(format!("copied {} beside the program", found.display())),
             Err(error) => said.push(format!("warning: {dll} could not be copied beside the program: {error}")),
         }

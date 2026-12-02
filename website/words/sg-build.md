@@ -41,7 +41,8 @@ division by zero, a conflict of borrows, `assert` and `panic`.
 
 The output goes to the current folder, whatever folder the source is in, or to the path `-o` names, a file
 there being written over, unless it is a source: the program's own file, a file of SG or of C, or a header
-`sg build` did not write is never replaced. A program is named after its file without `.sg`, or after its folder,
+`sg build` did not write is never replaced. Nor is anything written through a link: a link at the name of the
+program, of a library's header or of what a debugger reads beside it is refused. A program is named after its file without `.sg`, or after its folder,
 `sg build .` too. On Windows a program gets `.exe`. `--test` builds the `test` blocks
 instead of `main`, as `sg test --compiled` does; with `--release` too, the tests wrap and count nothing.
 `--only "name"` keeps the tests of that name, in every module whose tests are built, as `sg test --only` does; a
@@ -383,6 +384,23 @@ error: cannot write hello/hello.sg: it is the program itself, which the build wo
 
 A C compiler refuses an output that is one of its inputs, and so does `sg build`, before anything is compiled.
 A library's header is kept the same way when a header of one's own lies where it would go.
+
+### An output that is a link
+
+```text
+$ ln -s ../elsewhere/tool hello/hello; sg build hello/hello.sg -o hello/hello; echo $?
+error: cannot write hello/hello: it is a link, which the build would write through; take it away, or name the output with -o
+2
+```
+
+What a build writes is never written through a link, whether it points at a file or at nothing yet: the program,
+a library and its header, and what a debugger reads beside a debug build, `x.dSYM` on macOS (a link anywhere in
+that folder too) and `x.pdb` on Windows. A link there could make the build write wherever it points, in a project
+one did not write. It is told before anything is compiled; the header, and the DLLs copied beside a program on
+Windows, are written into a new file put in place of the old one, so that a link made there meanwhile is replaced.
+
+A name that is not only letters, digits, `_`, `.` and `-` is shown in the comment at the top of a library's header
+with `_` in their place, and the command a build prints to link the library quotes it.
 
 ### A flag of C that sg decides
 

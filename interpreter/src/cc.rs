@@ -255,6 +255,35 @@ pub fn archive(out: &Path, object: &Path) -> std::process::Command {
     made
 }
 
+/// `bytes` written as the file `path`: into a file made new beside it and put in its place, so
+/// that a link at `path` is replaced and not followed, and the file is never half written
+/// (choice 2605, as `sg add` writes `sg.lock`, 1591).
+pub fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static COUNT: AtomicUsize = AtomicUsize::new(0);
+    let folder = path.parent().filter(|folder| !folder.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    let new = folder.join(format!(".{name}.{}-{}.new", std::process::id(), COUNT.fetch_add(1, Ordering::Relaxed)));
+    let written = std::fs::OpenOptions::new().write(true).create_new(true).open(&new).and_then(|mut file| file.write_all(bytes));
+    if let Err(error) = written.and_then(|()| std::fs::rename(&new, path)) {
+        let _ = std::fs::remove_file(&new);
+        return Err(error);
+    }
+    Ok(())
+}
+
+/// A word of a command that sg prints for the user to run, as a shell reads it back (choice 2605):
+/// as it is when it holds only what no shell takes for something else, else in single quotes,
+/// a quote in it written as the shell of the system writes it (`'\''`, and `''` in PowerShell).
+pub fn shell_word(word: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "-_./=:,+@%".contains(c) || (cfg!(windows) && c == '\\');
+    if !word.is_empty() && word.chars().all(plain) {
+        return word.to_string();
+    }
+    format!("'{}'", word.replace('\'', if cfg!(windows) { "''" } else { r"'\''" }))
+}
+
 /// The file of a program: on Windows with `.exe` when the name has no extension.
 pub fn program_file(out: &str) -> String {
     if cfg!(windows) && Path::new(out).extension().is_none() {
@@ -265,7 +294,7 @@ pub fn program_file(out: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{debug_flags, is_clang, judge_flags, Judged};
+    use super::{debug_flags, is_clang, judge_flags, shell_word, write_new, Judged};
 
     /// Choice 2594: a debug build is given `-fno-global-isel` only by a compiler known to be
     /// Clang, since GCC refuses the flag.
@@ -320,5 +349,37 @@ mod tests {
                 given => panic!("{flag}: {given:?}"),
             }
         }
+    }
+
+    /// Choice 2605: a word of a printed command comes back from the shell as it was.
+    #[test]
+    fn a_printed_word_is_quoted_unless_plain() {
+        assert_eq!(shell_word("libcalc.a"), "libcalc.a");
+        assert_eq!(shell_word("-L/usr/lib"), "-L/usr/lib");
+        assert_eq!(shell_word(""), "''");
+        assert_eq!(shell_word("lib$(x) y.a"), "'lib$(x) y.a'");
+        let quote = if cfg!(windows) { "'it''s'" } else { r"'it'\''s'" };
+        assert_eq!(shell_word("it's"), quote);
+    }
+
+    /// Choice 2605: a link at the name is replaced by the file, and what it points at is left as it was.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_written_new_replaces_a_link() {
+        let dir = std::env::temp_dir().join(format!("sg-write-new-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("kept"), "kept").unwrap();
+        for target in ["kept", "none"] {
+            let at = dir.join(format!("at-{target}"));
+            std::os::unix::fs::symlink(dir.join(target), &at).unwrap();
+            write_new(&at, b"new").unwrap();
+            assert!(!std::fs::symlink_metadata(&at).unwrap().file_type().is_symlink());
+            assert_eq!(std::fs::read(&at).unwrap(), b"new");
+        }
+        assert_eq!(std::fs::read(dir.join("kept")).unwrap(), b"kept");
+        assert!(!dir.join("none").exists());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 3);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

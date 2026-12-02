@@ -826,6 +826,10 @@ The language's own module names only what it declares, whatever the program and 
 nor a folder of modules can have a name it keeps, what its calls of the compiler are written with (`System`,
 `Clock`, `Entropy`) or a name it declares at the top that starts with a capital (`LogFrom`), listed by `build.rs`
 from its sources; a name in small letters (`digits`) is still a folder's (2604, 2636).
+`sg build` writes nothing through a link: a link at the name of the program, of a library's header, of `x.dSYM`
+(or in it) or `x.pdb` is refused before anything is compiled, the header and the DLLs copied beside a program go
+into a new file put in place, and a name that is not plain is shown with `_` in the header's comment and quoted in
+the link command printed (2605).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site
