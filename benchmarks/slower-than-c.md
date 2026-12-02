@@ -326,6 +326,22 @@ without one has not been looked at since 27 November 2026.
 
 ## Tasks, async and signals
 
+- **A deep recursion in a program that unwinds a panic** (choices 2619, 2630, 2635, macOS, against the same
+  program built before the change, the median of five runs): a program with a `TaskGroup` drops what each frame
+  holds as a panic unwinds, so its locals carry cleanups and it is compiled with `-fexceptions`. The jq trial
+  with a group added takes 0.91 s against 0.75 s on "nested ten million deep", and 1,605 MB of memory against
+  1,125 MB; it is 6 per cent larger, the three servers of the lane 10 to 16 per cent. The flag is not what costs:
+  the same C compiled without it takes as much. The drop of a value nested ten million deep is a recursion of the
+  functions that drop a value and a list, and with cleanups in place of the drops written at each way out (17
+  calls of the drop of a list where there were 51) Clang inlines that circle at another place, one frame more for
+  each level, 208 bytes against 144. A recursion of two million frames that each hold a text costs nothing
+  measurable, and the HTTP server answers as many requests under `wrk` (113,000 to 116,000 a second, against
+  107,000 to 116,000). Forcing the inlining, `nothrow` on the drops and the loop of a list written in place brought
+  the memory to 1,445 MB, not to the base. The candidate, taken up apart: a value nested deep is dropped without
+  recursion, with a list of what is left to drop, which every program would gain from (the base takes 1.1 GB of
+  stack for that drop). A program without a `TaskGroup` is compiled as before. **Why:** our compiler (the C it
+  writes) and Clang's inlining.
+
 - **A hand-over through `wait` and `notifyOne`** (choices 2382-2388, against C on the system's own wait, best of
   five runs): two tasks that hand a number back and forth, each waiting for the other, take 3.48 µs a round on
   macOS against 2.64 µs for C on `os_sync_wait_on_address` (1.32 times; 3.32 against 2.83 µs at 10,000 rounds),

@@ -1,0 +1,25 @@
+// A test in which a task of a `TaskGroup` panics fails (choice 2627), though the group went on:
+// the panic was told where it happened, and shows under the test's `FAIL` line.
+
+async void work(int n) {
+    await Task.delay(10)
+    if n == 2 {
+        panic("the work gives up")
+    }
+}
+
+async void run() {
+    var group = TaskGroup()
+    group.add(work(1))
+    group.add(work(2))
+    await group.whenAll()
+    print("the group went on")
+}
+
+test "a group whose task panics" {
+    run().wait()
+}
+
+test "the next test is its own" {
+    assert(1 + 1 == 2)
+}

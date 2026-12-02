@@ -907,7 +907,15 @@ static wchar_t* sg_name_wide(const uint8_t* ptr, int64_t len, int64_t* count) {
 #ifndef SG_LIBRARY
 #define SG_LIBRARY 0
 #endif
+/* A program with a `TaskGroup` ends only the task of the group a panic is under (`sg_panic_end`,
+   choices 2619, 2621 to 2634). */
+#ifndef SG_UNWIND
+#define SG_UNWIND 0
+#endif
 #if SG_FREESTANDING
+#elif SG_UNWIND
+static _Noreturn void sg_panic_end(void);
+#define SG_PANIC_END() sg_panic_end()
 #elif SG_LIBRARY
 #define SG_PANIC_END() abort()
 #else
@@ -1286,6 +1294,12 @@ typedef struct sg_task {
     bool aligned;
     /* The task holds the input (choice 1746, `sg_in_hold`). In the room after `aligned`. */
     bool holds_in;
+    /* The task is under a `TaskGroup`: given to one where it is started, or started by a task
+       that is (choice 2632). A panic in it ends it alone, and `panicked` says so. */
+#if SG_UNWIND
+    bool bounded;
+    bool panicked;
+#endif
     /* An exit with an error let the task go (choice 1691): every wait in it that can say so
        ends with `Cancelled`, now and from then on. Set once, never cleared. */
     int cut;
@@ -1293,9 +1307,69 @@ typedef struct sg_task {
     int64_t order;
     /* An async task: where it waits now, written by itself as it begins to wait (`sg_job_at`). */
     const char* wait_at;
+#if SG_UNWIND
+    /* What it still held of other tasks when it panicked (choice 2633): they are let go, and it
+       ends once they have (`sg_left_poll`). */
+    struct sg_left* left;
+#endif
 } sg_task;
 static _Thread_local sg_task* sg_task_now = NULL;
+#if SG_UNWIND
+/* A panic under a `TaskGroup` (choices 2619, 2621 to 2634). The task of the group, and every
+   task it starts, runs behind a bound (`sg_bound`): in `sg_job_run` for an async task, in
+   `sg_task_main` for a thread. A panic there is told as any other, then the frames above the bound
+   are unwound, each dropping what it holds (the C compiler's `cleanup`, with `-fexceptions`),
+   and the task ends as panicked; whoever waits for it panics in turn where it waits, without a
+   second message, and a group goes on. A panic that is not under a group, one in a `lock` block,
+   while a static is found or while the runtime holds a lock of its own (`sg_hold_now`, `SG_HELD`),
+   one when every task waits, and one while a panic unwinds end the process as before. The program ends with 1 when a task of a group panicked (`sg_some_panicked`). */
+#if defined(_WIN32)
+/* The exception of a panic: a code of an application's own (bit 29), not one to go on after. */
+#define SG_PANIC_CODE 0xE0534750u
+typedef int sg_jmp;
+#else
+#include <setjmp.h>
+#include <unwind.h>
+typedef jmp_buf sg_jmp;
+#endif
+typedef struct sg_bound {
+    sg_jmp at;
+    void* cfa;
+    struct sg_bound* outer;
+    /* The task whose frames it bounds: a panic of another task, run inside it on this thread, ends
+       the process. */
+    struct sg_task* task;
+} sg_bound;
+static _Thread_local sg_bound* sg_bound_now = NULL;
+static _Thread_local int sg_hold_now = 0;
+/* 0, 1 while a panic that unwinds is told, 2 while it unwinds. */
+static _Thread_local int sg_panic_now = 0;
+static bool sg_some_panicked = false;
+static inline bool sg_isolates(void) {
+    return sg_bound_now && sg_bound_now->task == sg_task_now && __atomic_load_n(&sg_task_now->bounded, __ATOMIC_RELAXED) && !sg_hold_now && !sg_panic_now;
+}
+#define SG_HELD(n) (sg_hold_now += (n))
+#else
+#define SG_HELD(n) ((void)0)
+#endif
 static void sg_panic_start(void) {
+#if SG_UNWIND
+    /* The output is given on and held while the message is written, then let go. */
+    if (sg_isolates()) {
+        sg_panic_now = 1;
+        sg_out_lock();
+        (void)sg_out_drain();
+#if defined(_WIN32)
+        _lock_file(stdout);
+        _lock_file(stderr);
+#else
+        flockfile(stdout);
+        flockfile(stderr);
+#endif
+        fflush(stdout);
+        return;
+    }
+#endif
     sg_out_end();
 #if defined(_WIN32)
     _lock_file(stdout);
@@ -1312,11 +1386,66 @@ static void sg_task_note(void) {
     fprintf(stderr, "  in the task `%s` started here:\n", sg_task_now->name);
     fputs(sg_task_now->at, stderr);
 }
+#if SG_UNWIND
+#if !defined(_WIN32)
+static _Thread_local struct _Unwind_Exception sg_unwind_exc;
+/* Asked at each frame before it is unwound: the frame of the bound itself is not, and the bound
+   goes on from where it began (`sg_bounded_poll`, `sg_bounded_run`). */
+static _Unwind_Reason_Code sg_unwind_stop(int version, _Unwind_Action actions, _Unwind_Exception_Class kind,
+                                          struct _Unwind_Exception* exc, struct _Unwind_Context* frame, void* arg) {
+    (void)version;
+    (void)kind;
+    (void)exc;
+    (void)arg;
+    if ((actions & _UA_END_OF_STACK) || (uintptr_t)_Unwind_GetCFA(frame) > (uintptr_t)sg_bound_now->cfa) _longjmp(sg_bound_now->at, 1);
+    return _URC_NO_REASON;
+}
+#endif
+/* The end of a panic: the process, or, under a group, the task (see `sg_bound`). The output is let
+   go, then the frames are unwound; a system that cannot unwind them ends the process. */
+static _Noreturn void sg_panic_end(void) {
+    if (sg_panic_now == 1) {
+        fflush(stderr);
+#if defined(_WIN32)
+        _unlock_file(stderr);
+        _unlock_file(stdout);
+#else
+        funlockfile(stderr);
+        funlockfile(stdout);
+#endif
+        sg_out_unlock();
+        sg_panic_now = 2;
+        __atomic_store_n(&sg_some_panicked, true, __ATOMIC_RELAXED);
+#if defined(_WIN32)
+        RaiseException(SG_PANIC_CODE, EXCEPTION_NONCONTINUABLE, 0, NULL);
+#else
+        memset(&sg_unwind_exc, 0, sizeof sg_unwind_exc);
+        sg_unwind_exc.exception_class = 0x5347000050414e43ull;
+        (void)_Unwind_ForcedUnwind(&sg_unwind_exc, sg_unwind_stop, NULL);
+#endif
+    }
+#if SG_LIBRARY
+    abort();
+#else
+    exit(1);
+#endif
+}
+/* A drop in an async function: the place is left as after a move, so that a panic later in the
+   frame does not drop it again as it unwinds the frame (`a_unwind_...`). */
+#define SG_DROP_OUT(type, place) do { __typeof__(place) sg_out_value = sg_move_##type(&(place)); sg_drop_##type(&sg_out_value); } while (0)
+/* Whoever waits for a task that panicked panics in turn, where it waits: the message was told. */
+SG_COLD static _Noreturn void sg_repanic(void) {
+    sg_panic_start();
+    sg_panic_end();
+}
+#endif
 #else
 #ifndef SG_PANIC_START
 #define SG_PANIC_START() (sg_out_end(), fflush(stdout))
 #endif
 #define sg_task_note() ((void)0)
+/* With no tasks nothing unwinds (choice 2632). */
+#define SG_HELD(n) ((void)0)
 #endif
 
 SG_COLD static _Noreturn void sg_die(const char* loc) {
@@ -1388,6 +1517,8 @@ __attribute__((unused)) static void sg_me_leave(void) {
     sg_mtx_unlock(&sg_mes_lock);
 }
 SG_COLD static _Noreturn void sg_deadlock(const char* loc) {
+    /* Nothing is left to go on: the process ends, also under a group (choice 2622). */
+    SG_HELD(1);
     SG_PANIC_START();
     fputs("panic: every task waits, and nothing is left that could end a wait\n", stderr);
     const sg_me_t* best = NULL;

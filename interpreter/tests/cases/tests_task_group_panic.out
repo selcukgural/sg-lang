@@ -1,0 +1,12 @@
+the group went on
+FAIL  a group whose task panics
+panic: the work gives up
+  --> tests_task_group_panic.sg:7:9
+ 7 |         panic("the work gives up")
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  in the task `work` started here:
+  --> tests_task_group_panic.sg:14:15
+ 14 |     group.add(work(2))
+    |               ^^^^^^^
+ok    the next test is its own
+1 of 2 test(s) failed

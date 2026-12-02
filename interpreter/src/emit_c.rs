@@ -544,6 +544,28 @@ const ASYNC_IO_RUNTIME: &str = concat!("\n", include_str!("runtime/async_io.c"))
 /// are the program's.
 const TEST_RUNNER: &str = concat!("\n", include_str!("runtime/test_runner.c"));
 
+/// Whether a panic under a `TaskGroup` ends its task alone on the system `sg` runs on: everywhere
+/// but Windows on Arm (choice 2631), in the interpreter as in compiled code.
+pub const PANIC_ISOLATES: bool = !cfg!(all(windows, target_arch = "aarch64"));
+
+/// Whether the program unwinds a panic (see `Emitter::unwinds`): it has a `TaskGroup`, and an
+/// operating system. Not on Windows on Arm, where Clang cannot write the tables of a large
+/// function compiled with `-fasync-exceptions` ("fixup value out of range"), so that a program
+/// does not end a task alone in one build and the process in another (choice 2631): there a
+/// panic ends the process, as `PANIC_ISOLATES` says to the interpreter.
+fn unwinds(prog: &Program, tests: bool) -> bool {
+    let mut found = false;
+    if !prog.freestanding && PANIC_ISOLATES {
+        crate::ffi::each_expr(prog, tests, &mut |expr| found |= expr.ty == Ty::Group);
+    }
+    found
+}
+
+/// Whether the C of a program unwinds a panic, and is compiled so (`cc::compile_flags`).
+pub fn unwinds_in(code: &str) -> bool {
+    code.contains("\n#define SG_UNWIND 1\n")
+}
+
 /// Writes the program as C. A panic message names the file its line is in. `checked`: a
 /// debug build, where `+`, `-`, `*` and unary `-` panic on overflow; without it, a release
 /// build, where they wrap. `tests`: the program that runs the `test` blocks instead of `main`.
@@ -568,6 +590,10 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
         widened: Vec::new(),
         sums: Vec::new(),
         temps: 0,
+        unwinds: unwinds(prog, tests),
+        grouping: None,
+        frame_drops: std::cell::RefCell::new(Vec::new()),
+        cleaned: HashSet::new(),
         layouts: &prog.value_layouts,
         frame: 0,
         scopes: Vec::new(),
@@ -874,6 +900,9 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
         false => String::new(),
     };
     let _ = writeln!(out, "#define SG_THREADS {}", u8::from(threads));
+    if emitter.unwinds {
+        out.push_str("#define SG_UNWIND 1\n");
+    }
     let _ = writeln!(out, "#define SG_SYNC {}", u8::from(sync));
     // A debug build counts the blocks of its values; without an operating system nothing ends
     // to report them.
@@ -2265,8 +2294,9 @@ type Carried = Vec<(String, Ty, Span)>;
 const MOVED_TAG: usize = 255;
 
 /// What `main` does after it has returned and its values are gone: a `shared` value still
-/// alive holds itself up, and is reported (only a debug build keeps the list, see `sg_leaks`).
-const LEAKS: &str = "#if defined(SG_STATICS) && (defined(SG_LEAKS) || SG_COUNT)\n    sg_statics_end();\n#endif\n#ifdef SG_LEAKS\n    if (sg_leaks(\"the program\")) return 1;\n#endif\n#if SG_COUNT\n    if (sg_blocks_left(\"the program\", 0)) return 1;\n#endif\n";
+/// alive holds itself up, and is reported (only a debug build keeps the list, see `sg_leaks`);
+/// and a program in which a task of a `TaskGroup` panicked ends with 1 (choice 2634).
+const LEAKS: &str = "#if defined(SG_STATICS) && (defined(SG_LEAKS) || SG_COUNT)\n    sg_statics_end();\n#endif\n#ifdef SG_LEAKS\n    if (sg_leaks(\"the program\")) return 1;\n#endif\n#if SG_COUNT\n    if (sg_blocks_left(\"the program\", 0)) return 1;\n#endif\n#if SG_UNWIND\n    if (__atomic_load_n(&sg_some_panicked, __ATOMIC_RELAXED)) return 1;\n#endif\n";
 
 /// What computing an expression can do besides giving its value. It decides whether the
 /// order in which two expressions are computed can be seen.
@@ -2465,6 +2495,19 @@ struct Emitter<'a> {
     /// check needs to tell an overflow of the sum (see `sg_sum`), one `static` each.
     sums: Vec<String>,
     temps: usize,
+    /// The program has a `TaskGroup`, so a panic under one ends its task alone (choices 2619,
+    /// 2621 to 2634): the C is compiled with `-fexceptions`, and the variables of a function that
+    /// does not wait drop what they hold by C's `cleanup` attribute, also as a panic unwinds
+    /// them. A program without a group is written as before.
+    unwinds: bool,
+    /// The task given to a group as it is started (`group.add(f(x))`): its place, which its
+    /// `sg_site` says (see `site`).
+    grouping: Option<Span>,
+    /// In an async function of a program that unwinds: each variable of its frame that holds what
+    /// it drops, with its type, which the frame drops as a panic unwinds it (`a_unwind_...`).
+    frame_drops: std::cell::RefCell<Vec<(String, Ty)>>,
+    /// The variables freed by C's `cleanup` attribute, whose drop is not written.
+    cleaned: HashSet<String>,
     /// The size and the alignment of each struct and enum (`Program::value_layouts`).
     layouts: &'a HashMap<String, (u64, u64)>,
     /// The bytes the values of the function being written may take on the stack, at most: its
@@ -3094,9 +3137,14 @@ impl<'a> Emitter<'a> {
             }
         };
         let end = if gives == "void" { "" } else { " return out;" };
+        // A task of the list that panicked: the list is dropped, and the panic goes on here.
+        let panicked = match self.unwinds {
+            true => format!("for (int64_t i = 0; i < v->len; i++) if (__builtin_expect(v->ptr[i]->head.panicked, 0)) {{ sg_drop_{name}(v); *v = ({list}){{ 0 }}; sg_repanic(); }} "),
+            false => String::new(),
+        };
         let _ = writeln!(
             self.glue,
-            "static {gives} sg_all_{name}({list}* v) {{ {back}for (int64_t i = 0; i < v->len; i++) {keep} sg_free_as(v->ptr, __typeof__(*v->ptr)); sg_group_free(v->group); *v = ({list}){{ 0 }};{end} }}"
+            "static {gives} sg_all_{name}({list}* v) {{ {panicked}{back}for (int64_t i = 0; i < v->len; i++) {keep} sg_free_as(v->ptr, __typeof__(*v->ptr)); sg_group_free(v->group); *v = ({list}){{ 0 }};{end} }}"
         );
         let gives_one = if **result == Ty::Void { "void".to_string() } else { self.ctype(result, span)? };
         let ret = if **result == Ty::Void { "" } else { "return " };
@@ -3421,11 +3469,17 @@ impl<'a> Emitter<'a> {
                 };
                 let _ = writeln!(self.late_types, "struct {task} {{ sg_task head;{field} }};");
                 let back = if take.is_empty() { "" } else { " return v;" };
+                // A task that panicked gave nothing: whoever waits for it panics in turn (`SG_TOOK`).
+                let (took, drop_result) = match self.unwinds {
+                    true if drop_result.is_empty() => (" SG_TOOK(&t->head);", drop_result),
+                    true => (" SG_TOOK(&t->head);", format!("if (!t->head.panicked) {{ {drop_result}}} ")),
+                    false => ("", drop_result),
+                };
                 let _ = writeln!(self.glue_protos, "static inline {task}* sg_move_{name}({task}** v);\nstatic void sg_drop_{name}({task}** v);\nstatic inline {gives} sg_wait_{name}({task}* t, const char* loc);");
                 let _ = writeln!(self.glue, "static inline {task}* sg_move_{name}({task}** v) {{ {task}* out = *v; *v = NULL; return out; }}");
                 // Dropped only on a way out with an error: the task is let go first (1691).
                 let _ = writeln!(self.glue, "static void sg_drop_{name}({task}** v) {{ {task}* t = *v; if (!t) return; *v = NULL; sg_task_cut(&t->head); sg_task_join(&t->head, NULL); {drop_result}sg_task_free(t); }}");
-                let _ = writeln!(self.glue, "static inline {gives} sg_wait_{name}({task}* t, const char* loc) {{ sg_task_join(&t->head, loc); {take}sg_task_free(t);{back} }}");
+                let _ = writeln!(self.glue, "static inline {gives} sg_wait_{name}({task}* t, const char* loc) {{ sg_task_join(&t->head, loc);{took} {take}sg_task_free(t);{back} }}");
             }
             // A function value is the address of a function: one pointer. So is a pointer to a
             // function of C, whose types are C's.
@@ -3994,8 +4048,35 @@ impl<'a> Emitter<'a> {
         })
     }
 
+    /// The `cleanup` attribute of a variable of a function that does not wait, in a program that
+    /// unwinds (`unwinds`), so that a panic unwinding through it drops what it holds.
+    fn cleanup(&mut self, cname: &str, ty: &Ty) -> String {
+        if !self.unwinds || self.awaits.is_some() || !self.droppable(ty) {
+            return String::new();
+        }
+        self.cleaned.insert(cname.to_string());
+        format!(" __attribute__((cleanup(sg_drop_{})))", mangle(ty).expect("what is dropped has a C type"))
+    }
+
     fn drop_of(&self, ty: &Ty, place: &str) -> String {
-        format!("sg_drop_{}(&{place});", mangle(ty).expect("what is dropped has a C type"))
+        let name = mangle(ty).expect("what is dropped has a C type");
+        // An async function that unwinds leaves the place as a move does, so that a panic later
+        // in its frame does not drop it again; and the frame drops each such place it has.
+        if self.unwinds && self.awaits.is_some() {
+            self.frame_dropped(place, ty);
+            return format!("SG_DROP_OUT({name}, {place});");
+        }
+        format!("sg_drop_{name}(&{place});")
+    }
+
+    /// A place of the frame of the async function being written that holds what it drops: one
+    /// of its variables, which `a_unwind_...` drops as a panic unwinds the frame.
+    fn frame_dropped(&self, place: &str, ty: &Ty) {
+        let named = place.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') && place.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+        let mut drops = self.frame_drops.borrow_mut();
+        if named && !drops.iter().any(|(cname, _)| cname == place) {
+            drops.push((place.to_string(), ty.clone()));
+        }
     }
 
     /// The C expression that takes the value out of `place` and leaves it empty.
@@ -5585,7 +5666,7 @@ impl<'a> Emitter<'a> {
             true => {
                 let task = Ty::Task(Box::new(self.written(&main.ret)?));
                 self.ctype(&task, main.name_span)?;
-                self.sites.push("{ NULL, NULL }".to_string());
+                self.sites.push(if self.unwinds { "{ NULL, NULL, false }" } else { "{ NULL, NULL }" }.to_string());
                 let site = format!("&sg_site_{}", self.sites.len() - 1);
                 let args = call.strip_prefix("f_main(").expect("a call of `main`").trim_end_matches(')');
                 let args = if args.is_empty() { String::new() } else { format!(", {args}") };
@@ -5633,6 +5714,7 @@ impl<'a> Emitter<'a> {
         let _ = writeln!(bodies, "{head} {{");
         self.ret = Ty::Void;
         self.temps = 0;
+        self.cleaned.clear();
         self.scopes = vec![streams()];
         self.in_test = true;
         let mut body = String::new();
@@ -5692,9 +5774,19 @@ impl<'a> Emitter<'a> {
             scope.push(Local { name: "this".to_string(), cname: "v_this".to_string(), ty, gone: false, drop: None });
         }
         self.frame = 0;
+        // In a program that unwinds, a parameter the function owns is taken into a variable that
+        // drops it by C's `cleanup`, as a panic unwinds the function too.
+        let mut owned = Vec::new();
         for param in &func.params {
             let ty = self.written(&param.ty)?;
-            params.push(format!("{} v_{}", self.ctype(&ty, param.ty.span)?, param.name));
+            let ctype = self.ctype(&ty, param.ty.span)?;
+            match self.unwinds && self.droppable(&ty) {
+                true => {
+                    params.push(format!("{ctype} sg_p_{}", param.name));
+                    owned.push((ctype, param.name.clone(), ty.clone()));
+                }
+                false => params.push(format!("{ctype} v_{}", param.name)),
+            }
             self.on_stack(&ty);
             scope.push(Local { name: param.name.clone(), cname: format!("v_{}", param.name), ty, gone: false, drop: None });
         }
@@ -5727,9 +5819,14 @@ impl<'a> Emitter<'a> {
         let mut text = String::new();
         self.ret = ret;
         self.temps = 0;
+        self.cleaned.clear();
         self.scopes = vec![scope];
         self.in_func = name.clone();
         let mut body = String::new();
+        for (ctype, param, ty) in owned {
+            let attr = self.cleanup(&format!("v_{param}"), &ty);
+            let _ = writeln!(body, "    {ctype} v_{param}{attr} = sg_p_{param};");
+        }
         if self.clean && self.quiet.gives_at_start(&full) {
             body.push_str("    sg_out_give();\n");
         }
@@ -5829,6 +5926,7 @@ impl<'a> Emitter<'a> {
         }
         self.ret = ret.clone();
         self.temps = 0;
+        self.cleaned.clear();
         self.closing = None;
         if scope.iter().any(|local| self.owns_writer(&local.ty, &mut Vec::new())) || self.mentions_writer(&func.body) {
             self.made.extend(["closing".to_string(), "async io".to_string(), "tasks".to_string()]);
@@ -5837,6 +5935,14 @@ impl<'a> Emitter<'a> {
         self.scopes = vec![scope];
         self.awaits = Some(vec![func.name_span]);
         self.exit_blocks.clear();
+        self.frame_drops.borrow_mut().clear();
+        if self.unwinds {
+            for local in &self.scopes[0] {
+                if self.droppable(&local.ty) && params.iter().any(|(_, cname)| *cname == local.cname) {
+                    self.frame_dropped(&local.cname, &local.ty);
+                }
+            }
+        }
         let mut body = String::new();
         let written = self.stmts(&func.body, 1, &mut body);
         if written.is_ok() && !ends_by_leaving(&func.body) {
@@ -5913,16 +6019,31 @@ impl<'a> Emitter<'a> {
         let init = format!("static inline void a_init_{name}({frame}* f{takes})");
         let start = format!("static {task} a_start_{name}(const sg_site* site{takes})");
         let _ = writeln!(protos, "{poll};\n{init};\n{start};");
-        let _ = writeln!(bodies, "{init} {{ f->sg_state = 0;{sets} }}");
+        // A frame that unwinds starts empty: a variable not given its value yet is dropped as one
+        // moved out.
+        let empty = if self.unwinds { " memset(f, 0, sizeof *f);" } else { "" };
+        let _ = writeln!(bodies, "{init} {{{empty} f->sg_state = 0;{sets} }}");
         let result = if ret == Ty::Void { "" } else { " j->base.result = j->frame.sg_ret;" };
+        // Whether the task is given to a group as it starts, only where a panic unwinds (2632).
+        let grouped = if self.unwinds { ", site->grouped" } else { "" };
         let _ = writeln!(bodies, "static bool a_run_{name}(sg_task* t) {{ {job}* j = ({job}*)t; if (!a_poll_{name}(&j->frame)) return false;{result} return true; }}");
         let _ = writeln!(
             bodies,
-            "{start} {{\n    {job}* j = sg_alloc(sizeof *j, _Alignof({job}));\n    if (!j) abort();\n    j->base.head.aligned = _Alignof({job}) > 16;\n    a_init_{name}(&j->frame{gives});\n    sg_job_start(&j->base.head, a_run_{name}, site->name, site->at);\n    return &j->base;\n}}"
+            "{start} {{\n    {job}* j = sg_alloc(sizeof *j, _Alignof({job}));\n    if (!j) abort();\n    j->base.head.aligned = _Alignof({job}) > 16;\n    a_init_{name}(&j->frame{gives});\n    sg_job_start(&j->base.head, a_run_{name}, site->name, site->at{grouped});\n    return &j->base;\n}}"
         );
         bodies.push_str(&defines);
+        let unwound = match self.unwinds {
+            true => Some(self.frame_unwind(&name, &frame, &hoisted.fields, &params)?),
+            false => None,
+        };
+        if let Some(unwind) = &unwound {
+            bodies.push_str(unwind);
+        }
         self.line_mark(func.name_span, bodies);
         let _ = writeln!(bodies, "{poll} {{");
+        if unwound.is_some() {
+            let _ = writeln!(bodies, "    {frame}* sg_unwound __attribute__((cleanup(a_unwind_{name}), unused)) = sg_f;");
+        }
         if hoisted.resumes > 0 {
             bodies.push_str("    switch (sg_f->sg_state) {\n    case 0: break;\n");
             for n in 1..=hoisted.resumes {
@@ -5936,6 +6057,60 @@ impl<'a> Emitter<'a> {
         bodies.push_str(&undefines);
         bodies.push('\n');
         Ok(())
+    }
+
+    /// What the frame of an async function drops as a panic unwinds it (choice 2623): every
+    /// variable of it that holds what it drops, the last first, each left as after a move where
+    /// it was dropped before (`SG_DROP_OUT`), and empty before it was given a value (`a_init_...`).
+    /// The tasks it still holds are let go and handed to the task, which ends once they have
+    /// (`sg_left_put`, choice 2633). Run on every way out of the machine, it does nothing but
+    /// while a panic unwinds.
+    fn frame_unwind(&mut self, name: &str, frame: &str, fields: &[Field], params: &[(String, String)]) -> Res<String> {
+        let drops = std::mem::take(&mut *self.frame_drops.borrow_mut());
+        let mut text = format!("static void a_unwind_{name}({frame}** sg_g) {{
+    if (__builtin_expect(sg_panic_now != 2, 1)) return;
+    {frame}* sg_f = *sg_g;
+    (void)sg_f;
+");
+        for (cname, ty) in drops.iter().rev() {
+            if !fields.iter().any(|field| field.name == *cname) && !params.iter().any(|(_, param)| param == cname) {
+                continue;
+            }
+            let held = mangle(ty).expect("what is dropped has a C type");
+            if matches!(ty, Ty::Task(_) | Ty::Group) || is_task_list(ty) {
+                self.left_glue(ty, &held);
+                let _ = writeln!(text, "    sg_left_put(&{cname}, sg_left_cut_{held}, sg_left_done_{held});");
+            } else {
+                let _ = writeln!(text, "    sg_drop_{held}(&{cname});");
+            }
+        }
+        text.push_str("}
+");
+        Ok(text)
+    }
+
+    /// How a frame that unwinds lets go of a task, a group or a list of tasks it holds, and waits
+    /// for it the async way (`sg_left`): as on a way out with an error (see `drops`).
+    fn left_glue(&mut self, ty: &Ty, held: &str) {
+        if !self.made.insert(format!("left {held}")) {
+            return;
+        }
+        let (cut, done) = match ty {
+            Ty::Task(_) => (
+                format!("sg_{held}* t = *(sg_{held}**)place; if (t) sg_task_cut(&t->head);"),
+                format!("sg_{held}** v = place; if (*v && !sg_ready(&(*v)->head, NULL)) return false; sg_drop_{held}(v); return true;"),
+            ),
+            Ty::Group => (
+                "sg_tgroup* g = *(sg_tgroup**)place; if (g) sg_tgroup_cut(g);".to_string(),
+                format!("sg_tgroup** g = place; if (*g && !sg_tgroup_settled(*g)) return false; sg_drop_{held}(g); return true;"),
+            ),
+            _ => (
+                format!("sg_{held}* v = place; sg_cut_tasks((void* const*)v->ptr, v->len);"),
+                format!("sg_{held}* v = place; if (!sg_group_all(v->group, v->len, NULL)) return false; sg_drop_{held}(v); return true;"),
+            ),
+        };
+        let _ = writeln!(self.glue_protos, "static void sg_left_cut_{held}(void* place);\nstatic bool sg_left_done_{held}(void* place);");
+        let _ = writeln!(self.glue, "static void sg_left_cut_{held}(void* place) {{ {cut} }}\nstatic bool sg_left_done_{held}(void* place) {{ {done} }}");
     }
 
     /// The frames of the async functions, each after the frames it holds, and the tasks they
@@ -6242,6 +6417,7 @@ impl<'a> Emitter<'a> {
                             self.drop_of(&local.ty, list)
                         ));
                     }
+                    None if self.cleaned.contains(&local.cname) => {}
                     None if !local.gone && self.droppable(&local.ty) => {
                         lines.push(self.drop_of(&local.ty, &local.cname));
                         closes |= self.owns_writer(&local.ty, &mut Vec::new());
@@ -6309,6 +6485,9 @@ impl<'a> Emitter<'a> {
         self.on_stack(&ty);
         self.temps += 1;
         let cname = format!("v_{}_{}", local_cname(name), self.temps);
+        if self.unwinds && self.awaits.is_some() && self.droppable(&ty) {
+            self.frame_dropped(&cname, &ty);
+        }
         self.scopes.last_mut().expect("an open scope").push(Local { name: name.to_string(), cname: cname.clone(), ty, gone: false, drop: None });
         cname
     }
@@ -6581,7 +6760,9 @@ impl<'a> Emitter<'a> {
                 if branches(init) {
                     self.temps += 1;
                     let cname = format!("v_{}_{}", local_cname(name), self.temps);
-                    let _ = writeln!(out, "{pad}{ctype} {cname};");
+                    let attr = self.cleanup(&cname, &ty);
+                    let zero = if attr.is_empty() { "" } else { " = {0}" };
+                    let _ = writeln!(out, "{pad}{ctype} {cname}{attr}{zero};");
                     self.branch_stmt(init, &Dest::Place(cname.clone(), ty.clone()), depth, out)?;
                     self.on_stack(&ty);
                     self.scopes.last_mut().expect("an open scope").push(Local { name: name.clone(), cname, ty, gone: false, drop: None });
@@ -6589,8 +6770,9 @@ impl<'a> Emitter<'a> {
                 }
                 let value = self.head_value(init, &ty)?;
                 self.flush_pre(&pad, out);
-                let cname = self.declare(name, ty);
-                let _ = writeln!(out, "{pad}{ctype} {cname} = {value};");
+                let cname = self.declare(name, ty.clone());
+                let attr = self.cleanup(&cname, &ty);
+                let _ = writeln!(out, "{pad}{ctype} {cname}{attr} = {value};");
                 self.flush_post(&pad, out);
             }
             StmtKind::Assign { target, op, value, through } => {
@@ -7759,12 +7941,14 @@ impl<'a> Emitter<'a> {
                 PatternKind::Bind(name) if null_taken => {
                     let (_, inner, inner_ty) = self.nullable_at(&held, &subject.ty).expect("`null` is taken only from a `T?`");
                     let inner_ctype = self.ctype(&inner_ty, subject.span)?;
-                    let cname = self.declare(name, inner_ty);
-                    let _ = writeln!(out, "{body_pad}{inner_ctype} {cname} = {inner};");
+                    let cname = self.declare(name, inner_ty.clone());
+                    let attr = self.cleanup(&cname, &inner_ty);
+                    let _ = writeln!(out, "{body_pad}{inner_ctype} {cname}{attr} = {inner};");
                 }
                 PatternKind::Bind(name) => {
                     let cname = self.declare(name, subject.ty.clone());
-                    let _ = writeln!(out, "{body_pad}{ctype} {cname} = {held};");
+                    let attr = self.cleanup(&cname, &subject.ty);
+                    let _ = writeln!(out, "{body_pad}{ctype} {cname}{attr} = {held};");
                 }
                 _ if has_choice(&arm.pattern) && !arm.pattern.names().is_empty() => {
                     let (names, drops) = self.take_apart_choices(&arm.pattern, &held, &subject.ty, mode, subject.span)?;
@@ -7954,7 +8138,8 @@ impl<'a> Emitter<'a> {
                 (SelectOp::Receive { name, .. }, Some((_, slot, item))) if name != "_" => {
                     let item_c = self.ctype(item, arm.span)?;
                     let cname = self.declare(name, item.clone());
-                    let _ = writeln!(out, "{body_pad}{item_c} {cname} = {slot};");
+                    let attr = self.cleanup(&cname, item);
+                    let _ = writeln!(out, "{body_pad}{item_c} {cname}{attr} = {slot};");
                 }
                 (SelectOp::Receive { .. }, Some((_, slot, item))) => {
                     if self.droppable(item) {
@@ -10103,7 +10288,11 @@ impl<'a> Emitter<'a> {
             }
             false => self.loc(span),
         };
-        self.sites.push(format!("{{ {name}, {loc} }}"));
+        // A task given to a group where it is started is under the group from its first line.
+        match self.unwinds {
+            true => self.sites.push(format!("{{ {name}, {loc}, {} }}", self.grouping == Some(span))),
+            false => self.sites.push(format!("{{ {name}, {loc} }}")),
+        }
         Part {
             ctype: "const sg_site*".to_string(),
             value: format!("(&sg_site_{})", self.sites.len() - 1),
@@ -10933,10 +11122,11 @@ impl<'a> Emitter<'a> {
         let takes = takes.concat();
         let _ = writeln!(self.glue_protos, "static {task}* {starter}(const sg_site* site, {fctype} f{takes});");
         let _ = writeln!(self.glue, "static void sg_go_{name}(sg_task* task) {{ {run}* r = ({run}*)task; {body} }}");
+        let grouped = if self.unwinds { ", site->grouped" } else { "" };
         let _ = writeln!(
             self.glue,
             "static {task}* {starter}(const sg_site* site, {fctype} f{takes}) {{\n    {run}* r = sg_alloc(sizeof *r, _Alignof({run}));\n    if (!r) abort();\n    r->base.head.aligned = _Alignof({run}) > 16;\n    r->f = f;{puts}\n    \
-             sg_task_start(&r->base.head, sg_go_{name}, site->name ? site->name : sg_func_name((void (*)(void))f), site->at);\n    return &r->base;\n}}"
+             sg_task_start(&r->base.head, sg_go_{name}, site->name ? site->name : sg_func_name((void (*)(void))f), site->at{grouped});\n    return &r->base;\n}}"
         );
         Ok(starter)
     }
@@ -12960,7 +13150,10 @@ impl<'a> Emitter<'a> {
                 Callee::Chan(call, told) => self.chan_call(*call, *told, recv, args, expr),
                 Callee::Group(GroupCall::Add, _) => {
                     let group = format!("(*{})", self.list_address(recv)?);
-                    let task = self.value(&args[0])?;
+                    let grouping = self.grouping.replace(args[0].span);
+                    let task = self.value(&args[0]);
+                    self.grouping = grouping;
+                    let task = task?;
                     Ok(format!("sg_tgroup_add({group}, &({task})->head)"))
                 }
                 Callee::Group(GroupCall::Count, _) => Ok(format!("sg_tgroup_count((*{}))", self.list_address(recv)?)),

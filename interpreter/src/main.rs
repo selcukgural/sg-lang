@@ -144,6 +144,8 @@ fn build(path: &str, out: Option<String>, release: bool, made: Made, machine: &M
     let libs = sg::emit_c::link_flags(&code);
     // The C files of the program's own `extern "./x.c"` blocks, which the C takes in.
     let code_files = included_files(&code);
+    // A program with a `TaskGroup` is compiled to unwind a panic (`emit_c::unwinds`).
+    let unwinds = sg::emit_c::unwinds_in(&code);
     if let Err(error) = std::fs::write(&c_file, code) {
         tell!("error: cannot write {}: {error}", c_file.display());
         return ExitCode::FAILURE;
@@ -171,7 +173,7 @@ fn build(path: &str, out: Option<String>, release: bool, made: Made, machine: &M
     // part of the program is built with the same flags, so that is told nowhere (choice 2420).
     cc.arg("-Wno-psabi");
     if made != Made::Freestanding {
-        cc.args(sg::cc::compile_flags(!release));
+        cc.args(sg::cc::compile_flags(!release, unwinds));
     }
     if !release {
         cc.args(sg::cc::debug_flags(&compiler));
@@ -931,7 +933,8 @@ fn main() -> ExitCode {
             }
             ExitCode::FAILURE
         }
-        Err(Stop::TestsFailed) => ExitCode::FAILURE,
+        // A task under a group panicked: told where it did (choice 2634).
+        Err(Stop::TestsFailed | Stop::Panicked) => ExitCode::FAILURE,
         // What was printed is out, or the output was closed meanwhile, which ends the program
         // as it ends compiled code, whose writes go out at `exit`.
         Err(Stop::Exit(code)) => match flushed {

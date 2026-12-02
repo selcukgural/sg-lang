@@ -168,6 +168,16 @@ something cannot be added, since what it gives would be lost: an `async void` fu
 to be done with it, its error among it. A group is lent to a function with `read` (`add` works through it),
 or given to one that waits for it, but it never goes to another task.
 
+A panic in a task of a group ends that task alone, from the moment it is given to the group, and so does one
+in a task that such a task started. The message is written at once, with the line that started the task.
+The task unwinds as a `return` would: what its functions hold is dropped and `dispose` runs, and the tasks it
+started and did not wait for are cut and waited for. Whoever waits for it (`await`, `wait`, `Task.whenAll`)
+panics in turn where it waits, with no second message, so the panic goes up to the task the group holds,
+which the group lets go. The other tasks go on. When `main` then ends, the program ends with 1 (`exit(n)`
+keeps `n`), and in a test the test fails. The program still ends at once on a panic outside a group, in a
+`lock` block, while a static value is being found, on a stack or a memory that ran out, and on a second
+panic as a task unwinds. On Windows on Arm every panic ends the program.
+
 ```sg
 async void work(string name, int ms) {
     var own = CancellationSource()
@@ -231,6 +241,9 @@ clients misbehave or the machine is asked to stop, and none of them costs a serv
   group.whenAll(read grace)` waits for the connections that are open; once `grace` is cancelled it cuts
   those left, and still waits for them to end. Each connection goes out by its own error, so nothing is left
   half written.
+
+A bug that panics in one connection ends that connection's task alone, as above; what it held of the
+locked values it shared was not half changed, since a panic inside a `lock` block ends the server.
 
 A request is read where it lies: `conn.reader()` gives a block that starts at 4 KB and grows only as far as a
 request needs, `buffered()` lends it, the parser takes what is whole, `consume(n)` gives that out, and

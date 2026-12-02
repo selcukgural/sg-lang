@@ -232,13 +232,19 @@ static void sg_change_reserved(sg_guard* g) {
 #if SG_THREADS
 /* `lock`: a value is taken by its mutex. Two or more are taken in the order of their addresses,
    so two tasks that lock the same values never wait for each other in a circle. */
-static inline void sg_take(void* p) { sg_mtx_lock(&sg_mutex_of(p)->m); }
+/* A thread that holds a lock does not end its task alone on a panic (`sg_hold_now`, choice 2622):
+   what is locked may be half changed. */
+static inline void sg_take(void* p) {
+    sg_mtx_lock(&sg_mutex_of(p)->m);
+    SG_HELD(1);
+}
 /* A `lock` block ends. The list is changed only under the mutex, which this thread holds, or by
    an owner that lets go, which only takes from it. */
 static inline void sg_give(void* p) {
 #if SG_WHEN
     if (__builtin_expect(__atomic_load_n(&sg_mutex_of(p)->waiters, __ATOMIC_RELAXED) != 0, 0)) sg_when_ended(p);
 #endif
+    SG_HELD(-1);
     sg_mtx_unlock(&sg_mutex_of(p)->m);
 }
 static inline void sg_take_two(void* a, void* b) {
@@ -315,6 +321,7 @@ static void sg_when_sleep(sg_when_link* links, void** values, int count, bool co
     w.woken = false;
     w.counted = false;
     sg_when_on(links, values, count, &w, counted, what, hint, loc);
+    SG_HELD(-count);
     for (int i = 0; i < count; i++) sg_mtx_unlock(&sg_mutex_of(values[i])->m);
     sg_mtx_lock(&w.m);
     if (!w.woken) {
@@ -331,6 +338,7 @@ static void sg_when_sleep(sg_when_link* links, void** values, int count, bool co
    woken, it takes them again where it stopped (`sg_when_off` after). */
 static void sg_when_wait(sg_when_link* links, void** values, int count, bool counted, const char* what, const char* hint, const char* loc, const char* at) {
     sg_when_on(links, values, count, NULL, counted, what, hint, loc);
+    SG_HELD(-count);
     for (int i = 0; i < count; i++) sg_mtx_unlock(&sg_mutex_of(values[i])->m);
     sg_job_at(links[0].job, at);
 }

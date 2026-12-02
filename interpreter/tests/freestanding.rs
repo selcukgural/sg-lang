@@ -47,7 +47,7 @@ fn has_cc() -> bool {
 fn host_link(program: &Path) -> (Command, PathBuf) {
     let program = PathBuf::from(sg::cc::program_file(&program.to_string_lossy()));
     let mut cc = Command::new(host_cc());
-    cc.args(sg::cc::compile_flags(false)).arg("-o").arg(&program);
+    cc.args(sg::cc::compile_flags(false, false)).arg("-o").arg(&program);
     (cc, program)
 }
 

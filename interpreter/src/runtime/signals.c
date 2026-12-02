@@ -131,6 +131,8 @@ static int64_t sg_sig_listen(int32_t mask) {
     sg_cnd_init(&l->came);
     l->mask = mask;
     sg_mtx_lock(&sg_sig_lock);
+    /* What the system refuses here ends the process, under a group too: the lock is held. */
+    SG_HELD(1);
 #if defined(_WIN32)
     if (!sg_sig_installed) {
         if (!SetConsoleCtrlHandler(sg_sig_console, TRUE)) sg_panicf("", "the system refused to tell the program of Ctrl-C (os error %lu)\n", (unsigned long)GetLastError());
@@ -169,6 +171,7 @@ static int64_t sg_sig_listen(int32_t mask) {
     l->next = sg_sig_first;
     if (sg_sig_first) sg_sig_first->prev = l;
     sg_sig_first = l;
+    SG_HELD(-1);
     sg_mtx_unlock(&sg_sig_lock);
     return (int64_t)(intptr_t)l;
 }

@@ -157,7 +157,7 @@ fn ask(name: &str, dirs: &[PathBuf]) -> bool {
     let source = dir.join("probe.c");
     let linked = std::fs::write(&source, "int main(void) { return 0; }\n").is_ok()
         && std::process::Command::new(compiler)
-            .args(crate::cc::compile_flags(false))
+            .args(crate::cc::compile_flags(false, false))
             .arg("-o")
             .arg(crate::cc::program_file(&dir.join("probe").to_string_lossy()))
             .arg(&source)

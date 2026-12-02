@@ -29,7 +29,10 @@ static void sg_once_run(sg_once* o, void (*find)(const char*), const char* loc) 
     __atomic_store_n(&o->state, 1, __ATOMIC_RELAXED);
     o->by = &sg_once_me;
     sg_mtx_unlock(&sg_once_lock);
+    /* A panic while the value is found ends the process (choice 2622): others would wait for it. */
+    SG_HELD(1);
     find(loc);
+    SG_HELD(-1);
     sg_mtx_lock(&sg_once_lock);
     o->by = NULL;
     __atomic_store_n(&o->state, 2, __ATOMIC_RELEASE);

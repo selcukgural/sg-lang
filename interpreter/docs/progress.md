@@ -817,6 +817,11 @@ its `\r` and its `\n`, refuses a chunk size past what the body may still take be
 `headTimeout` bounds a head: a body sent a byte at a time had only the limit on each read (2617).
 A head whose lines end in `\r\n` and in a line feed alone, mixed, and a line of chunks that does not end in `\r\n` are
 refused with 400; a head of line feeds alone is still taken (2618).
+A panic in a task of a `TaskGroup`, or in a task it started, ends that task alone: it is told at once, the task's
+frames unwind and drop what they hold (`dispose` runs), the tasks it left are cut and waited for, whoever waits
+for it panics in turn, and the program ends with 1 when `main` ends; a test fails. A `lock` block, a static being
+found, a stack or a memory that ran out and a second panic still end the process. Only a program with a group is
+compiled with `-fexceptions`; Windows on Arm ends the process, in the interpreter too (2619, 2621 to 2634).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site

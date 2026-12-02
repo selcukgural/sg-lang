@@ -26,7 +26,7 @@ pub enum Kind {
     Leak,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Diag {
     pub kind: Kind,
     pub msg: String,
