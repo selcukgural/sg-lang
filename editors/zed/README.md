@@ -58,8 +58,7 @@ It is not in Zed's registry yet. It is installed from this folder, as a dev exte
   say it, and from a method it asks for (`equals`, `format`, ...) to those types' methods. Not looked
   at in a window yet.
 
-What it does not give: an icon for `.sg` files (see below), snippets, and debugging set up for
-you (see below).
+What it does not give: an icon for `.sg` files (see below), and snippets.
 
 ## Installing it
 
@@ -115,8 +114,39 @@ None is opened yet.
 
 `sg build` makes a debug build by default, whose lines are those of the `.sg` files, and Zed
 carries CodeLLDB. A breakpoint is set in a `.sg` file as in any other, in the gutter or with
-`editor: toggle breakpoint`. Nothing else is set up by the extension yet; a project says it itself,
-in `.zed/debug.json`:
+`editor: toggle breakpoint`. The run button beside `main` and the one beside a test can then
+debug: its menu offers `debug: sg: run this file` beside `sg: run this file`, and so on, since the
+extension is a locator, which turns the task of the button into a debug scenario. Its build step
+is `sg build`, which writes the program into a folder of the extension's own among Zed's
+(`extensions/work/sg/debug`), never beside the files of the project, and shows what it says in the
+terminal of the debugger; CodeLLDB then starts it with the formatters loaded. A test is built
+alone, `sg build --test --only "name"`, and run with `--only 0`, since the program of the tests
+runs each test in a process of its own, which a debugger does not follow; so the buttons that run
+every test do not debug. The build is made by the `sg` the settings name (`"binary": { "path": ...
+}` above), else by the one on the `PATH`, as the run buttons are.
+
+The formatters show a text, a list or an enum as SG writes them, and stop the program where it
+panics: `sg_lldb.py`, in `interpreter/src/debug` of the repository. They are taken from the
+repository whose `target/release/sg` is the `sg` that builds the program, its links followed;
+another folder is named in Zed's `settings.json`:
+
+```json
+"lsp": { "sg": { "settings": { "debugFormatters": "/path/to/sg-lang/interpreter/src/debug" } } }
+```
+
+An extension of Zed cannot look at the files of the system, so lldb looks when the program starts;
+when the file is not there it says so in the Console, and the values are shown as the C has them.
+What the settings say is read when Zed starts the language server: a run button debugged before
+that is built by the `sg` of the `PATH`.
+
+This was tried in Zed 1.30.2 on macOS, with `sg` named in the settings and not on the `PATH`:
+`debug: sg: run this file` and `debug: sg: run the folder` stop on the line of `main`, the
+Variables show a list as `len=2 cap=4` and a struct as `{x:1, y:2}`, and the program runs to its
+end; `debug: sg: test "sums two" of this file` stops on a line of that test, started with
+`--only 0`, which ends with 0.
+
+A project can still say it itself, in `.zed/debug.json`, which `debugger: start` offers; its `build`
+runs first:
 
 ```json
 [
@@ -132,24 +162,22 @@ in `.zed/debug.json`:
 ]
 ```
 
-The last line loads the formatters that show a text, a list or an enum as SG writes them, and stop
-the program where it panics (`interpreter/src/debug/sg_lldb.py`). `debugger: start` offers the
-configuration; its `build` runs first. Tried in Zed 1.31 on macOS: the program stops on the line, the
-Variables show a list as `len=2 cap=4` with its items and a struct as `{x:1, y:2}`, and it runs to its
-end. What the debugger shows is the C's: a function is named `f_main`, a variable `v_total_1`, and
-the runtime's own variables of a thread (`sg_stack_mark`) stand among those of `main`. The README of
-the extension for VS Code tells more of the debuggers.
+That configuration was tried in Zed 1.31 on macOS: the program stops on the line, the Variables show
+a list as `len=2 cap=4` with its items and a struct as `{x:1, y:2}`, and it runs to its end. What the
+debugger shows is the C's: a function is named `f_main`, a variable `v_total_1`, and the runtime's
+own variables of a thread (`sg_stack_mark`) stand among those of `main`. The README of the extension
+for VS Code tells more of the debuggers.
 
 ## Working on it
 
 | File | What it is |
 |---|---|
-| `extension.toml` | The manifest: the grammar (this repository, `editors/tree-sitter-sg`, at a commit), the language server, the two languages |
-| `languages/sg/config.toml` | The language: its files, comments, brackets, the size of a step |
+| `extension.toml` | The manifest: the grammar (this repository, `editors/tree-sitter-sg`, at a commit), the language server, the two languages, the locator of debugging |
+| `languages/sg/config.toml` | The language: its files, comments, brackets, the size of a step, its debugger |
 | `languages/sg/*.scm` | The queries Zed reads. Copies of `editors/tree-sitter-sg/queries/`, where they are changed, but `runnables.scm`, which only Zed reads |
 | `languages/sg/tasks.json` | What the run buttons of `runnables.scm` run |
 | `languages/sg-format/config.toml` | `sg.format`, a language without a grammar |
-| `src/lib.rs`, `Cargo.toml`, `Cargo.lock` | The crate that tells Zed how to start `sg lsp`, with the versions it is built from |
+| `src/lib.rs`, `Cargo.toml`, `Cargo.lock` | The crate that tells Zed how to start `sg lsp` and turns a run button into a debug scenario, with the versions it is built from; its tests (`cargo test`) turn each task of `tasks.json` into its scenario, and run what lldb is given to find the formatters with `python3` |
 | `LICENSE-APACHE`, `LICENSE-MIT` | Copies of the licences at the root: Zed's registry reads the licence of an extension from its own folder |
 | `check.js` | Holds all of this in step, without Zed |
 
@@ -159,6 +187,7 @@ node check.js            # the copies, the manifest, the queries, the run button
 node check.js --write    # after a query or a licence changed where it is kept
 rustup target add wasm32-wasip2
 cargo build --locked --release --target wasm32-wasip2
+cargo test --locked      # the locator, on this machine
 ```
 
 `node check.js` needs the tree-sitter CLI of `editors/tree-sitter-sg` (`npm ci --ignore-scripts
