@@ -795,6 +795,8 @@ A program and one test are then debugged with no configuration written: a lens "
 whose type of debugging `sg` runs `sg build` and starts the debugger with the formatters found, and the run buttons
 of Zed through a locator; `sg build --test --only "name"` builds one test for a debugger, and nothing of an editor
 goes into `sg` (2578-2584).
+The runtime's C, which a compiled program carries, now lives in files of its own (`src/runtime/`), and the C
+written for every program is the same, byte for byte (2589-2593).
 The mended documents follow; `embed`, `Memory.offsetOf` and `(a..b).reversed()` stay (2436 withdrawn).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night, and the time clang
