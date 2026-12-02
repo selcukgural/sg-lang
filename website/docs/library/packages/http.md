@@ -197,7 +197,7 @@ for 100 ms (2 s and 1 MB at most), and then closes, as nginx does.
 | `int maxHeadBytes` | 8192 | The most bytes of the request line and the headers: 414 past it while the request line goes on, 431 after |
 | `int maxHeaders` | 100 | The most headers |
 | `long maxBodyBytes` | 1048576 | The most bytes of a body |
-| `int headTimeout` | 10000 | Milliseconds a head may take from its first byte; 0 for none |
+| `int headTimeout` | 10000 | Milliseconds a head may take from its first byte, counted once however slowly the rest comes; 0 for none |
 | `int idleTimeout` | 60000 | Milliseconds a connection may wait for the next request, for more of a body, or for its answers to be taken in; 0 for none |
 
 When a time limit of the module runs out, the connection is closed with no answer: the next call gives

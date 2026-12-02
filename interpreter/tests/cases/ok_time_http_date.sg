@@ -38,4 +38,14 @@ void main() {
     show("Sun, 06 Nov 1994 08:49:37 GM")
     show("Mon, 11 Apr 2262 23:47:16 GMT")
     show("Fri, 11 Apr 2262 23:47:17 GMT")
+    // A character of several bytes where a name or a number is read: an error, as any other byte.
+    show("aaé")
+    show("éSun, 06 Nov 1994 08:49:37 GMT")
+    show("Sé, 06 Nov 1994 08:49:37 GMT")
+    show("Sun, 06 Né 1994 08:49:37 GMT")
+    show("Sun Né  6 08:49:37 1994")
+    show("Sun Nov  6 08:49:37 199é")
+    show("Sundaé, 06-Nov-94 08:49:37 GMT")
+    show("Thursdé")
+    show("Wednesdaé€, 01-Jan-69 00:00:00 GMT")
 }

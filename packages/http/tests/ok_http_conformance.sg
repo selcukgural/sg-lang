@@ -151,5 +151,11 @@ async Result<void, IoError> main() {
     try await run(read listener, "a chunk size that is not hex", "POST /body HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n".asBytes())
     try await run(read listener, "a chunk size too large to hold", "POST /body HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\nffffffffffffffffff1\r\nhi\r\n".asBytes())
     try await run(read listener, "a chunk longer than it said", "POST /body HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nabc\r\n0\r\n\r\n".asBytes())
+    // A chunk size that would overflow what is added to it, after a chunk: refused as too large,
+    // read or let go of (2603).
+    try await run(read listener, "the largest chunk size after a chunk", "POST /body HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n1\r\nA\r\n7fffffffffffffff\r\nBBBB".asBytes())
+    try await run(read listener, "the largest chunk size after a chunk, let go of", "POST /skip HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n1\r\nA\r\n7fffffffffffffff\r\nBBBB".asBytes())
+    try await run(read listener, "sixteen f after a chunk", "POST /body HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n1\r\nA\r\nffffffffffffffff\r\nBBBB".asBytes())
+    try await run(read listener, "zeros in front of a chunk size past the limit", "POST /body HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n1\r\nA\r\n000000000000000000000000100000\r\nBBBB".asBytes())
     return Ok()
 }
