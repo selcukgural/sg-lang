@@ -449,7 +449,8 @@ static void sg_root_close(int64_t root) { if (root >= 0) close((int)root); }
    (`FILE_OPEN_REPARSE_POINT`). A symbolic link is read: one that says where it leads from its own
    folder is walked on, one that names a place from a drive or from the root of the system is
    SG_OUTSIDE_ROOT, and so is a junction, which always names such a place. A point that only marks
-   a file kept by a service is opened as the system opens it. */
+   a file kept by a service is opened as the system opens it, and taken only when it is the file the
+   walk found (choice 2643). */
 #include <winternl.h>
 #pragma comment(lib, "ntdll")
 #ifndef FILE_OPEN
@@ -507,6 +508,28 @@ static int sg_root_point(HANDLE h) {
     if (tag.ReparseTag == IO_REPARSE_TAG_MOUNT_POINT || (tag.ReparseTag & 0x20000000)) return 2;
     return 3;
 }
+/* Which file the handle is of: the volume and the number of the file (`FileIdInfo`, of 128 bits),
+   or, of a file system without it, the shorter number `GetFileInformationByHandle` tells. */
+typedef struct { bool known; uint64_t id[3]; } sg_root_id;
+static sg_root_id sg_root_identity(HANDLE h) {
+    sg_root_id out = { false, { 0, 0, 0 } };
+    FILE_ID_INFO info;
+    if (GetFileInformationByHandleEx(h, FileIdInfo, &info, sizeof info)) {
+        out.known = true;
+        out.id[0] = info.VolumeSerialNumber;
+        memcpy(&out.id[1], info.FileId.Identifier, 16);
+        return out;
+    }
+    BY_HANDLE_FILE_INFORMATION by;
+    if (GetFileInformationByHandle(h, &by)) {
+        out.known = true;
+        out.id[0] = by.dwVolumeSerialNumber;
+        out.id[1] = by.nFileIndexHigh;
+        out.id[2] = by.nFileIndexLow;
+    }
+    return out;
+}
+static bool sg_root_same(sg_root_id a, sg_root_id b) { return a.known && b.known && memcmp(a.id, b.id, sizeof a.id) == 0; }
 /* What the symbolic link holds, ended by a zero, when it leads from its own folder. */
 static int sg_root_target(HANDLE h, wchar_t** target) {
     uint8_t* buffer = malloc(MAXIMUM_REPARSE_DATA_BUFFER_SIZE);
@@ -542,9 +565,10 @@ static int sg_root_target(HANDLE h, wchar_t** target) {
 static inline void sg_root_done(HANDLE root, HANDLE dir) { if (dir != root) CloseHandle(dir); }
 static inline bool sg_root_sep(wchar_t c) { return c == L'/' || c == L'\\'; }
 /* As on Linux and macOS: the folder that holds the last part of the path in `*dir`, and the name
-   of that part in `*leaf`. `*marked`: the last part is a point that marks a file, which is opened
-   as the system opens it. */
-static int sg_root_reach(HANDLE root, const wchar_t* path, bool follow, HANDLE* dir, wchar_t** leaf, bool* marked) {
+   of that part in `*leaf`. `*marked`: when the last part is a point that marks a file, which is
+   opened as the system opens it, which file it is (choice 2643); a point whose file cannot be told
+   is opened as itself. */
+static int sg_root_reach(HANDLE root, const wchar_t* path, bool follow, HANDLE* dir, wchar_t** leaf, sg_root_id* marked) {
     size_t len = wcslen(path);
     wchar_t* rest = malloc((len + 1) * sizeof(wchar_t));
     if (!rest) abort();
@@ -557,7 +581,7 @@ static int sg_root_reach(HANDLE root, const wchar_t* path, bool follow, HANDLE* 
     HANDLE cur = root;
     int links = 0, code = 0;
     wchar_t* name = NULL;
-    *marked = false;
+    marked->known = false;
     for (;;) {
         while (sg_root_sep(rest[at])) at++;
         if (!rest[at]) { name = calloc(1, sizeof(wchar_t)); if (!name) abort(); break; }
@@ -612,8 +636,8 @@ static int sg_root_reach(HANDLE root, const wchar_t* path, bool follow, HANDLE* 
             continue;
         }
         if (last) {
+            if (point == 3) *marked = sg_root_identity(h);
             CloseHandle(h);
-            *marked = point == 3;
             break;
         }
         if (depth == above_cap) {
@@ -642,23 +666,26 @@ static int sg_root_reach(HANDLE root, const wchar_t* path, bool follow, HANDLE* 
 }
 /* The path under the root opened as the access, the disposition and the options say. A path that
    is the folder of the walk itself opens it when `folder` is set, and is `IsDirectory` otherwise.
-   With `follow`, a name found changed to a link after the walk is walked again. */
+   With `follow`, a name found changed to a link after the walk is walked again, and so is a point
+   that marks a file found to be another file when it is opened: it was changed to a link between
+   the two (choice 2643). */
 static int sg_root_final(HANDLE root, const wchar_t* path, bool follow, ACCESS_MASK access, ULONG disposition, ULONG options, bool folder, HANDLE* out) {
     for (int tries = 0;; tries++) {
         HANDLE dir = NULL;
         wchar_t* leaf = NULL;
-        bool marked = false;
+        sg_root_id marked;
         int code = sg_root_reach(root, path, follow, &dir, &leaf, &marked);
         if (code) return code;
         size_t n = wcslen(leaf);
         HANDLE h = NULL;
         if (n == 0 && !folder) code = ERROR_DIRECTORY_NOT_SUPPORTED;
-        else code = sg_root_nt(dir, leaf, n, access, disposition, options | (marked ? 0 : FILE_OPEN_REPARSE_POINT), &h);
+        else code = sg_root_nt(dir, leaf, n, access, disposition, options | (marked.known ? 0 : FILE_OPEN_REPARSE_POINT), &h);
         free(leaf);
         sg_root_done(root, dir);
         if (code) return code;
-        int point = marked || !follow ? 0 : sg_root_point(h);
-        if (point == 1 || point == 2) {
+        int point = marked.known || !follow ? 0 : sg_root_point(h);
+        bool changed = marked.known ? !sg_root_same(marked, sg_root_identity(h)) : point == 1 || point == 2;
+        if (changed) {
             CloseHandle(h);
             if (tries < 3) continue;
             return SG_ROOT_LOOP;
@@ -792,7 +819,7 @@ static int sg_root_mkdir(int64_t root, sg_str path) {
     if (!name) return code;
     HANDLE dir = NULL;
     wchar_t* leaf = NULL;
-    bool marked = false;
+    sg_root_id marked;
     code = sg_root_reach((HANDLE)(intptr_t)root, name, false, &dir, &leaf, &marked);
     free(name);
     if (code) return code;
@@ -812,7 +839,7 @@ static int sg_root_remove(int64_t root, sg_str path, bool folder) {
     if (!name) return code;
     HANDLE dir = NULL;
     wchar_t* leaf = NULL;
-    bool marked = false;
+    sg_root_id marked;
     code = sg_root_reach((HANDLE)(intptr_t)root, name, false, &dir, &leaf, &marked);
     free(name);
     if (code) return code;
