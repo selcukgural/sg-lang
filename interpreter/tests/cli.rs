@@ -4379,7 +4379,7 @@ fn fmt_reads_its_input_as_an_editor_gives_it() {
     assert!(err.contains("--> <input>:"), "{err}");
 }
 
-/// `sg.format` (2452, 2452a, 2452b): the nearest above a file, not above a folder with an
+/// `sg.format` (2452, 2452a, 2452b, 2599): the nearest above a file, not above a folder with an
 /// `sg.project`; a line that cannot be taken is a warning with its line and keeps the default,
 /// the other lines are taken; `--init` writes every setting at its default, and
 /// `--settings-used` says where each comes from.
@@ -4431,6 +4431,17 @@ fn fmt_takes_what_sg_format_says() {
     let (code, _, err) = ran(&sg(&odd, &["fmt", "a.sg"]));
     assert_eq!(code, 0);
     assert!(err.contains("sg.format: it is not UTF-8; the defaults are taken"), "{err}");
+    // One larger than 64 KB gives the defaults too, and `--settings-used` shows them, not the
+    // values it holds (2599).
+    let large = dir.join("large");
+    std::fs::create_dir_all(&large).unwrap();
+    write(&large, "sg.format", &format!("indent 8\n// {}\n", "x".repeat(70_000)));
+    write(&large, "a.sg", messy);
+    let (code, out, err) = ran(&sg(&large, &["fmt", "--settings-used", "a.sg"]));
+    assert_eq!(code, 0);
+    assert!(err.contains("sg.format: it has more than the 64 KB an `sg.format` may have; the defaults are taken"), "{err}");
+    assert!(out.lines().all(|line| line.ends_with("default")), "{out}");
+    assert!(out.lines().any(|line| line.starts_with("indent ") && line.contains(" 4 ")), "{out}");
 }
 
 /// `removeUnusedUses` (2464, 2468, 2469): off unless `sg.format` asks; then a `use` that brings

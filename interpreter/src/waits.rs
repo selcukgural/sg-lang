@@ -1041,7 +1041,8 @@ fn inside(body: &Block, waits: &HashMap<String, Why>, taken: &[(String, usize, T
                         .hint("wait before the block or after it; `lock ... when` waits for a condition of the locked value"),
                 ),
                 ExprKind::Method { name, name_span, callee: Callee::Method { owner, .. }, .. }
-                | ExprKind::Call { callee: Callee::Static { owner, name }, name_span, .. } => called(&format!("{owner}.{name}"), *name_span, waits),
+                | ExprKind::Call { callee: Callee::Static { owner, name }, name_span, .. }
+                | ExprKind::Method { callee: Callee::Static { owner, name }, name_span, .. } => called(&format!("{owner}.{name}"), *name_span, waits),
                 ExprKind::Call { name, name_span, callee: Callee::Plain, .. } => called(name, *name_span, waits),
                 ExprKind::Call { args, name_span, callee: Callee::Value | Callee::FieldValue(_), .. }
                 | ExprKind::Method { args, name_span, callee: Callee::FieldValue(_), .. } => value_target(taken, waits, args.len(), &expr.ty).map(|target| {
