@@ -1,0 +1,14 @@
+// A field that holds a `read` borrow, pointed at a text that is gone at the end of the block
+// while the value is used after it.
+struct Word<from source> {
+    read string text
+}
+void main() {
+    var long = "a long text that lives on the heap outer".clone()
+    var w = Word { text = read long }
+    if true {
+        var inner_src = "a long text that lives on the heap inner".clone()
+        w.text = read inner_src
+    }
+    print(w.text)
+}

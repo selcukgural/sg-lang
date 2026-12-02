@@ -1,0 +1,18 @@
+// A `ref` chosen by `match` and given to a call may be any of its arms: each is lent to be
+// changed.
+void wipe(ref List<string> xs) {
+    xs.clear()
+}
+void outer(ref List<string> xs, ref List<string> ys, int c) {
+    var v = read xs[0]
+    wipe(match c {
+        0 => xs
+        _ => ys
+    })
+    print(v)
+}
+void main() {
+    var xs = List<string> { "a long text that lives on the heap one".clone() }
+    var ys = List<string> { "a long text that lives on the heap two".clone() }
+    outer(ref xs, ref ys, 0)
+}

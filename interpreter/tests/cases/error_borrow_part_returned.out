@@ -1,0 +1,9 @@
+error: this returns a borrow of `local`, and `local` is gone when the function returns
+  --> error_borrow_part_returned.sg:15:12
+ 15 |     return c.w
+    |            ^^^
+  it is borrowed here:
+  --> error_borrow_part_returned.sg:14:37
+ 14 |     var c = Box { w = Word { text = read local } }
+    |                                     ^^^^^^^^^^
+  hint: return the value itself instead of a borrow of it

@@ -1,0 +1,22 @@
+// A `Disposable` value swapped with a field that carries a borrow of a text declared after it: at
+// the end of the block that text is gone first, and `dispose` would still look at it.
+struct Guard<from source> : Disposable {
+    read string text
+
+    void dispose(ref this) {
+        print(this.text)
+    }
+}
+
+struct Box<from source> {
+    Guard g
+}
+
+void main() {
+    var s0 = "base long text that lives on the heap".clone()
+    var g = Guard { text = read s0 }
+    var s = "a long text that lives on the heap one".clone()
+    var b = Box { g = Guard { text = read s } }
+    swap(ref g, ref b.g)
+    print("end")
+}

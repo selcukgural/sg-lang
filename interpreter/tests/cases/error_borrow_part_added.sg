@@ -1,0 +1,20 @@
+// A field of a local that carries a borrow of a local cannot be added to a list the caller keeps.
+struct Word<from source> : Copyable {
+    read string text
+}
+
+struct Box<from source> {
+    Word w
+}
+
+void keep(ref List<Word> into) {
+    var local = "local text that is long enough for the heap".clone()
+    var c = Box { w = Word { text = read local } }
+    into.add(c.w)
+}
+
+void main() {
+    var xs = List<Word>()
+    keep(ref xs)
+    print(xs[0].text)
+}

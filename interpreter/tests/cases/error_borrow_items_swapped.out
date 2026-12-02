@@ -1,0 +1,5 @@
+error: `outer` borrows from `inner_src` here, but `inner_src` is gone at the end of its block and `outer` is used after that
+  --> error_borrow_items_swapped.sg:14:33
+ 14 |         inner.add(Word { text = read inner_src })
+    |                                 ^^^^^^^^^^^^^^
+  hint: declare `inner_src` where `outer` is declared, so that it lives as long

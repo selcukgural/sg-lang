@@ -1,0 +1,15 @@
+// A `ref` chosen by `?:` and given to a call may be either place: each is lent to be changed, and
+// a borrow of one cannot be used after the call.
+void wipe(ref List<string> xs) {
+    xs.clear()
+}
+void outer(ref List<string> xs, ref List<string> ys, bool c) {
+    var v = read xs[0]
+    wipe(c ? xs : ys)
+    print(v)
+}
+void main() {
+    var xs = List<string> { "a long text that lives on the heap one".clone() }
+    var ys = List<string> { "a long text that lives on the heap two".clone() }
+    outer(ref xs, ref ys, true)
+}

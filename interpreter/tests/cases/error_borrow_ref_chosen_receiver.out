@@ -1,0 +1,9 @@
+error: `xs` cannot be changed here: `v` borrows from it and is used again later
+  --> error_borrow_ref_chosen_receiver.sg:5:10
+ 5 |     (c ? xs : ys).clear()
+   |          ^^
+  `v` borrowed it here:
+  --> error_borrow_ref_chosen_receiver.sg:4:13
+ 4 |     var v = read xs[0]
+   |             ^^^^^^^^^^
+  hint: finish with `v` before this line: a borrow ends at its last use

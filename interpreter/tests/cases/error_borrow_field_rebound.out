@@ -1,0 +1,5 @@
+error: `w` borrows from `inner_src` here, but `inner_src` is gone at the end of its block and `w` is used after that
+  --> error_borrow_field_rebound.sg:11:18
+ 11 |         w.text = read inner_src
+    |                  ^^^^^^^^^^^^^^
+  hint: declare `inner_src` where `w` is declared, so that it lives as long

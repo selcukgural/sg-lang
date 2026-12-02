@@ -1,0 +1,16 @@
+// The value `replace` gives back out of an item that carries a borrow carries that borrow.
+struct Word<from source> {
+    read string text
+}
+
+void main() {
+    var long = "a long text that lives on the heap outer".clone()
+    var outer = Word { text = read long }
+    if true {
+        var inner_src = "a long text that lives on the heap inner".clone()
+        var inner = List<Word>()
+        inner.add(Word { text = read inner_src })
+        outer = inner[0].replace(Word { text = read long })
+    }
+    print(outer.text)
+}

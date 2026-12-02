@@ -1,0 +1,19 @@
+// A field that carries a borrow, swapped with a variable that outlives its value: what each
+// borrowed goes with it, and the variable would look at a text that is gone.
+struct Word<from source> {
+    read string text
+}
+struct Pair<from source> {
+    Word a
+}
+
+void main() {
+    var long = "a long text that lives on the heap outer".clone()
+    var outer = Word { text = read long }
+    if true {
+        var inner_src = "a long text that lives on the heap inner".clone()
+        var p = Pair { a = Word { text = read inner_src } }
+        swap(ref outer, ref p.a)
+    }
+    print(outer.text)
+}

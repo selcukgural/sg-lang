@@ -6864,6 +6864,10 @@ impl<'a> Checker<'a> {
                 // A part of a value with no name (`wrap(read text).text`) carries what that
                 // value borrowed (choice 1592).
                 false if store_path(expr).is_none() && (expr.ty.is_borrow() || self.holds(&expr.ty)) => self.loans_of(base_of(expr), mutable),
+                // A part that only carries a borrow (`p.a`, a `Word<from source>`) is not behind
+                // one, so lending it is a borrow of its owner; but a copy of it, or the value moved,
+                // swapped or replaced out of it, carries what its owner borrowed (choice 2601).
+                false if self.holds(&expr.ty) => self.held_by(expr, expr.span),
                 false => Vec::new(),
             },
             ExprKind::Load(inner) | ExprKind::Unbox(inner) | ExprKind::AsSlice(inner) | ExprKind::Widen(_, inner) | ExprKind::New(inner) | ExprKind::Try { expr: inner, .. } => {
@@ -7042,7 +7046,15 @@ impl<'a> Checker<'a> {
         // is held by what that place borrows from, which outlives the line or the carrier
         // (choice 1592).
         let own_borrow = store_path(target).and_then(|(name, _)| self.var_named(name)).is_some_and(|var| var.declared.is_borrow());
-        if store_path(target).is_none() || (self.through_borrow(target) && !own_borrow) {
+        // A value that takes the place of a borrow (`w.text = read other`, `swap(ref xs[0], ref
+        // ys[0])` in a `List<read string>`) is held where that borrow was: only a place reached
+        // through a borrow puts it in what that borrow borrows. One more item for a list that a
+        // field borrows (`w.items.add(x)`) goes into that list (choice 2601).
+        let behind = match (&target.kind, adds) {
+            (ExprKind::Field { recv, .. } | ExprKind::Index { recv, .. }, false) => self.through_borrow(recv),
+            _ => self.through_borrow(target),
+        };
+        if store_path(target).is_none() || (behind && !own_borrow) {
             let owners = match store_path(target) {
                 None => self.loans_of(target, true),
                 Some(_) => self.held_by(target, target.span),
@@ -7122,7 +7134,14 @@ impl<'a> Checker<'a> {
         // items`) changes what the field borrowed: it is touched too. So does giving away, as
         // `ref` or by value, a whole value that holds a `ref` (`wipe(ref w)`, `w.clear()` with
         // `ref this`, `consume(w)`): the code it goes to may change through it (choice 1592).
-        let through: Vec<Loan> = match access != Access::Read && (carrier || self.through_borrow(expr)) {
+        // A place that holds a `read` borrow (an item of a `List<read string>`) is changed by
+        // putting another borrow in it, never through it: what it borrowed is not touched
+        // (choice 2601).
+        let replaced = match &expr.kind {
+            ExprKind::Field { recv, .. } | ExprKind::Index { recv, .. } => self.place_ty(expr).is_some_and(|ty| matches!(ty, Ty::Read(_))) && !self.through_borrow(recv),
+            _ => false,
+        };
+        let through: Vec<Loan> = match access != Access::Read && (carrier || (self.through_borrow(expr) && !replaced)) {
             true => self.held_by(expr, expr.span).into_iter().filter(|loan| !loan.held && loan.root != root && (!carrier || loan.mutable)).collect(),
             false => Vec::new(),
         };
@@ -7350,9 +7369,28 @@ impl<'a> Checker<'a> {
     /// it does one written `ref xs`, and it goes with no other borrow of it in the call.
     fn lent_twice(&mut self, recv: Option<(&Expr, bool)>, args: &[Expr], params: &[Ty]) -> Res<()> {
         let given = |at: usize, arg: &Expr| matches!(params.get(at), Some(Ty::Ref(_))) && arg.is_place() && !matches!(arg.kind, ExprKind::Borrow { .. });
+        let chosen = |at: usize, arg: &Expr| matches!(params.get(at), Some(Ty::Ref(_))) && chosen_refs(arg).is_some();
         for (at, arg) in args.iter().enumerate() {
-            if given(at, arg) {
+            if given(at, arg) || chosen(at, arg) {
                 self.not_locked(arg, Access::Write)?;
+            }
+        }
+        // A `ref` chosen by `?:` or `match` lends each place it may be (choice 2601); one place
+        // named in two arms is lent once.
+        let mut arms: Vec<(&Expr, bool, Option<&Expr>)> = Vec::new();
+        for (_, arg) in args.iter().enumerate().filter(|(at, arg)| chosen(*at, arg)) {
+            let mut seen: Vec<(String, String)> = Vec::new();
+            for arm in chosen_refs(arg).unwrap_or_default() {
+                let (place, mutable, borrow) = match &arm.kind {
+                    ExprKind::Borrow { mutable, expr } => (&**expr, *mutable, Some(arm)),
+                    _ => (arm, true, None),
+                };
+                let Some((name, path)) = lent_path(place) else { continue };
+                if seen.iter().any(|(n, p)| *n == name && *p == path) {
+                    continue;
+                }
+                seen.push((name.to_string(), path));
+                arms.push((place, mutable, borrow));
             }
         }
         // Each place with whether it is lent as `ref`, and the borrow written, if one is.
@@ -7372,6 +7410,7 @@ impl<'a> Checker<'a> {
                 },
                 _ => None,
             }))
+            .chain(arms)
             .collect();
         // An argument that looks at a place another one lends as `ref` without being written
         // as a borrow (`Hex.encodeInto(ref s, s.asBytes())`, `grow(ref s, s[1..])`): the call
@@ -7390,6 +7429,7 @@ impl<'a> Checker<'a> {
             let lent_itself = |arg: &Expr| match &arg.kind {
                 ExprKind::Borrow { .. } | ExprKind::Method { callee: Callee::Pointer, .. } => true,
                 ExprKind::RawCast { expr, .. } => matches!(expr.kind, ExprKind::Method { callee: Callee::Pointer, .. }),
+                _ if chosen_refs(arg).is_some() => true,
                 _ => places.iter().any(|(place, _, _)| std::ptr::eq(*place, arg)),
             };
             for arg in args.iter().filter(|arg| !lent_itself(arg)) {
@@ -7624,6 +7664,14 @@ impl<'a> Checker<'a> {
     /// A place is about to be changed, lent as `ref` or moved. Rejects it while a `for` goes
     /// over it, and notes it for the borrows that variables hold.
     fn not_locked(&mut self, expr: &Expr, access: Access) -> Res<()> {
+        // A `ref` chosen by `?:` or `match` (`wipe(c ? xs : ys)`) may be any of its arms
+        // (choice 2601).
+        if let Some(arms) = chosen_refs(expr) {
+            for arm in arms {
+                self.not_locked(arm, access)?;
+            }
+            return Ok(());
+        }
         self.touch(expr, access);
         if self.locks.is_empty() {
             return Ok(());
@@ -7997,6 +8045,10 @@ impl<'a> Checker<'a> {
                 // through a `read` borrow (choice 1592).
                 if matches!(ty, Ty::Ref(_)) && init.is_place() {
                     self.not_through_read(init)?;
+                    self.not_locked(init, Access::Write)?;
+                }
+                // The same of a `ref` chosen by `?:` or `match`: each place it may be (choice 2601).
+                if matches!(ty, Ty::Ref(_)) && chosen_refs(init).is_some() {
                     self.not_locked(init, Access::Write)?;
                 }
                 let holds_result = matches!(ty, Ty::Result(..));
@@ -18585,14 +18637,18 @@ impl<'a> Checker<'a> {
             }
         }
         let ty = self.operand(&mut args[0], None)?;
-        let slot = ty.strip_borrow().clone();
+        // A `read` borrow kept in a field or an item is exchanged as it is (choice 2601): `swap(ref
+        // xs[0], ref ys[0])` of two `List<read string>` exchanges the borrows, and what each
+        // borrowed goes with it. A `ref` one is written through.
+        let slot = swapped(&args[0]).unwrap_or_else(|| ty.strip_borrow().clone());
         if matches!(slot, Ty::Slice(_)) {
             return Err(Diag::error(args[0].span, "`swap` exchanges two values, and a window is a view of items, whose count may differ from the other's")
                 .hint("exchange the items one by one: `for i in 0..a.length() { swap(ref a[i], ref b[i]) }`"));
         }
         let other = self.operand(&mut args[1], None)?;
-        if other.strip_borrow() != &slot {
-            return Err(Diag::error(args[1].span, format!("`swap` exchanges two values of one type, and these are `{slot}` and `{}`", other.strip_borrow()))
+        let other = swapped(&args[1]).unwrap_or_else(|| other.strip_borrow().clone());
+        if other != slot {
+            return Err(Diag::error(args[1].span, format!("`swap` exchanges two values of one type, and these are `{slot}` and `{other}`"))
                 .related(args[0].span, format!("a `{slot}`")));
         }
         self.lent_twice(None, args, &[ty.clone(), ty])?;
@@ -18607,6 +18663,38 @@ impl<'a> Checker<'a> {
             }
         }
         Ok(Ty::Void)
+    }
+}
+
+/// The places a `ref` chosen by `?:` or `match` may be (`c ? xs : ys`, `c ? rx : ref ys`), each
+/// as written in its arm; `None` when the expression is not such a choice (choice 2601).
+fn chosen_refs(expr: &Expr) -> Option<Vec<&Expr>> {
+    fn leaves<'e>(expr: &'e Expr, into: &mut Vec<&'e Expr>) {
+        match &expr.kind {
+            ExprKind::Cond { then, els, .. } => {
+                leaves(then, into);
+                leaves(els, into);
+            }
+            ExprKind::Match { arms, .. } => arms.iter().filter_map(|arm| arm.value.as_ref()).for_each(|value| leaves(value, into)),
+            ExprKind::Borrow { expr: inner, .. } if inner.is_place() => into.push(expr),
+            _ if expr.is_place() => into.push(expr),
+            _ => {}
+        }
+    }
+    if !matches!(expr.kind, ExprKind::Cond { .. } | ExprKind::Match { .. }) || !matches!(expr.ty, Ty::Ref(_)) {
+        return None;
+    }
+    let mut into = Vec::new();
+    leaves(expr, &mut into);
+    Some(into)
+}
+
+/// What `swap` exchanges when it is given a field or an item that holds a `read` borrow: the
+/// borrow itself (choice 2601).
+pub(crate) fn swapped(arg: &Expr) -> Option<Ty> {
+    match &arg.kind {
+        ExprKind::Borrow { expr, .. } if matches!(expr.kind, ExprKind::Field { .. } | ExprKind::Index { .. }) && matches!(expr.ty, Ty::Read(_)) => Some(expr.ty.clone()),
+        _ => None,
     }
 }
 

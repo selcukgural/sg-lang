@@ -1,0 +1,12 @@
+// An item of a `List<read string>` pointed at a text that is gone at the end of the block while
+// the list is used after it.
+void main() {
+    var long = "a long text that lives on the heap outer".clone()
+    var outer = List<read string>()
+    outer.add(read long)
+    if true {
+        var inner_src = "a long text that lives on the heap inner".clone()
+        outer[0] = read inner_src
+    }
+    print(outer[0])
+}

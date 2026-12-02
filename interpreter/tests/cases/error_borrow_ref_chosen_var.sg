@@ -1,0 +1,15 @@
+// A variable that holds a `ref` chosen by `?:` borrows each place it may be, to be changed.
+void wipe(ref List<string> xs) {
+    xs.clear()
+}
+void outer(ref List<string> xs, ref List<string> ys, bool c) {
+    var v = read xs[0]
+    var r = c ? xs : ys
+    wipe(r)
+    print(v)
+}
+void main() {
+    var xs = List<string> { "a long text that lives on the heap one".clone() }
+    var ys = List<string> { "a long text that lives on the heap two".clone() }
+    outer(ref xs, ref ys, true)
+}

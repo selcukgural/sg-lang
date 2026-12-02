@@ -1,0 +1,19 @@
+// A field that carries a borrow, moved out of a value into a variable that outlives it: the
+// variable borrows what the value borrowed, which is gone at the end of the block.
+struct Word<from source> {
+    read string text
+}
+struct Pair<from source> {
+    Word a
+}
+
+void main() {
+    var long = "a long text that lives on the heap outer".clone()
+    var outer = Word { text = read long }
+    if true {
+        var inner_src = "a long text that lives on the heap inner".clone()
+        var p = Pair { a = Word { text = read inner_src } }
+        outer = p.a
+    }
+    print(outer.text)
+}

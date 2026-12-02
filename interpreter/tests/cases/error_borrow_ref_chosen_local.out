@@ -1,0 +1,9 @@
+error: `rx` cannot be changed here: `v` borrows from it and is used again later
+  --> error_borrow_ref_chosen_local.sg:11:31
+ 11 |     wipe(args.length() == 0 ? rx : ref ys)
+    |                               ^^
+  `v` borrowed it here:
+  --> error_borrow_ref_chosen_local.sg:10:13
+ 10 |     var v = read rx[0]
+    |             ^^^^^^^^^^
+  hint: finish with `v` before this line: a borrow ends at its last use

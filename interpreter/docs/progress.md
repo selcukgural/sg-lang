@@ -807,6 +807,9 @@ changed: the C, the errors and the layout of every program in the repository are
 A static function called as `Type.func(...)` in a `lock` block is checked as one called as `Type(...)`, so one that
 takes a lock or waits is refused there; before, a compiled program could wait for ever on its own lock (2598).
 `sg fmt --settings-used` reads an `sg.format` once, with its limit, and shows the defaults for one not taken (2599).
+A copy of a field or an item that carries a borrow carries what its owner borrowed, a field or an item that holds a
+`read` borrow makes its owner borrow what it is pointed at, `swap` of two such items exchanges the borrows, also in
+compiled code, and a `ref` chosen by `?:` or `match` lends each place it may be (2601).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site

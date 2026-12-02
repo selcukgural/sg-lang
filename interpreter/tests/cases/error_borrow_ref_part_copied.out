@@ -1,0 +1,9 @@
+error: `xs[0]` cannot be used here: `w2` holds a `ref` borrow of it and is used again later
+  --> error_borrow_ref_part_copied.sg:15:18
+ 15 |     var e = read xs[0]
+    |                  ^^^^^
+  `w2` borrowed it here:
+  --> error_borrow_ref_part_copied.sg:13:35
+ 13 |     var b = Box { w = W { items = ref xs } }
+    |                                   ^^^^^^
+  hint: finish with `w2` before this line: a borrow ends at its last use

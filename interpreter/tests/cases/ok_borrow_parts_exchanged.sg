@@ -1,0 +1,47 @@
+// Places that carry or hold a borrow, exchanged, chosen and pointed elsewhere as the rules allow:
+// each is checked as what it may be, and the program runs the same interpreted and compiled.
+struct Word<from source> {
+    read string text
+}
+struct Pair<from source> {
+    Word a
+}
+void wipe(ref List<string> xs) {
+    xs.clear()
+}
+void both(ref List<string> xs, ref List<string> ys) {
+    xs.add("x")
+    ys.add("y")
+}
+void outer(ref List<string> xs, ref List<string> ys, int c) {
+    wipe(c == 0 ? xs : ys)
+    var m = match c {
+        0 => xs
+        _ => ys
+    }
+    wipe(m)
+    (c == 1 ? xs : ys).add("after")
+    var r = c == 0 ? xs : xs
+    r.add("r")
+    wipe(c == 0 ? xs : xs)
+    print(xs.length())
+    print(ys.length())
+}
+void main() {
+    var xs = List<string> { "one".clone() }
+    var ys = List<string> { "two".clone() }
+    outer(ref xs, ref ys, 0)
+    var long = "a long text that lives on the heap outer".clone()
+    var other = "another long text that lives on the heap".clone()
+    var p = Pair { a = Word { text = read long } }
+    var q = Pair { a = Word { text = read other } }
+    swap(ref p.a, ref q.a)
+    print(p.a.text)
+    print(q.a.text)
+    p.a.text = read long
+    print(p.a.text)
+    var ws = List<read string>()
+    ws.add(read long)
+    ws[0] = read other
+    print(ws[0])
+}

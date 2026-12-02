@@ -1,0 +1,18 @@
+// A copy of a field that holds a `ref` borrow lends what it borrowed to be changed: nothing else
+// may look at it while the copy is used.
+struct W<from source> {
+    ref List<string> items
+}
+
+struct Box<from source> {
+    W w
+}
+
+void main() {
+    var xs = List<string> { "a long text that lives on the heap one".clone() }
+    var b = Box { w = W { items = ref xs } }
+    var w2 = b.w
+    var e = read xs[0]
+    w2.items.clear()
+    print(e)
+}

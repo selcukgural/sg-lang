@@ -1,0 +1,12 @@
+// A method that changes what it is called on, called on a `ref` chosen by `?:`: each place it may
+// be is changed.
+void outer(ref List<string> xs, ref List<string> ys, bool c) {
+    var v = read xs[0]
+    (c ? xs : ys).clear()
+    print(v)
+}
+void main() {
+    var xs = List<string> { "a long text that lives on the heap one".clone() }
+    var ys = List<string> { "a long text that lives on the heap two".clone() }
+    outer(ref xs, ref ys, true)
+}
