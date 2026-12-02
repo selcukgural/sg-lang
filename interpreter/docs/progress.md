@@ -802,6 +802,8 @@ held by a test: `print("hello")` carries the core alone and is at most 24 KB lar
 The mended documents follow; `embed`, `Memory.offsetOf` and `(a..b).reversed()` stay (2436 withdrawn).
 A function of a thousand lines of `print` is compiled in 1.9 s for release and 1.0 s for debug, from 14.4 s and
 6.4 s: past 256 pieces of `print` it calls them apart, and Clang makes a debug build without GlobalISel (2594-2597).
+The Rust of the compiler, the checker, the interpreter and the tools is 388 lines shorter, with nothing it does
+changed: the C, the errors and the layout of every program in the repository are the same byte for byte (2600).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site
