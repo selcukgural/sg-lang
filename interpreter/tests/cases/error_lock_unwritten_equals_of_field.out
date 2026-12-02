@@ -1,0 +1,10 @@
+error: `!=` calls `Key.equals`, which waits, and a `lock` block does not wait
+  a task that holds a lock never waits, so it always lets the lock go: locks and waits cannot deadlock
+  --> error_lock_unwritten_equals_of_field.sg:25:12
+ 25 |         if a != b {
+    |            ^^^^^^
+  `equals` takes a lock here:
+  --> error_lock_unwritten_equals_of_field.sg:9:9
+ 9 |         lock Count as c {
+   |         ^^^^^^^^^^^^^^^^^
+  hint: do it before the block or after it

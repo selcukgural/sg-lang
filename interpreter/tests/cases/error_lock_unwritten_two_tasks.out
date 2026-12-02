@@ -1,0 +1,10 @@
+error: `==` calls `KeyA.equals`, which waits, and a `lock` block does not wait
+  a task that holds a lock never waits, so it always lets the lock go: locks and waits cannot deadlock
+  --> error_lock_unwritten_two_tasks.sg:33:16
+ 33 |             if x == y {
+    |                ^^^^^^
+  `equals` takes a lock here:
+  --> error_lock_unwritten_two_tasks.sg:10:9
+ 10 |         lock B as b {
+    |         ^^^^^^^^^^^^^
+  hint: do it before the block or after it

@@ -2231,10 +2231,12 @@ fn bodies(prog: &mut Program, decls: &Decls, src: &str, tests: bool) -> Vec<Diag
     // What lies in raw memory is laid out from the types of the fields.
     prog.plain = plain_types(structs);
     if whole {
-        if let Err(diag) = crate::waits::check(prog) {
+        // What `==`, `format` and the end of a value reach inside a struct or an enum.
+        let fields = field_types(structs, enums);
+        if let Err(diag) = crate::waits::check(prog, &fields) {
             found.at(diag);
         }
-        if let Err(diag) = statics_found(prog, src, structs, enums) {
+        if let Err(diag) = statics_found(prog, src, structs, enums, &fields) {
             found.at(diag);
         }
     }
@@ -2349,11 +2351,18 @@ impl Kept {
     }
 }
 
+/// The types each struct and enum holds in its fields, an enum in those of every variant.
+fn field_types(structs: &HashMap<String, StructInfo>, enums: &HashMap<String, EnumInfo>) -> crate::unwritten::Fields {
+    let mut fields: crate::unwritten::Fields = structs.iter().map(|(name, info)| (name.clone(), info.fields.iter().map(|(_, ty)| ty.clone()).collect())).collect();
+    fields.extend(enums.iter().map(|(name, info)| (name.clone(), info.variants.iter().flat_map(|(_, carried)| carried.iter().map(|(_, ty)| ty.clone())).collect())));
+    fields
+}
+
 /// The statics, once every body is checked: the value of one given what the rule of a const
 /// allows, of a type a const can hold (atomic and `locked` too), is found now and lies in the
 /// program from its start; any other is found the first time the static is used, which must
 /// not need the static itself, through the functions it calls and the statics they read.
-fn statics_found(prog: &mut Program, src: &str, structs: &HashMap<String, StructInfo>, enums: &HashMap<String, EnumInfo>) -> Res<()> {
+fn statics_found(prog: &mut Program, src: &str, structs: &HashMap<String, StructInfo>, enums: &HashMap<String, EnumInfo>, fields: &crate::unwritten::Fields) -> Res<()> {
     let shown = |full: &str| full.split('#').next().map(|name| short_name(name).to_string()).unwrap_or_default();
     let given = |decl: &StaticDecl, prog: &Program| -> Expr {
         let func = prog.funcs.iter().find(|func| func.name == decl.init).expect("every static has the function of its value");
@@ -2381,7 +2390,7 @@ fn statics_found(prog: &mut Program, src: &str, structs: &HashMap<String, Struct
     }
     let mut reads: HashMap<&str, Vec<(String, Span)>> = HashMap::new();
     for decl in prog.statics.iter().filter(|decl| decl.value.is_none()) {
-        reads.insert(&decl.name, crate::static_reads::statics_read(&given(decl, prog), &bodies));
+        reads.insert(&decl.name, crate::static_reads::statics_read(&given(decl, prog), &bodies, fields));
     }
     // A static that needs itself, around any number of others.
     fn around<'p>(name: &'p str, reads: &HashMap<&'p str, Vec<(String, Span)>>, path: &mut Vec<&'p str>, done: &mut HashSet<&'p str>) -> Option<Vec<&'p str>> {
@@ -2425,7 +2434,10 @@ fn plain_constant(expr: &Expr) -> bool {
         // `End` is the length of a const indexed from the end (`Primes[^1]`).
         ExprKind::Int(..) | ExprKind::Float(..) | ExprKind::Bool(_) | ExprKind::Char(_) | ExprKind::Const(_) | ExprKind::Constant { .. } | ExprKind::End => true,
         ExprKind::Unary(_, inner) | ExprKind::Cast { expr: inner, .. } | ExprKind::Widen(_, inner) | ExprKind::Load(inner) | ExprKind::Atomic(inner) => plain_constant(inner),
-        ExprKind::Binary(_, left, right) | ExprKind::Index { recv: left, index: right, .. } => plain_constant(left) && plain_constant(right),
+        // `==` and `<` on a struct or an enum may call its own `equals` or `compare`, which runs
+        // when the program does: only numbers, `bool` and `char` are compared here.
+        ExprKind::Binary(_, left, right) => matches!(left.ty.strip_borrow(), Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char) && plain_constant(left) && plain_constant(right),
+        ExprKind::Index { recv: left, index: right, .. } => plain_constant(left) && plain_constant(right),
         ExprKind::Field { recv, .. } => plain_constant(recv),
         ExprKind::Array { args, items, .. } => args.iter().chain(items.iter().flatten()).all(plain_constant),
         ExprKind::StructLit { fields, .. } => fields.iter().all(|field| plain_constant(&field.value)),

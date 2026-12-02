@@ -830,6 +830,12 @@ from its sources; a name in small letters (`digits`) is still a folder's (2604, 
 (or in it) or `x.pdb` is refused before anything is compiled, the header and the DLLs copied beside a program go
 into a new file put in place, and a name that is not plain is shown with `_` in the header's comment and quoted in
 the link command printed (2605).
+A `lock` block, an async function and the value of a static are held to their rules through the calls the language
+makes without one written: `==` calls `equals`, `<` and `sort` `compare`, `print` and a text `format`, and a value
+that ends there `dispose`, of the value and of every value in its fields; a function of the language given a value
+is taken to call any of them. One walk (`src/unwritten.rs`) finds them for the rule of locks and waits and for what
+a static reads (2602). A static that compares structs is found where it is first used, so their own `equals` runs
+with the program and not while it is built, which stopped the compiler when that `equals` read a static (2637).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site

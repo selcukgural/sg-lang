@@ -1,0 +1,21 @@
+// The value written over ends, and its `dispose` takes a lock.
+static locked int Count = 0
+
+struct Guard : Disposable {
+    int n
+
+    void dispose(ref this) {
+        lock Count as c {
+            c += 1
+        }
+    }
+}
+
+void main() {
+    var guard = Guard { n = 1 }
+    lock Count as c {
+        c += 1
+        guard = Guard { n = 2 }
+    }
+    print(guard.n)
+}

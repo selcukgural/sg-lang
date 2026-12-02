@@ -1,0 +1,30 @@
+// A struct without an `equals` of its own is compared field by field: `==` on it calls the
+// `equals` of its field, which takes a lock.
+static locked int Count = 0
+
+struct Key : Equatable {
+    int n
+
+    bool equals(read this, read Key other) {
+        lock Count as c {
+            c += 1
+        }
+        return this.n == other.n
+    }
+}
+
+struct Pair : Equatable {
+    Key key
+    int count
+}
+
+void main() {
+    var a = Pair { key = Key { n = 1 }, count = 2 }
+    var b = Pair { key = Key { n = 1 }, count = 2 }
+    lock Count as c {
+        if a != b {
+            c += 10
+        }
+    }
+    print("done")
+}

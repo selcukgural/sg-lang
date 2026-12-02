@@ -1,0 +1,22 @@
+// A text with a value in it calls the value's `format`, which takes a lock.
+static locked int Count = 0
+
+struct Point : Formattable {
+    int x
+
+    void format(read this, ref Formatter f) {
+        lock Count as c {
+            c += 1
+        }
+        f.write("point")
+    }
+}
+
+void main() {
+    var p = Point { x = 1 }
+    var shown = ""
+    lock Count as c {
+        shown = $"at {p}".toString()
+    }
+    print(shown)
+}

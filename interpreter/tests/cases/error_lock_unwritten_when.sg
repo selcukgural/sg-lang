@@ -1,0 +1,22 @@
+// The condition of `when` is computed under the lock: its `==` calls `equals`, which takes a lock.
+static locked int Count = 0
+
+struct Key : Equatable {
+    int n
+
+    bool equals(read this, read Key other) {
+        lock Count as c {
+            c += 1
+        }
+        return this.n == other.n
+    }
+}
+
+void main() {
+    var a = Key { n = 1 }
+    var b = Key { n = 1 }
+    lock Count as c when a == b {
+        c += 1
+    }
+    print("done")
+}

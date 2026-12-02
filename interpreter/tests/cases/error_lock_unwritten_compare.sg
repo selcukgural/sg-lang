@@ -1,0 +1,23 @@
+// `sort` calls `compare`, which takes a lock.
+static locked int Count = 0
+
+struct Rank : Comparable {
+    int n
+
+    int compare(read this, read Rank other) {
+        lock Count as c {
+            c += 1
+        }
+        return this.n.compare(other.n)
+    }
+}
+
+void main() {
+    var ranks = List<Rank>()
+    ranks.add(Rank { n = 2 })
+    ranks.add(Rank { n = 1 })
+    lock Count as c {
+        ranks.sort()
+    }
+    print(ranks[0].n)
+}

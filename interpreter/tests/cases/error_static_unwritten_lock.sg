@@ -1,0 +1,32 @@
+// The value of a static is found where it is first used, and `==` there calls `equals`, which
+// takes a lock.
+static locked int L = 0
+
+struct Key : Equatable {
+    int n
+
+    bool equals(read this, read Key other) {
+        lock L as l {
+            l += 1
+        }
+        return this.n == other.n
+    }
+}
+
+int find() {
+    var a = Key { n = 1 }
+    var b = Key { n = 1 }
+    if a == b {
+        return 42
+    }
+    return 0
+}
+
+static int S = find()
+
+void main() {
+    lock L as l {
+        l += S
+    }
+    print("done")
+}

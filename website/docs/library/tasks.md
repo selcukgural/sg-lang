@@ -425,7 +425,8 @@ A value that several tasks own and change. What it holds follows the thread rule
 | `lock (read token) v as c when condition { ... } cancelled { ... }` | Gives up once the token is cancelled, if the condition still fails, and runs `cancelled` without the lock |
 
 A `lock` block does not wait: no other `lock`, no `wait`, no send or receive, and no call of a function that
-does one, followed through the calls. So locks cannot deadlock. A `when` is woken each time a `lock` block on
+does one, followed through the calls, those the language makes for you too (`==` calls `equals`, `print`
+calls `format`, a value that ends calls `dispose`). So locks cannot deadlock. A `when` is woken each time a `lock` block on
 the value ends, so nothing is told by hand.
 
 ```sg

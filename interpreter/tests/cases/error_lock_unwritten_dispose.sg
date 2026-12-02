@@ -1,0 +1,20 @@
+// A value that ends in the block calls its `dispose`, which takes a lock.
+static locked int Count = 0
+
+struct Guard : Disposable {
+    int n
+
+    void dispose(ref this) {
+        lock Count as c {
+            c += 1
+        }
+    }
+}
+
+void main() {
+    lock Count as c {
+        c += 1
+        var guard = Guard { n = 1 }
+    }
+    print("done")
+}
