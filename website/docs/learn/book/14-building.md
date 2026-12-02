@@ -1,6 +1,6 @@
 ---
 title: Building programs
-description: Debug and release builds, the C that SG writes, libraries, the three systems, machines without an operating system, laying out the files, and the editor.
+description: Debug and release builds, the C that SG writes, what a program carries, libraries, the three systems, machines without an operating system, laying out the files, and the editor.
 sidebar_position: 14
 ---
 
@@ -127,6 +127,37 @@ Tests are compiled too: `sg test main.sg --compiled` builds and runs them, each 
 
 A debug build carries what the debugger of its system reads, on the lines of the `.sg` files: that is
 [Debugging a program](./15-debugging.md).
+
+## What a program carries
+
+A compiled program carries a small runtime, written in C and compiled into it: only the parts the program uses.
+It is the C that `sg emit-c` shows after the `#include`s and before the program's own code, the same in every
+program that carries it. There is no collector in it and no interpreter, and nothing of SG is installed beside
+the program: a program is one file, which needs the C library of its system and what its `extern` blocks name.
+
+Every program has the core: texts, the checks and the message of a panic, the buffer of the output, and the
+start of `main` on a stack of 1 GB, with what is said when it overflows. The rest comes with what the program
+uses. Tasks bring the pool of threads and its clock, a channel its queue, the network its sockets and, the async
+way, a loop of epoll, kqueue or an I/O completion port; files, other programs, signals and the watching of a
+folder each bring their own part. A release build then leaves out every function of them that nothing calls.
+The parts, one file of C each, are listed in
+[`interpreter/src/runtime/`](https://github.com/sg-language/sg-lang/blob/main/interpreter/src/runtime/README.md).
+
+What that comes to, built with `sg build --release` and stripped with `strip`:
+
+| Program | macOS | Linux |
+|---|---|---|
+| `puts("hello")` in C, `cc -O2` | 33.4 KB | 67.6 KB |
+| `print("hello")` | 51.8 KB | 67.9 KB |
+| `print` of the sum of two `Task.run` | 53.0 KB | 68.2 KB |
+| the first program of [Files and folders](../../library/files.md) | 69.0 KB | 68.0 KB |
+| the first program of [The network](../../library/network.md) | 69.8 KB | 68.1 KB |
+| the first program of [Programs and the system](../../library/process.md) | 87.8 KB | 68.4 KB |
+
+macOS 27 on an Apple M3 Max with Apple's clang 21; Linux on arm64 with GCC 14. A program is laid out in pages:
+of 16 KB on macOS, where SG's `print("hello")` is 18 KB larger than C's, 1.6 KB of code and one page of the
+runtime's data (the buffer of the output, 64 KB, takes room in memory once written, not in the file); of 64 KB on
+Linux on arm64, where every small program, C's too, is about 68 KB.
 
 ## Libraries of C: `-L`
 

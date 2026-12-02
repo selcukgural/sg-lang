@@ -54,3 +54,6 @@ carries it, byte for byte, comments too. So a note about a whole file goes into 
 
 Changing a file changes what every program that carries it is built from: the tests of the
 interpreter (`cargo test`) build and run programs of each kind on every system.
+`a_small_program_carries_a_small_runtime` in `tests/cli.rs` holds the smallest program to `core.c`
+alone, and to at most 24 KB more than the same program in C; what programs carry is told in the
+book, [What a program carries](../../../website/docs/learn/book/14-building.md#what-a-program-carries).

@@ -17,8 +17,8 @@
 </p>
 
 SG is a small systems language that makes fast software safe by construction: memory safe with no
-collector, compiled through C. It is before its preview; nothing is
-released yet and everything can still change.
+collector, compiled through C into one file that carries only the parts of its small runtime it uses.
+It is before its preview; nothing is released yet and everything can still change.
 
 ```sg
 int largest(read int[] values) {

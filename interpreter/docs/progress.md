@@ -797,6 +797,8 @@ of Zed through a locator; `sg build --test --only "name"` builds one test for a 
 goes into `sg` (2578-2584).
 The runtime's C, which a compiled program carries, now lives in files of its own (`src/runtime/`), and the C
 written for every program is the same, byte for byte (2589-2593).
+What a program carries of it is named in one sentence, told in the book with the sizes of small programs, and
+held by a test: `print("hello")` carries the core alone and is at most 24 KB larger than the same in C (2585-2588).
 The mended documents follow; `embed`, `Memory.offsetOf` and `(a..b).reversed()` stay (2436 withdrawn).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night, and the time clang
