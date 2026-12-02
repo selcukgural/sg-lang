@@ -146,11 +146,16 @@ static int64_t sg_sig_listen(int32_t mask) {
 #else
     if (sg_sig_read_end < 0) {
         int ends[2];
+        /* Not handed to the programs this one starts: on Linux marked so as it is made. */
+#if defined(__linux__)
+        if (pipe2(ends, O_CLOEXEC | O_NONBLOCK) != 0) sg_panicf("", "the system refused a pipe for the signals: %s (os error %d)\n", strerror(errno), errno);
+#else
         if (pipe(ends) != 0) sg_panicf("", "the system refused a pipe for the signals: %s (os error %d)\n", strerror(errno), errno);
         fcntl(ends[0], F_SETFD, FD_CLOEXEC);
         fcntl(ends[1], F_SETFD, FD_CLOEXEC);
         fcntl(ends[0], F_SETFL, O_NONBLOCK);
         fcntl(ends[1], F_SETFL, O_NONBLOCK);
+#endif
         sg_sig_read_end = ends[0];
         __atomic_store_n(&sg_sig_write_end, ends[1], __ATOMIC_RELEASE);
         sg_thread thread;

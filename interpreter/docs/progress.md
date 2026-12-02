@@ -851,6 +851,11 @@ empty lines and comments is looked through once; the statics a const could have 
 arms of a `match` on numbers are looked up in the ranges the arms above take; where the lines of a file start is
 found once. At most 1,000 mistakes are told by `sg`, and in the language server 1,000 in a file and 10,000 in a
 check, then how many more; the server finds the parts that fold and the layout on a thread of their own.
+In the runtime's C of compiled programs (2610): `makeUnique` asks whether its value has one owner and nothing looking
+at it in one step, so a task that becomes an owner from a `weak` look meanwhile is counted; a call of the system is
+given at most 0x7ffff000 bytes and the rest after, where macOS refused a buffer of 2 GiB; a width counts the
+characters of a text longer than 2 GiB in 64 bits; a receive of a datagram into a buffer with no room is
+`MessageTooLong` on macOS too; and a program started with `fork` beside tasks that open sockets gets only its streams.
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site

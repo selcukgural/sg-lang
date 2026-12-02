@@ -914,13 +914,13 @@ static int sg_proc_pump(int in, sg_str text, int out, sg_string* kept) {
         for (int i = 0; i < n; i++) {
             if (!waits[i].revents) continue;
             if (waits[i].fd == in) {
-                ssize_t put = write(in, text.ptr + sent, (size_t)(text.len - sent));
+                ssize_t put = write(in, text.ptr + sent, sg_call_most(text.len - sent));
                 if (put < 0 && (errno == EINTR || errno == EAGAIN)) continue;
                 if (put > 0) sent += put;
                 if (put < 0 || sent == text.len) { close(in); in = -1; }
             } else {
                 sg_room(kept, 65536);
-                ssize_t got = read(out, kept->ptr + kept->len, (size_t)(kept->cap - kept->len));
+                ssize_t got = read(out, kept->ptr + kept->len, sg_call_most(kept->cap - kept->len));
                 if (got < 0 && errno == EINTR) continue;
                 if (got < 0) { code = sg_os_error(); close(out); out = -1; }
                 else if (got == 0) { close(out); out = -1; }
@@ -1000,9 +1000,11 @@ static int sg_proc_open(int64_t way, bool input, sg_string path, int* fd) {
 }
 /* The descriptors this program has open from 3 up, for a child made by `fork` to mark
    close-on-exec before it runs the program, which may not read a folder there: on Linux from
-   /proc/self/fd (the child first tries `close_range`, which needs no list), on macOS from the
-   system. NULL with `*count` -1 when none could be read: the child then marks every number up to
-   the limit of open files. */
+   /proc/self/fd (the child first tries `close_range`, which needs no list). NULL with `*count`
+   -1 when none could be read: the child then marks every number up to the limit of open files.
+   On macOS the child asks the system itself (`sg_proc_child`), and this only gives it the room
+   for the answer, `*room_bytes` long: a list made here would not hold what another thread opens
+   between the list and the `fork`, a socket still without its close-on-exec mark among them. */
 /* Whether `close_range` marks descriptors close-on-exec here (Linux 5.11 and later, and not
    refused by a filter of system calls), asked once on a range no descriptor is in: the child of
    `sg_proc_fork` then needs no list of the open ones, which reading `/proc/self/fd` before each
@@ -1020,25 +1022,19 @@ static bool sg_proc_close_range_works(void) {
     return false;
 #endif
 }
-static int* sg_proc_open_fds(int64_t* count) {
+static void* sg_proc_open_fds(int64_t* count, int* room_bytes) {
     *count = -1;
+    *room_bytes = 0;
 #if defined(__APPLE__)
     int bytes = proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, NULL, 0);
     if (bytes <= 0) return NULL;
-    /* Room for some opened meanwhile. */
-    bytes += 64 * (int)sizeof(struct proc_fdinfo);
-    struct proc_fdinfo* info = malloc((size_t)bytes);
-    if (!info) abort();
-    bytes = proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, info, bytes);
-    if (bytes <= 0) { free(info); return NULL; }
-    int64_t n = bytes / (int)sizeof(struct proc_fdinfo);
-    int* fds = malloc(sizeof(int) * (size_t)(n + 1));
-    if (!fds) abort();
-    int64_t m = 0;
-    for (int64_t i = 0; i < n; i++) if (info[i].proc_fd > 2) fds[m++] = info[i].proc_fd;
-    free(info);
-    *count = m;
-    return fds;
+    /* Room for some opened meanwhile, and for one more than the child finds, so that it sees
+       its list was whole. */
+    bytes += 65 * (int)sizeof(struct proc_fdinfo);
+    void* room = malloc((size_t)bytes);
+    if (!room) abort();
+    *room_bytes = bytes;
+    return room;
 #else
     DIR* d = opendir("/proc/self/fd");
     if (!d) return NULL;
@@ -1168,10 +1164,12 @@ static int sg_term_restore(const int64_t* saved, int64_t room) {
    terminal `tty` while `SIGTTOU` is held, gives the three signals of a terminal back their
    default so that Ctrl-Z pauses it, moves its streams into place, goes to its folder, marks the
    other descriptors close-on-exec and runs the program. What fails is written into `report`
-   (close-on-exec, so the parent reads nothing once the program runs). */
+   (close-on-exec, so the parent reads nothing once the program runs). `listed` is what
+   `sg_proc_open_fds` gave: the descriptors on Linux (`fd_count` of them), on macOS the room
+   (`room_bytes`) for the list the child asks for here, where no other thread opens one. */
 static void sg_proc_child(const char* program, char** argv, char** envp, const char* dir, const int onto[3],
-                          bool error_to_output, const int64_t* ways, int tty, int own_tty, int report, const int* fds,
-                          int64_t fd_count, int most) {
+                          bool error_to_output, const int64_t* ways, int tty, int own_tty, int report, void* listed,
+                          int64_t fd_count, int room_bytes, int most) {
     int failed = 0;
     if (ways[6]) {
         if (setsid() < 0) failed = errno;
@@ -1208,10 +1206,25 @@ static void sg_proc_child(const char* program, char** argv, char** envp, const c
     if (!failed) {
 #if defined(__linux__)
         bool marked = syscall(436 /* close_range */, 3u, ~0u, 4u /* CLOSE_RANGE_CLOEXEC */) == 0;
+        (void)room_bytes;
+#elif defined(__APPLE__)
+        /* One call of the system into room made before the `fork`. A list that fills the room
+           may have been cut short: every number is marked then. */
+        bool marked = false;
+        int bytes = listed ? proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, listed, room_bytes) : 0;
+        if (bytes > 0 && bytes < room_bytes) {
+            const struct proc_fdinfo* seen = listed;
+            for (int i = 0; i < bytes / (int)sizeof(struct proc_fdinfo); i++) {
+                if (seen[i].proc_fd > 2 && seen[i].proc_fd != report) fcntl(seen[i].proc_fd, F_SETFD, FD_CLOEXEC);
+            }
+            marked = true;
+        }
 #else
         bool marked = false;
+        (void)room_bytes;
 #endif
         if (!marked && fd_count >= 0) {
+            const int* fds = listed;
             for (int64_t i = 0; i < fd_count; i++) if (fds[i] != report) fcntl(fds[i], F_SETFD, FD_CLOEXEC);
         } else if (!marked) {
             for (int fd = 3; fd < most; fd++) if (fd != report) fcntl(fd, F_SETFD, FD_CLOEXEC);
@@ -1245,7 +1258,8 @@ static int sg_proc_fork(const char* program, char** argv, char** envp, const cha
     /* No list (-1) where `close_range` works: should it fail in the child all the same, every
        number up to the limit is marked. */
     int64_t fd_count = -1;
-    int* fds = sg_proc_close_range_works() ? NULL : sg_proc_open_fds(&fd_count);
+    int room_bytes = 0;
+    void* fds = sg_proc_close_range_works() ? NULL : sg_proc_open_fds(&fd_count, &room_bytes);
     long most = sysconf(_SC_OPEN_MAX);
     if (most < 0 || most > 1048576) most = 1048576;
     sigset_t all, before;
@@ -1254,7 +1268,7 @@ static int sg_proc_fork(const char* program, char** argv, char** envp, const cha
     sg_out_flush();
     fflush(stderr);
     pid_t pid = fork();
-    if (pid == 0) sg_proc_child(program, argv, envp, dir, onto, error_to_output, ways, tty, own_tty, report[1], fds, fd_count, (int)most);
+    if (pid == 0) sg_proc_child(program, argv, envp, dir, onto, error_to_output, ways, tty, own_tty, report[1], fds, fd_count, room_bytes, (int)most);
     int forked = errno;
     pthread_sigmask(SIG_SETMASK, &before, NULL);
     close(report[1]);

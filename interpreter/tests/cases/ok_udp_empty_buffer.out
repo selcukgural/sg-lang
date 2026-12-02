@@ -1,0 +1,9 @@
+peek into no room: message too long
+peek into no room: message too long
+receive into no room: message too long
+then: 4 next
+a datagram of no bytes, peeked: 0 true
+a datagram of no bytes: 0
+connected, peek into no room: message too long
+connected, receive into no room: message too long
+then: 4 last

@@ -1,0 +1,50 @@
+// A receive into a buffer with no room at all: a datagram that has bytes is `MessageTooLong`, as
+// with any buffer it does not fit, and the receive takes it out of the socket (a peek leaves it),
+// so the next receive gets the next datagram. It never says "0 bytes" of a datagram that is still
+// there, which a loop of receives would be given again and again. A datagram of no bytes fits.
+// (`ok_udp_empty_buffer_async` for the async calls.)
+Result<void, IoError> main() {
+    var here = try UdpSocket.bind("127.0.0.1:0")
+    var there = try UdpSocket.bind("127.0.0.1:0")
+    var me = here.localAddress()
+    var none = List<byte>()
+    var room = byte[16]
+    try there.sendTo("first".asBytes(), me)
+    for _ in 0..2 {
+        match here.peekFrom(ref none) {
+            Ok(got) => print($"peek into no room: {got.count} bytes")
+            Error(cause) => print($"peek into no room: {cause}")
+        }
+    }
+    match here.receiveFrom(ref none) {
+        Ok(got) => print($"receive into no room: {got.count} bytes")
+        Error(cause) => print($"receive into no room: {cause}")
+    }
+    try there.sendTo("next".asBytes(), me)
+    var got = try here.receiveFrom(ref room)
+    print($"then: {got.count} {string.fromUtf8(room[..got.count]) ?? "not text"}")
+
+    // No bytes into no room.
+    try there.sendTo(read none, me)
+    var empty = try here.peekFrom(ref none)
+    print($"a datagram of no bytes, peeked: {empty.count} {empty.from == there.localAddress()}")
+    empty = try here.receiveFrom(ref none)
+    print($"a datagram of no bytes: {empty.count}")
+
+    // The same on a connected socket.
+    try here.connect(there.localAddress())
+    try there.connect(me)
+    try there.send("joined".asBytes())
+    match here.peek(ref none) {
+        Ok(n) => print($"connected, peek into no room: {n} bytes")
+        Error(cause) => print($"connected, peek into no room: {cause}")
+    }
+    match here.receive(ref none) {
+        Ok(n) => print($"connected, receive into no room: {n} bytes")
+        Error(cause) => print($"connected, receive into no room: {cause}")
+    }
+    try there.send("last".asBytes())
+    var n = try here.receive(ref room)
+    print($"then: {n} {string.fromUtf8(room[..n]) ?? "not text"}")
+    return Ok()
+}

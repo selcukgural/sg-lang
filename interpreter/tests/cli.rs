@@ -341,6 +341,25 @@ fn a_job_in_front_at_a_terminal() {
     }
 }
 
+/// A program started with `fork` (on macOS one at a terminal made for it) while other tasks open
+/// sockets gets only its three streams (C4, the descriptors of the `fork` path): the child asks
+/// what is open itself, where a list made before the `fork` missed a socket opened after it and
+/// not yet marked. 400 programs beside four tasks that open and close sockets; with the list
+/// made before, two or three of 200 programs got a socket. Compiled only.
+#[cfg(unix)]
+#[test]
+fn a_program_started_beside_tasks_gets_only_its_streams() {
+    if !has_compiler() {
+        return;
+    }
+    let dir = work("a_program_started_beside_tasks_gets_only_its_streams");
+    write(&dir, "descriptors_tasks.sg", include_str!("terminal/descriptors_tasks.sg"));
+    assert_eq!(ran(&sg(&dir, &["build", "--release", "descriptors_tasks.sg"])), (0, String::new(), String::new()));
+    let (code, out, err) = ran(&Command::new(program(&dir, "descriptors_tasks")).current_dir(&dir).stdin(Stdio::null()).finished());
+    let expected = "every program was asked: true\ndescriptors they got beside their streams: 0\nsockets were made meanwhile: true\n";
+    assert_eq!((code, out.as_str(), err.as_str()), (0, expected, ""));
+}
+
 /// A terminal made raw and left so, by a panic, by `exit` or by `SIGTERM` with no listener, is put
 /// back as it was before the first `rawMode`, interpreted and compiled (2050): `stty -a` after
 /// each, at the same terminal (`script`), shows lines and echo on again.
@@ -4842,4 +4861,28 @@ fn many_statics_arms_and_mistakes_cost_each_the_same() {
     assert_eq!(err.lines().filter(|line| line.starts_with("error: ")).count(), 1000);
     assert!(err.ends_with("\n\n199000 more errors are not shown\n"), "{}", &err[err.len() - 200..]);
     assert!(started.elapsed() < limit, "200,000 mistakes: {:?}", started.elapsed());
+}
+
+/// What one call of the system is asked to read or to write has a limit, and a compiled program
+/// gives a buffer of 2 GiB and 16 bytes in parts (C4-F1: on macOS every such call was refused
+/// with "system error 22"): a file written whole, through a writer and as pieces, a read and a
+/// receive into that much room, a send and a `sendPieces` the other side reads to the last byte.
+/// A datagram that long is `MessageTooLong`; and a value that long shown with a width (C4-F3)
+/// gets no space, where its length taken as 32 bits made it look short. The interpreter is not
+/// asked: a list of that many bytes is far more memory there.
+#[test]
+fn a_buffer_of_two_gib_is_moved_in_parts() {
+    if !has_compiler() || !cfg!(unix) || cfg!(target_pointer_width = "32") {
+        return;
+    }
+    let dir = work("a_buffer_of_two_gib_is_moved_in_parts");
+    write(&dir, "two_gib.sg", include_str!("large/two_gib.sg"));
+    write(&dir, "some.txt", "some text\n");
+    assert_eq!(ran(&sg(&dir, &["build", "--release", "two_gib.sg"])), (0, String::new(), String::new()));
+    let words = ["file", "writer", "pieces", "read", "some", "receive", "reader", "send", "sendPieces", "datagram", "pad"];
+    let (code, out, err) = ran(&Command::new(program(&dir, "two_gib")).args(words).current_dir(&dir).stdin(Stdio::null()).finished());
+    let expected = "file: wrote\nwriter: wrote\npieces: wrote\nread: 10 115 10 0\nsome: 10\nreceive: 2 104 105 0\nreader: 2\n\
+                    send: the other side got 0 more than was sent\nsendPieces: the other side got 0 more than was sent\n\
+                    datagram: message too long\npad: 0 spaces in front, starts with a space: false\npad: 0 spaces after, ends with a space: false\n";
+    assert_eq!((code, out.as_str(), err.as_str()), (0, expected, ""));
 }
