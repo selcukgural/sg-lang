@@ -388,7 +388,7 @@ error: there is no variable named `count`
 
 The first error of each function, method and `test` block is told, with an empty line between two, in the order
 of the files (the program's own by name, then those of each module) and of the lines in them; the exit code is 1,
-as for one. What a function means depends on what is declared and not on another function's body, so none of the
+as for one. Past the first 1,000, a last line says how many more there are. What a function means depends on what is declared and not on another function's body, so none of the
 three is there because of another. What follows an error in the same function waits until that one is put right.
 An error in what is declared is told alone; an error in the syntax is told once for each declaration and method,
 and while there is one nothing else is; and a rule that reads the whole program (a `lock` block that waits, a

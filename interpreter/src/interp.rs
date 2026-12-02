@@ -3541,8 +3541,16 @@ pub fn find_value(prog: &Program, src: &str, given: &BTreeMap<String, (Ty, Const
     Ok(found.into_values().next().expect("the one value asked for"))
 }
 
+/// Finds the value of each of `decls`, as `find_value` does one, the interpreter made ready for
+/// them once: the values of many statics, by their names.
+pub fn find_values(prog: &Program, src: &str, given: &BTreeMap<String, (Ty, ConstVal)>, decls: &[&ConstDecl]) -> Result<BTreeMap<String, ConstVal>, Diag> {
+    run_consts(prog, src, given, decls)
+}
+
 fn run_consts(prog: &Program, src: &str, given: &BTreeMap<String, (Ty, ConstVal)>, decls: &[&ConstDecl]) -> Result<BTreeMap<String, ConstVal>, Diag> {
-    let sources = crate::source::Sources::single(src, "");
+    // Finding a const tells nothing itself (a panic is a mistake given back), so the sources
+    // are none: not a copy of the program, lexed again for each static (C7-F3).
+    let sources = crate::source::Sources::single("", "");
     let mut sink = std::io::sink();
     let mut err = std::io::sink();
     let world = World { args: Vec::new(), input: Box::new(std::io::empty()), input_is_terminal: false, input_waits: false, err_colour: false, output_is_terminal: false, err_is_terminal: false, err: &mut err };

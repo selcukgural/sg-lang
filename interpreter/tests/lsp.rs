@@ -2415,3 +2415,34 @@ fn goes_to_the_types_that_say_an_interface_and_their_methods() {
     }
     assert_eq!(client.finish(), 0);
 }
+
+/// A module of a program with a mistake on each of its lines, which no one opened, shows the
+/// first thousand and how many more, soon; the parts of a long text that fold are answered at
+/// once, also while a check runs (C2-F1, C2-F2).
+#[test]
+fn many_mistakes_and_long_texts_are_answered_soon() {
+    let limit = std::time::Duration::from_secs(20);
+    let dir = folder("many_mistakes_and_long_texts_are_answered_soon");
+    let program = dir.join("program");
+    std::fs::create_dir_all(&program).unwrap();
+    let text = "void main() {\n    print(1)\n}\n";
+    std::fs::write(program.join("main.sg"), text).unwrap();
+    std::fs::write(program.join("junk.sg"), "x\n".repeat(500_000)).unwrap();
+    let mut client = Client::start();
+    let started = std::time::Instant::now();
+    client.open(&sg::lsp::path_to_uri(&program.join("main.sg")), text);
+    let found = client.diagnostics(&sg::lsp::path_to_uri(&program.join("junk.sg")));
+    assert_eq!(found.len(), 1001);
+    assert_eq!(found[1000].get("message").as_str(), Some("499000 more errors are not shown"));
+    assert!(started.elapsed() < limit, "{:?}", started.elapsed());
+    let long = dir.join("long.sg");
+    let text = format!("void main() {{\n    print(1)\n{}}}\n", "\n".repeat(1 << 20));
+    let uri = sg::lsp::path_to_uri(&long);
+    let started = std::time::Instant::now();
+    client.open(&uri, &text);
+    let folded = client.request("textDocument/foldingRange", Json::obj(vec![("textDocument", Json::obj(vec![("uri", Json::str(uri.clone()))]))]));
+    assert_eq!(folded.get("result").as_array().len(), 1, "{folded:?}");
+    assert!(client.diagnostics(&uri).is_empty());
+    assert!(started.elapsed() < limit, "{:?}", started.elapsed());
+    assert_eq!(client.finish(), 0);
+}

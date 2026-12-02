@@ -13,7 +13,7 @@ use crate::ast::ModuleMap;
 use crate::fetch;
 use crate::project::{self, Project};
 
-use crate::diag::{snippet, Span};
+use crate::diag::Span;
 use crate::lexer::{lex, Part, Tok};
 
 /// The module of the types the language writes in SG and brings along (`Duration`, `Instant`,
@@ -192,6 +192,8 @@ pub struct SourceFile {
     pub tested: bool,
     /// How the file writes the names of modules: the package it is in.
     pub map: Arc<ModuleMap>,
+    /// Where each of its lines starts, found the first time a place in it is shown.
+    lines: std::sync::OnceLock<crate::text::Lines>,
 }
 
 /// A package the program uses (choice 1552): from a folder a `local` line gives, or from the
@@ -237,7 +239,7 @@ impl Sources {
 
     /// A program that is one text.
     pub fn single(src: &str, path: &str) -> Sources {
-        let file = SourceFile { path: path.to_string(), module: String::new(), start: 0, end: src.len(), tested: true, map: Arc::default() };
+        let file = SourceFile { path: path.to_string(), module: String::new(), start: 0, end: src.len(), tested: true, map: Arc::default(), lines: std::sync::OnceLock::new() };
         let name = Path::new(path).file_stem().map_or_else(|| "program".to_string(), |stem| stem.to_string_lossy().into_owned());
         let mut sources = Sources { text: src.to_string(), files: vec![file], root: None, lib_dirs: Vec::new(), map: Arc::default(), packages: Vec::new(), name, only_test: None };
         sources.add_std();
@@ -289,12 +291,13 @@ impl Sources {
         }
         let start = self.text.len();
         self.text.push_str(text);
-        self.files.push(SourceFile { path, module: module.to_string(), start, end: self.text.len(), tested, map });
+        self.files.push(SourceFile { path, module: module.to_string(), start, end: self.text.len(), tested, map, lines: std::sync::OnceLock::new() });
         self.files.len() - 1
     }
 
     pub fn file_at(&self, offset: usize) -> &SourceFile {
-        self.files.iter().find(|file| offset <= file.end).unwrap_or_else(|| self.files.last().expect("a program has a file"))
+        // The files lie one after another in the text.
+        self.files.get(self.files.partition_point(|file| file.end < offset)).unwrap_or_else(|| self.files.last().expect("a program has a file"))
     }
 
     /// Location, source line and a marker under the span, in the file the span is in.
@@ -302,7 +305,8 @@ impl Sources {
         let file = self.file_at(span.start);
         let start = span.start.clamp(file.start, file.end) - file.start;
         let end = span.end.clamp(file.start, file.end) - file.start;
-        snippet(Span::new(start, end), &self.text[file.start..file.end], &file.path)
+        let text = &self.text[file.start..file.end];
+        crate::diag::snippet_in(Span::new(start, end), text, &file.path, file.lines.get_or_init(|| crate::text::Lines::of(text)))
     }
 
     /// The files of SG beside the program's file that were not read, when the program is one file
@@ -343,7 +347,7 @@ impl Sources {
         if modules.is_empty() {
             return None;
         }
-        let files = self.files.iter().map(|file| SourceFile { path: file.path.clone(), module: file.module.clone(), map: file.map.clone(), ..*file }).collect();
+        let files = self.files.iter().map(|file| SourceFile { path: file.path.clone(), module: file.module.clone(), map: file.map.clone(), start: file.start, end: file.end, tested: file.tested, lines: std::sync::OnceLock::new() }).collect();
         let mut all = Sources { text: self.text.clone(), files, root: None, lib_dirs: self.lib_dirs.clone(), map: self.map.clone(), packages: Vec::new(), name: self.name.clone(), only_test: self.only_test.clone() };
         // Named as `load` names them: without `./` in front.
         let base = if root == Path::new(".") { PathBuf::new() } else { root.clone() };

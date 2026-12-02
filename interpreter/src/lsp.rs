@@ -56,6 +56,14 @@ const MAX_HEADER_LINE: usize = 8192;
 /// How many folders up a `main.sg` is looked for.
 const MAX_UP: usize = 32;
 
+/// How long the server, told to end, waits for the threads that check and answer to finish
+/// what they are doing: a check that takes longer is left, and ends with the server.
+const LAST_WAIT: Duration = Duration::from_secs(1);
+
+/// How many mistakes are shown of one check, in all its files: past it, and past
+/// `diag::MOST_TOLD` in a file, a file shows how many more it has.
+const MOST_SHOWN: usize = 10 * crate::diag::MOST_TOLD;
+
 /// A text the editor has open.
 struct Doc {
     uri: String,
@@ -256,6 +264,18 @@ pub fn serve(mut input: impl BufRead, output: impl Write + Send + 'static) -> i3
         let (state, out) = (state.clone(), out.clone());
         std::thread::spawn(move || work(&jobs, &state, &out))
     };
+    // The requests answered from the text alone, with no check (the parts that fold, the
+    // layout), are answered on a thread of their own: a long text keeps no message waiting
+    // behind it here, not even `exit` (C2-F1).
+    let (asked, quick_jobs) = mpsc::channel::<(Json, String, Json, Option<u64>)>();
+    let quick = {
+        let (state, out) = (state.clone(), out.clone());
+        std::thread::spawn(move || {
+            for (id, method, params, revision) in quick_jobs {
+                send(&out, &answer_from_text(&state, id, &method, &params, revision));
+            }
+        })
+    };
     let mut shut_down = false;
     let code = loop {
         let message = match read_message(&mut input) {
@@ -363,26 +383,11 @@ pub fn serve(mut input: impl BufRead, output: impl Write + Send + 'static) -> i3
                 let _ = changed.send(Job::Ask(Ask { id, method, params: params.clone(), about }));
             }
             // The parts that fold are found by the tokens of the text, with no check (choice 2549).
-            "textDocument/foldingRange" if is_request => {
-                let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| folding_ranges(&state, params)));
-                send(&out, &reply(id, found.ok().flatten().unwrap_or(Json::Null)));
-            }
-            "textDocument/formatting" | "textDocument/rangeFormatting" => {
-                let lines = (method == "textDocument/rangeFormatting").then(|| {
-                    let range = params.get("range");
-                    let (start, end) = (range.get("start"), range.get("end"));
-                    let first = start.get("line").as_u64().unwrap_or(0) as usize;
-                    let mut last = end.get("line").as_u64().unwrap_or(0) as usize;
-                    // A range that ends at the start of a line leaves that line out.
-                    if end.get("character").as_u64() == Some(0) && last > first {
-                        last -= 1;
-                    }
-                    (first, last)
-                });
-                match format_edits(&state, params, lines) {
-                    Ok(edits) => send(&out, &reply(id, edits)),
-                    Err(message) => send(&out, &error_reply(id, -32803, &message)),
-                }
+            // Answered of the text as it is now: one changed before the answer is refused.
+            "textDocument/foldingRange" | "textDocument/formatting" | "textDocument/rangeFormatting" if is_request || method != "textDocument/foldingRange" => {
+                let path = params.get("textDocument").get("uri").as_str().and_then(uri_to_path);
+                let revision = path.and_then(|path| lock(&state).docs.get(&path).map(|doc| doc.revision));
+                let _ = asked.send((id, method, params.clone(), revision));
             }
             // The editor's answer to a request of the server (`workspace/codeLens/refresh`), which
             // needs nothing more.
@@ -392,8 +397,42 @@ pub fn serve(mut input: impl BufRead, output: impl Write + Send + 'static) -> i3
         }
     };
     drop(changed);
-    let _ = checker.join();
+    drop(asked);
+    // What is being done is finished, but a long check is not waited for (C2-F2).
+    let waited = std::time::Instant::now();
+    while !(checker.is_finished() && quick.is_finished()) && waited.elapsed() < LAST_WAIT {
+        std::thread::sleep(Duration::from_millis(5));
+    }
     code
+}
+
+/// The reply to a request answered from the text alone: the parts that fold (found by the
+/// tokens of the text, with no check, choice 2549) or the edits that lay it out.
+fn answer_from_text(state: &Arc<Mutex<State>>, id: Json, method: &str, params: &Json, revision: Option<u64>) -> Json {
+    let path = params.get("textDocument").get("uri").as_str().and_then(uri_to_path);
+    if path.and_then(|path| lock(state).docs.get(&path).map(|doc| doc.revision)) != revision {
+        return error_reply(id, -32801, "the text has changed since this was asked");
+    }
+    if method == "textDocument/foldingRange" {
+        let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| folding_ranges(state, params)));
+        return reply(id, found.ok().flatten().unwrap_or(Json::Null));
+    }
+    let lines = (method == "textDocument/rangeFormatting").then(|| {
+        let range = params.get("range");
+        let (start, end) = (range.get("start"), range.get("end"));
+        let first = start.get("line").as_u64().unwrap_or(0) as usize;
+        let mut last = end.get("line").as_u64().unwrap_or(0) as usize;
+        // A range that ends at the start of a line leaves that line out.
+        if end.get("character").as_u64() == Some(0) && last > first {
+            last -= 1;
+        }
+        (first, last)
+    });
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| format_edits(state, params, lines))) {
+        Ok(Ok(edits)) => reply(id, edits),
+        Ok(Err(message)) => error_reply(id, -32803, &message),
+        Err(_) => error_reply(id, -32803, "the layout stopped: this is a mistake in sg"),
+    }
 }
 
 /// The worker: the checks, each once the texts have been quiet for a while, and the requests
@@ -814,11 +853,32 @@ fn publish(state: &Arc<Mutex<State>>, out: &Out, open: &Opened, analyses: Vec<An
         first.sort();
         let fallback = uri_of(first[0]);
         checked.extend(analysis.open.iter().map(|file| uri_of(file)));
-        let places = Places { sources: analysis.sources.as_ref(), fallback: &fallback, uri_of: &uri_of, cache: &open.cache };
+        let known = std::cell::RefCell::new(HashMap::new());
+        let places = Places { sources: analysis.sources.as_ref(), fallback: &fallback, uri_of: &uri_of, cache: &open.cache, known: &known };
         // What a mistake is shown as is made inside the guard too (1596).
         let shown = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            // Every mistake the check found, each with the fix of its own (choice 2477).
-            let mut shown: Vec<(String, Json, Vec<Fixable>)> = analysis.wrong.iter().map(|diag| diagnostic_of(diag, &places)).collect();
+            // Every mistake the check found, each with the fix of its own (choice 2477); past
+            // the most a file or the check shows, how many more a file has (C2-F2).
+            let mut shown: Vec<(String, Json, Vec<Fixable>)> = Vec::new();
+            let mut counted: Vec<(String, usize, usize)> = Vec::new();
+            let mut file_at: HashMap<String, usize> = HashMap::new();
+            for diag in &analysis.wrong {
+                let uri = places.of(diag.span).0 .0;
+                let at = *file_at.entry(uri.clone()).or_insert_with(|| {
+                    counted.push((uri, 0, 0));
+                    counted.len() - 1
+                });
+                if counted[at].1 < crate::diag::MOST_TOLD && shown.len() < MOST_SHOWN {
+                    counted[at].1 += 1;
+                    shown.push(diagnostic_of(diag, &places));
+                } else {
+                    counted[at].2 += 1;
+                }
+            }
+            for (uri, _, more) in counted.into_iter().filter(|(_, _, more)| *more > 0) {
+                let message = Json::str(crate::diag::more_not_shown(more));
+                shown.push((uri, Json::obj(vec![("range", range_json((0, 0, 0, 0))), ("severity", Json::num(1)), ("source", Json::str("sg")), ("message", message)]), Vec::new()));
+            }
             // With no mistake, each `use` that brings no name is shown dimmed, in the files
             // open in the editor (choice 2256).
             let dimmed = analysis.unused_uses.iter().map(|span| places.of(*span).0).filter(|(uri, _)| analysis.open.iter().any(|file| uri_of(file) == *uri));
@@ -826,6 +886,7 @@ fn publish(state: &Arc<Mutex<State>>, out: &Out, open: &Opened, analyses: Vec<An
             shown
         }));
         let shown = shown.unwrap_or_else(|_| vec![diagnostic_of(&stopped(), &Places { sources: None, ..places })]);
+        drop(known);
         for (uri, diagnostic, fix) in shown {
             found.entry(uri).or_default().push((diagnostic, fix));
         }
@@ -912,6 +973,9 @@ struct Places<'a> {
     fallback: &'a str,
     uri_of: &'a dyn Fn(&Path) -> String,
     cache: &'a [PathBuf],
+    /// Of each file a place was asked in, by where it starts in the program: its URI, where
+    /// its lines start and whether it lies in the cache, found once (C2-F2).
+    known: &'a std::cell::RefCell<HashMap<usize, (String, Lines, bool)>>,
 }
 
 impl Places<'_> {
@@ -929,8 +993,10 @@ impl Places<'_> {
         let text = &sources.text[file.start..file.end];
         let start = span.start.clamp(file.start, file.end) - file.start;
         let end = span.end.clamp(file.start, file.end) - file.start;
-        let there = ((self.uri_of)(Path::new(&file.path)), Lines::of(text).range(text, Span::new(start, end)));
-        match in_cache(Path::new(&file.path), self.cache) {
+        let mut known = self.known.borrow_mut();
+        let (uri, lines, cached) = known.entry(file.start).or_insert_with(|| ((self.uri_of)(Path::new(&file.path)), Lines::of(text), in_cache(Path::new(&file.path), self.cache)));
+        let there = (uri.clone(), lines.range(text, Span::new(start, end)));
+        match *cached {
             true => (nowhere, Some(there)),
             false => (there, None),
         }
@@ -1004,7 +1070,15 @@ struct Seen<'a> {
     shift: Shift,
     /// Where the files of the language's own module are on the disk, when a request needs them.
     std_folder: Option<PathBuf>,
+    /// Of each file a place was asked in: the URI, the revision of the text the editor holds
+    /// (with how its places moved from the checked text) and where the lines of that text
+    /// start, found once for the many places a request gives (C2-F2).
+    placing: std::cell::RefCell<HashMap<usize, Placing>>,
 }
+
+/// A file as `Seen` places in it: its URI, the revision of the editor's text with how places
+/// moved into it, and where the lines of the text placed in start.
+type Placing = (String, Option<(u64, Shift)>, Lines);
 
 impl<'a> Seen<'a> {
     /// The text of a file of the program as it was checked.
@@ -1045,16 +1119,20 @@ impl<'a> Seen<'a> {
         let on_disk = self.on_disk(file)?;
         let path = on_disk.as_path();
         let checked = self.text_of(file);
-        Some(match state.docs.get(path) {
-            Some(doc) => {
-                let shift = Shift::between(checked, &doc.text);
-                let lines = Lines::of(&doc.text);
-                (doc.uri.clone(), lines.range(&doc.text, shift.span_to_new(name)?), lines.range(&doc.text, shift.span_around_to_new(whole)))
-            }
-            None => {
-                let lines = Lines::of(checked);
-                (path_to_uri(path), lines.range(checked, name), lines.range(checked, whole))
-            }
+        let doc = state.docs.get(path);
+        let mut placing = self.placing.borrow_mut();
+        let known = placing.get(&file).is_some_and(|(_, held, _)| held.map(|(revision, _)| revision) == doc.map(|doc| doc.revision));
+        if !known {
+            let found = match doc {
+                Some(doc) => (doc.uri.clone(), Some((doc.revision, Shift::between(checked, &doc.text))), Lines::of(&doc.text)),
+                None => (path_to_uri(path), None, Lines::of(checked)),
+            };
+            placing.insert(file, found);
+        }
+        let (uri, held, lines) = &placing[&file];
+        Some(match (doc, held) {
+            (Some(doc), Some((_, shift))) => (uri.clone(), lines.range(&doc.text, shift.span_to_new(name)?), lines.range(&doc.text, shift.span_around_to_new(whole))),
+            _ => (uri.clone(), lines.range(checked, name), lines.range(checked, whole)),
         })
     }
 }
@@ -1076,7 +1154,7 @@ fn at_cursor(state: &Arc<Mutex<State>>, method: &str, params: &Json) -> Option<J
     let (index, sources) = (analysis.index.as_ref()?, analysis.sources.as_ref()?);
     let indexed = &sources.text[sources.files[file].start..sources.files[file].end];
     let now = state.docs.get(&path).map_or(indexed, |doc| doc.text.as_str());
-    let seen = Seen { sources, indexed, shift: Shift::between(indexed, now), std_folder };
+    let seen = Seen { sources, indexed, shift: Shift::between(indexed, now), std_folder, placing: Default::default() };
     let lines = Lines::of(now);
     // The place in the text the index was made of; none inside what has changed since.
     let at = seen.shift.to_old(lines.offset(now, line, column))?;
@@ -1516,7 +1594,7 @@ fn workspace_symbols(state: &Arc<Mutex<State>>, params: &Json) -> Json {
         let analysis = &analyses[which];
         let (Some(index), Some(sources)) = (analysis.index.as_ref(), analysis.sources.as_ref()) else { continue };
         let symbol = &index.symbols[id];
-        let seen = Seen { sources, indexed: "", shift: Shift::between("", ""), std_folder: std_folder.clone() };
+        let seen = Seen { sources, indexed: "", shift: Shift::between("", ""), std_folder: std_folder.clone(), placing: Default::default() };
         let Some(location) = seen.location(&state, symbol.file, symbol.name_span) else { continue };
         let mut fields = vec![("name", Json::str(label)), ("kind", Json::num(symbol_kind(symbol.kind))), ("location", location)];
         let module = &index.files[symbol.file].module;
@@ -1628,7 +1706,7 @@ fn references(state: &Arc<Mutex<State>>, params: &Json, highlight: bool) -> Opti
     let with_declaration = !matches!(params.get("context").get("includeDeclaration"), Json::Bool(false));
     let declares = |file: usize, each: &Ref| each.declares || index.symbol(target).is_some_and(|symbol| symbol.file == file && symbol.name_span == each.span);
     let indexed = &sources.text[sources.files[found.file].start..sources.files[found.file].end];
-    let seen = Seen { sources, indexed, shift: found.shift, std_folder };
+    let seen = Seen { sources, indexed, shift: found.shift, std_folder, placing: Default::default() };
     let mut places = Vec::new();
     for (file, known) in index.files.iter().enumerate() {
         for each in known.refs.iter().filter(|each| each.target == *target) {
@@ -1680,7 +1758,7 @@ fn call_hierarchy(state: &Arc<Mutex<State>>, method: &str, params: &Json) -> Opt
     let in_std = found_calls.iter().any(|(each, file, _)| index.files[*file].origin == Origin::Std || calls::range_of(index, *each).is_some_and(|(file, _)| index.files[file].origin == Origin::Std));
     let std_folder = if in_std { std_folder(&mut state) } else { None };
     let indexed = &sources.text[sources.files[found.file].start..sources.files[found.file].end];
-    let seen = Seen { sources, indexed, shift: found.shift, std_folder };
+    let seen = Seen { sources, indexed, shift: found.shift, std_folder, placing: Default::default() };
     let item = |each: Caller| -> Option<Json> {
         let (file, whole) = calls::range_of(index, each)?;
         let (name, kind, detail, name_span) = match each {
@@ -1724,7 +1802,7 @@ fn implementation(state: &Arc<Mutex<State>>, params: &Json) -> Option<Json> {
     let named = index.ref_at(found.file, found.at).filter(|named| found.shift.span_to_new(named.span).is_some());
     let places = crate::calls::implementations(index, found.file, found.at, named.map(|named| &named.target));
     let indexed = &sources.text[sources.files[found.file].start..sources.files[found.file].end];
-    let seen = Seen { sources, indexed, shift: found.shift, std_folder: None };
+    let seen = Seen { sources, indexed, shift: found.shift, std_folder: None, placing: Default::default() };
     Some(Json::Arr(places.into_iter().filter_map(|(file, span)| seen.location(&state, file, span)).collect()))
 }
 

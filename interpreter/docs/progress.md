@@ -846,6 +846,11 @@ gives at most 100 warnings and one more; the server, one warning for an `sg.form
 On Windows a file under a `DirectoryRoot` that is a point marking a file kept by a service (OneDrive, a socket),
 which the system opens by following, is taken only when the file opened is the one the walk found, by its volume and
 its number; a name changed to a link in between is walked again (2643).
+What is done once for each line, static, arm or mistake costs the same for the last as for the first (2607): a run of
+empty lines and comments is looked through once; the statics a const could have are found by one interpreter; the
+arms of a `match` on numbers are looked up in the ranges the arms above take; where the lines of a file start is
+found once. At most 1,000 mistakes are told by `sg`, and in the language server 1,000 in a file and 10,000 in a
+check, then how many more; the server finds the parts that fold and the layout on a thread of their own.
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site

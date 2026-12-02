@@ -2364,24 +2364,29 @@ fn field_types(structs: &HashMap<String, StructInfo>, enums: &HashMap<String, En
 /// not need the static itself, through the functions it calls and the statics they read.
 fn statics_found(prog: &mut Program, src: &str, structs: &HashMap<String, StructInfo>, enums: &HashMap<String, EnumInfo>, fields: &crate::unwritten::Fields) -> Res<()> {
     let shown = |full: &str| full.split('#').next().map(|name| short_name(name).to_string()).unwrap_or_default();
-    let given = |decl: &StaticDecl, prog: &Program| -> Expr {
-        let func = prog.funcs.iter().find(|func| func.name == decl.init).expect("every static has the function of its value");
+    // The function of each static's value by its name, looked up once and not searched for
+    // each static; and the values a const could have found all at once, the interpreter made
+    // ready for them once (C7-F3).
+    let inits: HashMap<&str, &Func> = prog.funcs.iter().map(|func| (func.name.as_str(), func)).collect();
+    let given = |func: &Func| -> Expr {
         match &func.body[0].kind {
             StmtKind::Return(Some(value)) => value.clone(),
             _ => unreachable!("the function of a static returns what it is given"),
         }
     };
-    let mut found = Vec::new();
+    let mut constant = Vec::new();
     for (position, decl) in prog.statics.iter().enumerate() {
-        let value = given(decl, prog);
+        let value = given(inits[decl.init.as_str()]);
         if !plain_constant(&value) || !const_able(&value.ty, structs, enums, &mut Vec::new()) {
             continue;
         }
-        let as_const = ConstDecl { public: false, name: decl.name.clone(), name_span: decl.name_span, ty: decl.ty.clone(), init: value, local: decl.local.clone(), visible: Vec::new(), assert: None };
-        found.push((position, crate::interp::find_value(prog, src, &prog.const_values, &as_const)?));
+        constant.push((position, ConstDecl { public: false, name: decl.name.clone(), name_span: decl.name_span, ty: decl.ty.clone(), init: value, local: decl.local.clone(), visible: Vec::new(), assert: None }));
     }
-    for (position, value) in found {
-        prog.statics[position].value = Some(value);
+    drop(inits);
+    let decls: Vec<&ConstDecl> = constant.iter().map(|(_, decl)| decl).collect();
+    let mut found = crate::interp::find_values(prog, src, &prog.const_values, &decls)?;
+    for (position, decl) in &constant {
+        prog.statics[*position].value = found.remove(&decl.name);
     }
     // What each static found when it is first used reads on the way, through the calls.
     let mut bodies: HashMap<String, &Func> = prog.funcs.iter().filter(|func| func.foreign.is_none()).map(|func| (func.name.clone(), func)).collect();
@@ -2390,7 +2395,7 @@ fn statics_found(prog: &mut Program, src: &str, structs: &HashMap<String, Struct
     }
     let mut reads: HashMap<&str, Vec<(String, Span)>> = HashMap::new();
     for decl in prog.statics.iter().filter(|decl| decl.value.is_none()) {
-        reads.insert(&decl.name, crate::static_reads::statics_read(&given(decl, prog), &bodies, fields));
+        reads.insert(&decl.name, crate::static_reads::statics_read(&given(bodies[decl.init.as_str()]), &bodies, fields));
     }
     // A static that needs itself, around any number of others.
     fn around<'p>(name: &'p str, reads: &HashMap<&'p str, Vec<(String, Span)>>, path: &mut Vec<&'p str>, done: &mut HashSet<&'p str>) -> Option<Vec<&'p str>> {
@@ -12951,17 +12956,21 @@ impl<'a> Checker<'a> {
         let node = self.node();
 
         // What the arms without a condition have settled: variant positions, or numbers.
-        let mut handled: Vec<i128> = Vec::new();
-        let mut handled_texts: Vec<String> = Vec::new();
+        let mut handled: HashSet<i128> = HashSet::new();
+        let mut handled_texts: HashSet<String> = HashSet::new();
         let mut handled_all = false;
         // The variants an arm without a condition names, with patterns inside or not.
-        let mut named: Vec<i128> = Vec::new();
+        let mut named: HashSet<i128> = HashSet::new();
         // With patterns inside patterns, the arms so far as the search for missing values sees
         // them (only those without a condition).
         // On a number, a character, a `bool` or a `T?` the search always runs: it counts the
         // values the arms take.
         let mut nested = matches!(number, Some(Literal::Int(_) | Literal::Char | Literal::Other));
         let mut rows: Vec<Vec<exhaust::Pat>> = Vec::new();
+        // On a number or a character, while every arm is numbers, the values the arms take,
+        // which an arm is looked up in (see `exhaust::Taken`); `searched` once one is not.
+        let mut taken: Option<exhaust::Taken> = None;
+        let mut searched = !matches!(number, Some(Literal::Int(_) | Literal::Char));
         // On a `T?`, whether an arm without a condition has taken `null`: a name below it
         // takes a value that is not `null`.
         let mut null_taken = false;
@@ -13035,11 +13044,35 @@ impl<'a> Checker<'a> {
             // With patterns inside patterns, an arm can be covered by several arms above.
             nested |= arm.pattern.needs_search();
             let row = vec![self.search_pattern(&arm.pattern, &subject_ty)];
-            if nested && exhaust::useful(&rows, &row).is_none() {
+            let ranges = match searched {
+                false => exhaust::Taken::ranges_of(&row[0]),
+                true => None,
+            };
+            if ranges.is_none() {
+                searched = true;
+            } else if taken.is_none() {
+                taken = exhaust::Taken::of(&row[0]);
+            }
+            let useful = match (&ranges, &taken) {
+                (Some(ranges), Some(taken)) => ranges.iter().any(|&(low, high)| !taken.holds(low, high)),
+                _ => exhaust::useful(&rows, &row).is_some(),
+            };
+            if nested && !useful {
                 return Err(Diag::error(arm.pattern.span, "this arm can never run: the arms above take every value it matches"));
             }
             // So can a pattern of an `or`, by the arms above and the patterns before it.
-            if let PatternKind::Or(alternatives) = &arm.pattern.kind {
+            if let (PatternKind::Or(alternatives), Some(taken)) = (&arm.pattern.kind, taken.as_ref().filter(|_| !searched)) {
+                let mut before = taken.none_like();
+                for alternative in alternatives {
+                    let found = exhaust::Taken::ranges_of(&self.search_pattern(alternative, &subject_ty)).unwrap_or_default();
+                    if found.iter().all(|&(low, high)| taken.holds_with(&before, low, high)) {
+                        return Err(Diag::error(alternative.span, "this pattern can never match: the arms above and the patterns before it in the `or` take every value it matches"));
+                    }
+                    for (low, high) in found {
+                        before.add(low, high);
+                    }
+                }
+            } else if let PatternKind::Or(alternatives) = &arm.pattern.kind {
                 let mut above = rows.clone();
                 for alternative in alternatives {
                     let row = vec![self.search_pattern(alternative, &subject_ty)];
@@ -13050,6 +13083,11 @@ impl<'a> Checker<'a> {
                 }
             }
             if arm.guard.is_none() {
+                if let (Some(ranges), Some(taken)) = (ranges.filter(|_| !searched), &mut taken) {
+                    for (low, high) in ranges {
+                        taken.add(low, high);
+                    }
+                }
                 rows.push(row);
                 if number.is_none() {
                     named.extend(top_variants(&arm.pattern));
@@ -13076,8 +13114,12 @@ impl<'a> Checker<'a> {
                 // every value the variant carries.
                 None => match (position, text) {
                     _ if arm.pattern.needs_search() => {}
-                    (Some(position), _) => handled.push(position),
-                    (None, Some(text)) => handled_texts.push(text),
+                    (Some(position), _) => {
+                        handled.insert(position);
+                    }
+                    (None, Some(text)) => {
+                        handled_texts.insert(text);
+                    }
                     (None, None) => handled_all = true,
                 },
             }
@@ -13162,9 +13204,18 @@ impl<'a> Checker<'a> {
         }
 
         self.null_under_condition.truncate(under_condition);
+        // A value no arm takes, found once: in the values taken, or by the search.
+        let left = std::cell::OnceCell::new();
+        let left_over = || {
+            left.get_or_init(|| match (searched, &taken) {
+                (false, Some(taken)) => taken.missing().map(|found| vec![found]),
+                (false, None) => Some(vec![exhaust::Pat::Any]),
+                (true, _) => exhaust::useful(&rows, &[exhaust::Pat::Any]),
+            })
+        };
         // With an `or`, a range, `null`, `true` or `false`, the search tells what is missing.
         let missing = match (handled_all, nested && number.is_some()) {
-            (false, true) => exhaust::useful(&rows, &[exhaust::Pat::Any]).map(|found| exhaust::show(&found[0])),
+            (false, true) => left_over().as_ref().map(|found| exhaust::show(&found[0])),
             _ => None,
         };
         // An arm with `when` may not take what its pattern does.
@@ -13197,7 +13248,7 @@ impl<'a> Checker<'a> {
                 .map(|position| format!("`{}`", variants[position].0))
                 .collect();
             // An `or` with a name in it can take every variant without naming them.
-            let covered = nested && exhaust::useful(&rows, &[exhaust::Pat::Any]).is_none();
+            let covered = nested && left_over().is_none();
             if !missing.is_empty() && !covered {
                 let diag = Diag::error(subject.span, format!("this `match` does not handle {}", missing.join(", ")))
                     .hint("add an arm for each, or `_ => ...` for everything else");
@@ -13210,7 +13261,7 @@ impl<'a> Checker<'a> {
                 });
             }
             // Every variant has an arm; with patterns inside, some of its values may not.
-            if let Some(found) = exhaust::useful(&rows, &[exhaust::Pat::Any]) {
+            if let Some(found) = left_over() {
                 let value = exhaust::show(&found[0]);
                 let diag = Diag::error(subject.span, format!("this `match` does not handle `{value}`"))
                     .hint("add an arm for it, or `_ => ...` for everything else");
