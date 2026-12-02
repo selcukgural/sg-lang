@@ -4,7 +4,8 @@
 //! that stands for another name. A symbolic link is read: one that says where it leads from its
 //! own folder is walked on; one that names a place from a drive or from the root of the system
 //! leads out of the root, and so does a junction, which always names such a place. A point that
-//! only marks a file kept by a service is opened as the system opens it.
+//! only marks a file kept by a service is opened as the system opens it, and taken only when it
+//! is the file the walk found (choice 2643).
 
 use super::{delete_handle, info_of, last_error, CloseHandle, CreateFileW, DeviceIoControl, GetFileInformationByHandleEx, GetFileType, Handle, DIRECTORY, INVALID_HANDLE, IS_DIR, NOT_DIR, REPARSE_POINT, TAG_LINK};
 use crate::root::{code, INVALID_INPUT, LINKS, NOT_A_FILE, OUTSIDE_ROOT};
@@ -117,6 +118,19 @@ fn open_at(dir: Handle, name: &[u16], access: u32, disposition: u32, options: u3
     Ok(handle)
 }
 
+/// Which file the handle is of: the volume and the number of the file (`FileIdInfo`, of 128 bits),
+/// or, of a file system without it, the shorter number `GetFileInformationByHandle` tells.
+fn identity_of(handle: Handle) -> Option<[u64; 3]> {
+    let mut id = [0u64; 3];
+    // `FileIdInfo`: the volume's serial number, then the 16 bytes of the file's number.
+    // SAFETY: the buffer has the size given.
+    if unsafe { GetFileInformationByHandleEx(handle, 18, id.as_mut_ptr().cast(), 24) } != 0 {
+        return Some(id);
+    }
+    let info = info_of(handle).ok()?;
+    Some([u64::from(info.volume), u64::from(info.index_high), u64::from(info.index_low)])
+}
+
 /// What a handle opened without following is: 0 no point, 1 a symbolic link, 2 a point that
 /// stands for another name some other way (a junction), 3 a point that marks a file.
 fn point_of(handle: Handle) -> u8 {
@@ -167,9 +181,10 @@ fn parts(path: &[u16]) -> Vec<Vec<u16>> {
     path.split(|unit| *unit == u16::from(b'/') || *unit == u16::from(b'\\')).filter(|part| !part.is_empty()).map(<[u16]>::to_vec).collect()
 }
 
-/// The folder that holds the last part of the path, the name of that part, and whether it is a
-/// point that marks a file, which is opened as the system opens it.
-fn reach(root: Handle, path: &[u16], follow: bool) -> io::Result<(Folder, Vec<u16>, bool)> {
+/// The folder that holds the last part of the path, the name of that part, and, when it is a
+/// point that marks a file, which is opened as the system opens it, which file it is (choice
+/// 2643). A point whose file cannot be told is opened as itself.
+fn reach(root: Handle, path: &[u16], follow: bool) -> io::Result<(Folder, Vec<u16>, Option<[u64; 3]>)> {
     let mut rest: std::collections::VecDeque<Vec<u16>> = parts(path).into();
     let mut at = Folder { handle: root, own: false };
     // The folders gone into stay open until the walk ends, each above the next: `..` goes back
@@ -190,7 +205,7 @@ fn reach(root: Handle, path: &[u16], follow: bool) -> io::Result<(Folder, Vec<u1
         }
         let last = rest.is_empty();
         if last && !follow {
-            return Ok((at, part, false));
+            return Ok((at, part, None));
         }
         let opened = match last {
             true => open_at(at.handle, &part, READ_ATTRIBUTES | SYNCHRONIZE, OPEN, OPEN_REPARSE_POINT | SYNC),
@@ -199,7 +214,7 @@ fn reach(root: Handle, path: &[u16], follow: bool) -> io::Result<(Folder, Vec<u1
         let handle = match opened {
             Ok(handle) => handle,
             // A last part that is not there: the call says so, or makes it.
-            Err(error) if last && matches!(error.raw_os_error(), Some(NOT_FOUND | PATH_NOT_FOUND)) => return Ok((at, part, false)),
+            Err(error) if last && matches!(error.raw_os_error(), Some(NOT_FOUND | PATH_NOT_FOUND)) => return Ok((at, part, None)),
             Err(error) => return Err(error),
         };
         match point_of(handle) {
@@ -219,18 +234,21 @@ fn reach(root: Handle, path: &[u16], follow: bool) -> io::Result<(Folder, Vec<u1
                 }
             }
             point if last => {
+                let marked = if point == 3 { identity_of(handle) } else { None };
                 drop(Held(handle));
-                return Ok((at, part, point == 3));
+                return Ok((at, part, marked));
             }
             _ => above.push(std::mem::replace(&mut at, Folder { handle, own: true })),
         }
     }
-    Ok((at, Vec::new(), false))
+    Ok((at, Vec::new(), None))
 }
 
 /// The path under the root opened as the access, the disposition and the options say. A path
 /// that is the folder of the walk itself opens it when `folder` is set, and is `IsDirectory`
-/// otherwise. With `follow`, a name found changed to a link after the walk is walked again.
+/// otherwise. With `follow`, a name found changed to a link after the walk is walked again, and so
+/// is a point that marks a file found to be another file when it is opened: it was changed to a
+/// link between the two (choice 2643).
 fn open_final(root: i64, path: &str, follow: bool, access: u32, disposition: u32, options: u32, folder: bool) -> io::Result<Handle> {
     let path: Vec<u16> = crate::names::os_of(path).encode_wide().collect();
     if path.contains(&0) {
@@ -242,8 +260,12 @@ fn open_final(root: i64, path: &str, follow: bool, access: u32, disposition: u32
         if leaf.is_empty() && !folder {
             return Err(code(IS_DIR));
         }
-        let handle = open_at(at.handle, &leaf, access, disposition, options | if marked { 0 } else { OPEN_REPARSE_POINT })?;
-        if follow && !marked && matches!(point_of(handle), 1 | 2) {
+        let handle = open_at(at.handle, &leaf, access, disposition, options | if marked.is_some() { 0 } else { OPEN_REPARSE_POINT })?;
+        let changed = match marked {
+            Some(id) => identity_of(handle) != Some(id),
+            None => follow && matches!(point_of(handle), 1 | 2),
+        };
+        if changed {
             drop(Held(handle));
             tries += 1;
             if tries == 4 {
@@ -409,5 +431,35 @@ pub(crate) fn close(root: i64) {
     if root >= 0 {
         // SAFETY: the handle is the root's own.
         unsafe { CloseHandle(root as isize as Handle) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::identity_of;
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::windows::io::AsRawHandle;
+
+    /// What tells a point that marks a file from a link put in its place (choice 2643): the file a
+    /// name leads to, followed, is another file than the one the name is.
+    #[test]
+    fn a_file_is_told_from_another_and_from_a_link_to_it() {
+        let folder = std::env::temp_dir().join(format!("sg-root-identity-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir(&folder).unwrap();
+        let (a, b, link) = (folder.join("a"), folder.join("b"), folder.join("link"));
+        std::fs::write(&a, "a").unwrap();
+        std::fs::write(&b, "b").unwrap();
+        let id = |path: &std::path::Path, itself: bool| {
+            // FILE_FLAG_BACKUP_SEMANTICS, and FILE_FLAG_OPEN_REPARSE_POINT for the name itself.
+            let file = std::fs::OpenOptions::new().read(true).custom_flags(0x0200_0000 | if itself { 0x0020_0000 } else { 0 }).open(path).unwrap();
+            identity_of(file.as_raw_handle()).expect("the file is told")
+        };
+        assert_eq!(id(&a, false), id(&a, false), "a file opened twice");
+        assert_ne!(id(&a, false), id(&b, false), "two files");
+        std::os::windows::fs::symlink_file(&b, &link).unwrap();
+        assert_eq!(id(&link, false), id(&b, false), "a link followed is its target");
+        assert_ne!(id(&link, true), id(&b, true), "a link itself is not its target");
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 }

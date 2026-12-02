@@ -843,6 +843,9 @@ and `sg.lock`, only when it lies in that folder, also where a link leads; a fold
 passed over. A `local` folder is a path with `/`, never one of another machine or a device (`\\host\share`). `embed`
 takes at most 64 MB in all, a file named again read once. `sg fmt` reads files of the disk only and an `sg.format`
 gives at most 100 warnings and one more; the server, one warning for an `sg.format` past 64 KB (2606, 2639 to 2642).
+On Windows a file under a `DirectoryRoot` that is a point marking a file kept by a service (OneDrive, a socket),
+which the system opens by following, is taken only when the file opened is the one the walk found, by its volume and
+its number; a name changed to a link in between is walked again (2643).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site
