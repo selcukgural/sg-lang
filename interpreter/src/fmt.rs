@@ -23,7 +23,10 @@ use crate::parser::{Named, Role};
 pub const FILE: &str = "sg.format";
 
 /// The most an `sg.format` may have: it is a few lines.
-const MAX_SETTINGS_BYTES: u64 = 64 << 10;
+pub const MAX_SETTINGS_BYTES: u64 = 64 << 10;
+
+/// The most warnings an `sg.format` is given: past them its lines are not read (choice 2606).
+pub const MAX_WARNINGS: usize = 100;
 
 /// How many folders up an `sg.format` is looked for.
 const MAX_UP: usize = 64;
@@ -123,6 +126,10 @@ pub fn parse_settings(text: &str) -> (Settings, Vec<Warning>) {
     let mut seen: Vec<(&str, usize)> = Vec::new();
     for (at, line) in text.lines().enumerate() {
         let number = at + 1;
+        if warnings.len() >= MAX_WARNINGS {
+            warnings.push(Warning { line: number, message: format!("more than {MAX_WARNINGS} lines are wrong: this line and those after it are not read") });
+            break;
+        }
         let mut warn = |message: String| warnings.push(Warning { line: number, message });
         // `//` starts a comment anywhere: no value has one.
         let line = line.split_once("//").map_or(line, |(code, _)| code);
@@ -219,16 +226,19 @@ pub fn read_settings(path: &Path) -> (Settings, Vec<Warning>) {
 /// The text of the `sg.format` at `path`, read once and no further than `MAX_SETTINGS_BYTES`, or
 /// the warning that says why the defaults are taken in its place.
 fn settings_text(path: &Path) -> Result<String, Warning> {
-    use std::io::Read;
+    use crate::reading::Unread;
     let whole = |message: String| Warning { line: 0, message };
-    let mut bytes = Vec::new();
-    std::fs::File::open(path)
-        .and_then(|file| file.take(MAX_SETTINGS_BYTES + 1).read_to_end(&mut bytes))
-        .map_err(|error| whole(format!("cannot be read ({error}); the defaults are taken")))?;
-    if bytes.len() as u64 > MAX_SETTINGS_BYTES {
-        return Err(whole(format!("it has more than the {} KB an `{FILE}` may have; the defaults are taken", MAX_SETTINGS_BYTES >> 10)));
-    }
+    // A file of the disk only, never a pipe or a device, as every file of a project (choice 2606).
+    let bytes = crate::reading::read(path, MAX_SETTINGS_BYTES, None).map_err(|unread| match unread {
+        Unread::TooLarge(_) => too_large(),
+        unread => whole(format!("cannot be read ({}); the defaults are taken", unread.why())),
+    })?;
     String::from_utf8(bytes).map_err(|_| whole("it is not UTF-8; the defaults are taken".to_string()))
+}
+
+/// The warning of an `sg.format` larger than `MAX_SETTINGS_BYTES`.
+pub fn too_large() -> Warning {
+    Warning { line: 0, message: format!("it has more than the {} KB an `{FILE}` may have; the defaults are taken", MAX_SETTINGS_BYTES >> 10) }
 }
 
 /// A line of the source as `fmt` sees it: its code, the comment at its end, or nothing.
@@ -1035,7 +1045,7 @@ fn files_under(path: &Path, out: &mut Vec<PathBuf>) {
             if name != "target" {
                 files_under(&entry.path(), out);
             }
-        } else if name.ends_with(".sg") {
+        } else if kind.is_file() && name.ends_with(".sg") {
             out.push(entry.path());
         }
     }
@@ -1228,14 +1238,16 @@ pub fn command(args: &[String]) -> u8 {
     // The `use` lines that bring nothing, found once for each program.
     let mut programs: std::collections::HashMap<PathBuf, Vec<(PathBuf, Span)>> = Default::default();
     for file in &files {
-        let text = match std::fs::read(file).map(String::from_utf8) {
+        // A file of the disk only: a pipe named `x.sg` does not hold `sg fmt` (choice 2606).
+        let text = match crate::reading::read(file, crate::reading::SOURCE_LIMIT, None).map(String::from_utf8) {
             Ok(Ok(text)) => text,
             Ok(Err(_)) => {
                 eprintln!("error: {} is not UTF-8", file.display());
                 failed = true;
                 continue;
             }
-            Err(error) => {
+            Err(unread) => {
+                let error = unread.why();
                 eprintln!("error: cannot read {}: {error}", file.display());
                 failed = true;
                 continue;

@@ -31,8 +31,9 @@ module, that file's folder, not the folder of the program), with `/` between the
 `.`, no empty part, no `\` or `:`, and does not start with `/`. The file lies in that folder or below it, also
 where a link leads, so a module of someone else's takes in only the files it carries.
 
-The file holds 1 byte to 64 MB. A file that is missing, empty, larger, or that cannot be read is an error
-when the program is compiled.
+The file holds 1 byte to 64 MB, and the files of one program 64 MB in all: a file named again, by another path
+or through a link, is read once and counted once. A file that is missing, empty, larger, or that cannot be read,
+and one that takes the program past 64 MB in all, is an error when the program is compiled.
 
 A built program keeps the bytes in the data it only reads, and needs the file no more; two consts of the same
 bytes are kept once. The interpreter reads the file each time it checks the program, before it runs, and holds

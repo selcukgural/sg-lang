@@ -553,7 +553,11 @@ fn is_settings(path: &Path) -> bool {
 
 /// The lines of an `sg.format` that could not be taken, shown in it as warnings (2466).
 fn publish_settings(out: &Out, uri: &str, text: &str) {
-    let (_, warnings) = crate::fmt::parse_settings(text);
+    // As `sg fmt` reads it: past its limit it is not read, and one warning says so (choice 2606).
+    let warnings = match text.len() as u64 > crate::fmt::MAX_SETTINGS_BYTES {
+        true => vec![crate::fmt::too_large()],
+        false => crate::fmt::parse_settings(text).1,
+    };
     let lines: Vec<&str> = text.lines().collect();
     let diagnostics = warnings
         .iter()
@@ -577,7 +581,7 @@ fn format_edits(state: &Arc<Mutex<State>>, params: &Json, lines: Option<(usize, 
         let state = lock(state);
         let text = match state.docs.get(&path) {
             Some(doc) => doc.text.clone(),
-            None => std::fs::read_to_string(&path).map_err(|error| format!("cannot read {}: {error}", path.display()))?,
+            None => crate::reading::source(&path, None)?,
         };
         // The `use` lines the last check found, if it checked this text.
         let unused = state.unused.get(&path).filter(|(checked, _)| *checked == text).map(|(_, spans)| spans.clone()).unwrap_or_default();
@@ -1535,8 +1539,7 @@ fn folding_ranges(state: &Arc<Mutex<State>>, params: &Json) -> Option<Json> {
     };
     let text = match text {
         Some(text) => text,
-        None if std::fs::metadata(&path).ok()?.len() > MAX_MESSAGE as u64 => return None,
-        None => std::fs::read_to_string(&path).ok()?,
+        None => crate::reading::read_text(&path, MAX_MESSAGE as u64, None).ok()?,
     };
     let limit = lock(state).folding_limit.unwrap_or(usize::MAX);
     let ranges = crate::folding::ranges(&text).into_iter().take(limit).map(|folded| {

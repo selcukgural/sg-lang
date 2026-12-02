@@ -52,7 +52,8 @@ which is the layout of the language's own files.
 
 A line of `sg.format` that cannot be taken, a name that is not a setting, a value it does not take or a setting
 written twice, is a warning with the file and the line, on the standard error; that setting keeps its default
-(a setting written twice, its first value) and every other line is taken. A file that cannot be read, or is not
+(a setting written twice, its first value) and every other line is taken. Past 100 warnings the lines after are
+not read, and one more warning says so. A file that cannot be read, one of more than 64 KB, or one that is not
 UTF-8, gives the defaults and says so. A warning does not change the exit code.
 
 What is laid out how, whatever the settings: a block is one step in from the statement that opens it; what is
@@ -82,7 +83,9 @@ change is not written. A file that does not parse is told with the place of the 
 as it is, and the other files are laid out.
 
 Folders are gone through with the folders inside them, but for those whose name starts with `.`, `target`, and
-links, which are not followed. The exit code is 0 when everything was laid out; 1 when a file could not be read,
+links, which are not followed; of what they hold, only files of the disk are read, so a pipe or a device named
+`x.sg` is passed over, and one named on the command line cannot be read. A file of more than 16 MB is not read
+either. The exit code is 0 when everything was laid out; 1 when a file could not be read,
 parsed or written, or with `--check` when a file would change or a name is against the rule; and 2 for a word
 `fmt` does not take.
 

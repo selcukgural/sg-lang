@@ -24,6 +24,7 @@ pub mod net;
 pub mod parser;
 pub mod quiet;
 pub mod raw;
+pub mod reading;
 pub mod reach;
 pub mod rename;
 pub mod root;
@@ -197,8 +198,16 @@ fn sys_path(path: &std::path::Path) -> String {
 /// The most bytes a file of `embed` may have: a program carries them, and its C writes each.
 pub const EMBED_LIMIT: u64 = 64 << 20;
 
-/// Reads each file `embed("...")` names, beside the file of SG it is written in.
+/// The most bytes `embed` takes in one program, a file named twice counted once (choice 2606):
+/// every check reads them, an editor's too, and a file of many bytes can come from a few
+/// thousand in git.
+pub const EMBED_TOTAL: u64 = 64 << 20;
+
+/// Reads each file `embed("...")` names, beside the file of SG it is written in: once each, a
+/// file named again, by any path or link, given the bytes read the first time.
 fn embeds(prog: &mut ast::Program, sources: &Sources) -> Result<(), Diag> {
+    let mut read: std::collections::HashMap<std::path::PathBuf, std::sync::Arc<[u8]>> = std::collections::HashMap::new();
+    let mut total: u64 = 0;
     for embed in &mut prog.embeds {
         let source = &sources.file_at(embed.span.start).path;
         let folder = std::path::Path::new(source).parent().map(std::path::Path::to_path_buf).unwrap_or_default();
@@ -213,8 +222,20 @@ fn embeds(prog: &mut ast::Program, sources: &Sources) -> Result<(), Diag> {
             return Err(Diag::error(embed.span, format!("`{}` has {size} bytes, and `embed` takes a file of at most 64 MB", embed.written))
                 .note("the program carries the bytes, and so does the C it is compiled from"));
         }
-        let bytes = std::fs::read(&place).map_err(|error| Diag::error(embed.span, format!("`{}` cannot be read: {error}", embed.written)))?;
-        embed.bytes = Some(bytes.into());
+        let canonical = std::fs::canonicalize(&place).unwrap_or_else(|_| place.clone());
+        if let Some(bytes) = read.get(&canonical) {
+            embed.bytes = Some(bytes.clone());
+            continue;
+        }
+        let unread = |unread: crate::reading::Unread| Diag::error(embed.span, format!("`{}` cannot be read: {}", embed.written, unread.why()));
+        let bytes: std::sync::Arc<[u8]> = crate::reading::read(&place, EMBED_LIMIT, None).map_err(unread)?.into();
+        total += bytes.len() as u64;
+        if total > EMBED_TOTAL {
+            return Err(Diag::error(embed.span, format!("with `{}` the files of `embed` have more than 64 MB in all", embed.written))
+                .note("a program takes at most 64 MB by `embed`, a file named twice counted once: every check of the program reads them"));
+        }
+        read.insert(canonical, bytes.clone());
+        embed.bytes = Some(bytes);
     }
     Ok(())
 }

@@ -345,8 +345,8 @@ them, the least each `require` asks for, so a new release of a package changes n
 `sg update`. `sg remove xml` takes a package away, and `sg lock` writes `sg.lock` again after you change
 `sg.project` by hand. A package another package uses is fetched too, and the program need not name it.
 
-A `local` line takes a package from a folder instead, written from the folder of `sg.project`, while you
-work on both:
+A `local` line takes a package from a folder instead, written from the folder of `sg.project` (or from the
+root, or a drive, as `C:/lib/xml`) with `/` between its names, while you work on both:
 
 ```text
 local xml ../lib/xml

@@ -210,7 +210,8 @@ that changes, whole lines, and none for a line that stays, so the cursor and wha
 lines stay where they are. With `removeUnusedUses yes`, a `use` that brings no name goes when the last check
 of the text found it, and stays when the text changed since; laying out checks nothing again. A text that does not parse is answered with an
 error, and nothing changes. An `sg.format` open in the editor is read as it is written, and each line of it that
-cannot be taken is shown as a warning on that line. A name written against the naming rule is a warning on the
+cannot be taken is shown as a warning on that line, up to 100 of them and one that says the rest is not read;
+one of more than 64 KB is a single warning, as `sg fmt` reads none of it. A name written against the naming rule is a warning on the
 name, with the name it would be, as `sg fmt` tells of it.
 
 The packages of the program are read from the cache, as `sg add` and the lock left them. The server fetches
