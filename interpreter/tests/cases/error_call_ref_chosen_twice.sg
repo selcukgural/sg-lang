@@ -1,0 +1,14 @@
+// A `ref` chosen by `?:` beside another `ref` of one of its places: the place could be lent twice
+// to one call.
+void both(ref List<string> xs, ref List<string> ys) {
+    xs.add("x")
+    ys.add("y")
+}
+void outer(ref List<string> xs, ref List<string> ys, bool c) {
+    both(c ? xs : ys, ref xs)
+}
+void main() {
+    var xs = List<string> { "one".clone() }
+    var ys = List<string> { "two".clone() }
+    outer(ref xs, ref ys, true)
+}

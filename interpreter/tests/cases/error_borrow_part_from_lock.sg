@@ -1,0 +1,35 @@
+// A field that carries a borrow of a locked value, copied out of the lock block into a variable
+// used after it: another task may change the value once the lock is let go.
+struct Word<from source> : Copyable {
+    read string text
+}
+
+struct Box<from source> {
+    Word w
+}
+
+struct Bag {
+    List<string> items
+}
+
+void clearer(shared locked Bag bag) {
+    for i in 0..1000 {
+        lock bag as b {
+            b.items.clear()
+            b.items.add($"replacement {i} long enough to be on the heap".toString())
+        }
+    }
+}
+
+void main() {
+    var bag = new shared locked Bag { items = List<string> { "a long text that lives on the heap one".clone() } }
+    var none = "none long text that is on the heap too".clone()
+    var outer = Word { text = read none }
+    lock bag as b {
+        var inner = Box { w = Word { text = read b.items[0] } }
+        outer = inner.w
+    }
+    var t = Task.run(clearer, share bag)
+    t.wait()
+    print(outer.text)
+}

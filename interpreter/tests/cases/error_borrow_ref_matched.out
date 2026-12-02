@@ -1,0 +1,9 @@
+error: `xs` cannot be changed here: `v` borrows from it and is used again later
+  --> error_borrow_ref_matched.sg:9:14
+ 9 |         0 => xs
+   |              ^^
+  `v` borrowed it here:
+  --> error_borrow_ref_matched.sg:7:13
+ 7 |     var v = read xs[0]
+   |             ^^^^^^^^^^
+  hint: finish with `v` before this line: a borrow ends at its last use

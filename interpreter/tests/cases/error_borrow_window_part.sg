@@ -1,0 +1,20 @@
+// A field that carries a window of a list, moved out into a variable that outlives the list.
+struct V<from source> {
+    read string[]? items
+}
+struct P<from source> {
+    V v
+}
+
+void main(List<string> args) {
+    var outer = V { items = null }
+    if true {
+        var l = List<string> { "a long text that lives on the heap one".clone() }
+        var p = P { v = V { items = l[..] } }
+        outer = p.v
+    }
+    var items = outer.items
+    if items is not null {
+        print(items[0])
+    }
+}

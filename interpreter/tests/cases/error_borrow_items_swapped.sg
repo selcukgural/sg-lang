@@ -1,0 +1,18 @@
+// Items that carry a borrow, swapped between two lists: each list now borrows what the other's
+// item borrowed.
+struct Word<from source> {
+    read string text
+}
+
+void main() {
+    var long = "a long text that lives on the heap outer".clone()
+    var outer = List<Word>()
+    outer.add(Word { text = read long })
+    if true {
+        var inner_src = "a long text that lives on the heap inner".clone()
+        var inner = List<Word>()
+        inner.add(Word { text = read inner_src })
+        swap(ref outer[0], ref inner[0])
+    }
+    print(outer[0].text)
+}

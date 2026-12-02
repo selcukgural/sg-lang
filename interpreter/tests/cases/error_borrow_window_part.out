@@ -1,0 +1,5 @@
+error: `outer` borrows from `l` here, but `l` is gone at the end of its block and `outer` is used after that
+  --> error_borrow_window_part.sg:13:37
+ 13 |         var p = P { v = V { items = l[..] } }
+    |                                     ^^^^^
+  hint: declare `l` where `outer` is declared, so that it lives as long

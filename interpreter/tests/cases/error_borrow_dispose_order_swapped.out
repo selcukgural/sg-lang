@@ -1,0 +1,5 @@
+error: `g` borrows from `s`, which is declared after it: at the end of the block `s` is gone first, and the `dispose` of `g` would still look at it
+  --> error_borrow_dispose_order_swapped.sg:19:38
+ 19 |     var b = Box { g = Guard { text = read s } }
+    |                                      ^^^^^^
+  hint: declare `s` before `g`

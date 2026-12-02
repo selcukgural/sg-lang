@@ -1,0 +1,22 @@
+// A field of a local that carries a borrow of another local cannot be returned: what it borrowed
+// is gone when the function returns.
+struct Word<from source> : Copyable {
+    read string text
+}
+
+struct Box<from source> {
+    Word w
+}
+
+Word first(read string s) from s {
+    print(s)
+    var local = "local text that is long enough for the heap".clone()
+    var c = Box { w = Word { text = read local } }
+    return c.w
+}
+
+void main() {
+    var long = "a long text that lives on the heap outer".clone()
+    var w = first(read long)
+    print(w.text)
+}

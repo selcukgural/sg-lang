@@ -1,0 +1,17 @@
+// An item that carries a borrow, chosen by `?:`, carries that borrow into the variable it is
+// given to.
+struct Word<from source> : Copyable {
+    read string text
+}
+
+void main() {
+    var long = "a long text that lives on the heap outer".clone()
+    var outer = Word { text = read long }
+    if true {
+        var inner_src = "a long text that lives on the heap inner".clone()
+        var inner = List<Word>()
+        inner.add(Word { text = read inner_src })
+        outer = inner.length() > 0 ? inner[^1] : outer
+    }
+    print(outer.text)
+}

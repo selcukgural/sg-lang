@@ -1,0 +1,5 @@
+error: `outer` borrows from `inner_src` here, but `inner_src` is gone at the end of its block and `outer` is used after that
+  --> error_borrow_read_items_swapped.sg:9:19
+ 9 |         inner.add(read inner_src)
+   |                   ^^^^^^^^^^^^^^
+  hint: `outer.clear()` before `outer` is used again, on every way to it: a list with no items borrows nothing; or declare `inner_src` where `outer` is declared

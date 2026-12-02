@@ -1,0 +1,13 @@
+// A `ref` chosen by `?:` between a variable that holds a borrow and a place lent there: each is
+// lent to be changed.
+void wipe(ref List<string> xs) {
+    xs.clear()
+}
+void main(List<string> args) {
+    var xs = List<string> { "a long text that lives on the heap one".clone() }
+    var ys = List<string> { "a long text that lives on the heap two".clone() }
+    var rx = ref xs
+    var v = read rx[0]
+    wipe(args.length() == 0 ? rx : ref ys)
+    print(v)
+}

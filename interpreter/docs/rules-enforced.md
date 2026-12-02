@@ -160,7 +160,11 @@ behind them is in [`design/decisions/`](../../design/decisions/README.md).
   `swap` leaves the same item as it is: two items it is given are not checked when the program runs (2334).
 - A variable declared with a borrow (`var all = ref names`) lends what it borrowed: `f(ref all, read names[0])`
   lends `names` twice in one call, and the error names the variable. An item of a list whose items carry a
-  borrow, lent or written into, is a borrow of the list (195).
+  borrow, lent or written into, is a borrow of the list (195). A copy of such a field or item, and the value
+  moved, swapped or replaced out of it, carries what its owner borrowed; a field or an item that holds a `read`
+  borrow, pointed at something else or swapped, makes its owner borrow the new place, and what it borrowed
+  before is not changed by that; a `ref` chosen by `?:` or `match` (`wipe(c ? xs : ys)`, `var r = c ? xs : ys`,
+  `(c ? xs : ys).clear()`) lends each place it may be, to be changed (2601).
 - A function that returns a borrow returns one that comes from a borrowed parameter. With one borrowed
   parameter nothing is written; with more, `from a, b` after the parameters says which, and leaving it out is
   an error that shows what to write. A method that borrows `this` and writes no `from` returns from `this`, and a

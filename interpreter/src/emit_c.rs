@@ -6605,13 +6605,17 @@ impl<'a> Emitter<'a> {
                     ExprKind::Field { recv, name, .. } if target.ty.is_borrow() => Some((recv, name)),
                     _ => None,
                 };
-                let rebinds = rebound.is_some() || field.is_some();
+                // The same of an item that borrows (`words[0] = read other`, a `List<read string>`):
+                // the item is pointed at something else, and what it pointed at is not dropped
+                // (choice 2601).
+                let item = matches!(target.kind, ExprKind::Index { .. }) && target.ty.is_borrow();
+                let rebinds = rebound.is_some() || field.is_some() || item;
                 // The right side is computed first, then the place is found (Rust's order): the
                 // address of an item is taken only once the right side, which may grow the list,
                 // is done.
                 let held = match (&rebound, &target.kind) {
                     (Some((_, ty)), _) => ty.clone(),
-                    _ if field.is_some() => target.ty.clone(),
+                    _ if field.is_some() || item => target.ty.clone(),
                     (None, ExprKind::Var(name)) => self.local(name).ty.strip_borrow().clone(),
                     (None, _) => target.ty.strip_borrow().clone(),
                 };
@@ -6634,6 +6638,7 @@ impl<'a> Emitter<'a> {
                 let (place, held) = match (rebound, field) {
                     (Some(variable), _) => variable,
                     (None, Some((recv, name))) => (self.field_place(recv, name)?, held),
+                    (None, None) if item => (self.slot(target)?.0, held),
                     (None, None) => self.slot(target)?,
                 };
                 // A bit field takes only what fits its bits, in a debug build.
@@ -12827,14 +12832,22 @@ impl<'a> Emitter<'a> {
                 // in place; the arguments go as those of any call (choices 2334-2336). The same
                 // place twice is right too: `t` holds the value until it is written back.
                 Callee::Plain if name == "swap" => {
-                    let ty = args[0].ty.strip_borrow().clone();
+                    let held = crate::check::swapped(&args[0]);
+                    let ty = held.clone().unwrap_or_else(|| args[0].ty.strip_borrow().clone());
                     let swap = format!("sg_swap_{}", mangle(&ty).ok_or_else(|| not_yet(expr.span, &format!("`swap` of the type `{ty}`")))?);
+                    let ctype = self.ctype(&ty, expr.span)?;
                     if self.made.insert(swap.clone()) {
-                        let ctype = self.ctype(&ty, expr.span)?;
                         let _ = writeln!(self.glue, "static inline void {swap}({ctype}* a, {ctype}* b) {{ {ctype} t = *a; *a = *b; *b = t; }}");
                         self.sigs.insert(swap.clone(), vec![Ty::Ref(Box::new(ty.clone())), Ty::Ref(Box::new(ty))]);
                     }
-                    self.call(swap, None, args, head, &expr.ty)
+                    if held.is_none() {
+                        return self.call(swap, None, args, head, &expr.ty);
+                    }
+                    // Two places that hold a `read` borrow: their addresses, the first taken first
+                    // (choice 2601).
+                    let (first, second) = (self.value(&args[0])?, self.value(&args[1])?);
+                    let at = self.temp();
+                    Ok(format!("({{ {ctype}* {at} = {first}; {swap}({at}, {second}); }})"))
                 }
                 Callee::Plain if matches!(name.as_str(), "print" | "printError" | "assert") => Err(not_yet(expr.span, &format!("`{name}` used as a value"))),
                 Callee::Cancel(CancelCall::New) => {

@@ -1,0 +1,27 @@
+// A field of an enum type that carries a borrow, moved out into a variable that outlives the text
+// it borrowed.
+struct Word<from source> : Copyable {
+    read string text
+}
+
+enum Slot<from source> {
+    Has(Word w)
+    Empty
+}
+
+struct Box<from source> {
+    Slot s
+}
+
+void main() {
+    var long = "a long text that lives on the heap outer".clone()
+    Slot outer = Slot.Has(Word { text = read long })
+    if true {
+        var inner_src = "a long text that lives on the heap inner".clone()
+        var b = Box { s = Slot.Has(Word { text = read inner_src }) }
+        outer = b.s
+    }
+    if outer is Has(w) {
+        print(w.text)
+    }
+}

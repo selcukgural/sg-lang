@@ -1,0 +1,6 @@
+error: `outer` borrows from `b` here, but `b` is closed at the end of its block and `outer` is used after that
+  what `b` opens is lent for the block only: after it another task, or another owner, may change it
+  --> error_borrow_part_from_lock.sg:29:45
+ 29 |         var inner = Box { w = Word { text = read b.items[0] } }
+    |                                             ^^^^^^^^^^^^^^^
+  hint: to keep something after the block, copy it there (`.clone()`) into a variable that owns it
