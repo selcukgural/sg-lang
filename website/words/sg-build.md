@@ -14,6 +14,7 @@ learn: ../docs/learn/book/14-building.md#debug-and-release-builds
 | `sg build path -o out` | the same, written to `out` |
 | `sg build path --release` | a release build: optimised, overflow wraps, no checks of a debug build |
 | `sg build path --test` | the program that runs the tests, each in a process of its own; `./tests --only N` runs test N alone |
+| `sg build path --test --only "name"` | the program of the tests of that name alone, the first of them test 0: what a debugger starts, `./tests --only 0` |
 | `sg build path --library` | a static library C links, `libname.a` (`name.lib` on Windows), and its header `name.h` |
 | `sg build path --shared` | a shared library, `libname.so` (`.dylib` on macOS, `name.dll` on Windows), and its header |
 | `sg build path --freestanding` | an object, `name.o`, for a machine without an operating system |
@@ -43,6 +44,8 @@ there being written over, unless it is a source: the program's own file, a file 
 `sg build` did not write is never replaced. A program is named after its file without `.sg`, or after its folder,
 `sg build .` too. On Windows a program gets `.exe`. `--test` builds the `test` blocks
 instead of `main`, as `sg test --compiled` does; with `--release` too, the tests wrap and count nothing.
+`--only "name"` keeps the tests of that name, in every module whose tests are built, as `sg test --only` does; a
+name no test has is told, with the names there are, and nothing is built. It goes only with `--test`.
 
 A library is the `export` functions of the program, which must have no `main`. It is named after its folder or
 file: `sg build temps --library` writes `libtemps.a` and `temps.h`, and says how a program of C links it. A
@@ -76,9 +79,9 @@ again under sg's line; a compiler that ends without naming an error, or ends wit
 a C compiler at all; C that sg wrote and the compiler refused is a mistake in sg, to be reported.
 
 The exit code is 0 when it is built; 1 when the checker refuses the program, or the C compiler cannot be run
-or does not build it; 2 when the command line is not one of the forms (a second path, a flag given twice, `-o`
-or `--target` with nothing after it, `--target` without `--freestanding`), a path or a folder of `-L` or `-o` is
-not there, the output is a folder or a source, or a flag of C is refused.
+or does not build it; 2 when the command line is not one of the forms (a second path, a flag given twice, `-o`,
+`--target` or `--only` with nothing after it, `--target` without `--freestanding`, `--only` without `--test`), a
+path or a folder of `-L` or `-o` is not there, no test has the name `--only` gives, the output is a folder or a source, or a flag of C is refused.
 
 ## Examples
 
@@ -191,7 +194,8 @@ panic: assert failed: withTax(999, 33) == 1329
 
 The program starts itself again for each test, with `--only` and its number, counted from 0 in the order of the
 report. Run so by hand, one test runs in the program's own process, writes no line of its own and ends with 0
-when it passes: that is the way to look at one test in a debugger, `gdb --args ./tests --only 1`. It takes no
+when it passes: that is the way to look at one test in a debugger, `gdb --args ./tests --only 1`, or, built
+with `--only "name"`, `lldb -- ./tests --only 0`. It takes no
 other word: a number that is not one of its tests, or another word, is told on the standard error, and it ends
 with 2 having run nothing.
 

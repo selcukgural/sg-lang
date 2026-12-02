@@ -40,15 +40,18 @@
   },
   "activationEvents": [
     "onLanguage:sg",
-    "onLanguage:sg-format"
+    "onLanguage:sg-format",
+    "onDebugResolve:sg",
+    "onDebugInitialConfigurations"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
       "restrictedConfigurations": [
-        "sg.path"
+        "sg.path",
+        "sg.debugFormatters"
       ],
-      "description": "`sg.path` is read only in a trusted workspace, so that a folder cannot choose the program the editor starts; and the lenses run a program or its tests only in a trusted one."
+      "description": "`sg.path` and `sg.debugFormatters` are read only in a trusted workspace, so that a folder cannot choose the program the editor starts or the file a debugger loads; and the lenses run or debug a program or its tests only in a trusted one."
     }
   },
   "contributes": {
@@ -116,6 +119,12 @@
           "default": "",
           "scope": "machine-overridable",
           "markdownDescription": "The `sg` program that `sg lsp` is started from. Empty: `sg` on the `PATH`."
+        },
+        "sg.debugFormatters": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "The folder of `sg_lldb.py` and `sg_gdb.py`, which a debugger loads to show the values of a program as SG writes them: `interpreter/src/debug` of the repository. Empty: that folder of the repository `sg` was built in."
         }
       }
     },
@@ -128,6 +137,97 @@
     "breakpoints": [
       {
         "language": "sg"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "sg",
+        "label": "SG",
+        "languages": [
+          "sg"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "program"
+            ],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "The program: a file of SG, or a folder. It is built with `sg build` before each start.",
+                "default": "${workspaceFolder}"
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The words given to the program.",
+                "default": []
+              },
+              "cwd": {
+                "type": "string",
+                "description": "The folder the program runs in. By default the folder of the program."
+              },
+              "env": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "Variables of the environment added to the program's."
+              },
+              "test": {
+                "type": "string",
+                "description": "The name of a test: the tests of that name are built (`sg build --test --only`), and the first runs in the debugger."
+              },
+              "debugger": {
+                "type": "string",
+                "enum": [
+                  "codelldb",
+                  "lldb-dap",
+                  "gdb"
+                ],
+                "enumDescriptions": [
+                  "CodeLLDB (vadimcn.vscode-lldb)",
+                  "LLDB DAP (llvm-vs-code-extensions.lldb-dap)",
+                  "gdb through the C/C++ extension (ms-vscode.cpptools), on Linux"
+                ],
+                "description": "The debugger that runs the program. By default the first of these that is installed."
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "sg",
+            "request": "launch",
+            "name": "Debug",
+            "program": "${workspaceFolder}"
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "SG: Debug",
+            "description": "Builds a program of SG and debugs it",
+            "body": {
+              "type": "sg",
+              "request": "launch",
+              "name": "Debug",
+              "program": "^\"\\${workspaceFolder}\""
+            }
+          },
+          {
+            "label": "SG: Debug a test",
+            "description": "Builds the tests of a name and debugs the first",
+            "body": {
+              "type": "sg",
+              "request": "launch",
+              "name": "Debug a test",
+              "program": "^\"\\${workspaceFolder}\"",
+              "test": "${1:name}"
+            }
+          }
+        ]
       }
     ]
   },

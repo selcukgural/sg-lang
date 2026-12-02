@@ -121,8 +121,10 @@ jobs:
       # compile against the grammar and use the names Zed reads, and the commit of this repository
       # it tells Zed to build the grammar from is said to be behind when its grammar is not the
       # tree's (a note, not a failure: `--release` refuses it, for the commit that is published).
-      # The crate that starts `sg lsp` is built for the target Zed builds it for, from the versions
-      # `Cargo.lock` pins, only when this push changed `editors/zed`: what was there before the push
+      # The crate that starts `sg lsp` and debugs a program is built for the target Zed builds it
+      # for, from the versions `Cargo.lock` pins, and its test (the locator turns the run buttons
+      # of `tasks.json` into debug scenarios) run on the machine, only when this push changed
+      # `editors/zed`: what was there before the push
       # is fetched and compared, and a push that says nothing of what was before builds it. After
       # the step above, whose tree-sitter it runs; before the ports are narrowed, since rustup,
       # cargo and git fetch.
@@ -138,6 +140,7 @@ jobs:
           else
             rustup target add wasm32-wasip2
             cargo build --locked --release --target wasm32-wasip2
+            cargo test --locked
           fi
       # A client whose local ports run out (choice 1751 i): the range narrowed to 100 ports after
       # the other tests, which it would starve, and the one test alone.

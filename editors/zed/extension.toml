@@ -23,3 +23,7 @@ languages = ["SG", "SG Layout Settings"]
 [language_servers.sg.language_ids]
 "SG" = "sg"
 "SG Layout Settings" = "sg-format"
+
+# The locator that turns the run buttons of a program and of one test into debug scenarios
+# (`dap_locator_create_scenario` in `src/lib.rs`).
+[debug_locators.sg]

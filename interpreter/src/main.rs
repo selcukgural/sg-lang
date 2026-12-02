@@ -637,7 +637,7 @@ fn main() -> ExitCode {
     let words: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     // sg's own words as names of the system made text (choice 1956), and back to paths by `path`.
     let args: Vec<String> = words.iter().map(|word| sg::names::text_of_os(word)).collect();
-    const USAGE: &str = "usage: sg [-L folder]... <file.sg | folder> [args...]              runs the program; the words after it are its command line\n       sg test <file.sg | folder> [--compiled] [-L folder]...     runs its tests; with a folder, those of every module in it\n       sg test ... --only \"name\"                                  runs only the tests of that name\n       sg build <file.sg | folder> [--release] [--test] [-o out]  compiles it through C; with --test, the program that runs its tests\n       sg build ... -L folder                                     looks for the libraries of `extern` blocks there too\n       sg build ... -- C flags...                                 gives the C compiler these flags too, after sg's own\n       sg build <file.sg | folder> --library|--shared [--release] [-o out]\n                                                                  a library C calls, static (.a, .lib) or shared (.so, .dylib, .dll), and its header\n       sg build <file.sg | folder> --freestanding [--target triple] [--release] [-o out.o] [-- C flags...]\n                                                                  an object for a machine without an operating system\n       sg emit-c <file.sg | folder> [--release] [--test | --library | --shared | --freestanding] [-L folder]...\n                                                                  prints the C (--shared: the same as --library)\n       sg lsp [--stdio]                                           the language server an editor starts\n       sg fmt [--check] [file.sg | folder]...                     lays the files out as the `sg.format` above them says\n       sg help [name | index]                                     the page of a word of SG, with no network\n       sg <command> --help                                        the page of the command (sg --help: of sg)\n       sg add <address>[@1.4] | sg update [name] | sg remove <name>\n                                                                  the packages of the `sg.project` here, and its `sg.lock`\n       sg lock                                                    writes `sg.lock` for what `sg.project` says, raising no version";
+    const USAGE: &str = "usage: sg [-L folder]... <file.sg | folder> [args...]              runs the program; the words after it are its command line\n       sg test <file.sg | folder> [--compiled] [-L folder]...     runs its tests; with a folder, those of every module in it\n       sg test ... --only \"name\"                                  runs only the tests of that name\n       sg build <file.sg | folder> [--release] [--test] [-o out]  compiles it through C; with --test, the program that runs its tests\n       sg build ... --test --only \"name\"                          only the tests of that name, test 0 for a debugger\n       sg build ... -L folder                                     looks for the libraries of `extern` blocks there too\n       sg build ... -- C flags...                                 gives the C compiler these flags too, after sg's own\n       sg build <file.sg | folder> --library|--shared [--release] [-o out]\n                                                                  a library C calls, static (.a, .lib) or shared (.so, .dylib, .dll), and its header\n       sg build <file.sg | folder> --freestanding [--target triple] [--release] [-o out.o] [-- C flags...]\n                                                                  an object for a machine without an operating system\n       sg emit-c <file.sg | folder> [--release] [--test | --library | --shared | --freestanding] [-L folder]...\n                                                                  prints the C (--shared: the same as --library)\n       sg lsp [--stdio]                                           the language server an editor starts\n       sg fmt [--check] [file.sg | folder]...                     lays the files out as the `sg.format` above them says\n       sg help [name | index]                                     the page of a word of SG, with no network\n       sg <command> --help                                        the page of the command (sg --help: of sg)\n       sg add <address>[@1.4] | sg update [name] | sg remove <name>\n                                                                  the packages of the `sg.project` here, and its `sg.lock`\n       sg lock                                                    writes `sg.lock` for what `sg.project` says, raising no version";
     let usage = || {
         tell!("{USAGE}");
         ExitCode::from(2)
@@ -739,6 +739,10 @@ fn main() -> ExitCode {
             let (mut path, mut out, mut release, mut made, mut wrong) = (None, None, false, Made::Program, false);
             let mut machine = Machine::default();
             let mut c_flags = false;
+            // `--only "name"` keeps the tests of that name, as `sg test --only` does (choice 2581): a
+            // debugger stops in a test only in the process it starts, and the program of tests runs
+            // each test in a process of its own unless it is given `--only N`.
+            let mut only = None;
             let mut rest = ours.iter();
             while let Some(arg) = rest.next() {
                 let kind = match arg.as_str() {
@@ -757,6 +761,11 @@ fn main() -> ExitCode {
                         wrong |= out.is_some();
                         out = rest.next().cloned();
                         wrong |= out.is_none();
+                    }
+                    "--only" => {
+                        wrong |= only.is_some();
+                        only = rest.next().cloned();
+                        wrong |= only.is_none();
                     }
                     "--target" => {
                         wrong |= machine.target.is_some();
@@ -779,8 +788,8 @@ fn main() -> ExitCode {
             }
             // A target is for a machine without an operating system (1940); `emit-c` writes to
             // the output, so `-o` is not its (1328), and compiles nothing, so neither are flags of
-            // C (1935).
-            let stray = made != Made::Freestanding && machine.target.is_some();
+            // C (1935); `--only` names a test, so it goes with `--test`, of a build (2581).
+            let stray = (made != Made::Freestanding && machine.target.is_some()) || (only.is_some() && (made != Made::Tests || command == "emit-c"));
             let Some(path) = path.filter(|_| !wrong && !stray && !(command == "emit-c" && (out.is_some() || c_flags))) else {
                 return usage();
             };
@@ -845,7 +854,7 @@ fn main() -> ExitCode {
                     }
                 }
             }
-            return build(path, out, release, made, &machine, &dirs, None);
+            return build(path, out, release, made, &machine, &dirs, only);
         }
         [..] if lead < args.len() => {
             let mut before = args[..lead].to_vec();

@@ -3,39 +3,38 @@
     "configurations": [
         {
             "name": "sums (CodeLLDB)",
-            "type": "lldb",
+            "type": "sg",
             "request": "launch",
-            "program": "${workspaceFolder}/sums/sums",
-            "cwd": "${workspaceFolder}/sums",
-            "preLaunchTask": "sg build sums",
-            "initCommands": ["command script import ${env:SG_DEBUG_FILES}/sg_lldb.py"]
+            "program": "${workspaceFolder}/sums",
+            "debugger": "codelldb"
         },
         {
             "name": "sums (lldb-dap)",
-            "type": "lldb-dap",
+            "type": "sg",
             "request": "launch",
-            "program": "${workspaceFolder}/sums/sums",
-            "cwd": "${workspaceFolder}/sums",
-            "preLaunchTask": "sg build sums",
-            "initCommands": ["command script import ${env:SG_DEBUG_FILES}/sg_lldb.py"]
+            "program": "${workspaceFolder}/sums",
+            "debugger": "lldb-dap"
         },
         {
             "name": "panics (CodeLLDB)",
-            "type": "lldb",
+            "type": "sg",
             "request": "launch",
-            "program": "${workspaceFolder}/panics/panics",
-            "cwd": "${workspaceFolder}/panics",
-            "preLaunchTask": "sg build panics",
-            "initCommands": ["command script import ${env:SG_DEBUG_FILES}/sg_lldb.py"]
+            "program": "${workspaceFolder}/panics/main.sg",
+            "debugger": "codelldb"
         },
         {
             "name": "panics (lldb-dap)",
-            "type": "lldb-dap",
+            "type": "sg",
             "request": "launch",
-            "program": "${workspaceFolder}/panics/panics",
-            "cwd": "${workspaceFolder}/panics",
-            "preLaunchTask": "sg build panics",
-            "initCommands": ["command script import ${env:SG_DEBUG_FILES}/sg_lldb.py"]
+            "program": "${workspaceFolder}/panics/main.sg",
+            "debugger": "lldb-dap"
+        },
+        {
+            "name": "a test no program has",
+            "type": "sg",
+            "request": "launch",
+            "program": "${workspaceFolder}/sums",
+            "test": "no such test"
         }
     ]
 }

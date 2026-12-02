@@ -1,11 +1,13 @@
 // The client of `sg lsp` for VS Code (choice 1376): it starts the language server of `sg` for
 // files of SG and shows what it finds, and lays a file out when asked (choices 2462, 2467). The
 // lenses of the server run the program and its tests in a terminal, and show the places of a
-// name (choices 2552-2555). Plain JavaScript, so there is nothing to build.
+// name (choices 2552-2555); `debug.js` debugs it (choices 2578-2582). Plain JavaScript, so there
+// is nothing to build.
 "use strict";
 
 const vscode = require("vscode");
 const { LanguageClient } = require("vscode-languageclient/node");
+const debug = require("./debug");
 
 let client;
 
@@ -18,6 +20,11 @@ function activate(context) {
     client = new LanguageClient("sg", "SG", { run: server, debug: server }, {
         // `sg.format` too: the server shows a line of it that it cannot take (choice 2466).
         documentSelector: [{ scheme: "file", language: "sg" }, { scheme: "file", language: "sg-format" }],
+        // "Debug" beside each lens that runs (choice 2578), added here: the server gives every
+        // editor the same lenses.
+        middleware: {
+            provideCodeLenses: async (document, token, next) => debug.withDebugLenses(await next(document, token)),
+        },
     });
     client.start().catch((error) => {
         vscode.window.showErrorMessage(`SG: \`${command} lsp\` did not start (${error.message}). Set "sg.path" to the sg program.`);
@@ -32,6 +39,7 @@ function activate(context) {
         }),
         vscode.commands.registerCommand("sg.showReferences", showReferences),
     );
+    debug.register(context, command);
 }
 
 // Runs `sg` with these words in a terminal of the editor, from the folder of the program. The

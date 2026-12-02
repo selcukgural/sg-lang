@@ -5,6 +5,8 @@ line_comments = ["// "]
 # Four spaces a step, which `sg fmt` starts from; an `sg.format` may say otherwise, and laying
 # the file out follows it.
 tab_size = 4
+# The debugger a run button offers to debug with; it carries lldb.
+debuggers = ["CodeLLDB"]
 hard_tabs = false
 autoclose_before = ";:.,=}])> \n\t\""
 # A quote typed inside a text or a comment is not closed by a second one (`overrides.scm` says
