@@ -1,0 +1,8 @@
+panic: before the first wait
+  --> panic_task_group_alone.sg:89:9
+ 89 |         panic("before the first wait")
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  in the task `early` started here:
+  --> panic_task_group_alone.sg:104:15
+ 104 |     group.add(early(1))
+     |               ^^^^^^^^

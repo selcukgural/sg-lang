@@ -137,10 +137,15 @@ fn in_package(path: &Path) -> bool {
 }
 
 /// The output a program is held to: `name.out`, or on Windows `name.windows.out` where the output
-/// is not the same there (a path written with `\`).
+/// is not the same there (a path written with `\`). On Windows on Arm `name.windows-arm64.out`
+/// comes first: there a panic under a group ends the process (`PANIC_ISOLATES`, choice 2631).
 fn golden_of(out: &Path) -> PathBuf {
     if cfg!(windows) {
         let stem = out.file_stem().unwrap().to_string_lossy();
+        let arm = out.with_file_name(format!("{stem}.windows-arm64.out"));
+        if cfg!(target_arch = "aarch64") && arm.exists() {
+            return arm;
+        }
         let windows = out.with_file_name(format!("{stem}.windows.out"));
         if windows.exists() {
             return windows;
