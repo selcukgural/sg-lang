@@ -582,6 +582,36 @@ fn shows_what_is_wrong_in_sg_format() {
     assert_eq!(client.finish(), 0);
 }
 
+/// The server reads no file of a project from its own input (choice 2606): an `sg.project` that is a
+/// link to `/dev/stdin` would take the editor's messages, and the server answered nothing more.
+/// An `sg.format` larger than `sg fmt` reads is one warning, not one for each line.
+#[cfg(unix)]
+#[test]
+fn reads_no_file_of_a_project_from_its_input() {
+    let dir = folder("reads_no_file_of_a_project_from_its_input");
+    std::os::unix::fs::symlink("/dev/stdin", dir.join("sg.project")).unwrap();
+    let path = dir.join("main.sg");
+    let text = "void main() {\n    print(1)\n}\n";
+    std::fs::write(&path, text).unwrap();
+    let uri = sg::lsp::path_to_uri(&path);
+    let mut client = Client::start();
+    client.open(&uri, text);
+    let found = client.diagnostics(&uri);
+    let message = found.first().and_then(|diagnostic| diagnostic.get("message").as_str()).unwrap_or_default().to_string();
+    assert!(message.contains("sg.project: it is not a file"), "{found:?}");
+    let settings = dir.join("sg.format");
+    let large = "wrong 1\n".repeat(10_000);
+    std::fs::write(&settings, &large).unwrap();
+    let settings_uri = sg::lsp::path_to_uri(&settings);
+    client.open(&settings_uri, &large);
+    let found = client.diagnostics(&settings_uri);
+    assert_eq!(found.len(), 1, "{}", found.len());
+    assert!(found[0].get("message").as_str().unwrap().contains("it has more than the 64 KB an `sg.format` may have"), "{found:?}");
+    client.change(&settings_uri, &"wrong 1\n".repeat(1000));
+    assert_eq!(client.diagnostics(&settings_uri).len(), 101);
+    assert_eq!(client.finish(), 0);
+}
+
 #[test]
 fn does_not_dim_a_use_a_test_of_a_module_needs() {
     // The tests of a module read only because the program names it are not checked, so what

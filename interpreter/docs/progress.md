@@ -836,6 +836,13 @@ that ends there `dispose`, of the value and of every value in its fields; a func
 is taken to call any of them. One walk (`src/unwritten.rs`) finds them for the rule of locks and waits and for what
 a static reads (2602). A static that compares structs is found where it is first used, so their own `equals` runs
 with the program and not while it is built, which stopped the compiler when that `equals` read a static (2637).
+The files of a project are read as given by anyone, by one reader (`src/reading.rs`): `sg.project`, `sg.lock`,
+`sg.format` and the files of SG only when each is a file of the disk, never a pipe, a device or the input of `sg`;
+`sg.lock` at most 1 MB, a file of SG 16 MB; a file found in a folder of the program or of a package, and `sg.project`
+and `sg.lock`, only when it lies in that folder, also where a link leads; a folder of modules a link leads out of is
+passed over. A `local` folder is a path with `/`, never one of another machine or a device (`\\host\share`). `embed`
+takes at most 64 MB in all, a file named again read once. `sg fmt` reads files of the disk only and an `sg.format`
+gives at most 100 warnings and one more; the server, one warning for an `sg.format` past 64 KB (2606, 2639 to 2642).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site

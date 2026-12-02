@@ -81,15 +81,16 @@ impl Locked {
 /// The lock in `folder`; none when there is no `sg.lock`.
 pub fn read_lock(folder: &Path) -> Result<Vec<Locked>, String> {
     let path = folder.join(LOCK);
-    match std::fs::read_to_string(&path) {
-        Ok(text) => parse_lock(&text, &path),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-        Err(error) => Err(format!("cannot read {}: {error}", path.display())),
+    match project::text_in(folder, LOCK, project::MAX_BYTES)? {
+        Some(text) => parse_lock(&text, &path),
+        None => Ok(Vec::new()),
     }
 }
 
 pub fn parse_lock(text: &str, path: &Path) -> Result<Vec<Locked>, String> {
     let mut lock: Vec<Locked> = Vec::new();
+    // Each address with its major version, so that a line given twice is found at once.
+    let mut seen: std::collections::HashSet<(String, u64)> = std::collections::HashSet::new();
     for (at, line) in text.lines().enumerate() {
         let fail = |why: &str| format!("{}:{}: {why}; {LOCK_AGAIN}", path.display(), at + 1);
         let line = line.trim();
@@ -111,7 +112,7 @@ pub fn parse_lock(text: &str, path: &Path) -> Result<Vec<Locked>, String> {
                 _ => return Err(fail(&format!("`{}` is not a word of the lock: after the SHA-256 come `unsafe` and `c=` and the libraries of C", project::printable(word)))),
             }
         }
-        if lock.iter().any(|other| other.same_package(&entry)) {
+        if !seen.insert((entry.address.clone(), entry.version.major)) {
             return Err(fail(&format!("{} {} has two lines", entry.address, entry.version.major)));
         }
         lock.push(entry);
@@ -683,6 +684,7 @@ fn unsafe_tokens(text: &str, tokens: &[lexer::Token], found: &mut Vec<(Span, &'s
 /// Whether the source files of a package in `folder` have `unsafe`, and the libraries of C they
 /// link, for the lock.
 fn scan(folder: &Path) -> (bool, Vec<String>) {
+    let root = folder;
     let mut uses_unsafe = false;
     let mut libraries: Vec<String> = Vec::new();
     let mut folders = vec![folder.to_path_buf()];
@@ -690,10 +692,13 @@ fn scan(folder: &Path) -> (bool, Vec<String>) {
         let Ok(read) = std::fs::read_dir(&folder) else { continue };
         for entry in read.flatten() {
             let path = entry.path();
-            if path.is_dir() {
+            let Ok(kind) = entry.file_type() else { continue };
+            if kind.is_dir() {
                 folders.push(path);
             } else if path.extension().is_some_and(|extension| extension == "sg") {
-                let Ok(text) = std::fs::read_to_string(&path) else { continue };
+                // A file of the package, also through a link that stays in it, as the program
+                // reads it (choice 2606).
+                let Ok(text) = crate::reading::source(&path, Some(root)) else { continue };
                 for (_, _, library) in unsafe_words(&text, Span::new(0, text.len())) {
                     uses_unsafe = true;
                     // Only a name the checker takes is written in the lock (choice 1591).
@@ -805,11 +810,10 @@ pub fn command(words: &[String]) -> Result<(), Failure> {
 
 /// The text of `sg.project` here; with `new`, an empty one when there is none.
 fn project_text(new: bool) -> Result<String, String> {
-    match std::fs::read_to_string(project::FILE) {
-        Ok(text) => Ok(text),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound && new => Ok(String::new()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(format!("there is no `{}` in this folder", project::FILE)),
-        Err(error) => Err(format!("cannot read {}: {error}", project::FILE)),
+    match project::text_in(Path::new(""), project::FILE, project::MAX_BYTES)? {
+        Some(text) => Ok(text),
+        None if new => Ok(String::new()),
+        None => Err(format!("there is no `{}` in this folder", project::FILE)),
     }
 }
 

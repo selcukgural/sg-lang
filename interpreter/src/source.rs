@@ -80,7 +80,7 @@ pub fn load_std_over(folder: &Path, open: &HashMap<PathBuf, String>) -> Result<S
     for file in sg_files(folder) {
         let text = match open.get(&file) {
             Some(text) => text.clone(),
-            None => std::fs::read_to_string(&file).map_err(|error| format!("cannot read {}: {error}", file.display()))?,
+            None => crate::reading::source(&file, Some(folder))?,
         };
         sources.add(file.to_string_lossy().into_owned(), STD_MODULE, &text, true, std_map());
     }
@@ -326,7 +326,7 @@ impl Sources {
                     (Some(folder), Some(name)) => format!("{folder}{name}"),
                     _ => base.join(&name).to_string_lossy().into_owned(),
                 };
-                std::fs::read_to_string(&path).ok().map(|text| (path, text))
+                crate::reading::source(Path::new(&path), Some(root)).ok().map(|text| (path, text))
             })
             .collect();
         (root.to_string_lossy().into_owned(), files)
@@ -350,7 +350,7 @@ impl Sources {
         for module in modules {
             let folder = module.split('.').fold(base.clone(), |folder, part| folder.join(part));
             for file in sg_files(&folder) {
-                let text = std::fs::read_to_string(&file).ok()?;
+                let text = crate::reading::source(&file, Some(root)).ok()?;
                 all.add(file.to_string_lossy().into_owned(), &module, &text, false, self.map.clone());
             }
         }
@@ -391,18 +391,20 @@ fn sg_files(dir: &Path) -> Vec<PathBuf> {
 /// by the first name it is found by (1596).
 fn modules_under(dir: &Path, prefix: &str, found: &mut Vec<String>) {
     let mut walked = HashSet::new();
-    walked.extend(std::fs::canonicalize(dir));
-    modules_walk(dir, prefix, found, &mut walked);
+    let Ok(root) = std::fs::canonicalize(if dir.as_os_str().is_empty() { Path::new(".") } else { dir }) else { return };
+    walked.insert(root.clone());
+    modules_walk(dir, prefix, found, &mut walked, &root);
 }
 
-fn modules_walk(dir: &Path, prefix: &str, found: &mut Vec<String>, walked: &mut HashSet<PathBuf>) {
+/// The same under `dir`; a folder a link leads out of `root` to is passed over (choice 2606).
+fn modules_walk(dir: &Path, prefix: &str, found: &mut Vec<String>, walked: &mut HashSet<PathBuf>, root: &Path) {
     let mut folders: Vec<PathBuf> = match std::fs::read_dir(dir) {
         Ok(entries) => entries.flatten().map(|entry| entry.path()).filter(|path| path.is_dir()).collect(),
         Err(_) => return,
     };
     folders.sort();
     for folder in folders {
-        if !std::fs::canonicalize(&folder).is_ok_and(|real| walked.insert(real)) {
+        if !std::fs::canonicalize(&folder).is_ok_and(|real| real.starts_with(root) && walked.insert(real)) {
             continue;
         }
         let Some(name) = folder.file_name().and_then(|name| name.to_str()) else { continue };
@@ -413,7 +415,7 @@ fn modules_walk(dir: &Path, prefix: &str, found: &mut Vec<String>, walked: &mut 
         if !sg_files(&folder).is_empty() {
             found.push(module.clone());
         }
-        modules_walk(&folder, &module, found, walked);
+        modules_walk(&folder, &module, found, walked, root);
     }
 }
 
@@ -586,9 +588,11 @@ pub fn load(path: &Path, every_module: bool) -> Result<Sources, String> {
 /// editor holds and has not saved (`sg lsp`, choice 1372).
 pub fn load_over(path: &Path, every_module: bool, open: &HashMap<PathBuf, String>) -> Result<Sources, String> {
     let shown = |path: &Path| path.to_string_lossy().into_owned();
-    let read = |path: &Path| match open.get(path) {
+    // A file found in a folder lies in the folder of the program or of the package it is in, also
+    // where a link leads (choice 2606); the file the command names is read where it is.
+    let read = |path: &Path, within: Option<&Path>| match open.get(path) {
         Some(text) => Ok(text.clone()),
-        None => std::fs::read_to_string(path).map_err(|error| format!("cannot read {}: {error}", shown(path))),
+        None => crate::reading::source(path, within),
     };
     let mut sources = Sources { text: String::new(), files: Vec::new(), root: None, lib_dirs: Vec::new(), map: Arc::default(), packages: Vec::new(), name: program_name(path), only_test: None };
     let (root, root_files) = if path.is_dir() {
@@ -625,19 +629,24 @@ pub fn load_over(path: &Path, every_module: bool, open: &HashMap<PathBuf, String
             return Err(format!("the folder {} has the name of a type of the language, and a folder of modules cannot have it: name it otherwise", shown(&found)));
         }
     }
+    let named = !path.is_dir();
     for file in root_files {
-        sources.add(shown(&file), "", &read(&file)?, true, sources.map.clone());
+        let within = if named { None } else { Some(base.as_path()) };
+        sources.add(shown(&file), "", &read(&file, within)?, true, sources.map.clone());
     }
 
     // The folder a module is in, and how its files write the names of modules.
     let own_map = sources.map.clone();
     let places: Vec<(String, PathBuf, Arc<ModuleMap>)> = sources.packages.iter().map(|package| (package.name.clone(), package.folder.clone(), package.map.clone())).collect();
-    let folder_of = |module: &str| -> Option<(PathBuf, Arc<ModuleMap>)> {
+    // The folder of a module, how its files write the names of modules, and the folder of the
+    // program or package it is in, which its files lie in.
+    let folder_of = |module: &str| -> Option<(PathBuf, Arc<ModuleMap>, PathBuf)> {
         let package = own_map.package_of(module);
         let (mut folder, map, rest) = match places.iter().find(|(name, _, _)| name == package && !package.is_empty()) {
             Some((_, folder, map)) => (folder.clone(), map.clone(), module[package.len()..].trim_start_matches('.')),
             None => (base.clone(), own_map.clone(), module),
         };
+        let owner = folder.clone();
         if !rest.is_empty() {
             if !rest.split('.').all(is_module_name) || !spelled_as(&folder, rest) {
                 return None;
@@ -649,13 +658,13 @@ pub fn load_over(path: &Path, every_module: bool, open: &HashMap<PathBuf, String
                 }
             }
         }
-        Some((folder, map))
+        Some((folder, map, owner))
     };
     let mut wanted: Vec<String> = Vec::new();
     if every_module && path.is_dir() {
         modules_under(&root, "", &mut wanted);
     }
-    let mut asked: HashMap<String, Option<(PathBuf, Arc<ModuleMap>)>> = HashMap::new();
+    let mut asked: HashMap<String, Option<(PathBuf, Arc<ModuleMap>, PathBuf)>> = HashMap::new();
     let mut loaded: HashSet<String> = HashSet::new();
     let mut scanned = 0;
     loop {
@@ -663,7 +672,7 @@ pub fn load_over(path: &Path, every_module: bool, open: &HashMap<PathBuf, String
         while scanned < sources.files.len() {
             let file = &sources.files[scanned];
             let mut exists = |module: &str| {
-                asked.entry(module.to_string()).or_insert_with(|| folder_of(module).filter(|(folder, _)| !sg_files(folder).is_empty())).is_some()
+                asked.entry(module.to_string()).or_insert_with(|| folder_of(module).filter(|(folder, _, _)| !sg_files(folder).is_empty())).is_some()
             };
             for written in named_paths(&sources.text, Span::new(file.start, file.end)) {
                 let module = file.map.full(&written);
@@ -691,10 +700,10 @@ pub fn load_over(path: &Path, every_module: bool, open: &HashMap<PathBuf, String
         if !loaded.insert(module.clone()) {
             continue;
         }
-        let Some((folder, map)) = asked.get(&module).cloned().flatten().or_else(|| folder_of(&module)) else { continue };
+        let Some((folder, map, owner)) = asked.get(&module).cloned().flatten().or_else(|| folder_of(&module)) else { continue };
         let own = map.prefix.is_empty();
         for file in sg_files(&folder) {
-            sources.add(shown(&file), &module, &read(&file)?, every_module && own, map.clone());
+            sources.add(shown(&file), &module, &read(&file, Some(&owner))?, every_module && own, map.clone());
         }
     }
     sources.add_std();

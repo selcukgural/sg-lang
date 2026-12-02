@@ -53,7 +53,19 @@ DESCRIPTION
      packages it uses in sg.project, read beside the program (the folder
      given, or the file's folder), a line each. sg.lock, beside it, holds the
      SHA-256 of each package's files, so the program builds from the same
-     files on every machine. // starts a comment in both.
+     files on every machine. // starts a comment in both. A local line's
+     folder is written with / between its names, from the folder of sg.project
+     (../xml), from the root (/home/ada/xml) or from a drive (C:/xml): never
+     with \, and never a folder of another machine (//host/share) or a device.
+
+     A project may come from anyone, so sg reads its files with care:
+     sg.project and sg.lock only when each is a file of the disk, not a pipe,
+     a device or a link to the input of sg, of at most 1 MB, and lying in
+     their folder, also where a link leads; a file of SG only when it is a
+     file of the disk of at most 16 MB, and, when it is found in a folder of
+     the program or of a package, only when it lies in that folder, also where
+     a link leads. A folder of modules that a link leads out of the program is
+     passed over.
 
      The four commands work on the sg.project and sg.lock of the current
      folder. sg add makes sg.project when there is none and appends a line,

@@ -716,6 +716,11 @@ pub(crate) fn sync_file(file: &std::fs::File, data: bool) -> std::io::Result<()>
 /// which a regular file does not heed) and looked at again, for a path changed in between, as
 /// compiled code does.
 pub(crate) fn open_regular(path: &str) -> std::io::Result<Option<std::fs::File>> {
+    open_regular_path(std::path::Path::new(&crate::names::os_of(path)))
+}
+
+/// The same for a path of the system: how `sg` reads the files of a project (choice 2606).
+pub(crate) fn open_regular_path(path: &std::path::Path) -> std::io::Result<Option<std::fs::File>> {
     use std::os::unix::fs::OpenOptionsExt;
     const NONBLOCK: i32 = if cfg!(target_os = "linux") { 0o4000 } else { 0x4 };
     const NO_TERMINAL: i32 = if cfg!(target_os = "linux") { 0o400 } else { 0x20000 };
@@ -723,11 +728,10 @@ pub(crate) fn open_regular(path: &str) -> std::io::Result<Option<std::fs::File>>
         true => Err(std::io::Error::from_raw_os_error(IS_DIR)),
         false => Ok(info.is_file()),
     };
-    let path = crate::names::os_of(path);
-    if !regular(std::fs::metadata(&path)?)? {
+    if !regular(std::fs::metadata(path)?)? {
         return Ok(None);
     }
-    let file = std::fs::OpenOptions::new().read(true).custom_flags(NONBLOCK | NO_TERMINAL).open(&path)?;
+    let file = std::fs::OpenOptions::new().read(true).custom_flags(NONBLOCK | NO_TERMINAL).open(path)?;
     Ok(regular(file.metadata()?)?.then_some(file))
 }
 

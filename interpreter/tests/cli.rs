@@ -1724,7 +1724,8 @@ fn a_zip_suite() {
 /// `sg.project` with its `require` line and a `local` line to its folder.
 fn takes_package(dir: &Path, name: &str) {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("packages").join(name);
-    write(dir, "sg.project", &format!("require {name} sg-lang.org/{name} 0.1.0\nlocal {name} {}\n", folder.display()));
+    let local = sg::project::local_folder(dir, &folder).expect("a folder written from the program's");
+    write(dir, "sg.project", &format!("require {name} sg-lang.org/{name} 0.1.0\nlocal {name} {local}\n"));
 }
 
 const LOGS: &str = "void main() {\n    print(Log.level())\n    Log.debug(\"debug\")\n    Log.warn(\"warn\")\n}\n";
@@ -3465,6 +3466,112 @@ fn git_reads_no_settings_of_the_project_folder() {
     let (code, out, err) = ran(&output);
     assert_eq!((code, out.as_str()), (0, "example.com/bob/utf 1.0.0 (added)\n"), "{err}");
     assert_eq!(ran(&sg_with(&program_dir, &mirror, &cache, &["main.sg"])), (0, "1\n".into(), String::new()));
+}
+
+/// The files of a project are read as given by anyone (choice 2606): `sg.project`, `sg.lock` and a
+/// file of SG only when they are files of the disk, never a device, a pipe or the input of `sg`,
+/// which held it for ever or gave it bytes without end; `sg.lock` no further than 1 MB; a file of
+/// a module only when it lies in the program's folder, also where a link leads, so that what it
+/// leads to is not shown in a mistake; a `local` folder only as a path with `/`, never one of
+/// another machine or a device; and `embed` at most 64 MB in all, a file named twice read once.
+#[cfg(unix)]
+#[test]
+fn a_project_reads_only_its_own_files() {
+    use std::os::unix::fs::symlink;
+    let dir = work("a_project_reads_only_its_own_files");
+    let program_dir = dir.join("program");
+    std::fs::create_dir_all(&program_dir).unwrap();
+    write(&program_dir, "main.sg", "void main() {\n    print(1)\n}\n");
+    write(&program_dir, "sg.project", "require xml example.com/ada/xml 1.0.0\n");
+    let refused = |words: &[&str], told: &str| {
+        let (code, out, err) = ran(&sg(&program_dir, words));
+        assert!(code != 0 && out.is_empty() && err.contains(told), "{words:?}: {code} {err}");
+        err
+    };
+    symlink("/dev/zero", program_dir.join("sg.lock")).unwrap();
+    refused(&["main.sg"], "sg.lock: it is not a file, but a folder, a pipe or a device");
+    std::fs::remove_file(program_dir.join("sg.lock")).unwrap();
+    write(&program_dir, "sg.lock", &format!("// {}\n", "x".repeat(16 << 20)));
+    refused(&["main.sg"], "sg.lock: it has more than the 1 MB a file of a project may have here");
+    std::fs::remove_file(program_dir.join("sg.lock")).unwrap();
+    // The input of `sg` is a pipe kept open: read, it would hold `sg` for ever.
+    std::fs::remove_file(program_dir.join("sg.project")).unwrap();
+    symlink("/dev/stdin", program_dir.join("sg.project")).unwrap();
+    let mut held = Command::new(env!("CARGO_BIN_EXE_sg")).arg("main.sg").current_dir(&program_dir).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    let input = held.stdin.take();
+    let out = held.wait_with_output().unwrap();
+    drop(input);
+    assert!(ran(&out).0 == 2 && ran(&out).2.contains("sg.project: it is not a file"), "{:?}", ran(&out));
+    std::fs::remove_file(program_dir.join("sg.project")).unwrap();
+    assert!(Command::new("mkfifo").arg(program_dir.join("sg.project")).status().unwrap().success());
+    refused(&["main.sg"], "sg.project: it is not a file");
+    refused(&["build", "main.sg"], "sg.project: it is not a file");
+    std::fs::remove_file(program_dir.join("sg.project")).unwrap();
+    // A pipe named as a file of SG is not one: the folder is read without it.
+    assert!(Command::new("mkfifo").arg(program_dir.join("zz.sg")).status().unwrap().success());
+    assert_eq!(ran(&sg(&dir, &["program"])), (0, "1\n".into(), String::new()));
+    refused(&["zz.sg"], "zz.sg: it is not a file");
+    std::fs::remove_file(program_dir.join("zz.sg")).unwrap();
+    // A file of a module that a link leads out of the program is not read, and not shown.
+    write(&dir, "secret.txt", "API_TOKEN=very-secret\n");
+    std::fs::create_dir_all(program_dir.join("util")).unwrap();
+    symlink("../../secret.txt", program_dir.join("util").join("zz.sg")).unwrap();
+    write(&program_dir, "main.sg", "use util\n\nvoid main() {\n    print(util.one())\n}\n");
+    let err = refused(&["main.sg"], "util/zz.sg: a link leads it out of the folder it is read in, to ");
+    assert!(!err.contains("very-secret"), "{err}");
+    std::fs::remove_dir_all(program_dir.join("util")).unwrap();
+    // The modules of a folder of tests leave out a folder a link leads out to.
+    std::fs::create_dir_all(dir.join("outside")).unwrap();
+    write(&dir.join("outside"), "a.sg", "public int one() {\n    return 1\n}\n");
+    symlink("../outside", program_dir.join("linked")).unwrap();
+    write(&program_dir, "main.sg", "void main() {\n    print(1)\n}\n\ntest \"one\" {\n    assert(true)\n}\n");
+    let (code, out, err) = ran(&sg(&dir, &["test", "program"]));
+    assert!(code == 0 && !out.contains("outside") && !err.contains("outside"), "{code} {out} {err}");
+    std::fs::remove_file(program_dir.join("linked")).unwrap();
+    // A `local` folder is a path from the folder of `sg.project`, with `/`.
+    write(&program_dir, "main.sg", "void main() {\n    print(1)\n}\n");
+    // `//` starts a comment, so `local xml //h/s/x` names no folder.
+    write(&program_dir, "sg.project", "require xml example.com/ada/xml 1.0.0\nlocal xml //h/s/x\n");
+    refused(&["main.sg"], "sg.project:2: `local xml` is followed by the folder of the package");
+    for folder in [r"\\h\s\x", r"\\?\C:\x", r"lib\xml", "C:x", "C://h/s"] {
+        write(&program_dir, "sg.project", &format!("require xml example.com/ada/xml 1.0.0\nlocal xml {folder}\n"));
+        refused(&["main.sg"], &format!("sg.project:2: the folder of `local xml` is a path with `/` between its names, from the folder of `sg.project` (`../xml`), a root (`/home/ada/xml`) or a drive (`C:/xml`), and not of another machine or a device: `{folder}` is not"));
+    }
+    // A path from the root is taken (choice 2642): here it names no folder.
+    write(&program_dir, "sg.project", "require xml example.com/ada/xml 1.0.0\nlocal xml /no/such/xml\n");
+    refused(&["main.sg"], "sg.project:2: there is no folder /no/such/xml for the package `xml`");
+    std::fs::remove_file(program_dir.join("sg.project")).unwrap();
+    // One file of 33 MB taken twice, once through a link, is read once; two are too many.
+    let big = vec![b'x'; 33 << 20];
+    std::fs::write(program_dir.join("a.bin"), &big).unwrap();
+    symlink("a.bin", program_dir.join("same.bin")).unwrap();
+    write(&program_dir, "main.sg", "const byte[] A = embed(\"a.bin\")\nconst byte[] B = embed(\"same.bin\")\n\nvoid main() {\n    print(1)\n}\n");
+    assert_eq!(ran(&sg(&program_dir, &["main.sg"])), (0, "1\n".into(), String::new()));
+    std::fs::remove_file(program_dir.join("same.bin")).unwrap();
+    std::fs::write(program_dir.join("same.bin"), &big).unwrap();
+    refused(&["main.sg"], "with `same.bin` the files of `embed` have more than 64 MB in all");
+}
+
+/// `sg fmt` reads a file of the disk only (choice 2606): a pipe named `x.sg` in a folder is passed
+/// over, one named on the command line is told of, an `sg.format` that is a pipe is none, and an `sg.format` with many wrong lines is told of in at most 100 warnings and a last.
+#[cfg(unix)]
+#[test]
+fn fmt_reads_only_files_of_the_disk() {
+    let dir = work("fmt_reads_only_files_of_the_disk");
+    let tidy = "void main() {\n    print(1)\n}\n";
+    write(&dir, "a.sg", tidy);
+    assert!(Command::new("mkfifo").arg(dir.join("pipe.sg")).status().unwrap().success());
+    assert_eq!(ran(&sg(&dir, &["fmt", "--check", "."])), (0, String::new(), String::new()));
+    let (code, _, err) = ran(&sg(&dir, &["fmt", "--check", "pipe.sg"]));
+    assert!(code == 1 && err.contains("cannot read pipe.sg: it is not a file"), "{code} {err}");
+    std::fs::remove_file(dir.join("pipe.sg")).unwrap();
+    assert!(Command::new("mkfifo").arg(dir.join("sg.format")).status().unwrap().success());
+    assert_eq!(ran(&sg(&dir, &["fmt", "--check", "a.sg"])), (0, String::new(), String::new()));
+    assert_eq!(ran(&sg(&dir, &["fmt", "--check", "--settings", "sg.format", "a.sg"])).0, 0);
+    std::fs::remove_file(dir.join("sg.format")).unwrap();
+    write(&dir, "sg.format", &"wrong 1\n".repeat(5000));
+    let (code, _, err) = ran(&sg(&dir, &["fmt", "--check", "a.sg"]));
+    assert!(code == 0 && err.matches("there is no setting").count() == 100 && err.contains("more than 100 lines are wrong"), "{code} {}", err.len());
 }
 
 /// `sg.project` and `sg.lock` are written into a new file put in their place, so a link there is

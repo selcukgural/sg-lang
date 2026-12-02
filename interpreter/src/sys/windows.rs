@@ -875,13 +875,17 @@ pub(crate) fn sync_file(file: &std::fs::File, data: bool) -> std::io::Result<()>
 /// is known only by its handle (`GetFileType`), so it is opened and closed again, as compiled code
 /// does.
 pub(crate) fn open_regular(path: &str) -> std::io::Result<Option<std::fs::File>> {
+    open_regular_path(std::path::Path::new(&crate::names::os_of(path)))
+}
+
+/// The same for a path of the system: how `sg` reads the files of a project (choice 2606).
+pub(crate) fn open_regular_path(path: &std::path::Path) -> std::io::Result<Option<std::fs::File>> {
     use std::os::windows::io::AsRawHandle;
     const FILE_TYPE_DISK: u32 = 1;
-    let path = crate::names::os_of(path);
-    if std::fs::metadata(&path).is_ok_and(|info| info.is_dir()) {
+    if std::fs::metadata(path).is_ok_and(|info| info.is_dir()) {
         return Err(std::io::Error::from_raw_os_error(IS_DIR));
     }
-    let file = std::fs::File::open(&path)?;
+    let file = std::fs::File::open(path)?;
     // SAFETY: the handle is the open file's; `GetFileType` only asks what it is.
     if unsafe { GetFileType(file.as_raw_handle() as Handle) } != FILE_TYPE_DISK {
         return Ok(None);

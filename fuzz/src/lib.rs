@@ -28,7 +28,8 @@ pub fn run_with_package(program: &str, package: &str) -> Result<(), sg::Stop> {
         let used = own.lines().filter_map(|line| line.strip_prefix("require ")?.split_whitespace().next());
         let mut text = String::new();
         for name in std::iter::once(package).chain(used) {
-            text.push_str(&format!("require {name} sg-lang.org/{name} 0.1.0\nlocal {name} {}\n", packages.join(name).display()));
+            let local = sg::project::local_folder(&folder, &packages.join(name)).expect("the package written from the folder of the program");
+            text.push_str(&format!("require {name} sg-lang.org/{name} 0.1.0\nlocal {name} {local}\n"));
         }
         std::fs::write(&project, text).expect("the sg.project of the fuzzed program");
     }

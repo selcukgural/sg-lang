@@ -14,7 +14,6 @@
 //! and only the program's own file has it: the `local` lines of a package are not read.
 
 use std::collections::HashMap;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 
 /// The name of the file.
@@ -62,15 +61,23 @@ impl std::fmt::Display for Version {
 /// The `sg.project` in `folder`, if there is one.
 pub fn read(folder: &Path) -> Result<Option<Project>, String> {
     let path = folder.join(FILE);
-    let file = match std::fs::File::open(&path) {
-        Ok(file) => file,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(format!("cannot read {}: {error}", path.display())),
-    };
-    let mut bytes = Vec::new();
-    file.take(MAX_BYTES + 1).read_to_end(&mut bytes).map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-    let text = String::from_utf8(bytes).map_err(|_| format!("cannot read {}: it is not UTF-8", path.display()))?;
-    parse(&text, &path).map(Some)
+    match text_in(folder, FILE, MAX_BYTES)? {
+        Some(text) => parse(&text, &path).map(Some),
+        None => Ok(None),
+    }
+}
+
+/// The text of the file `name` in `folder`, no further than `limit` bytes (choice 2606): a file
+/// of the disk that lies in the folder, also where a link leads; none when there is no such file.
+pub fn text_in(folder: &Path, name: &str, limit: u64) -> Result<Option<String>, String> {
+    use crate::reading::Unread;
+    let path = folder.join(name);
+    match crate::reading::read(&path, limit, Some(folder)) {
+        Ok(bytes) => String::from_utf8(bytes).map(Some).map_err(|_| format!("cannot read {}: it is not UTF-8", path.display())),
+        Err(Unread::Missing) => Ok(None),
+        Err(Unread::TooLarge(_)) if name == FILE => Err(format!("{}: it has more than the 1 MB an `{FILE}` may have", path.display())),
+        Err(unread) => Err(format!("cannot read {}: {}", path.display(), unread.why())),
+    }
 }
 
 /// A name a package can be given: one a folder of modules can have (letters, digits and `_`,
@@ -183,6 +190,12 @@ pub fn parse(text: &str, path: &Path) -> Result<Project, String> {
                 if folder.is_empty() {
                     return Err(fail(format!("`local {name}` is followed by the folder of the package: `local {name} ../{name}`")));
                 }
+                // A path with `/` between names, never one of another machine or a device
+                // (`\\host\share`, `\\?\`), which Windows would open over the network as the
+                // file is read (choices 2606, 2642).
+                if !is_local_folder(folder) {
+                    return Err(fail(format!("the folder of `local {name}` is a path with `/` between its names, from the folder of `{FILE}` (`../{name}`), a root (`/home/ada/{name}`) or a drive (`C:/{name}`), and not of another machine or a device: `{}` is not", printable(folder))));
+                }
                 if !local_names.insert(name.to_string()) {
                     return Err(fail(format!("`local {name}` is written twice")));
                 }
@@ -197,6 +210,33 @@ pub fn parse(text: &str, path: &Path) -> Result<Project, String> {
         }
     }
     Ok(project)
+}
+
+/// A folder of a `local` line as it may be written (choices 2606, 2642): names, `.` and `..` with
+/// `/` between them, from the folder of the file, from the root (`/home/ada/xml`) or from a drive
+/// (`C:/xml`); no `\\`, no path of another machine (`//host/share`), and no `:` but the drive's.
+pub fn is_local_folder(folder: &str) -> bool {
+    let bytes = folder.as_bytes();
+    let drive = bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'/';
+    let rest = if drive { &folder[2..] } else { folder };
+    !folder.contains('\\') && !rest.starts_with("//") && !rest.contains(':')
+}
+
+/// The folder `to` as a `local` line in `from` writes it: from there, with `/` and `..`
+/// (`../packages/json`). None when the two have no root in common (two drives) or a name is not
+/// UTF-8.
+pub fn local_folder(from: &Path, to: &Path) -> Option<String> {
+    let (from, to) = (std::fs::canonicalize(from).ok()?, std::fs::canonicalize(to).ok()?);
+    let (from, to): (Vec<_>, Vec<_>) = (from.components().collect(), to.components().collect());
+    let same = from.iter().zip(&to).take_while(|(a, b)| a == b).count();
+    if same == 0 {
+        return None;
+    }
+    let mut parts: Vec<&str> = vec![".."; from.len() - same];
+    for part in &to[same..] {
+        parts.push(part.as_os_str().to_str()?);
+    }
+    Some(if parts.is_empty() { ".".to_string() } else { parts.join("/") })
 }
 
 /// A name to suggest for a package whose address ends in one that cannot be written.
@@ -271,6 +311,17 @@ mod tests {
     }
 
     #[test]
+    fn writes_a_folder_from_another() {
+        let dir = std::env::temp_dir().join(format!("sg-local-folder-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("a/b")).unwrap();
+        std::fs::create_dir_all(dir.join("c")).unwrap();
+        assert_eq!(local_folder(&dir.join("a/b"), &dir.join("c")).as_deref(), Some("../../c"));
+        assert_eq!(local_folder(&dir.join("a"), &dir.join("a/b")).as_deref(), Some("b"));
+        assert_eq!(local_folder(&dir, &dir).as_deref(), Some("."));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn refuses_what_is_wrong() {
         let error = |text: &str| parsed(text).err().unwrap_or_default();
         assert!(error("require github.com/ada/sg-zlib 2.0.1").contains("give the package a name in front of its address: `require zlib github.com/ada/sg-zlib 2.0.1`"));
@@ -285,6 +336,12 @@ mod tests {
         assert!(error("require a github.com/ada/xml 1.4.0\nrequire b github.com/ada/xml 1.5.0").contains("required on line 1 too"));
         assert!(parsed("require a github.com/ada/xml 1.4.0\nrequire b github.com/ada/xml 2.0.0").is_ok());
         assert!(error("local xml ../xml").contains("names no package"));
+        for folder in [r"\\h\s\x", r"\\?\C:\x", "C:x", "C:", "C://h/s", "x:y", r"lib\xml", "1:/x"] {
+            assert!(error(&format!("require xml github.com/ada/xml 1.4.0\nlocal xml {folder}")).contains("with `/` between its names"), "{folder}");
+        }
+        for folder in ["../xml", "lib/xml", "./xml", "my xml", "/home/ada/xml", "/", "C:/xml", "d:/"] {
+            assert!(is_local_folder(folder), "{folder}");
+        }
         assert!(error("requires xml github.com/ada/xml 1.4.0").contains("is not a line of `sg.project`"));
         assert!(error("package github.com/a/b\npackage github.com/a/c").contains("twice"));
         // A name of a type of the language is a type's, and the name suggested is not one.
