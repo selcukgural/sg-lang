@@ -31,6 +31,10 @@ public struct HttpOptions : Copyable {
     // Milliseconds a head may take from its first byte, counted once however slowly the rest
     // comes; 0 for no limit. Past it the connection is closed with no answer.
     public int headTimeout = 10000
+    // Milliseconds a body may take from when it is first read, counted once however slowly it
+    // comes; 0 for no limit. Past it the connection is closed with no answer, also when the body
+    // is read only to reach the next request.
+    public int bodyTimeout = 60000
     // Milliseconds a connection may wait for the next request, for more of a body, or for its
     // answers to be taken in; 0 for no limit.
     public int idleTimeout = 60000
@@ -45,7 +49,7 @@ public struct HttpOptions : Copyable {
         if this.maxBodyBytes < 0 {
             panic($"HttpOptions.maxBodyBytes is {this.maxBodyBytes}: it is not negative")
         }
-        if this.headTimeout < 0 || this.idleTimeout < 0 {
+        if this.headTimeout < 0 || this.bodyTimeout < 0 || this.idleTimeout < 0 {
             panic("HttpOptions: a time is not negative")
         }
     }
@@ -631,6 +635,9 @@ public struct HttpConnection {
             this.out.addAll("HTTP/1.1 100 Continue\r\n\r\n".asBytes())
             this.expectContinue = false
         }
+        // `bodyTimeout` counts from here, once: a client that sends the body a byte at a time
+        // does not make it start again.
+        var began = Instant.now()
         var w = this.headStop
         var r = this.headStop
         long left = -1
@@ -648,7 +655,18 @@ public struct HttpConnection {
                 return Ok(false)
             }
             try await this.flushAsync(read token)
-            if !try await this.fillAsync(this.options.idleTimeout, false, read token) {
+            var ms = this.options.idleTimeout
+            if this.options.bodyTimeout > 0 {
+                var rest = (long)this.options.bodyTimeout - began.elapsed().milliseconds()
+                if rest <= 0 {
+                    this.open = false
+                    return Ok(false)
+                }
+                if ms == 0 || rest < (long)ms {
+                    ms = (int)rest
+                }
+            }
+            if !try await this.fillAsync(ms, false, read token) {
                 this.open = false
                 return Ok(false)
             }

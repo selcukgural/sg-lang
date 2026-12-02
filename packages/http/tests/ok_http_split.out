@@ -17,3 +17,9 @@ data that ends where what has come ends:
   /chunks body 'abc'
 a head a byte at a time:
   server: closed, refused 0
+a body a byte at a time:
+  server: closed, refused 0
+a body let go a byte at a time:
+  server: closed, refused 0
+  HTTP/1.1 200 OK
+  /drop not read

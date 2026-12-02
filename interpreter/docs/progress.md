@@ -813,6 +813,8 @@ compiled code, and a `ref` chosen by `?:` or `match` lends each place it may be 
 The `http` package reads the line of a chunk only from the bytes that have come, waits for a line end split between
 its `\r` and its `\n`, refuses a chunk size past what the body may still take before adding it up (413), and counts
 `headTimeout` once from the first byte of a head; `DateTime.parseHttpDate` compares names as bytes (2603).
+`HttpOptions.bodyTimeout`, 60 s by default, bounds the whole of a body, counted once from when it is first read, as
+`headTimeout` bounds a head: a body sent a byte at a time had only the limit on each read (2617).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site
