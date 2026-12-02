@@ -693,6 +693,15 @@ static inline void sg_out_int(long long value, int least) {
     sg_out_digits(value < 0 ? 0ULL - (unsigned long long)value : (unsigned long long)value, value < 0, least);
 }
 static inline void sg_out_uint(unsigned long long value, int least) { sg_out_digits(value, false, least); }
+/* The same, never put in the place of a call: what a function with very many pieces of `print`
+   calls (choice 2595), since the C compiler takes a time that grows faster than the function
+   when each piece of each line is put in place. A program without one carries none. */
+__attribute__((noinline, unused)) static void sg_out_begin_far(void) { sg_out_begin(); }
+__attribute__((noinline, unused)) static void sg_out_said_far(void) { sg_out_said(); }
+__attribute__((noinline, unused)) static void sg_out_put_far(const void* bytes, int64_t count) { sg_out_put(bytes, count); }
+__attribute__((noinline, unused)) static void sg_out_str_far(const char* text) { sg_out_str(text); }
+__attribute__((noinline, unused)) static void sg_out_int_far(long long value, int least) { sg_out_int(value, least); }
+__attribute__((noinline, unused)) static void sg_out_uint_far(unsigned long long value, int least) { sg_out_uint(value, least); }
 /* Whole calls of their own: bytes (`Stdout.write`), and what the block holds given on with C's
    own (the old `fflush(stdout)`): `sg_out_flushed` gives its error to `Stdout.flush`, whose
    `Result` tells it; `sg_out_flush`, before the standard error, another program or a read of a

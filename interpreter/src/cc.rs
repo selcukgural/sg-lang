@@ -130,6 +130,20 @@ pub fn shown(compiler: &str) -> String {
     Path::new(compiler).file_stem().map_or_else(|| compiler.to_string(), |stem| stem.to_string_lossy().into_owned())
 }
 
+/// Whether the C compiler is known to be Clang without asking it: one whose name says so (the
+/// one of Windows always does), or the `cc` of macOS, which is Apple's Clang.
+pub fn is_clang(compiler: &str) -> bool {
+    shown(compiler).contains("clang") || (cfg!(target_os = "macos") && compiler == "cc")
+}
+
+/// What a debug build compiled by Clang is given besides: no GlobalISel, which Clang uses at
+/// `-O0` on Arm and whose time grows with the square of a large function, a thousand lines of
+/// `print` 9 s against 1 s (choice 2594). The code is the one Clang makes at `-O0` on x86.
+/// GCC knows no such flag, so it is given only to a compiler known to be Clang.
+pub fn debug_flags(compiler: &str) -> Vec<String> {
+    if is_clang(compiler) { vec!["-fno-global-isel".to_string()] } else { Vec::new() }
+}
+
 /// The C compiler as a message names it, when it is not known which one was found.
 pub fn shown_here() -> String {
     compiler().map_or_else(|_| if cfg!(windows) { "clang".to_string() } else { "cc".to_string() }, |compiler| shown(&compiler))
@@ -235,7 +249,22 @@ pub fn program_file(out: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{judge_flags, Judged};
+    use super::{debug_flags, is_clang, judge_flags, Judged};
+
+    /// Choice 2594: a debug build is given `-fno-global-isel` only by a compiler known to be
+    /// Clang, since GCC refuses the flag.
+    #[test]
+    fn only_clang_is_told_to_leave_global_isel() {
+        for compiler in ["clang", "clang-19", "/usr/bin/clang", "aarch64-linux-gnu-clang", r"C:\Program Files\LLVM\bin\clang.exe"] {
+            assert!(is_clang(compiler), "{compiler}");
+            assert_eq!(debug_flags(compiler), ["-fno-global-isel"]);
+        }
+        for compiler in ["gcc", "gcc-14", "/usr/bin/x86_64-linux-gnu-gcc", "tcc"] {
+            assert!(!is_clang(compiler), "{compiler}");
+            assert!(debug_flags(compiler).is_empty());
+        }
+        assert_eq!(is_clang("cc"), cfg!(target_os = "macos"));
+    }
 
     fn judged(flags: &[&str]) -> Judged {
         judge_flags(&flags.iter().map(|flag| flag.to_string()).collect::<Vec<_>>())

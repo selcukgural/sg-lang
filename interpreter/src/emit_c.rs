@@ -1473,6 +1473,62 @@ fn nodebug_temps(code: &str) -> String {
     out
 }
 
+/// The calls of the pieces of `print` a function may make before it calls the twins of them
+/// that are never put in place (choice 2595): 256 are about thirty lines of four values.
+const FAR_OUTPUT: usize = 256;
+
+/// The C of a function whose lines of `print` call more than `FAR_OUTPUT` pieces, with each of
+/// them calling its twin `_far` (`sg_out_put_far`), which the C compiler does not put in the
+/// place of the call (choice 2595). Put in place, a function of a thousand lines of four values
+/// took clang 14 s at `-O2` and GCC 24 s, which the twins make 1.8 s; a function with fewer is
+/// left as it is, the same byte for byte. Text in quotes and comments is not looked at.
+fn far_output(code: &str) -> Option<String> {
+    const PIECES: [&str; 6] = ["sg_out_begin", "sg_out_said", "sg_out_put", "sg_out_str", "sg_out_int", "sg_out_uint"];
+    let bytes = code.as_bytes();
+    let word = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_';
+    let mut calls = Vec::new();
+    let mut at = 0;
+    while at < bytes.len() {
+        match bytes[at] {
+            quote @ (b'"' | b'\'') => {
+                at += 1;
+                while at < bytes.len() && bytes[at] != quote && bytes[at] != b'\n' {
+                    at += if bytes[at] == b'\\' { 2 } else { 1 };
+                }
+                at += 1;
+            }
+            b'/' if bytes.get(at + 1) == Some(&b'*') => {
+                at = code[at + 2..].find("*/").map_or(bytes.len(), |end| at + 2 + end + 2);
+            }
+            b'/' if bytes.get(at + 1) == Some(&b'/') => {
+                at = code[at..].find('\n').map_or(bytes.len(), |end| at + end);
+            }
+            byte if word(byte) => {
+                let start = at;
+                while at < bytes.len() && word(bytes[at]) {
+                    at += 1;
+                }
+                if bytes.get(at) == Some(&b'(') && PIECES.contains(&&code[start..at]) {
+                    calls.push(at);
+                }
+            }
+            _ => at += 1,
+        }
+    }
+    if calls.len() <= FAR_OUTPUT {
+        return None;
+    }
+    let mut out = String::with_capacity(code.len() + calls.len() * 4);
+    let mut copied = 0;
+    for end in calls {
+        out.push_str(&code[copied..end]);
+        out.push_str("_far");
+        copied = end;
+    }
+    out.push_str(&code[copied..]);
+    Some(out)
+}
+
 /// Whether C code ends with a type a declared name may follow: `int64_t `, `sg_L_int* `,
 /// `const char *`. A word C uses before a value (`return`, `else`, `case`) is no type.
 fn after_a_type(before: &str) -> bool {
@@ -5597,6 +5653,9 @@ impl<'a> Emitter<'a> {
         }
         self.scopes.clear();
         self.declare_guards(bodies);
+        if let Some(far) = far_output(&body) {
+            body = far;
+        }
         if self.debug {
             body = nodebug_temps(&body);
         }
@@ -5705,6 +5764,9 @@ impl<'a> Emitter<'a> {
         self.at = false;
         self.declare_guards(&mut text);
         text.push_str(&body);
+        if let Some(far) = far_output(&text) {
+            text = far;
+        }
         if self.debug {
             text = nodebug_temps(&text);
         }
@@ -14591,7 +14653,7 @@ fn lets_go_of_borrow(line: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::nodebug_temps;
+    use super::{far_output, nodebug_temps, FAR_OUTPUT};
 
     /// Choice 2576: the mark goes after the declaration of each temporary, and nowhere it is
     /// not sure to be one.
@@ -14630,5 +14692,26 @@ mod tests {
             "print(\"int sg_t1 = 1;\"); /* int sg_t1; */ // int sg_t1;\n'\\''; int sg_t1 SG_NODEBUG = 2;"
         );
         assert_eq!(marked("\"\\\"int sg_t2 = 1;\""), "\"\\\"int sg_t2 = 1;\"");
+    }
+
+    /// Choice 2595: a function whose lines of `print` call more than `FAR_OUTPUT` pieces calls
+    /// their twins that are not put in place; one with fewer is left as it is; the name of a
+    /// piece in a text or a comment is no call, and a name that only starts as one is not one.
+    #[test]
+    fn many_pieces_of_print_call_the_twins() {
+        let line = r#"    { long long sg_t1 = n; sg_out_begin(); sg_out_put("a ", 2); sg_out_int(sg_t1, 1); sg_out_said(); }
+"#;
+        let few = line.repeat(FAR_OUTPUT / 4);
+        assert_eq!(far_output(&few), None);
+        let many = line.repeat(FAR_OUTPUT / 4 + 1);
+        let far = far_output(&many).expect("more than FAR_OUTPUT calls");
+        assert_eq!(far, many.replace("sg_out_begin(", "sg_out_begin_far(").replace("sg_out_put(", "sg_out_put_far(").replace("sg_out_int(", "sg_out_int_far(").replace("sg_out_said(", "sg_out_said_far("));
+        let kept = r#"sg_out_put("sg_out_put(", 11); /* sg_out_str( */ // sg_out_int(
+sg_out_give(); sg_out_putx(1); sg_out_uint (1, 1); sg_out_str(t);
+"#;
+        let far = far_output(&(kept.to_string() + &many)).expect("more than FAR_OUTPUT calls");
+        assert!(far.starts_with(r#"sg_out_put_far("sg_out_put(", 11); /* sg_out_str( */ // sg_out_int(
+sg_out_give(); sg_out_putx(1); sg_out_uint (1, 1); sg_out_str_far(t);
+"#), "{}", &far[..200]);
     }
 }
