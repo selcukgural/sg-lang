@@ -4490,3 +4490,56 @@ fn tells_the_mistake_of_each_body() {
     write(&dir, "one.sg", "void main() {\n    print(missing)\n}\n");
     assert_eq!(ran(&sg(&dir, &["one.sg"])), (1, String::new(), "error: there is no variable named `missing`\n  --> one.sg:2:11\n 2 |     print(missing)\n   |           ^^^^^^^\n".to_string()));
 }
+
+/// A program carries only the parts of the runtime it uses (choice 2588): the C of `print("hello")`
+/// holds `core.c` and the text of no other file of `src/runtime/`, in a debug build and a release
+/// one; and, built for release and stripped, it is at most 24 KB larger than the same program
+/// written in C and built by the same compiler with `-O2`. On macOS the difference was 18.4 KB on
+/// 2 December 2026 (51,800 bytes against 33,432). On Windows only the first half is tried.
+#[test]
+fn a_small_program_carries_a_small_runtime() {
+    let dir = work("a_small_program_carries_a_small_runtime");
+    write(&dir, "hello.sg", HELLO);
+    let runtime = Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join("runtime");
+    let mut parts: Vec<(String, String)> = std::fs::read_dir(&runtime)
+        .unwrap()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "c"))
+        .map(|path| (path.file_name().unwrap().to_string_lossy().into_owned(), std::fs::read_to_string(&path).unwrap()))
+        .collect();
+    parts.sort();
+    assert!(parts.len() > 30 && parts.iter().any(|(name, _)| name == "core.c"), "{parts:?}");
+    for words in [&["emit-c", "hello.sg"][..], &["emit-c", "hello.sg", "--release"]] {
+        let (code, c, err) = ran(&sg(&dir, words));
+        assert_eq!(code, 0, "{err}");
+        let carried: Vec<&str> = parts.iter().filter(|(name, text)| name != "core.c" && c.contains(text.as_str())).map(|(name, _)| name.as_str()).collect();
+        assert!(carried.is_empty(), "{words:?} carries {carried:?}");
+        // A debug build changes how a panic starts in `core.c`, so only the release one holds it as it is.
+        if words.contains(&"--release") {
+            assert!(c.contains(parts.iter().find(|(name, _)| name == "core.c").unwrap().1.as_str()), "the C of hello does not hold core.c");
+        }
+    }
+    #[cfg(unix)]
+    {
+        if !has_compiler() {
+            return;
+        }
+        if Command::new("strip").arg("-V").stdin(Stdio::null()).output().is_err() {
+            eprintln!("no `strip` found: the size of a small program is not tested");
+            return;
+        }
+        let stripped = |path: &Path| {
+            assert!(Command::new("strip").arg(path).finished().status.success(), "strip {path:?}");
+            std::fs::metadata(path).unwrap().len()
+        };
+        let (code, _, err) = ran(&sg(&dir, &["build", "hello.sg", "--release", "-o", "hello-sg"]));
+        assert_eq!(code, 0, "{err}");
+        write(&dir, "hello.c", "#include <stdio.h>\nint main(void) {\n    puts(\"hello\");\n    return 0;\n}\n");
+        let cc = sg::cc::compiler().unwrap();
+        let built = Command::new(&cc).args(["-O2", "hello.c", "-o", "hello-c"]).current_dir(&dir).stdin(Stdio::null()).finished();
+        assert!(built.status.success(), "{cc}: {}", text(&built.stderr));
+        let (sg_size, c_size) = (stripped(&dir.join("hello-sg")), stripped(&dir.join("hello-c")));
+        assert!(sg_size <= c_size + 24 * 1024, "hello is {sg_size} bytes in SG and {c_size} in C: SG adds {} bytes, more than 24 KB", sg_size - c_size);
+    }
+}
