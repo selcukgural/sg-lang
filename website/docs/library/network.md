@@ -229,9 +229,9 @@ takes one. Nothing is kept in order or sent again.
 `Received` has `count`, how many bytes the datagram put into the buffer, and `from`, the `SocketAddress` of
 who sent it. Every method goes through `read`, so a `shared` socket serves several tasks at once. Once a socket
 is connected, a `send` or a `receive` may say `ConnectionRefused` when nobody listens at the other end. A buffer
-as long as the longest message the program takes keeps `MessageTooLong` away. Broadcast, the time to live, the
-sizes of the buffers, a shared port and multicast are in the official package
-[`netoptions`](./packages/netoptions.md).
+as long as the longest message the program takes keeps `MessageTooLong` away; a buffer with no room at all takes
+only a datagram of no bytes. Broadcast, the time to live, the sizes of the buffers, a shared port and multicast are
+in the official package [`netoptions`](./packages/netoptions.md).
 
 ## `SocketAddress`
 

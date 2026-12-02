@@ -1,0 +1,138 @@
+// What one call of the system is given to read or to write has a limit (macOS refuses a count
+// above 2 GiB, Linux moves less than it was given), so a buffer of 2 GiB and 16 bytes is read
+// and written in parts; a datagram, which goes whole, is too long. And a value that long shown
+// with a width needs no space. Each word of the command line is one way to move such a buffer;
+// the test `a_buffer_of_two_gib_is_moved_in_parts` (tests/cli.rs) builds this and runs them all.
+// The buffers are made of zeros, which the system gives without memory behind them until they
+// are written; the text of `pad` does take its 2 GiB.
+struct Long : Formattable {
+    nint megabytes
+
+    void format(read this, ref Formatter f) {
+        var piece = "x".repeat(1048576)
+        for _ in 0..this.megabytes {
+            f.write(piece)
+        }
+        f.write("tail!")
+    }
+}
+
+long drain(TcpStream from) {
+    var block = List<byte>.repeat(0, 1048576)
+    long total = 0
+    while true {
+        match from.receive(ref block) {
+            Ok(n) => {
+                if n == 0 {
+                    return total
+                }
+                total += (long)n
+            }
+            Error(_) => {
+                return -1
+            }
+        }
+    }
+}
+
+// Sends and lets the connection go, which the other side sees as its end.
+Result<void, IoError> sent(TcpStream to, read byte[] bytes) {
+    try to.send(bytes)
+    return Ok()
+}
+
+Result<void, IoError> sentPieces(TcpStream to, read List<read byte[]> pieces) {
+    try to.sendPieces(pieces)
+    return Ok()
+}
+
+Result<void, IoError> main(List<string> args) {
+    nint big = 2147483648 + 16
+    for which in read args {
+        if which == "file" {
+            var b = List<byte>.repeat(0, big)
+            try File.writeBytes("/dev/null", read b)
+            print("file: wrote")
+        }
+        if which == "writer" {
+            var b = List<byte>.repeat(0, big)
+            var w = try File.create("/dev/null")
+            try w.writeBytes(read b)
+            try w.close()
+            print("writer: wrote")
+        }
+        if which == "pieces" {
+            var half = List<byte>.repeat(0, big / 2 + 8)
+            var pieces = List<read byte[]>()
+            pieces.add(read half)
+            pieces.add(read half)
+            pieces.add(read half)
+            var w = try File.create("/dev/null")
+            try w.writePieces(read pieces)
+            try w.close()
+            print("pieces: wrote")
+        }
+        if which == "read" {
+            var b = List<byte>.repeat(0, big)
+            var r = try File.open("some.txt")
+            var n = try r.readBytes(ref b)
+            print($"read: {n} {b[0]} {b[n - 1]} {b[n]}")
+        }
+        if which == "some" {
+            var b = List<byte>.repeat(0, big)
+            var r = try File.open("some.txt")
+            var n = try r.readSome(ref b)
+            print($"some: {n}")
+        }
+        if which == "receive" || which == "reader" || which == "send" || which == "sendPieces" {
+            var l = try TcpListener.bind("127.0.0.1:0")
+            var c = try TcpStream.connect(read $"127.0.0.1:{l.port()}".toString())
+            var s = try l.accept()
+            if which == "receive" {
+                try c.send("hi".asBytes())
+                var b = List<byte>.repeat(0, big)
+                var n = try s.receive(ref b)
+                print($"receive: {n} {b[0]} {b[1]} {b[2]}")
+            } else if which == "reader" {
+                try c.send("hi".asBytes())
+                var b = List<byte>.repeat(0, big)
+                var r = s.reader()
+                var n = try r.readSome(ref b)
+                print($"reader: {n}")
+            } else if which == "send" {
+                var t = Task.run(drain, s)
+                var b = List<byte>.repeat(0, big)
+                try sent(c, read b)
+                print($"send: the other side got {t.wait() - (long)big} more than was sent")
+            } else if which == "sendPieces" {
+                var t = Task.run(drain, s)
+                var half = List<byte>.repeat(0, big / 2 + 8)
+                var pieces = List<read byte[]>()
+                pieces.add(read half)
+                pieces.add(read half)
+                pieces.add(read half)
+                try sentPieces(c, read pieces)
+                print($"sendPieces: the other side got {t.wait() - (long)(half.length() * 3)} more than was sent")
+            }
+        }
+        if which == "pad" {
+            var long = Long { megabytes = 2048 }
+            nint expected = 2048 * 1048576 + 5
+            var out = string.withCapacity(expected + 64)
+            out.write($"{long,10}")
+            print($"pad: {out.length() - expected} spaces in front, starts with a space: {out[0] == 32}")
+            out.clear()
+            out.write($"{long,-10}")
+            print($"pad: {out.length() - expected} spaces after, ends with a space: {out[out.length() - 1] == 32}")
+        }
+        if which == "datagram" {
+            var a = try UdpSocket.bind("127.0.0.1:0")
+            var b = List<byte>.repeat(0, big)
+            match a.sendTo(read b, a.localAddress()) {
+                Ok() => print("datagram: sent")
+                Error(cause) => print($"datagram: {cause}")
+            }
+        }
+    }
+    return Ok()
+}

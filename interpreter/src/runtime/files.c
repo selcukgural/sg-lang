@@ -673,6 +673,7 @@ static int sg_fs_copy(sg_str from, sg_str to) {
             while (done < got) {
                 ssize_t put = write(out, block + done, (size_t)(got - done));
                 if (put < 0) { if (errno == EINTR) continue; code = sg_os_error(); break; }
+                if (put == 0) { code = EIO; break; }
                 done += put;
             }
             if (code) break;

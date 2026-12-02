@@ -1,0 +1,84 @@
+// `makeUnique` while other tasks look at the value and own it. A task that holds a `weak` look
+// may become an owner and let its look go at any moment: whether the value has one owner and no
+// one looking is asked in one step, so `makeUnique` never hands out, to be changed, a value that
+// another task reads as `shared`. And an owner that makes a new look while `makeUnique` counts
+// waits for the count, which stays right: the value is freed once, after its last owner.
+struct Box : Clonable {
+    List<long> items
+}
+
+void letGo(weak Box w) {
+}
+
+// Becomes an owner from its look, lets the look go, and counts how often the list changed
+// under it: a `shared` value is only read, so never.
+long reader(weak Box w, Channel<bool> go, nint reads) {
+    _ = go.receive()
+    long spin = 0
+    for i in 0..2000 {
+        spin = spin.wrappingAdd((long)i)
+    }
+    shared Box? s = share w
+    letGo(w)
+    long changed = 0
+    if s is not null {
+        nint first = s.items.length()
+        for _ in 0..reads {
+            long sum = 0
+            for x in read s.items {
+                sum += x
+            }
+            if s.items.length() != first || sum != 6 {
+                changed += 1
+            }
+        }
+    }
+    return changed
+}
+
+// An owner that looks at the value again and again.
+long looker(shared Box s, nint looks) {
+    for _ in 0..looks {
+        letGo(weak s)
+    }
+    return (long)s.items.length()
+}
+
+void main() {
+    long changed = 0
+    long grown = 0
+    for round in 0..20 {
+        var b = new shared Box { items = List<long> { 1, 2, 3 } }
+        var go = Channel<bool>(1)
+        var tell = go.sender()
+        var t = Task.run(reader, weak b, go.clone(), (nint)20000)
+        _ = tell.send(true)
+        var mine = b.makeUnique()
+        for i in 0..20000 {
+            mine.items.add((long)i + (long)round)
+        }
+        grown += (long)mine.items.length()
+        changed += t.wait()
+    }
+    print($"reads that saw a shared value change: {changed}")
+    print($"items after 20 rounds: {grown}")
+
+    long seen = 0
+    long copies = 0
+    for _ in 0..20 {
+        var kept = new shared Box { items = List<long> { 1, 2, 3 } }
+        var t = Task.run(looker, share kept, (nint)20000)
+        for i in 0..2000 {
+            var mine = share kept
+            var alone = mine.makeUnique()
+            alone.items.add((long)i)
+            if !same(mine, kept) {
+                copies += 1
+            }
+        }
+        seen += t.wait()
+        seen += (long)kept.items.length()
+    }
+    print($"copies made beside another owner: {copies}")
+    print($"items the owners kept: {seen}")
+}

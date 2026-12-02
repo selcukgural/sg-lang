@@ -956,6 +956,11 @@ static _Noreturn void sg_panic_end(void);
 /* The error of a call of the system that failed. A call that failed and left `errno` at 0
    would otherwise read as success to the code that asked, with what it was to fill unset. */
 static inline int sg_os_error(void) { return errno ? errno : EIO; }
+/* The most bytes one call of the system is asked to read or to write. macOS refuses a count
+   above INT_MAX (EINVAL) where Linux moves what it can (at most this many), so a buffer of
+   2 GiB or more is given in parts: every caller goes on after a call that moved fewer bytes. */
+#define SG_CALL_MOST ((int64_t)0x7ffff000)
+static inline size_t sg_call_most(int64_t n) { return (size_t)(n > SG_CALL_MOST ? SG_CALL_MOST : n); }
 
 /* `align(N)` on a type: Microsoft's compiler writes it in front, the others as an attribute. */
 #ifndef SG_ALIGNED
@@ -3095,20 +3100,15 @@ SG_COLD static _Noreturn void sg_panic_line(const char* loc, const char* format,
 }
 /* How many spaces a value of `n` bytes needs in front of it or after it to take `width`
    characters: `{name,10}`. A character is counted once, however many bytes it has. */
-static int sg_pad(int width, const char* p, int n) {
-    int count = 0;
-    for (int i = 0; i < n; i++) count += ((unsigned char)p[i] & 0xC0) != 0x80;
+static int64_t sg_pad(int64_t width, const char* p, int64_t n) {
+    int64_t count = 0;
+    for (int64_t i = 0; i < n && count < width; i++) count += ((unsigned char)p[i] & 0xC0) != 0x80;
     return width > count ? width - count : 0;
-}
-/* The width to give `printf` for such a value, which counts bytes: one conversion
-   (`%*.*s`) instead of the spaces and the value apart. */
-static inline int sg_width(int width, const char* p, int n) {
-    return n + sg_pad(width, p, n);
 }
 /* The same for a value just written at the end of a text, from `from` on: the spaces go in
    front of it (`width` > 0) or after it. */
 static void sg_pad_from(sg_string* out, int64_t from, int width) {
-    int fill = sg_pad(width < 0 ? -width : width, (const char*)out->ptr + from, (int)(out->len - from));
+    int64_t fill = sg_pad(width < 0 ? -(int64_t)width : width, (const char*)out->ptr + from, out->len - from);
     if (!fill) return;
     sg_room(out, fill);
     uint8_t* at = out->ptr + from;

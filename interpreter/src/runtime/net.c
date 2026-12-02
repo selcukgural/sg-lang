@@ -238,6 +238,7 @@ static int sg_net_poll(int fd, bool write) {
 #if defined(_WIN32)
 /* At most what a call of Winsock takes. */
 static inline int sg_net_most(int64_t len) { return len > 0x40000000 ? 0x40000000 : (int)len; }
+static inline int64_t sg_net_part(int64_t len) { return sg_net_most(len); }
 static int sg_net_accept_now(int lfd, int* out, bool nb) {
     SOCKET s = accept(SG_SOCK(lfd), NULL, NULL);
     if (s == INVALID_SOCKET) return sg_net_error();
@@ -263,6 +264,8 @@ static int sg_net_send_now(int fd, const uint8_t* from, int64_t len, int64_t* se
     return 0;
 }
 #else
+/* What one call that sends is given of `len` bytes. */
+static inline int64_t sg_net_part(int64_t len) { return (int64_t)sg_call_most(len); }
 static int sg_net_accept_now(int lfd, int* out, bool nb) {
 #if defined(__linux__)
     int fd = accept4(lfd, NULL, NULL, SOCK_CLOEXEC | (nb ? SOCK_NONBLOCK : 0));
@@ -278,7 +281,7 @@ static int sg_net_accept_now(int lfd, int* out, bool nb) {
    take. `read` would do on a socket as well, but on Linux it is the longer way through the kernel:
    with SELinux on, it cost the store of the server lane 8% of its processor. */
 static int sg_net_take_now(int fd, uint8_t* to, int64_t len, int64_t* got, bool pipe) {
-    ssize_t n = pipe ? read(fd, to, (size_t)len) : recv(fd, to, (size_t)len, 0);
+    ssize_t n = pipe ? read(fd, to, sg_call_most(len)) : recv(fd, to, sg_call_most(len), 0);
     /* The end of a terminal made for a program says EIO on Linux once no program holds it: its
        end (2047). A pipe never says it. */
     if (n < 0 && pipe && errno == EIO) n = 0;
@@ -291,9 +294,9 @@ static int sg_net_recv_now(int fd, uint8_t* to, int64_t len, int64_t* got) {
 }
 static int sg_net_send_now(int fd, const uint8_t* from, int64_t len, int64_t* sent) {
 #ifdef MSG_NOSIGNAL
-    ssize_t n = send(fd, from, (size_t)len, MSG_NOSIGNAL);
+    ssize_t n = send(fd, from, sg_call_most(len), MSG_NOSIGNAL);
 #else
-    ssize_t n = send(fd, from, (size_t)len, 0);
+    ssize_t n = send(fd, from, sg_call_most(len), 0);
 #endif
     if (n < 0) return errno == EWOULDBLOCK ? EAGAIN : sg_os_error();
     *sent = n;
@@ -361,21 +364,22 @@ static int sg_net_sendv_now(int fd, const sg_piece* pieces, int64_t count, int64
     int64_t sent = 0, given = 0;
     int code = 0;
     if (*off > 0) {
-        given = pieces[*at].len - *off;
+        given = sg_net_part(pieces[*at].len - *off);
         code = sg_net_send_now(fd, pieces[*at].ptr + *off, given, &sent);
     } else {
         int64_t n = count - *at < SG_PIECES_AT_ONCE ? count - *at : SG_PIECES_AT_ONCE;
 #if defined(_WIN32)
         WSABUF bufs[64];
         DWORD k = 0;
-        while (k < 64 && k < n && pieces[*at + k].len <= 0x40000000) {
+        /* As many pieces as one call takes bytes of; a piece longer than that goes alone. */
+        while (k < 64 && k < n && pieces[*at + k].len <= 0x40000000 - given) {
             bufs[k].buf = (CHAR*)pieces[*at + k].ptr;
             bufs[k].len = (ULONG)pieces[*at + k].len;
+            given += bufs[k].len;
             k++;
         }
-        for (DWORD i = 0; i < k; i++) given += bufs[i].len;
         if (k == 0) {
-            given = pieces[*at].len;
+            given = sg_net_part(pieces[*at].len);
             code = sg_net_send_now(fd, pieces[*at].ptr, given, &sent);
         } else {
             DWORD put = 0;
@@ -386,23 +390,31 @@ static int sg_net_sendv_now(int fd, const sg_piece* pieces, int64_t count, int64
         struct msghdr m;
         memset(&m, 0, sizeof m);
         struct iovec copied[64];
-        if (sizeof(struct iovec) == sizeof(sg_piece) && offsetof(struct iovec, iov_base) == offsetof(sg_piece, ptr) && offsetof(struct iovec, iov_len) == offsetof(sg_piece, len)) {
-            m.msg_iov = (struct iovec*)(uintptr_t)(pieces + *at);
-            m.msg_iovlen = (size_t)n;
-        } else {
-            int64_t k = n < 64 ? n : 64;
-            for (int64_t i = 0; i < k; i++) copied[i] = (struct iovec){ (void*)(uintptr_t)pieces[*at + i].ptr, (size_t)pieces[*at + i].len };
-            m.msg_iov = copied;
-            m.msg_iovlen = (size_t)k;
+        /* As many pieces as one call takes bytes of (`SG_CALL_MOST`); a piece longer than that goes alone. */
+        int64_t k = 0;
+        if (sizeof(struct iovec) != sizeof(sg_piece) || offsetof(struct iovec, iov_base) != offsetof(sg_piece, ptr) || offsetof(struct iovec, iov_len) != offsetof(sg_piece, len)) {
+            if (n > 64) n = 64;
         }
-        for (size_t i = 0; i < (size_t)m.msg_iovlen; i++) given += pieces[*at + (int64_t)i].len;
+        while (k < n && pieces[*at + k].len <= SG_CALL_MOST - given) given += pieces[*at + k++].len;
+        if (k == 0) {
+            given = sg_net_part(pieces[*at].len);
+            code = sg_net_send_now(fd, pieces[*at].ptr, given, &sent);
+        } else {
+            if (sizeof(struct iovec) == sizeof(sg_piece) && offsetof(struct iovec, iov_base) == offsetof(sg_piece, ptr) && offsetof(struct iovec, iov_len) == offsetof(sg_piece, len)) {
+                m.msg_iov = (struct iovec*)(uintptr_t)(pieces + *at);
+            } else {
+                for (int64_t i = 0; i < k; i++) copied[i] = (struct iovec){ (void*)(uintptr_t)pieces[*at + i].ptr, (size_t)pieces[*at + i].len };
+                m.msg_iov = copied;
+            }
+            m.msg_iovlen = (size_t)k;
 #ifdef MSG_NOSIGNAL
-        ssize_t put = sendmsg(fd, &m, MSG_NOSIGNAL);
+            ssize_t put = sendmsg(fd, &m, MSG_NOSIGNAL);
 #else
-        ssize_t put = sendmsg(fd, &m, 0);
+            ssize_t put = sendmsg(fd, &m, 0);
 #endif
-        if (put < 0) code = errno == EWOULDBLOCK ? EAGAIN : sg_os_error();
-        else sent = put;
+            if (put < 0) code = errno == EWOULDBLOCK ? EAGAIN : sg_os_error();
+            else sent = put;
+        }
 #endif
     }
     if (code) return code;
@@ -736,12 +748,19 @@ static inline int sg_udp_recv_now(int fd, uint8_t* to, int64_t len, sg_sockaddr*
 }
 #else
 static inline int sg_udp_send_now(int fd, const uint8_t* from, int64_t len, const sg_sockaddr* to, socklen_t to_len, int flags) {
+    /* A datagram goes whole or not at all: one no call of the system takes is too long. */
+    if (len > SG_CALL_MOST) return EMSGSIZE;
     ssize_t n = to ? sendto(fd, from, (size_t)len, flags, (const struct sockaddr*)to, to_len) : send(fd, from, (size_t)len, flags);
     if (n < 0) return errno == EWOULDBLOCK ? EAGAIN : sg_os_error();
     return 0;
 }
 static inline int sg_udp_recv_now(int fd, uint8_t* to, int64_t len, sg_sockaddr* from, int64_t* got, int flags) {
-    struct iovec part = { to, (size_t)len };
+    /* With no room at all macOS gives 0 at once and leaves the datagram where it is, for every
+       receive after it to find again: one byte of our own is the room then, and a datagram that
+       puts a byte there is too long, as Linux says of it (and takes it, unless it was a peek).
+       No datagram is longer than one call takes, so more room than that is not shown. */
+    uint8_t none = 0;
+    struct iovec part = { len > 0 ? to : &none, len > 0 ? sg_call_most(len) : 1 };
     struct msghdr m;
     memset(&m, 0, sizeof m);
     memset(from, 0, sizeof *from);
@@ -751,7 +770,7 @@ static inline int sg_udp_recv_now(int fd, uint8_t* to, int64_t len, sg_sockaddr*
     m.msg_iovlen = 1;
     ssize_t n = recvmsg(fd, &m, flags);
     if (n < 0) return errno == EWOULDBLOCK ? EAGAIN : sg_os_error();
-    if (m.msg_flags & MSG_TRUNC) return EMSGSIZE;
+    if ((m.msg_flags & MSG_TRUNC) || n > len) return EMSGSIZE;
     *got = n;
     return 0;
 }

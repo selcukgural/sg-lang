@@ -28,6 +28,23 @@ typedef struct { char none; } __attribute__((aligned(16))) sg_mutex;
 #endif
 
 static inline sg_rc* sg_rc_of(void* p) { return (sg_rc*)p - 1; }
+/* After a count went to 0 by a subtraction with release: from here on, what the others did before
+   they let go has been done. A fence says it, at no cost where the count did not go to 0. The
+   thread sanitizer does not follow a fence, and would take the last owner's drop, or the free
+   after the last look, to race with what another thread did before letting go: under it the
+   count is read with acquire, which it follows (as Rust's `Arc` does under it). */
+#if defined(__SANITIZE_THREAD__)
+#define SG_RC_UNDER_TSAN 1
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+#define SG_RC_UNDER_TSAN 1
+#endif
+#endif
+#ifdef SG_RC_UNDER_TSAN
+#define SG_RC_SEEN(count) ((void)__atomic_load_n((count), __ATOMIC_ACQUIRE))
+#else
+#define SG_RC_SEEN(count) ((void)(count), __atomic_thread_fence(__ATOMIC_ACQUIRE))
+#endif
 static inline sg_lock* sg_lock_of(void* p) { return (sg_lock*)sg_rc_of(p) - 1; }
 static inline sg_mutex* sg_mutex_of(void* p) { return (sg_mutex*)sg_rc_of(p) - 1; }
 #if SG_WHEN
@@ -118,15 +135,50 @@ static void* sg_rc_new(size_t size, int how, const sg_kind* kind, const char* ma
     return p;
 }
 /* `x.makeUnique()`: whether `p` is the only owner and nothing looks at the value, so it may be
-   changed in place. The acquire loads see every change the other owners made before letting go. */
+   changed in place. Two loads, one of each count, would not say it: between them one that looks
+   could become an owner and let its look go, and both counts would read 1 with two owners. So
+   the count of those that look is held at -1 while the owners are counted (as `Arc::is_unique`
+   of Rust does): it was 1, which is the owners' own, so no one looks and no one can become an
+   owner from a look, and a new look (`sg_rc_weaken`, by another owner) waits until the count is
+   back. The acquire loads see every change the other owners made before letting go. */
 static inline bool sg_rc_alone(void* p) {
     sg_rc* rc = sg_rc_of(p);
-    return __atomic_load_n(&rc->strong, __ATOMIC_ACQUIRE) == 1 && __atomic_load_n(&rc->weak, __ATOMIC_ACQUIRE) == 1;
+#if SG_THREADS
+    int64_t one = 1;
+    if (!__atomic_compare_exchange_n(&rc->weak, &one, -1, false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return false;
+#ifdef SG_ALONE_WAIT
+    /* A test holds the count for a while, so that what waits for it is seen to wait. */
+    for (volatile int64_t i = 0; i < (SG_ALONE_WAIT); i++) sg_yield();
+#endif
+    bool alone = __atomic_load_n(&rc->strong, __ATOMIC_ACQUIRE) == 1;
+    __atomic_store_n(&rc->weak, 1, __ATOMIC_RELEASE);
+    return alone;
+#else
+    return rc->strong == 1 && rc->weak == 1;
+#endif
 }
 /* `share x`: one more owner. */
 static inline void* sg_rc_share(void* p) { if (p) __atomic_fetch_add(&sg_rc_of(p)->strong, 1, __ATOMIC_RELAXED); return p; }
-/* `weak x`: one more looker. */
-static inline void* sg_rc_weaken(void* p) { if (p) __atomic_fetch_add(&sg_rc_of(p)->weak, 1, __ATOMIC_RELAXED); return p; }
+/* `weak x`: one more looker. While `sg_rc_alone` holds the count (-1) it waits, which is a few
+   instructions of another thread. */
+static inline void* sg_rc_weaken(void* p) {
+    if (!p) return p;
+#if SG_THREADS
+    int64_t* weak = &sg_rc_of(p)->weak;
+    int64_t n = __atomic_load_n(weak, __ATOMIC_RELAXED);
+    for (;;) {
+        if (n < 0) {
+            sg_yield();
+            n = __atomic_load_n(weak, __ATOMIC_RELAXED);
+        } else if (__atomic_compare_exchange_n(weak, &n, n + 1, true, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
+            return p;
+        }
+    }
+#else
+    sg_rc_of(p)->weak += 1;
+    return p;
+#endif
+}
 /* An owner lets go: true if it was the last, and the value is to be dropped. */
 static inline bool sg_rc_last(void* p, int how) {
 #if SG_WHEN
@@ -135,7 +187,7 @@ static inline bool sg_rc_last(void* p, int how) {
     } else
 #endif
     if (__atomic_fetch_sub(&sg_rc_of(p)->strong, 1, __ATOMIC_RELEASE) != 1) return false;
-    __atomic_thread_fence(__ATOMIC_ACQUIRE);
+    SG_RC_SEEN(&sg_rc_of(p)->strong);
 #if SG_TRACK
     sg_live* live = (sg_live*)((char*)p - sg_front(how));
     SG_ALIVE_TAKE();
@@ -155,7 +207,7 @@ static inline void sg_rc_unweak(void* p, int how) {
     } else
 #endif
     if (__atomic_fetch_sub(&sg_rc_of(p)->weak, 1, __ATOMIC_RELEASE) != 1) return;
-    __atomic_thread_fence(__ATOMIC_ACQUIRE);
+    SG_RC_SEEN(&sg_rc_of(p)->weak);
 #if SG_THREADS
     if ((how & 3) == 2) sg_mtx_destroy(&sg_mutex_of(p)->m);
 #endif

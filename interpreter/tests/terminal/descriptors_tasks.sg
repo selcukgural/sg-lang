@@ -1,0 +1,69 @@
+// Programs started at a terminal made for them while other tasks open and close sockets: none of
+// the programs gets a descriptor but its three streams. Where a program is started with `fork`
+// (macOS, for such a terminal), a socket another task opened between the look at what is open
+// and the `fork` reached the program; what is open is now asked in the child. A shell tries to
+// write to each descriptor from 3 to 9 (it keeps some of its own from 10 up). Compiled only, by
+// the test `a_program_started_beside_tasks_gets_only_its_streams` (tests/cli.rs): the tasks of
+// the interpreter do not run while `main` starts programs.
+long churn(shared atomic bool stop) {
+    long made = 0
+    while !stop.load() {
+        match UdpSocket.bind("127.0.0.1:0") {
+            Ok(_) => {
+                made += 1
+            }
+            Error(_) => {
+            }
+        }
+    }
+    return made
+}
+
+Result<void, IoError> main() {
+    var stop = new shared atomic false
+    var tasks = List<Task<long>>()
+    for _ in 0..4 {
+        tasks.add(Task.run(churn, share stop))
+    }
+    nint programs = 400
+    nint got = 0
+    nint asked = 0
+    for _ in 0..programs {
+        var sh = Command("sh")
+        sh.arg("-c")
+        sh.arg("for fd in 3 4 5 6 7 8 9; do if { true >&$fd; } 2>/dev/null; then echo \"open: $fd\"; fi; done; echo asked")
+        sh.terminal(24, 80)
+        var process = try sh.start()
+        var screen = process.takeTerminalReader() ?? panic("asked for with terminal")
+        while true {
+            var line = ""
+            match screen.readLine(ref line) {
+                Ok(more) => {
+                    if !more {
+                        break
+                    }
+                }
+                // The end of a terminal no program holds any more.
+                Error(_) => {
+                    break
+                }
+            }
+            if line.contains("open:") {
+                got += 1
+            }
+            if line.contains("asked") {
+                asked += 1
+            }
+        }
+        _ = try process.wait()
+    }
+    stop.store(true)
+    long made = 0
+    for value in Task.whenAll(tasks).wait() {
+        made += value
+    }
+    print($"every program was asked: {asked == programs}")
+    print($"descriptors they got beside their streams: {got}")
+    print($"sockets were made meanwhile: {made > 0}")
+    return Ok()
+}

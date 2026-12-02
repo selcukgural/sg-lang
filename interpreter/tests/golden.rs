@@ -1439,6 +1439,48 @@ fn compiled_source_let_go_as_it_fires() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// `makeUnique` beside tasks that look at the value and own it (`ok_shared_make_unique_tasks`),
+/// with the moment in which it counts the owners held open (`SG_ALONE_WAIT` turns of the other
+/// threads): one that looked could become an owner in it and let its look go, and an owner make a
+/// new look. Counted in two steps, or with a new look not waiting for the count, the value was
+/// changed under a reader or freed while owned, which the address sanitizer stops at.
+#[test]
+fn compiled_make_unique_with_the_count_held() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    if let Err(error) = sg::cc::compiler() {
+        panic!("{error}: the back end cannot be tested");
+    }
+    let work = root.join("target").join("compiled-alone");
+    std::fs::create_dir_all(&work).unwrap();
+    let case = root.join("tests/cases/ok_shared_make_unique_tasks.sg");
+    let expected = std::fs::read_to_string(case.with_extension("out")).unwrap();
+    let c_file = work.join("alone.c");
+    std::fs::write(&c_file, sg::emit_c(&std::fs::read_to_string(&case).unwrap(), "alone.sg", true).unwrap()).unwrap();
+    let sanitizers = std::env::var_os("SG_NO_SANITIZERS").is_none();
+    // (the label, the flags of the sanitizer)
+    let mut builds: Vec<(&str, Vec<String>)> = vec![("held", Vec::new())];
+    if sanitizers {
+        builds.push(("held-address", sanitizer_flags(&work)));
+        if !cfg!(windows) {
+            builds.push(("held-thread", vec!["-fsanitize=thread".to_string()]));
+        }
+    }
+    let failures: Vec<String> = in_parallel(&builds, |(label, flags)| {
+        let binary = program_at(&work, &format!("alone-{label}"));
+        let mut cc = c_command();
+        cc.args(["-std=c11", "-O1", "-g", "-DSG_ALONE_WAIT=50"]);
+        let built = cc.args(flags).arg("-o").arg(&binary).args(c_input(&c_file)).args(system_libs(&work)).output().unwrap();
+        assert!(built.status.success(), "the C compiler rejected ok_shared_make_unique_tasks.sg ({label}):\n{}", String::from_utf8_lossy(&built.stderr));
+        let run = output_within(&mut std::process::Command::new(&binary), &format!("alone-{label}"));
+        let actual = format!("{}{}{}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr), exit_line(run.status.code()));
+        (actual != expected).then(|| format!("--- makeUnique with the count held ({label})\n{actual}"))
+    })
+    .into_iter()
+    .flatten()
+    .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 /// The test command on compiled code. Every program of tests is built into the program that
 /// runs its `test` blocks, each in a process of its own, and what that program writes is
 /// compared with what the test command of the interpreter writes: the same `.out` files. It

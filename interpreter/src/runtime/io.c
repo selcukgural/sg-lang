@@ -380,7 +380,7 @@ static int sg_sys_read(int fd, uint8_t* to, int64_t n, int64_t* got) {
     for (;;) {
 #if defined(__linux__)
         if (sg_nowait) {
-            struct iovec v = { to, (size_t)n };
+            struct iovec v = { to, sg_call_most(n) };
             long r = syscall(SYS_preadv2, fd, &v, 1, -1L, -1L, RWF_NOWAIT);
             if (r < 0 && errno == EINTR) continue;
             if (r < 0) {
@@ -392,7 +392,7 @@ static int sg_sys_read(int fd, uint8_t* to, int64_t n, int64_t* got) {
             return 0;
         }
 #endif
-        ssize_t read_n = read(fd, to, (size_t)n);
+        ssize_t read_n = read(fd, to, sg_call_most(n));
         if (read_n < 0) { if (errno == EINTR) continue; *got = 0; return sg_os_error(); }
         *got = read_n;
         return 0;
@@ -404,7 +404,7 @@ static int sg_sys_read_at(int fd, uint8_t* to, int64_t n, int64_t at, int64_t* g
     for (;;) {
 #if defined(__linux__)
         if (sg_nowait) {
-            struct iovec v = { to, (size_t)n };
+            struct iovec v = { to, sg_call_most(n) };
             long r = syscall(SYS_preadv2, fd, &v, 1, (long)at, 0L, RWF_NOWAIT);
             if (r < 0 && errno == EINTR) continue;
             if (r < 0) {
@@ -416,7 +416,7 @@ static int sg_sys_read_at(int fd, uint8_t* to, int64_t n, int64_t at, int64_t* g
             return 0;
         }
 #endif
-        ssize_t read_n = pread(fd, to, (size_t)n, (off_t)at);
+        ssize_t read_n = pread(fd, to, sg_call_most(n), (off_t)at);
         if (read_n < 0) { if (errno == EINTR) continue; *got = 0; return sg_os_error(); }
         *got = read_n;
         return 0;
@@ -588,7 +588,7 @@ static int sg_read_file(sg_str path, uint8_t** bytes, int64_t* len) {
     size_t n = 0;
     for (;;) {
         if (n == cap) { cap *= 2; block = realloc(block, cap); if (!block) abort(); }
-        ssize_t got = read(fd, block + n, cap - n);
+        ssize_t got = read(fd, block + n, sg_call_most((int64_t)(cap - n)));
         if (got < 0) { if (errno == EINTR) continue; code = sg_os_error(); break; }
         if (got == 0) break;
         n += (size_t)got;
@@ -609,8 +609,9 @@ static int sg_write_file(sg_str path, const uint8_t* bytes, int64_t len, bool ap
     if (fd < 0) return sg_os_error();
     int64_t done = 0;
     while (done < len) {
-        ssize_t put = write(fd, bytes + done, (size_t)(len - done));
+        ssize_t put = write(fd, bytes + done, sg_call_most(len - done));
         if (put < 0) { if (errno == EINTR) continue; code = sg_os_error(); break; }
+        if (put == 0) { code = EIO; break; }
         done += put;
     }
     if (close(fd) != 0 && !code) code = sg_os_error();
@@ -1258,7 +1259,7 @@ static bool __attribute__((unused)) sg_writer_terminal(const sg_writer* w) {
 #if !defined(_WIN32)
 static int sg_write_all(int fd, const uint8_t* bytes, int64_t len) {
     while (len > 0) {
-        ssize_t put = write(fd, bytes, (size_t)len);
+        ssize_t put = write(fd, bytes, sg_call_most(len));
         if (put < 0 && errno == EAGAIN) {
             /* A descriptor another made not to block (the end of a terminal is shared by its
                reader, which an async read sets so): this writer waits until there is room. */
@@ -1267,6 +1268,8 @@ static int sg_write_all(int fd, const uint8_t* bytes, int64_t len) {
             continue;
         }
         if (put < 0) { if (errno == EINTR) continue; return sg_os_error(); }
+        /* No byte taken and no error: said as one, where asking again could go on for ever. */
+        if (put == 0) return EIO;
         bytes += put;
         len -= put;
     }
@@ -1483,8 +1486,9 @@ typedef struct { const uint8_t* ptr; int64_t len; } sg_wpiece;
 #include <sys/uio.h>
 #endif
 /* The pieces straight into the file, after its block went out: on Linux and macOS with `writev`, up
-   to 1,024 pieces a call (`IOV_MAX`), a piece written in part going on alone; on Windows, and into
-   the pipe of another program, piece by piece. */
+   to 1,024 pieces a call (`IOV_MAX`) and no more bytes than one call takes (`SG_CALL_MOST`), a piece
+   written in part or longer than that going on alone; on Windows, and into the pipe of another
+   program, piece by piece. */
 static int sg_write_pieces(sg_writer* w, const sg_wpiece* p, int64_t count) {
 #if !defined(_WIN32)
     _Static_assert(sizeof(struct iovec) == sizeof(sg_wpiece) && offsetof(struct iovec, iov_base) == offsetof(sg_wpiece, ptr)
@@ -1494,12 +1498,13 @@ static int sg_write_pieces(sg_writer* w, const sg_wpiece* p, int64_t count) {
         while (at < count) {
             if (p[at].len == off) { at++; off = 0; continue; }
             ssize_t put;
-            if (off > 0) {
-                put = write(w->fd, p[at].ptr + off, (size_t)(p[at].len - off));
-            } else {
-                int n = count - at < 1024 ? (int)(count - at) : 1024;
-                put = writev(w->fd, (const struct iovec*)(const void*)(p + at), n);
+            int n = 0;
+            if (off == 0) {
+                int64_t sum = 0;
+                while (n < 1024 && at + n < count && p[at + n].len <= SG_CALL_MOST - sum) sum += p[at + n++].len;
             }
+            if (n == 0) put = write(w->fd, p[at].ptr + off, sg_call_most(p[at].len - off));
+            else put = writev(w->fd, (const struct iovec*)(const void*)(p + at), n);
             if (put < 0) {
                 if (errno == EINTR) continue;
                 return sg_os_error();

@@ -1,0 +1,31 @@
+// The async receives into a buffer with no room at all, as `ok_udp_empty_buffer` for the calls
+// that hold the thread: a datagram that has bytes is `MessageTooLong` and is taken (a peek leaves
+// it), a datagram of no bytes fits.
+async Result<void, IoError> main() {
+    var here = try UdpSocket.bind("127.0.0.1:0")
+    var there = try UdpSocket.bind("127.0.0.1:0")
+    var me = here.localAddress()
+    var none = List<byte>()
+    var room = byte[16]
+    try await there.sendToAsync("first".asBytes(), me)
+    for _ in 0..2 {
+        match await here.peekFromAsync(ref none) {
+            Ok(got) => print($"peek into no room: {got.count} bytes")
+            Error(cause) => print($"peek into no room: {cause}")
+        }
+    }
+    match await here.receiveFromAsync(ref none) {
+        Ok(got) => print($"receive into no room: {got.count} bytes")
+        Error(cause) => print($"receive into no room: {cause}")
+    }
+    try await there.sendToAsync("next".asBytes(), me)
+    var got = try await here.receiveFromAsync(ref room)
+    print($"then: {got.count} {string.fromUtf8(room[..got.count]) ?? "not text"}")
+
+    try await there.sendToAsync(read none, me)
+    var empty = try await here.peekFromAsync(ref none)
+    print($"a datagram of no bytes, peeked: {empty.count} {empty.from == there.localAddress()}")
+    empty = try await here.receiveFromAsync(ref none)
+    print($"a datagram of no bytes: {empty.count}")
+    return Ok()
+}
