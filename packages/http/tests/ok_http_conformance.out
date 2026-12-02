@@ -537,3 +537,64 @@ zeros in front of a chunk size past the limit:
   content-length: 17
   
   Content Too Large
+a header ended by a line feed alone in a head of CR LF:
+  (refused 400)
+  HTTP/1.1 400 Bad Request
+  date: <date>
+  connection: close
+  content-type: text/plain
+  content-length: 11
+  
+  Bad Request
+a head of CR LF ended by a line feed alone:
+  (refused 400)
+  HTTP/1.1 400 Bad Request
+  date: <date>
+  connection: close
+  content-type: text/plain
+  content-length: 11
+  
+  Bad Request
+a head of line feeds with a CR LF:
+  (refused 400)
+  HTTP/1.1 400 Bad Request
+  date: <date>
+  connection: close
+  content-type: text/plain
+  content-length: 11
+  
+  Bad Request
+a chunk size ended by a line feed alone:
+  (refused 400)
+  HTTP/1.1 400 Bad Request
+  date: <date>
+  connection: close
+  content-type: text/plain
+  content-length: 11
+  
+  Bad Request
+the data of a chunk ended by a line feed alone:
+  (refused 400)
+  HTTP/1.1 400 Bad Request
+  date: <date>
+  connection: close
+  content-type: text/plain
+  content-length: 11
+  
+  Bad Request
+the last chunk ended by line feeds alone:
+  (refused 400)
+  HTTP/1.1 400 Bad Request
+  date: <date>
+  connection: close
+  content-type: text/plain
+  content-length: 11
+  
+  Bad Request
+chunks of line feeds, let go of:
+  HTTP/1.1 200 OK
+  date: <date>
+  content-type: text/plain
+  content-length: 30
+  
+  POST /skip 1.1 host 'a' body 0

@@ -16,7 +16,8 @@
 // lets go of a body nobody read before the next request, and answers what is malformed or too
 // large itself, closing the connection (1776): a `Host` that is not `host[:port]` (1790), a target
 // that is not a path, a whole `http` URL or `*` for `OPTIONS` (1791), a request line longer than
-// the head may be (414, 1792).
+// the head may be (414, 1792), a head that mixes `\r\n` with a line feed alone and a line of
+// chunks that does not end in `\r\n` (2618).
 
 // ---- options
 
@@ -431,6 +432,10 @@ public struct HttpConnection {
         if lineEnd != q {
             return 400
         }
+        // Every line of a head ends as its request line does: a line feed alone among lines of
+        // `\r\n`, or the other way round, is refused, since a server or a proxy before this
+        // one may split the head there and this one would not (2618).
+        var crlf = b[q] == '\r'
         if major != '1' {
             return 505
         }
@@ -481,7 +486,7 @@ public struct HttpConnection {
         var coded = false
         while true {
             var eol = httpLineEnd(b, q, stop)
-            if eol < 0 {
+            if eol < 0 || (b[eol] == '\r') != crlf {
                 return 400
             }
             if eol == q {
@@ -748,7 +753,8 @@ public struct HttpConnection {
                 if dataEnd == -2 {
                     break
                 }
-                if dataEnd != r {
+                // The lines of chunks end in `\r\n` alone, as RFC 9112 writes them (2618).
+                if dataEnd != r || this.block[dataEnd] != '\r' {
                     return 400
                 }
                 r = httpNextLine(read this.block, dataEnd)
@@ -761,7 +767,7 @@ public struct HttpConnection {
                 }
                 break
             }
-            if eol < 0 {
+            if eol < 0 || this.block[eol] != '\r' {
                 return 400
             }
             if left == -2 {

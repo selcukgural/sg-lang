@@ -157,5 +157,15 @@ async Result<void, IoError> main() {
     try await run(read listener, "the largest chunk size after a chunk, let go of", "POST /skip HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n1\r\nA\r\n7fffffffffffffff\r\nBBBB".asBytes())
     try await run(read listener, "sixteen f after a chunk", "POST /body HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n1\r\nA\r\nffffffffffffffff\r\nBBBB".asBytes())
     try await run(read listener, "zeros in front of a chunk size past the limit", "POST /body HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n1\r\nA\r\n000000000000000000000000100000\r\nBBBB".asBytes())
+    // A line feed alone among lines of `\r\n`, in a head or in the lines of chunks, where a server
+    // or a proxy before this one may end a line and this one would not: refused (2618). A head
+    // whose lines all end in a line feed alone is taken, as above.
+    try await run(read listener, "a header ended by a line feed alone in a head of CR LF", "POST /body HTTP/1.1\r\nHost: a\r\nX: y\nTransfer-Encoding: chunked\r\n\r\n1\r\nA\r\n0\r\n\r\nGET /smuggled HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n".asBytes())
+    try await run(read listener, "a head of CR LF ended by a line feed alone", "GET /a HTTP/1.1\r\nHost: a\r\n\nGET /smuggled HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n".asBytes())
+    try await run(read listener, "a head of line feeds with a CR LF", "GET /a HTTP/1.1\nHost: a\r\nConnection: close\n\n".asBytes())
+    try await run(read listener, "a chunk size ended by a line feed alone", "POST /body HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n1;a=b\nA\r\n0\r\n\r\nGET /x HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n".asBytes())
+    try await run(read listener, "the data of a chunk ended by a line feed alone", "POST /body HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n1\r\nA\n0\r\n\r\n".asBytes())
+    try await run(read listener, "the last chunk ended by line feeds alone", "POST /body HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n1\r\nA\r\n0\n\n".asBytes())
+    try await run(read listener, "chunks of line feeds, let go of", "POST /skip HTTP/1.1\nHost: a\nTransfer-Encoding: chunked\n\n1\nA\n0\n\nGET /second HTTP/1.1\nHost: a\nConnection: close\n\n".asBytes())
     return Ok()
 }
