@@ -1,0 +1,24 @@
+struct Worker {
+    int n
+
+    void bump(shared locked int counter) {
+        lock counter as c {
+            c += 1
+        }
+    }
+
+    void twice(shared locked int counter) {
+        Worker.bump(share counter)
+        Worker.bump(share counter)
+    }
+}
+
+void main() {
+    var a = new shared locked 0
+    var b = new shared locked 0
+    lock a as x {
+        x += 1
+        Worker.twice(share b)
+    }
+    print("done")
+}

@@ -210,21 +210,25 @@ pub fn find_settings(folder: &Path) -> Option<PathBuf> {
 /// Reads the settings of the file `path`; an `sg.format` that cannot be read gives the
 /// defaults and says so.
 pub fn read_settings(path: &Path) -> (Settings, Vec<Warning>) {
-    use std::io::Read;
-    let text = std::fs::File::open(path).and_then(|file| {
-        let mut bytes = Vec::new();
-        file.take(MAX_SETTINGS_BYTES + 1).read_to_end(&mut bytes)?;
-        Ok(bytes)
-    });
-    let whole = |message: String| (Settings::default(), vec![Warning { line: 0, message }]);
-    match text {
-        Err(error) => whole(format!("cannot be read ({error}); the defaults are taken")),
-        Ok(bytes) if bytes.len() as u64 > MAX_SETTINGS_BYTES => whole(format!("it has more than the {} KB an `{FILE}` may have; the defaults are taken", MAX_SETTINGS_BYTES >> 10)),
-        Ok(bytes) => match String::from_utf8(bytes) {
-            Ok(text) => parse_settings(&text),
-            Err(_) => whole("it is not UTF-8; the defaults are taken".to_string()),
-        },
+    match settings_text(path) {
+        Ok(text) => parse_settings(&text),
+        Err(warning) => (Settings::default(), vec![warning]),
     }
+}
+
+/// The text of the `sg.format` at `path`, read once and no further than `MAX_SETTINGS_BYTES`, or
+/// the warning that says why the defaults are taken in its place.
+fn settings_text(path: &Path) -> Result<String, Warning> {
+    use std::io::Read;
+    let whole = |message: String| Warning { line: 0, message };
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .and_then(|file| file.take(MAX_SETTINGS_BYTES + 1).read_to_end(&mut bytes))
+        .map_err(|error| whole(format!("cannot be read ({error}); the defaults are taken")))?;
+    if bytes.len() as u64 > MAX_SETTINGS_BYTES {
+        return Err(whole(format!("it has more than the {} KB an `{FILE}` may have; the defaults are taken", MAX_SETTINGS_BYTES >> 10)));
+    }
+    String::from_utf8(bytes).map_err(|_| whole("it is not UTF-8; the defaults are taken".to_string()))
 }
 
 /// A line of the source as `fmt` sees it: its code, the comment at its end, or nothing.
@@ -1330,15 +1334,19 @@ fn format_stdin(path: Option<&Path>, cache: &mut SettingsCache) -> u8 {
 fn settings_used(file: &Path, given: Option<&Path>) -> u8 {
     let folder = std::fs::canonicalize(file).ok().and_then(|file| file.parent().map(Path::to_path_buf)).unwrap_or_else(|| PathBuf::from("."));
     let found = given.map(Path::to_path_buf).or_else(|| find_settings(&folder));
-    let (text, warnings) = match &found {
-        Some(path) => {
-            let (_, warnings) = read_settings(path);
-            tell_warnings(path, &warnings);
-            (std::fs::read_to_string(path).unwrap_or_default(), warnings)
+    // The text is read once, as `sg fmt` reads it: a file it does not take gives the defaults
+    // here too, not the values written in it.
+    let (text, (settings, warnings)) = match found.as_deref().map(settings_text) {
+        None => (String::new(), (Settings::default(), Vec::new())),
+        Some(Ok(text)) => {
+            let parsed = parse_settings(&text);
+            (text, parsed)
         }
-        None => (String::new(), Vec::new()),
+        Some(Err(warning)) => (String::new(), (Settings::default(), vec![warning])),
     };
-    let (settings, _) = parse_settings(&text);
+    if let Some(path) = &found {
+        tell_warnings(path, &warnings);
+    }
     let width = SETTINGS.iter().map(|(name, _, _)| name.len()).max().unwrap_or(0);
     for (name, _, _) in SETTINGS {
         // The line that set it, when it was taken.

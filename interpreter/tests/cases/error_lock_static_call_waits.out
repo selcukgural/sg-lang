@@ -1,0 +1,10 @@
+error: `twice` waits, and a `lock` block does not wait
+  a task that holds a lock never waits, so it always lets the lock go: locks and waits cannot deadlock
+  --> error_lock_static_call_waits.sg:21:16
+ 21 |         Worker.twice(share b)
+    |                ^^^^^
+  `twice` calls `bump` takes a lock here:
+  --> error_lock_static_call_waits.sg:5:9
+ 5 |         lock counter as c {
+   |         ^^^^^^^^^^^^^^^^^^^
+  hint: call `twice` before the block or after it
