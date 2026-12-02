@@ -804,6 +804,9 @@ A function of a thousand lines of `print` is compiled in 1.9 s for release and 1
 6.4 s: past 256 pieces of `print` it calls them apart, and Clang makes a debug build without GlobalISel (2594-2597).
 The Rust of the compiler, the checker, the interpreter and the tools is 388 lines shorter, with nothing it does
 changed: the C, the errors and the layout of every program in the repository are the same byte for byte (2600).
+A static function called as `Type.func(...)` in a `lock` block is checked as one called as `Type(...)`, so one that
+takes a lock or waits is refused there; before, a compiled program could wait for ever on its own lock (2598).
+`sg fmt --settings-used` reads an `sg.format` once, with its limit, and shows the defaults for one not taken (2599).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site
