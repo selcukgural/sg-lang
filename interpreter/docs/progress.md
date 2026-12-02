@@ -800,9 +800,10 @@ written for every program is the same, byte for byte (2589-2593).
 What a program carries of it is named in one sentence, told in the book with the sizes of small programs, and
 held by a test: `print("hello")` carries the core alone and is at most 24 KB larger than the same in C (2585-2588).
 The mended documents follow; `embed`, `Memory.offsetOf` and `(a..b).reversed()` stay (2436 withdrawn).
+A function of a thousand lines of `print` is compiled in 1.9 s for release and 1.0 s for debug, from 14.4 s and
+6.4 s: past 256 pieces of `print` it calls them apart, and Clang makes a debug build without GlobalISel (2594-2597).
 
-Next come the heavy level of the stand and the whole table of the file server, run at night, and the time clang
-takes over a function with many formatted values, which Lox's trial found. XML is not in `std` (1551, in place of 1413)
+Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site
 (1394), the rest of the third stage of the generator of programs, which moves, and the preview (942) with
 `sg doc` (1392). The showcase is done; what it left for the language is its LZW encoder, 1.08 to 1.21 times gifsicle's

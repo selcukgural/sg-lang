@@ -273,10 +273,19 @@ without one has not been looked at since 27 November 2026.
   assume a signed overflow never happens and turn `i * 7 + round` into a counter; wrapping is defined, so
   the C compiler keeps the arithmetic. Rust pays the same. No candidate yet.
 
-- **Compiling a function with many formatted values** (found in slice 181): a `main` of 1,000 `print`s of four
-  values each with a letter (`{x:F2}`, `{x:g3}`) takes clang `-O2` 10 to 12 s and over 500 MB, 500 of them 3 s:
-  each formatted value is a buffer of its own on the stack of the one function, and the time grows faster than
-  the lines. The same lines in functions of a hundred compile in seconds. Not looked into yet.
+- **Compiling a function with many lines of `print`** (found in slice 181, looked into on 2 December 2026,
+  choices 2594-2597): a `main` of 1,000 `print`s of four values took Apple's clang 21 14.4 s at `-O2` and 6.4 s
+  at `-O0`, GCC 14 on Linux on arm64 up to 24 s at `-O2`, a time that grows with the square of the lines. Not
+  the buffers of the formatted values, as was first written here: lines of four `{n}`, which have none, took
+  23.8 s. At `-O2` the C compiler put the runtime's writing of each piece (`sg_out_put`, and the digits of a
+  number) in the place of each of its 9,000 calls, a `main` of 38,017 blocks; at `-O0` Clang's GlobalISel, which
+  makes the code of Arm, takes the time. Now a function whose lines of `print` call more than 256 pieces calls
+  twins of them that are not put in place, and a debug build by Clang is made without GlobalISel: the same `main`
+  takes 1.9 s for release and 1.0 s for debug, and a function with fewer lines is compiled as before, byte for
+  byte. Left: GCC on arm64 schedules the code of a long function before it gives out the registers
+  (`-fschedule-insns`, which GCC on x86_64 does not do at `-O2`), 13 s for a thousand lines of four fractions,
+  4.5 s without it; leaving it out would change the code of every program, so it stays. Not looked into: other
+  parts of the runtime put in place a thousand times in one function.
 - **A loop put into a large function** (`giftool`, `-O2` of 2,000 frames, slice 179): 0.852 s without checks
   against 0.716 s with them. Clang puts the function that finds the pixels that changed into the one that calls
   it when the function is small, as it is without checks, and the loop is slower compiled there; with checks it
