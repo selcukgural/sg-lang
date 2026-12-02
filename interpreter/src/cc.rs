@@ -148,11 +148,25 @@ pub fn shown_here() -> String {
     compiler().map_or_else(|_| if cfg!(windows) { "clang".to_string() } else { "cc".to_string() }, |compiler| shown(&compiler))
 }
 
+/// What the C compiler is given for a program with a `TaskGroup`, which unwinds a panic under one
+/// through the frames, each dropping what it holds (choice 2623): the tables of the unwinder and
+/// the code of C's `cleanup`. Windows runs `cleanup` as a structured exception unwinds only with
+/// `-fasync-exceptions`.
+pub fn unwind_flags() -> Vec<String> {
+    let mut flags = vec!["-fexceptions".to_string()];
+    if cfg!(windows) {
+        flags.push("-fasync-exceptions".to_string());
+    }
+    flags
+}
+
 /// What the C compiler is given before the C file: on Windows LLVM's linker, and C's library
 /// linked into the program, so that it needs nothing installed to run. A debug build carries
 /// what a debugger reads, with the lines of SG the C names (choice 1943): inside the program on
 /// Linux, beside it on macOS (`x.dSYM`, which the C compiler makes) and on Windows (`x.pdb`).
-pub fn compile_flags(debug: bool) -> Vec<String> {
+/// A program that unwinds a panic (`unwinds`, see `emit_c::unwinds_in`) carries the tables of the
+/// unwinder.
+pub fn compile_flags(debug: bool, unwinds: bool) -> Vec<String> {
     let mut flags = Vec::new();
     // A frame larger than the page the system leaves free below a stack is touched page by
     // page as it is made: without that a function with a large local value starts below its
@@ -163,6 +177,9 @@ pub fn compile_flags(debug: bool) -> Vec<String> {
     }
     if cfg!(windows) {
         flags.extend(["-fuse-ld=lld", "-fms-runtime-lib=static"].map(String::from));
+    }
+    if unwinds {
+        flags.extend(unwind_flags());
     }
     // The columns would be those of the C, which the line of SG does not have.
     if debug {

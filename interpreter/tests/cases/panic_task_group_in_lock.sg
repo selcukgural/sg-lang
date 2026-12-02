@@ -1,0 +1,28 @@
+// A panic in a `lock` block ends the program, also in a task of a `TaskGroup` (choice 2622): what
+// is locked may be half changed, and the other tasks would see it. The times are far apart, so
+// that compiled code, on a real clock, prints the same lines.
+
+void put(shared locked List<int> numbers, int item) {
+    lock numbers as list {
+        list.add(item)
+        if item == 3 {
+            print($"{list[10]}")
+        }
+    }
+}
+
+async void worker(shared locked List<int> numbers, int item) {
+    await Task.delay(100 * item)
+    put(numbers, item)
+    print($"worker {item} put its item")
+}
+
+async void main() {
+    var numbers = new shared locked List<int>()
+    var group = TaskGroup()
+    for item in 1..6 {
+        group.add(worker(share numbers, item))
+    }
+    await group.whenAll()
+    print("never: the program has ended")
+}

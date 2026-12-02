@@ -1,0 +1,114 @@
+// A panic in a task of a `TaskGroup` ends that task alone (choices 2619, 2621 to 2634): it is told
+// where it happens, the frames it unwinds drop what they hold (a `Disposable` value is disposed of
+// on the way), the tasks it started and did not wait for are let go and waited for, and whoever
+// waits for a task that panicked panics in turn, without a second message. The group goes on, and
+// the program ends with 1. The times are far apart, so that compiled code, on a real clock, prints
+// the same lines; they are written to the standard error, with the messages, to keep their order.
+
+struct Noisy : Disposable {
+    string name
+
+    void dispose(ref this) {
+        printError($"dispose {this.name}")
+    }
+}
+
+// Holds a value of its own, one it was given and a text on the heap when it panics.
+int deep(Noisy given, List<int> numbers, int at) {
+    var own = Noisy { name = $"{given.name}, deep".toString() }
+    var text = $"{given.name} reads item {at}".toString()
+    return numbers[at] + (int)text.length() + (int)own.name.length()
+}
+
+async void plain(string name, int ms) {
+    var mine = Noisy { name = name.clone() }
+    await Task.delay(ms)
+    printError($"{name} ended")
+}
+
+// Panics in a function it calls, after a wait, holding values in its frame.
+async void reads(string name, int ms, int at) {
+    var mine = Noisy { name = name.clone() }
+    var numbers = List<int> { 1, 2, 3 }
+    await Task.delay(ms)
+    printError($"{name} read {deep(Noisy { name = name.clone() }, numbers, at)}")
+}
+
+async int child(int ms) {
+    var mine = Noisy { name = "child".clone() }
+    await Task.delay(ms)
+    panic("the child gives up")
+}
+
+// Waits for a task that panics, and panics in turn where it waits.
+async void parent(int ms) {
+    var mine = Noisy { name = "parent".clone() }
+    var started = child(ms)
+    printError($"parent got {await started}")
+}
+
+int heavy(int n) {
+    if n > 0 {
+        panic($"a thread of `Task.run` gives up at {n}")
+    }
+    return n
+}
+
+// The same with a thread of `Task.run`.
+async void threads(int ms) {
+    await Task.delay(ms)
+    var task = Task.run(heavy, ms)
+    printError($"threads got {await task}")
+}
+
+// A wait that can say so, given a token: it ends when its task is let go.
+async void sleeper() {
+    var mine = Noisy { name = "sleeper".clone() }
+    var own = CancellationSource()
+    if await Task.delay(5000, read own.token()) is Error(_) {
+        printError("the sleeper was let go")
+        return
+    }
+    printError("the sleeper slept")
+}
+
+// Panics while it holds a task it has not waited for: the task is let go, then waited for.
+async void leaves(int ms) {
+    var held = sleeper()
+    await Task.delay(ms)
+    if ms > 0 {
+        panic("leaving a task behind")
+    }
+    await held
+}
+
+// Panics before its first wait, on the thread that gave it to the group.
+async void early(int ms) {
+    var mine = Noisy { name = "early".clone() }
+    if ms > 0 {
+        panic("before the first wait")
+    }
+    await Task.delay(ms)
+}
+
+// A list of tasks of which one panics: `whenAll` panics in turn.
+async void listed(int ms) {
+    var tasks = List<Task<int>>()
+    tasks.add(child(ms))
+    var all = await Task.whenAll(tasks)
+    printError($"listed got {all.length()}")
+}
+
+async void main() {
+    var group = TaskGroup()
+    group.add(early(1))
+    group.add(plain("first", 100))
+    group.add(reads("second", 200, 7))
+    group.add(parent(300))
+    group.add(threads(400))
+    group.add(leaves(500))
+    group.add(listed(600))
+    group.add(plain("last", 700))
+    await group.whenAll()
+    printError("the group went on")
+}

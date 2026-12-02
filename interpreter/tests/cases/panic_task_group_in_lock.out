@@ -1,0 +1,11 @@
+worker 1 put its item
+worker 2 put its item
+panic: index 10 is out of range: the length is 3
+  --> panic_task_group_in_lock.sg:9:22
+ 9 |             print($"{list[10]}")
+   |                      ^^^^^^^^
+  in the task `worker` started here:
+  --> panic_task_group_in_lock.sg:24:19
+ 24 |         group.add(worker(share numbers, item))
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  hint: `.get(i)` reads with `null` instead; before a write, compare the index with `.length()`

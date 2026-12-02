@@ -367,8 +367,10 @@ error: 5000 bytes is more than the limit of 1000
 Some faults cannot be known when the program is compiled, because they depend on the data: an index that came
 from the input, a divisor that is 0. SG checks for them as the program runs, and when one happens it stops the
 program with a panic: a message that says what went wrong and where, and the exit code 1. There is no
-unwinding and no catching. A panic means the program has a bug, not that the world was unkind; what the world
-can do to a program (a missing file, a bad number in the input) comes back as a `Result`.
+catching. A panic means the program has a bug, not that the world was unkind; what the world can do to a
+program (a missing file, a bad number in the input) comes back as a `Result`. One place keeps the rest going:
+a panic in a task of a `TaskGroup` ends that task alone, and the program ends with 1 when it is done
+([Concurrency](10-concurrency.md#async-functions) says more).
 
 What can be found before the program runs is a compile error instead, never a panic: an array index known to be
 too large, a missing `match` arm, a `null` not tested for. This program compiles, and stops when it runs:

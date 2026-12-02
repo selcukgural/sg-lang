@@ -7,7 +7,8 @@ back end accepts and requires the same output as the interpreter, panic messages
 same C once more under the address and undefined-behaviour sanitizers, and once more to see that it left no
 memory behind (327 of 1319 programs for now; the others are almost all programs the checker rejects, on purpose; of the programs that run, one uses what it does not compile yet, 268). A
 program that ends in a panic is not looked at for leaks: a panic does not unwind, and the system takes back
-what the program owned (382); nor is one that a signal ends (797). A
+what the program owned (382); nor is one that a signal ends (797). One whose panics each ended a task of a group
+alone (`panic_task_group_alone`) unwound them and went on to its end, and is looked at (2619). A
 program with tasks or `locked` values runs once more under the thread sanitizer, which stops it where two
 threads reach the same memory without a lock between them; before the first of them, the thread sanitizer
 is tried on a C program that races on purpose, and a check that does not see that race fails the test.

@@ -47,6 +47,10 @@ static int sg_run_test(const sg_test* test) {
 #if SG_COUNT
     if (sg_test_error == 0 && sg_blocks_left("the test", before)) return 1;
 #endif
+#if SG_UNWIND
+    /* A task of a group panicked: told where it did, and the test fails (choice 2627). */
+    if (sg_test_error == 0 && __atomic_load_n(&sg_some_panicked, __ATOMIC_RELAXED)) return 1;
+#endif
     return sg_test_error;
 }
 #if defined(_WIN32)

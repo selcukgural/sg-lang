@@ -170,7 +170,7 @@ fn of_this_machine(cases: &[(&str, Plain)], work: &Path) -> Found {
     std::fs::write(&source, program).unwrap();
     let binary = PathBuf::from(sg::cc::program_file(&work.join("layouts").to_string_lossy()));
     let compiler = sg::cc::compiler().unwrap_or_else(|error| panic!("{error}"));
-    let built = Command::new(&compiler).args(sg::cc::compile_flags(false)).arg("-w").arg("-o").arg(&binary).arg(&source).output().expect("a C compiler is needed to test the layout of C");
+    let built = Command::new(&compiler).args(sg::cc::compile_flags(false, false)).arg("-w").arg("-o").arg(&binary).arg(&source).output().expect("a C compiler is needed to test the layout of C");
     assert!(built.status.success(), "{compiler} did not build the layouts:\n{}", String::from_utf8_lossy(&built.stderr));
     let out = Command::new(&binary).output().unwrap();
     let mut found: Found = HashMap::new();

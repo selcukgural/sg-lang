@@ -40,8 +40,15 @@ static void sg_wake_pause(void) {
 #define SG_LINGER() ((void)0)
 #endif
 /* Where a task is started: the name of its function (`NULL` for a function value, whose name is
-   found by its address, see `sg_func_name`) and the line. */
+   found by its address, see `sg_func_name`), the line, and whether it is started as it is given to
+   a `TaskGroup` (`group.add(f(x))`), so that it is under the group from its first line. */
+#if SG_UNWIND
+typedef struct { const char* name; const char* at; bool grouped; } sg_site;
+#define SG_GROUPED_PARAM , bool grouped
+#else
 typedef struct { const char* name; const char* at; } sg_site;
+#define SG_GROUPED_PARAM
+#endif
 /* The async task whose machine this thread is running. */
 static _Thread_local sg_task* sg_job_now = NULL;
 #if SG_CLOSING
@@ -178,11 +185,46 @@ static bool sg_ready(sg_task* t, const char* loc) {
     return false;
 }
 
+#if SG_UNWIND
+/* The bound of a thread of `Task.run` (see `sg_bound`): a panic under a group ends it here. */
+__attribute__((noinline)) static void sg_bounded_run(sg_task* task) {
+    sg_bound b;
+    b.outer = sg_bound_now;
+    b.task = task;
+#if defined(_WIN32)
+    sg_bound_now = &b;
+    __try {
+        task->run(task);
+    } __except (GetExceptionCode() == SG_PANIC_CODE ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH) {
+        sg_panic_now = 0;
+        task->panicked = true;
+    }
+    sg_bound_now = b.outer;
+#else
+    b.cfa = __builtin_frame_address(0);
+    if (_setjmp(b.at)) {
+        sg_bound_now = b.outer;
+        sg_panic_now = 0;
+        task->panicked = true;
+        return;
+    }
+    sg_bound_now = &b;
+    task->run(task);
+    sg_bound_now = b.outer;
+#endif
+}
+#endif
 static SG_THREAD_MAIN(sg_task_main, p) {
     sg_task* task = p;
     sg_task_now = task;
     sg_me_join(task->order);
+#if SG_UNWIND
+    /* A thread starts at once, and may be given to a group after: whether its panic ends it alone
+       is asked when it panics (`sg_isolates`). */
+    sg_bounded_run(task);
+#else
     task->run(task);
+#endif
     if (sg_scratch.cap > 0) free(sg_scratch.ptr);
 #if SG_COUNT
     if (sg_scratch_kept) SG_KEPT(-1);
@@ -193,13 +235,25 @@ static SG_THREAD_MAIN(sg_task_main, p) {
     sg_live_down(NULL);
     return SG_THREAD_END;
 }
-static void sg_task_start(sg_task* task, void (*run)(sg_task*), const char* name, const char* at) {
+/* Whether a task started now is under a group (choice 2632): given to one as it starts, or
+   started by a task that is. */
+#if SG_UNWIND
+static inline bool sg_task_bounded(bool grouped) {
+    return grouped || (sg_task_now && __atomic_load_n(&sg_task_now->bounded, __ATOMIC_RELAXED));
+}
+#endif
+static void sg_task_start(sg_task* task, void (*run)(sg_task*), const char* name, const char* at SG_GROUPED_PARAM) {
     task->name = name;
     task->at = at;
     task->run = run;
     task->kind = SG_THREAD;
     task->cut = 0;
     task->holds_in = false;
+#if SG_UNWIND
+    task->bounded = sg_task_bounded(grouped);
+    task->panicked = false;
+    task->left = NULL;
+#endif
     task->waiter = NULL;
     task->order = __atomic_add_fetch(&sg_mes_started, 1, __ATOMIC_RELAXED);
     sg_live_up();
@@ -841,6 +895,78 @@ static void sg_wake(sg_task* job) {
         }
     }
 }
+#if SG_UNWIND
+/* What an async task that panicked still held of other tasks, in its frame (choice 2633): each is
+   let go, then waited for the async way, by `done`, which says whether it has ended and been
+   dropped, and has the task woken when it ends if not. */
+typedef struct sg_left {
+    struct sg_left* next;
+    void* place;
+    bool (*done)(void* place);
+} sg_left;
+/* Put on the list of the async task running now as its frame is unwound; that is not the task
+   of a thread, whose frames drop what they hold where they are. */
+static void sg_left_put(void* place, void (*cut)(void* place), bool (*done)(void* place)) {
+    cut(place);
+    sg_left* l = (malloc)(sizeof *l);
+    if (!l) abort();
+    l->place = place;
+    l->done = done;
+    l->next = sg_job_now->left;
+    sg_job_now->left = l;
+}
+/* The machine of an async task that panicked while it held tasks: it ends once they all have. */
+static bool sg_left_poll(sg_task* job) {
+    while (job->left) {
+        sg_left* l = job->left;
+        if (!l->done(l->place)) return false;
+        job->left = l->next;
+        (free)(l);
+    }
+    return true;
+}
+/* The bound of an async task (see `sg_bound`): a panic under a group ends the machine here. */
+__attribute__((noinline)) static bool sg_bounded_poll(sg_task* job) {
+    sg_bound b;
+    b.outer = sg_bound_now;
+    b.task = job;
+#if defined(_WIN32)
+    bool ended = false, caught = false;
+    sg_bound_now = &b;
+    __try {
+        ended = job->poll(job);
+    } __except (GetExceptionCode() == SG_PANIC_CODE ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH) {
+        caught = true;
+    }
+    sg_bound_now = b.outer;
+    if (!caught) return ended;
+    sg_panic_now = 0;
+    job->panicked = true;
+#else
+    b.cfa = __builtin_frame_address(0);
+    if (!_setjmp(b.at)) {
+        sg_bound_now = &b;
+        bool ended = job->poll(job);
+        sg_bound_now = b.outer;
+        return ended;
+    }
+    sg_bound_now = b.outer;
+    sg_panic_now = 0;
+    job->panicked = true;
+#endif
+    job->poll = sg_left_poll;
+    return sg_left_poll(job);
+}
+/* A task taken from whoever waited for it (`wait`, `await`) that panicked: freed, and the panic
+   goes on where it was waited for. */
+SG_COLD static _Noreturn void sg_took_panicked(sg_task* t) {
+    sg_task_free(t);
+    sg_repanic();
+}
+#define SG_TOOK(t) do { if (__builtin_expect((t)->panicked, 0)) sg_took_panicked(t); } while (0)
+#else
+#define SG_TOOK(t) ((void)0)
+#endif
 /* Runs the machine of an async task until it ends or has to wait: where it waits (NULL once it
    ended, or for a wait with no place), read while the task is still this thread's. */
 static const char* sg_job_run(sg_task* job) {
@@ -849,7 +975,11 @@ static const char* sg_job_run(sg_task* job) {
     for (;;) {
         sg_job_now = job;
         sg_task_now = job;
+#if SG_UNWIND
+        bool ended = __atomic_load_n(&job->bounded, __ATOMIC_RELAXED) ? sg_bounded_poll(job) : job->poll(job);
+#else
         bool ended = job->poll(job);
+#endif
         sg_job_now = outer_job;
         sg_task_now = outer_task;
         if (ended) {
@@ -868,13 +998,18 @@ static const char* sg_job_run(sg_task* job) {
 }
 /* An async function called without `await`: its task starts on the caller's thread and runs
    until it first has to wait, as in C#. */
-static void sg_job_start(sg_task* job, bool (*poll)(sg_task*), const char* name, const char* at) {
+static void sg_job_start(sg_task* job, bool (*poll)(sg_task*), const char* name, const char* at SG_GROUPED_PARAM) {
     job->name = name;
     job->at = at;
     job->poll = poll;
     job->kind = SG_ASYNC;
     job->cut = 0;
     job->holds_in = false;
+#if SG_UNWIND
+    job->bounded = sg_task_bounded(grouped);
+    job->panicked = false;
+    job->left = NULL;
+#endif
     job->waiter = NULL;
     job->closing = NULL;
     job->next = NULL;
@@ -1240,6 +1375,12 @@ static sg_task* sg_delay_task_new(int32_t ms, const char* loc) {
     t->head.kind = SG_DELAY;
     t->head.cut = 0;
     t->head.aligned = false;
+#if SG_UNWIND
+    /* A delay runs no code of the program, so it never panics (choice 2619). */
+    t->head.bounded = false;
+    t->head.panicked = false;
+    t->head.left = NULL;
+#endif
     t->head.name = NULL;
     t->head.at = NULL;
     t->head.waiter = ms == 0 ? SG_ENDED : NULL;
@@ -1537,6 +1678,10 @@ static void sg_tgroup_told(sg_tgroup* g, sg_task* t) {
 /* `group.add(task)`: the group holds the task from now on, and frees it when it ends; one that
    has ended already is freed now. A thread of `Task.run` is not joined: it goes on by itself. */
 static void sg_tgroup_add(sg_tgroup* g, sg_task* t) {
+#if SG_UNWIND
+    /* A task started before it was given is under the group from now on (choice 2632). */
+    __atomic_store_n(&t->bounded, true, __ATOMIC_RELAXED);
+#endif
     sg_mtx_lock(&g->m);
     void* none = NULL;
     if (__atomic_compare_exchange_n(&t->waiter, &none, (void*)((uintptr_t)g + SG_TGROUP), false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {

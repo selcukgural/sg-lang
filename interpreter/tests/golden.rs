@@ -255,8 +255,19 @@ fn c_command() -> std::process::Command {
     static COMPILER: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     let compiler = COMPILER.get_or_init(|| sg::cc::compiler().unwrap_or_else(|error| panic!("{error}")));
     let mut command = std::process::Command::new(compiler);
-    command.args(sg::cc::compile_flags(false));
+    command.args(sg::cc::compile_flags(false, false));
     command
+}
+
+/// The C file given to the C compiler, after the flags of a program that unwinds a panic (one with
+/// a `TaskGroup`, see `sg::cc::unwind_flags`), as `sg build` gives them.
+fn c_input(c_file: &Path) -> Vec<std::ffi::OsString> {
+    let mut args: Vec<std::ffi::OsString> = Vec::new();
+    if std::fs::read_to_string(c_file).is_ok_and(|code| sg::emit_c::unwinds_in(&code)) {
+        args.extend(sg::cc::unwind_flags().into_iter().map(std::ffi::OsString::from));
+    }
+    args.push(c_file.into());
+    args
 }
 
 /// The folders where the libraries of the examples lie on this machine, from `SG_TEST_LIB_DIRS`,
@@ -389,8 +400,10 @@ fn run_file(path: &Path) -> String {
     let given = given(path, &root.join("target").join("io").join("interpreted"));
     // A signal reaches the whole process, and one no listener is left for ends it: a program
     // that sends signals runs in a process of its own, as compiled code does. So does one that
-    // starts other programs, which finds `sg-test-tool` on the `PATH` of its own process.
-    if name.contains("signals") || name.contains("process") {
+    // starts other programs, which finds `sg-test-tool` on the `PATH` of its own process. So
+    // does one whose tasks panic under a group: the messages are told as the tasks panic, from
+    // the file of the program, and a panic as one unwinds ends the process.
+    if name.contains("signals") || name.contains("process") || name.starts_with("panic_task_group_") {
         let mut child = default_signals(&mut std::process::Command::new(env!("CARGO_BIN_EXE_sg")))
             .arg(&*name)
             .args(&given.args)
@@ -717,7 +730,7 @@ fn needs_nothing_of_128_bits() {
         let stem = format!("{}-{}", path.parent().unwrap().file_name().unwrap().to_string_lossy(), path.file_stem().unwrap().to_string_lossy());
         let (c_file, object) = (work.join(format!("{stem}.c")), work.join(format!("{stem}.o")));
         std::fs::write(&c_file, code).unwrap();
-        let made = c_command().args(["-std=c11", "-O0", "-w", "-c", "-o"]).arg(&object).arg(&c_file).output().unwrap();
+        let made = c_command().args(["-std=c11", "-O0", "-w", "-c", "-o"]).arg(&object).args(c_input(&c_file)).output().unwrap();
         if !made.status.success() {
             failures.push(format!("{name}: {}", String::from_utf8_lossy(&made.stderr)));
             return (false, failures);
@@ -885,7 +898,7 @@ fn compiled() {
         // listens for signals (their relay is a thread).
         let threads = code.contains("#define SG_THREADS 1") || code.contains("#define SG_SIGNALS_ASYNC");
         std::fs::write(&c_file, &code).unwrap();
-        let cc = c_command().args(["-std=c11", "-O1", "-ffp-contract=off"]).args(warnings(&stem)).arg("-o").arg(&binary).arg(&c_file).args(libraries_of(&code, &binary)).args(system_libs(&work)).output().unwrap();
+        let cc = c_command().args(["-std=c11", "-O1", "-ffp-contract=off"]).args(warnings(&stem)).arg("-o").arg(&binary).args(c_input(&c_file)).args(libraries_of(&code, &binary)).args(system_libs(&work)).output().unwrap();
         if !cc.status.success() {
             done.failures.push(format!("--- {name}: the C compiler rejected it\n{}", String::from_utf8_lossy(&cc.stderr)));
             return done;
@@ -956,7 +969,7 @@ fn compiled() {
                 .args(sanitizer_flags(&work))
                 .arg("-o")
                 .arg(&checked_binary)
-                .arg(&c_file)
+                .args(c_input(&c_file))
                 .args(libraries_of(&code, &checked_binary))
                 .args(system_libs(&work))
                 .output()
@@ -973,7 +986,9 @@ fn compiled() {
                 // Whether a pointer to it is still in a register when the process ends is up to
                 // the C compiler, and a leak tool would judge that.
                 // One that a signal ended did not end at all, as far as its memory goes.
-                if String::from_utf8_lossy(&run.stderr).lines().any(|line| line.starts_with("panic: ")) {
+                // A panic that ended a task of a group alone unwound it, and the program went on
+                // to its end, so what it owned is looked at as any other's (choice 2619).
+                if String::from_utf8_lossy(&run.stderr).lines().any(|line| line.starts_with("panic: ")) && !name.starts_with("panic_task_group_alone") {
                     done.ended_in_panic = true;
                 } else if run.status.code().is_none() {
                     done.ended_by_signal = true;
@@ -999,7 +1014,7 @@ fn compiled() {
             let cc = c_command()
                 .args(["-std=c11", "-O1", "-g", "-ffp-contract=off", "-fsanitize=thread", "-o"])
                 .arg(&raced_binary)
-                .arg(&c_file)
+                .args(c_input(&c_file))
                 .args(libraries_of(&code, &raced_binary))
                 .arg("-lm")
                 .arg("-pthread")
@@ -1239,7 +1254,7 @@ async Result<void, IoError> main() {
     let stem = "long-task-leaves-its-loop";
     let (c_file, binary) = (work.join(format!("{stem}.c")), program_at(&work, stem));
     std::fs::write(&c_file, sg::emit_c(PROGRAM, &format!("{stem}.sg"), true).unwrap()).unwrap();
-    let cc = c_command().args(["-std=c11", "-O1", "-DSG_POOL_MOST=2"]).args(warnings("")).arg("-o").arg(&binary).arg(&c_file).args(system_libs(&work)).output().unwrap();
+    let cc = c_command().args(["-std=c11", "-O1", "-DSG_POOL_MOST=2"]).args(warnings("")).arg("-o").arg(&binary).args(c_input(&c_file)).args(system_libs(&work)).output().unwrap();
     assert!(cc.status.success(), "the C compiler rejected {stem}:\n{}", String::from_utf8_lossy(&cc.stderr));
     let mut child = std::process::Command::new(&binary).stdout(std::process::Stdio::piped()).spawn().unwrap();
     let started = std::time::Instant::now();
@@ -1265,7 +1280,7 @@ fn build_compiled(source: &str, stem: &str) -> PathBuf {
     std::fs::create_dir_all(&work).unwrap();
     let (c_file, binary) = (work.join(format!("{stem}.c")), program_at(&work, stem));
     std::fs::write(&c_file, sg::emit_c(source, &format!("{stem}.sg"), true).unwrap()).unwrap();
-    let cc = c_command().args(["-std=c11", "-O1"]).args(warnings("")).arg("-o").arg(&binary).arg(&c_file).args(system_libs(&work)).output().unwrap();
+    let cc = c_command().args(["-std=c11", "-O1"]).args(warnings("")).arg("-o").arg(&binary).args(c_input(&c_file)).args(system_libs(&work)).output().unwrap();
     assert!(cc.status.success(), "the C compiler rejected {stem}:\n{}", String::from_utf8_lossy(&cc.stderr));
     binary
 }
@@ -1356,7 +1371,7 @@ fn compiled_small_pools() {
         } else {
             cc.args(warnings(stem));
         }
-        let built = cc.arg("-o").arg(&binary).arg(&c_file).args(system_libs(&work)).output().unwrap();
+        let built = cc.arg("-o").arg(&binary).args(c_input(&c_file)).args(system_libs(&work)).output().unwrap();
         assert!(built.status.success(), "the C compiler rejected {stem}:\n{}", String::from_utf8_lossy(&built.stderr));
         let run = output_within(std::process::Command::new(&binary).current_dir(&work).env("PATH", tool_path()), &label);
         let actual = format!("{}{}{}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr), exit_line(run.status.code()));
@@ -1404,7 +1419,7 @@ fn compiled_source_let_go_as_it_fires() {
         if label.starts_with("paused") {
             cc.arg("-DSG_PAUSE_WAKES");
         }
-        let built = cc.args(flags).arg("-o").arg(&binary).arg(&c_file).args(system_libs(&work)).output().unwrap();
+        let built = cc.args(flags).arg("-o").arg(&binary).args(c_input(&c_file)).args(system_libs(&work)).output().unwrap();
         assert!(built.status.success(), "the C compiler rejected let_go.sg ({label}):\n{}", String::from_utf8_lossy(&built.stderr));
         let run = output_within(&mut std::process::Command::new(&binary), &format!("let_go-{label}"));
         let actual = format!("{}{}{}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr), exit_line(run.status.code()));
@@ -1494,7 +1509,7 @@ fn compiled_tests() {
         }
         let mut rejected = false;
         for (binary, flags) in &builds {
-            let cc = c_command().args(["-std=c11", "-ffp-contract=off"]).args(flags).arg("-o").arg(binary).arg(&c_file).args(libraries_of(&code, binary)).args(system_libs(&work)).output().unwrap();
+            let cc = c_command().args(["-std=c11", "-ffp-contract=off"]).args(flags).arg("-o").arg(binary).args(c_input(&c_file)).args(libraries_of(&code, binary)).args(system_libs(&work)).output().unwrap();
             if !cc.status.success() {
                 failures.push(format!("--- {name}: the C compiler rejected it ({})\n{}", flags.join(" "), String::from_utf8_lossy(&cc.stderr)));
                 rejected = true;
@@ -1656,7 +1671,7 @@ static int32_t onThread(void) {
         let sources = sg::load(&work.join(dir), false).unwrap();
         let (c_file, binary) = (work.join(dir).join("out.c"), program_at(&work.join(dir), "out"));
         std::fs::write(&c_file, sg::emit_c_sources(&sources, true).unwrap()).unwrap();
-        let cc = c_command().args(["-std=c11", "-O1"]).args(warnings("")).arg("-o").arg(&binary).arg(&c_file).args(system_libs(&work)).output().unwrap();
+        let cc = c_command().args(["-std=c11", "-O1"]).args(warnings("")).arg("-o").arg(&binary).args(c_input(&c_file)).args(system_libs(&work)).output().unwrap();
         assert!(cc.status.success(), "the C compiler rejected {dir}:\n{}", String::from_utf8_lossy(&cc.stderr));
         let ran = std::process::Command::new(&binary).output().unwrap();
         assert_eq!(String::from_utf8_lossy(&ran.stdout), stdout, "compiled {dir}: {}", String::from_utf8_lossy(&ran.stderr));
@@ -1788,7 +1803,7 @@ void main() {
     }
     let (c_file, binary) = (work.join("main.c"), work.join("main"));
     std::fs::write(&c_file, sg::emit_c(PROGRAM, "main.sg", true).unwrap()).unwrap();
-    let cc = std::process::Command::new("cc").args(["-std=c11", "-O1"]).args(warnings("")).arg("-o").arg(&binary).arg(&c_file).arg("-lm").arg("-pthread").output().unwrap();
+    let cc = std::process::Command::new("cc").args(["-std=c11", "-O1"]).args(warnings("")).arg("-o").arg(&binary).args(c_input(&c_file)).arg("-lm").arg("-pthread").output().unwrap();
     assert!(cc.status.success(), "the C compiler rejected it:\n{}", String::from_utf8_lossy(&cc.stderr));
     let run = std::process::Command::new(&binary).current_dir(&work).env("PATH", path).output().unwrap();
     assert_eq!(String::from_utf8_lossy(&run.stdout), EXPECTED, "compiled: {}", String::from_utf8_lossy(&run.stderr));
@@ -1877,7 +1892,7 @@ void main() {
     }
     let (c_file, binary) = (work.join("main.c"), work.join("main"));
     std::fs::write(&c_file, sg::emit_c(PROGRAM, "main.sg", true).unwrap()).unwrap();
-    let cc = c_command().args(["-std=c11", "-O1"]).args(warnings("")).arg("-o").arg(&binary).arg(&c_file).arg("-lm").output().unwrap();
+    let cc = c_command().args(["-std=c11", "-O1"]).args(warnings("")).arg("-o").arg(&binary).args(c_input(&c_file)).arg("-lm").output().unwrap();
     assert!(cc.status.success(), "the C compiler rejected it:\n{}", String::from_utf8_lossy(&cc.stderr));
     let run = std::process::Command::new(&binary).env("TZ", ZONE).output().unwrap();
     assert_eq!(String::from_utf8_lossy(&run.stdout), EXPECTED, "compiled: {}", String::from_utf8_lossy(&run.stderr));
@@ -2052,7 +2067,7 @@ fn shutdown_on_signals_here() {
         std::fs::write(&c_file, &code).unwrap();
         for (name, flags) in [("compiled", &["-O1"][..]), ("compiled under the thread sanitizer", &["-O1", "-g", "-fsanitize=thread"][..])] {
             let binary = work.join(name.replace(' ', "-"));
-            let cc = std::process::Command::new("cc").arg("-std=c11").args(flags).args(warnings("")).arg("-o").arg(&binary).arg(&c_file).args(sg::emit_c::link_flags(&code)).arg("-lm").arg("-pthread").output().unwrap();
+            let cc = std::process::Command::new("cc").arg("-std=c11").args(flags).args(warnings("")).arg("-o").arg(&binary).args(c_input(&c_file)).args(sg::emit_c::link_flags(&code)).arg("-lm").arg("-pthread").output().unwrap();
             assert!(cc.status.success(), "the C compiler rejected examples/shutdown ({name}):\n{}", String::from_utf8_lossy(&cc.stderr));
             ways.push((name.to_string(), vec![binary.into()]));
         }
@@ -2516,7 +2531,7 @@ static void misuse(int32_t how) {
     let sources = sg::load(&work.join("main.sg"), false).unwrap();
     let (c_file, binary) = (work.join("out.c"), program_at(&work, "out"));
     std::fs::write(&c_file, sg::emit_c_sources(&sources, true).unwrap()).unwrap();
-    let cc = c_command().args(["-std=c11", "-O1"]).args(warnings("")).arg("-o").arg(&binary).arg(&c_file).args(system_libs(&work)).output().unwrap();
+    let cc = c_command().args(["-std=c11", "-O1"]).args(warnings("")).arg("-o").arg(&binary).args(c_input(&c_file)).args(system_libs(&work)).output().unwrap();
     assert!(cc.status.success(), "{}", String::from_utf8_lossy(&cc.stderr));
     for (how, said) in [cases[0], cases[6], cases[7]] {
         let ran = std::process::Command::new(&binary).arg(how).output().unwrap();
@@ -2656,7 +2671,7 @@ fn block_count_sees_a_leak() {
         let c_file = work.join(format!("{name}.c"));
         std::fs::write(&c_file, code.replacen(find, &put, 1)).unwrap();
         let binary = program_at(&work, name);
-        let cc = c_command().args(["-std=c11", "-o"]).arg(&binary).arg(&c_file).args(system_libs(&work)).output().unwrap();
+        let cc = c_command().args(["-std=c11", "-o"]).arg(&binary).args(c_input(&c_file)).args(system_libs(&work)).output().unwrap();
         assert!(cc.status.success(), "{name}: {}", String::from_utf8_lossy(&cc.stderr));
         let run = std::process::Command::new(&binary).output().unwrap();
         let said = format!("{}{}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr));
@@ -2685,7 +2700,7 @@ fn a_source_let_go_leaves_the_clock() {
     let c_file = work.join("let_go.c");
     std::fs::write(&c_file, code.replacen(find, &put, 1)).unwrap();
     let binary = program_at(&work, "let_go");
-    let cc = c_command().args(["-std=c11", "-o"]).arg(&binary).arg(&c_file).args(system_libs(&work)).output().unwrap();
+    let cc = c_command().args(["-std=c11", "-o"]).arg(&binary).args(c_input(&c_file)).args(system_libs(&work)).output().unwrap();
     assert!(cc.status.success(), "{}", String::from_utf8_lossy(&cc.stderr));
     let run = std::process::Command::new(&binary).output().unwrap();
     let said = format!("{}{}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr));
@@ -2756,7 +2771,7 @@ fn large_frames_touch_their_stack() {
         let binary = program_at(&work, &format!("frames{size}"));
         // Each task's stack is 8 MB here, as it was before stacks of 1 GB (choice 1821): no frame
         // may be larger than 256 MB (choice 1346), so only a small stack can be jumped over.
-        let cc = c_command().args(["-std=c11", "-O2", "-DSG_THREAD_STACK=((size_t)8<<20)", "-o"]).arg(&binary).arg(&c_file).args(system_libs(&work)).output().unwrap();
+        let cc = c_command().args(["-std=c11", "-O2", "-DSG_THREAD_STACK=((size_t)8<<20)", "-o"]).arg(&binary).args(c_input(&c_file)).args(system_libs(&work)).output().unwrap();
         assert!(cc.status.success(), "{}", String::from_utf8_lossy(&cc.stderr));
         let run = std::process::Command::new(&binary).output().unwrap();
         let said = String::from_utf8_lossy(&run.stdout).into_owned();
@@ -2784,7 +2799,7 @@ fn large_frames_are_touched_near_the_bottom() {
     let c_file = work.join("deep.c");
     std::fs::write(&c_file, code).unwrap();
     let binary = program_at(&work, "deep");
-    let cc = c_command().args(["-std=c11", "-O2", "-DSG_THREAD_STACK=((size_t)8<<20)", "-o"]).arg(&binary).arg(&c_file).args(system_libs(&work)).output().unwrap();
+    let cc = c_command().args(["-std=c11", "-O2", "-DSG_THREAD_STACK=((size_t)8<<20)", "-o"]).arg(&binary).args(c_input(&c_file)).args(system_libs(&work)).output().unwrap();
     assert!(cc.status.success(), "{}", String::from_utf8_lossy(&cc.stderr));
     let run = std::process::Command::new(&binary).output().unwrap();
     let said = String::from_utf8_lossy(&run.stderr).into_owned();
@@ -2806,7 +2821,7 @@ fn short_delays_are_short() {
     let c_file = work.join("delays.c");
     std::fs::write(&c_file, code).unwrap();
     let binary = program_at(&work, "delays");
-    let cc = c_command().args(["-std=c11", "-O1", "-o"]).arg(&binary).arg(&c_file).args(system_libs(&work)).output().unwrap();
+    let cc = c_command().args(["-std=c11", "-O1", "-o"]).arg(&binary).args(c_input(&c_file)).args(system_libs(&work)).output().unwrap();
     assert!(cc.status.success(), "{}", String::from_utf8_lossy(&cc.stderr));
     let run = std::process::Command::new(&binary).output().unwrap();
     let said = String::from_utf8_lossy(&run.stdout).into_owned();
@@ -2866,7 +2881,7 @@ fn ports_are_held_alone() {
     let c_file = work.join("ports.c");
     std::fs::write(&c_file, code).unwrap();
     let binary = program_at(&work, "ports");
-    let cc = c_command().args(["-std=c11", "-O1", "-o"]).arg(&binary).arg(&c_file).args(system_libs(&work)).output().unwrap();
+    let cc = c_command().args(["-std=c11", "-O1", "-o"]).arg(&binary).args(c_input(&c_file)).args(system_libs(&work)).output().unwrap();
     assert!(cc.status.success(), "{}", String::from_utf8_lossy(&cc.stderr));
     let ways = [("interpreted", std::process::Command::new(env!("CARGO_BIN_EXE_sg")).arg(&file).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).spawn().unwrap()),
         ("compiled", std::process::Command::new(&binary).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).spawn().unwrap())];

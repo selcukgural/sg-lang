@@ -27,7 +27,7 @@ carries it, byte for byte, comments too. So a note about a whole file goes into 
 | `processors.c` | `PROCESSORS_RUNTIME` | `Task.processorCount()` | a program that asks it |
 | `hardware_hash.c` | `HARDWARE_HASH_RUNTIME` | CRC-32 and SHA-256 by the processor's own instructions | a program that computes them |
 | `dragonbox.c` | `DRAGONBOX` (`shortest.rs`) | The fewest digits of a `float` or a `double`, after the tables `shortest.rs` writes | a program that writes a fractional number |
-| `task.c` | `TASK_RUNTIME` | Threads of tasks, the pool and the clock of async tasks, cancellation | a program with tasks, async functions or `locked` values |
+| `task.c` | `TASK_RUNTIME` | Threads of tasks, the pool and the clock of async tasks, cancellation, and the boundary where a panic under a `TaskGroup` stops (`sg_bounded_run`, `sg_bounded_poll`, the tasks a panicked one left) | a program with tasks, async functions or `locked` values |
 | `chan.c` | `CHAN_RUNTIME` | `Channel<T>` and `Sender<T>` | a program with channels |
 | `select.c` | `SELECT_RUNTIME` | `select` over channels | a program with `select` |
 | `static.c` | `STATIC_RUNTIME` | A `static` found where it is first used | a program with such a static |

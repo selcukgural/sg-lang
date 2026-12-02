@@ -277,6 +277,9 @@ pub struct Task {
     /// The fiber of an async task: an exit with an error that lets the task go ends the waits
     /// in it that can say so (1691). A task of `Task.run` is not let go, as a thread is not.
     fiber: Option<usize>,
+    /// Under a `TaskGroup`: given to one as it starts, or started by a task that is, or given to
+    /// one later (choice 2632). A panic in it ends it alone (see `isolates_now`).
+    bounded: bool,
 }
 
 #[derive(Debug)]
@@ -289,6 +292,8 @@ enum TaskState {
     Running,
     /// Ended, with what its function returned, until the one that waits takes it.
     Done(Option<Value>),
+    /// Ended by a panic under a group, which was told: whoever waits for it panics in turn.
+    Panicked,
 }
 
 /// What a fiber takes to the thread it runs on: the values of one program are only ever used
@@ -308,6 +313,8 @@ struct Sched {
 }
 
 struct State {
+    /// A task under a `TaskGroup` panicked (choice 2634): the run ends with 1.
+    panicked: bool,
     running: usize,
     next_fiber: usize,
     /// The fibers whose wait is over, in the order they get the turn.
@@ -402,6 +409,7 @@ unsafe impl Send for State {}
 impl Sched {
     fn new() -> Sched {
         let state = State {
+            panicked: false,
             running: 0,
             next_fiber: 1,
             ready: VecDeque::new(),
@@ -701,6 +709,25 @@ impl Sched {
         }
     }
 
+    /// Fiber `me` has ended by a panic under a group, which was told: whoever waits for its
+    /// task panics in turn, a group lets it go, and the run goes on and ends with 1 (2634).
+    fn finish_panicked(&self, me: usize, task: Option<Rc<RefCell<Task>>>, at: Span) {
+        let mut state = self.lock();
+        state.fibers.remove(&me);
+        state.wakers.remove(&me);
+        state.panicked = true;
+        if let Some(task) = &task {
+            let mut task = task.borrow_mut();
+            task.state = TaskState::Panicked;
+            let waiters = std::mem::take(&mut task.waiters);
+            state.ready.extend(waiters);
+        }
+        let next = Self::next(&mut state, at);
+        drop(task);
+        state.thread = Some(Thread::take());
+        Self::give(&mut state, next);
+    }
+
     /// Fiber `me` has ended with `result`: its task gets what it returned, and the turn goes
     /// on. A stop goes to fiber 0.
     fn finish(&self, me: usize, task: Option<Rc<RefCell<Task>>>, result: Result<Value, Unwind>, at: Span) {
@@ -964,6 +991,35 @@ thread_local! {
     /// The program is ending with a panic or `exit`: a writer that ends now does not write
     /// its buffer, as in compiled code, where nothing runs after them.
     static ENDING: Flag<bool> = const { Flag::new(false) };
+    /// The task the fiber of this thread runs, where it was started and its function's name: a
+    /// panic in one under a `TaskGroup` ends that task alone (choices 2619, 2621 to 2634).
+    static FIBER_TASK: RefCell<Option<FiberTask>> = const { RefCell::new(None) };
+    /// The `lock` blocks this fiber is in: a panic in one ends the run (choice 2622).
+    static LOCKS: Flag<usize> = const { Flag::new(0) };
+    /// A panic ends this fiber's task alone and unwinds it: what it holds is let go and disposed
+    /// of, and the tasks it started are let go and waited for.
+    static UNWINDING: Flag<bool> = const { Flag::new(false) };
+    /// That panic, not told yet: it is told before anything else runs (`Interp::tell_untold`).
+    static UNTOLD: RefCell<Option<Diag>> = const { RefCell::new(None) };
+}
+
+/// The task of a fiber, where it was started and its function's name (`FIBER_TASK`).
+type FiberTask = (std::rc::Weak<RefCell<Task>>, Span, Rc<str>);
+
+/// Whether a panic now ends this fiber's task alone: one under a group, outside a `lock` block,
+/// and not while another panic unwinds it.
+fn isolates_now() -> bool {
+    crate::emit_c::PANIC_ISOLATES && !UNWINDING.with(Flag::get) && LOCKS.with(Flag::get) == 0 && bounded_now()
+}
+
+/// Whether the task of this fiber is under a group, so that the tasks it starts are too.
+fn bounded_now() -> bool {
+    FIBER_TASK.with(|task| task.borrow().as_ref().and_then(|(task, _, _)| task.upgrade()).is_some_and(|task| task.try_borrow().is_ok_and(|task| task.bounded)))
+}
+
+/// Whether this fiber unwinds a panic that ends its task alone, with no other stop of the run.
+fn unwinding_alone() -> bool {
+    UNWINDING.with(Flag::get) && !ENDING.with(Flag::get)
 }
 
 /// Where the system's last error of a fiber is kept (see `Interp::errno`): on Windows beside
@@ -2709,6 +2765,9 @@ pub enum Stop {
     TestsFailed,
     /// `exit(code)`: the program ends with this code.
     Exit(u8),
+    /// A task under a `TaskGroup` panicked, which was told where it did: the program ends with 1
+    /// (choice 2634), or the task that waited for it panicked in turn and ended the run.
+    Panicked,
 }
 
 /// What a program sees around it besides its output: the words of its command line, its
@@ -2765,9 +2824,25 @@ enum Unwind {
 
 impl From<Diag> for Unwind {
     fn from(diag: Diag) -> Unwind {
+        // A panic under a group ends the task alone: it is told before anything else runs, and
+        // what the frames hold is let go as they unwind, as compiled code has it (2628).
+        if diag.kind == crate::diag::Kind::Panic && isolates_now() {
+            UNWINDING.with(|unwinding| unwinding.set(true));
+            UNTOLD.with(|untold| *untold.borrow_mut() = Some(diag.clone()));
+            return Unwind::Stop(Box::new(Stop::Diag(diag)));
+        }
         ending();
         Unwind::Stop(Box::new(Stop::Diag(diag)))
     }
+}
+
+/// The panic of a task that panicked under a group, where it is waited for: told already.
+fn repanic() -> Unwind {
+    match isolates_now() {
+        true => UNWINDING.with(|unwinding| unwinding.set(true)),
+        false => ending(),
+    }
+    Unwind::Stop(Box::new(Stop::Panicked))
 }
 
 impl From<Stop> for Unwind {
@@ -3084,7 +3159,7 @@ pub fn run_program<'a>(prog: &'a Program, sources: &'a crate::source::Sources, o
     let windows = Windows::of(prog);
     let libraries = libraries(prog);
     std::thread::scope(|scope| {
-        let mut interp = Interp { funcs, methods, structs, enums, src, io: &io, scope, me: 0, in_test: false, guards: Vec::new(), aliases, started: Vec::new(), plain: &prog.plain, foreign: &prog.foreign, libraries: &libraries, errno: [0; 2], locking: 0, atomics: 0, consts: &consts, windows: &windows, capture: std::ptr::null(), captured: None };
+        let mut interp = Interp { funcs, methods, structs, enums, src, io: &io, scope, me: 0, in_test: false, guards: Vec::new(), aliases, started: Vec::new(), plain: &prog.plain, foreign: &prog.foreign, libraries: &libraries, errno: [0; 2], locking: 0, atomics: 0, consts: &consts, windows: &windows, capture: std::ptr::null(), captured: None, grouping: None };
         // A fault of the interpreter itself still ends the tasks that wait, so that the scope
         // does not wait for their threads forever; then it goes on as the fault it is.
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_main(&mut interp)));
@@ -3124,6 +3199,8 @@ fn run_main(interp: &mut Interp) -> Result<(), Stop> {
         // What `main` owned is gone; a `shared` value still alive holds itself up.
         Ok(_) => match interp.leaked(first, "the program") {
             Some(report) => Err(Stop::Diag(report)),
+            // A task under a group panicked: told where it did, and the program ends with 1 (2634).
+            None if interp.io.sched.lock().panicked => Err(Stop::Panicked),
             None => Ok(()),
         },
         Err(Unwind::Stop(stop)) => Err(*stop),
@@ -3152,7 +3229,7 @@ pub fn run_tests<'a>(prog: &'a Program, sources: &'a crate::source::Sources, out
     let windows = Windows::of(prog);
     let libraries = libraries(prog);
     std::thread::scope(|scope| {
-        let mut interp = Interp { funcs, methods, structs, enums, src, io: &io, scope, me: 0, in_test: true, guards: Vec::new(), aliases, started: Vec::new(), plain: &prog.plain, foreign: &prog.foreign, libraries: &libraries, errno: [0; 2], locking: 0, atomics: 0, consts: &consts, windows: &windows, capture: std::ptr::null(), captured: None };
+        let mut interp = Interp { funcs, methods, structs, enums, src, io: &io, scope, me: 0, in_test: true, guards: Vec::new(), aliases, started: Vec::new(), plain: &prog.plain, foreign: &prog.foreign, libraries: &libraries, errno: [0; 2], locking: 0, atomics: 0, consts: &consts, windows: &windows, capture: std::ptr::null(), captured: None, grouping: None };
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_each_test(&mut interp, prog, sources)));
         interp.end_fibers();
         result.unwrap_or_else(|crash| std::panic::resume_unwind(crash))
@@ -3166,6 +3243,7 @@ fn run_each_test<'a>(interp: &mut Interp<'a, '_>, prog: &'a Program, sources: &c
         // statics not used yet, as each compiled test runs in a process of its own.
         interp.consts.drop_statics();
         interp.io.test_err.borrow_mut().clear();
+        interp.io.sched.lock().panicked = false;
         open_streams();
         let first = LIVE.with(|live| live.borrow().next);
         let mut frame = Frame { scopes: vec![Scope::default()], windows: Vec::new(), temps: Vec::new() };
@@ -3214,9 +3292,12 @@ fn run_each_test<'a>(interp: &mut Interp<'a, '_>, prog: &'a Program, sources: &c
                     Err(_) => unreachable!("writing a value does not leave a loop or a function"),
                 }
             }
+            // A task of a group panicked: told where it did, and the test fails (2627).
+            Ok(_) if interp.io.sched.lock().panicked => Some(String::new()),
             Ok(_) => None,
             Err(Unwind::Stop(stop)) => match *stop {
                 Stop::Diag(diag) => Some(diag.render_in(sources)),
+                Stop::Panicked => Some(String::new()),
                 stop => return Err(stop),
             },
             Err(_) => unreachable!("`break` and `continue` end at their loop"),
@@ -3322,6 +3403,8 @@ struct Interp<'a, 'e> {
     /// How many `lock` blocks this fiber is inside: an atomic operation there does not give the
     /// turn away, since no other task may take a lock this one holds.
     locking: usize,
+    /// The task given to a group as it is started (`group.add(f(x))`): its place (choice 2632).
+    grouping: Option<Span>,
     /// How many atomic operations this fiber has done: the turn goes to another every
     /// `ATOMICS_PER_TURN` of them.
     atomics: u64,
@@ -3480,7 +3563,7 @@ fn run_consts(prog: &Program, src: &str, given: &BTreeMap<String, (Ty, ConstVal)
     let windows = Windows::of(prog);
     let libraries = libraries(prog);
     std::thread::scope(|scope| {
-        let mut interp = Interp { funcs, methods, structs, enums, src, io: &io, scope, me: 0, in_test: false, guards: Vec::new(), aliases, started: Vec::new(), plain: &prog.plain, foreign: &prog.foreign, libraries: &libraries, errno: [0; 2], locking: 0, atomics: 0, consts: &consts, windows: &windows, capture: std::ptr::null(), captured: None };
+        let mut interp = Interp { funcs, methods, structs, enums, src, io: &io, scope, me: 0, in_test: false, guards: Vec::new(), aliases, started: Vec::new(), plain: &prog.plain, foreign: &prog.foreign, libraries: &libraries, errno: [0; 2], locking: 0, atomics: 0, consts: &consts, windows: &windows, capture: std::ptr::null(), captured: None, grouping: None };
         let mut found = BTreeMap::new();
         for decl in decls {
             let name = decl.local.clone().unwrap_or_else(|| short_name(&decl.name).to_string());
@@ -3853,7 +3936,7 @@ impl<'a, 'e> Interp<'a, 'e> {
         }
         crate::tell_at_end(&stop, self.io.sources);
         let code = match stop {
-            Stop::Diag(_) | Stop::Errors(_) | Stop::Failed(_) | Stop::OutputFailed(_) | Stop::TestsFailed => 1,
+            Stop::Diag(_) | Stop::Errors(_) | Stop::Failed(_) | Stop::OutputFailed(_) | Stop::TestsFailed | Stop::Panicked => 1,
             Stop::Exit(code) => i32::from(code),
             Stop::OutputClosed => 0,
         };
@@ -3865,6 +3948,7 @@ impl<'a, 'e> Interp<'a, 'e> {
     /// they give is dropped; the error that ended the function is the one that counts.
     fn unwaited(&mut self) -> Res<()> {
         while let Some(at) = self.started.iter().position(|task| Rc::strong_count(task) == 1) {
+            self.tell_untold();
             let task = self.started.remove(at);
             let started = task.borrow().started;
             // It is let go first, so that a wait in it that can say so ends (1691).
@@ -3872,6 +3956,27 @@ impl<'a, 'e> Interp<'a, 'e> {
             self.await_task(&task, started)?;
         }
         Ok(())
+    }
+
+    /// The panic that ends this fiber's task alone, told now if it was not: before anything runs
+    /// as it unwinds, as compiled code tells it where it panics. A panic tells which task, as one
+    /// that ends the run does (see `start_fiber`).
+    fn tell_untold(&mut self) {
+        let Some(mut diag) = UNTOLD.with(|untold| untold.borrow_mut().take()) else { return };
+        if diag.related.is_none() {
+            if let Some((started, name)) = FIBER_TASK.with(|task| task.borrow().as_ref().map(|(_, started, name)| (*started, name.clone()))) {
+                diag = diag.related(started, format!("in the task `{}` started here", short_name(&name)));
+            }
+        }
+        let text = diag.render_in(self.io.sources);
+        if self.in_test {
+            self.io.test_err.borrow_mut().push_str(&text);
+            return;
+        }
+        // Nothing can be told when the standard error cannot be written, and the task ends the
+        // same way.
+        let _ = self.flush_out();
+        let _ = self.io.world.borrow_mut().err.write_all(text.as_bytes());
     }
 
     /// Whether this fiber's task was let go by an exit with an error (1691).
@@ -3899,6 +4004,7 @@ impl<'a, 'e> Interp<'a, 'e> {
             let state = std::mem::replace(&mut task.borrow_mut().state, TaskState::Running);
             match state {
                 TaskState::Done(value) => return Ok(value.expect("a task is waited for once")),
+                TaskState::Panicked => return Err(repanic()),
                 TaskState::Lazy(name, args) => {
                     task.borrow_mut().waiters.push(self.me);
                     let func = self.funcs[&*name];
@@ -3988,7 +4094,11 @@ impl<'a, 'e> Interp<'a, 'e> {
         let Value::Group(group) = owned(self.expr(recv, frame)?) else { unreachable!("the checker calls these on a group") };
         match call {
             GroupCall::Add => {
-                let Value::Task(task) = strip(self.expr(&args[0], frame)?) else { unreachable!("the checker gives `add` a task") };
+                let grouping = self.grouping.replace(args[0].span);
+                let given = self.expr(&args[0], frame);
+                self.grouping = grouping;
+                let Value::Task(task) = strip(given?) else { unreachable!("the checker gives `add` a task") };
+                task.borrow_mut().bounded = true;
                 group.borrow_mut().tasks.push(task);
                 Ok(Value::Void)
             }
@@ -4009,11 +4119,12 @@ impl<'a, 'e> Interp<'a, 'e> {
 
     /// The tasks of the group that have ended are let go of, and what they gave is dropped.
     fn group_ended(&mut self, group: &Rc<RefCell<Group>>) {
-        let ended: Vec<Rc<RefCell<Task>>> = group.borrow().tasks.iter().filter(|task| matches!(task.borrow().state, TaskState::Done(_))).cloned().collect();
+        let over = |task: &Rc<RefCell<Task>>| matches!(task.borrow().state, TaskState::Done(_) | TaskState::Panicked);
+        let ended: Vec<Rc<RefCell<Task>>> = group.borrow().tasks.iter().filter(|task| over(task)).cloned().collect();
         if ended.is_empty() {
             return;
         }
-        group.borrow_mut().tasks.retain(|task| !matches!(task.borrow().state, TaskState::Done(_)));
+        group.borrow_mut().tasks.retain(|task| !over(task));
         for task in ended {
             self.started.retain(|other| !Rc::ptr_eq(other, &task));
             task.borrow_mut().state = TaskState::Done(None);
@@ -4135,7 +4246,8 @@ impl<'a, 'e> Interp<'a, 'e> {
     /// `f(x)` of an async function `f`, without `await`: the task starts now and runs until it
     /// first waits, then this fiber goes on, as in C#.
     fn start_async(&mut self, func: &'a Func, this: Option<Value>, args: Vec<Value>, at: Span) -> Res<Value> {
-        let task = Rc::new(RefCell::new(Task { state: TaskState::Running, started: at, waiters: Vec::new(), fiber: None }));
+        let bounded = bounded_now() || self.grouping == Some(at);
+        let task = Rc::new(RefCell::new(Task { state: TaskState::Running, started: at, waiters: Vec::new(), fiber: None, bounded }));
         self.started.push(task.clone());
         let fiber = self.start_fiber(&task, func, this, args, true)?;
         task.borrow_mut().fiber = Some(fiber);
@@ -4150,7 +4262,7 @@ impl<'a, 'e> Interp<'a, 'e> {
             let token = if told.is_some() { ", token" } else { "" };
             return Err(Diag::panic(at, format!("`Task.delay({ms}{token})`: a delay is not negative")).into());
         }
-        let task = Rc::new(RefCell::new(Task { state: TaskState::Running, started: at, waiters: Vec::new(), fiber: None }));
+        let task = Rc::new(RefCell::new(Task { state: TaskState::Running, started: at, waiters: Vec::new(), fiber: None, bounded: false }));
         self.started.push(task.clone());
         let source = told.clone().flatten();
         if source.as_ref().is_some_and(|source| source.borrow().cancelled) || (told.is_some() && self.cut_now()) {
@@ -4472,8 +4584,12 @@ impl<'a, 'e> Interp<'a, 'e> {
         let source = source.and_then(Option::as_ref);
         loop {
             self.locking += 1;
+            LOCKS.with(|locks| locks.set(locks.get() + 1));
+        LOCKS.with(|locks| locks.set(locks.get() + 1));
             let holds = self.condition(when, frame);
             self.locking -= 1;
+            LOCKS.with(|locks| locks.set(locks.get() - 1));
+        LOCKS.with(|locks| locks.set(locks.get() - 1));
             if holds? {
                 return Ok(false);
             }
@@ -4927,6 +5043,7 @@ impl<'a, 'e> Interp<'a, 'e> {
             windows: self.windows,
             capture: std::ptr::null(),
             captured: None,
+            grouping: None,
         };
         let weak = Rc::downgrade(task);
         let name: Rc<str> = func.name.as_str().into();
@@ -4937,8 +5054,17 @@ impl<'a, 'e> Interp<'a, 'e> {
             let mut state = sched.wait_turn(state, id);
             let begun = Sched::resume(&mut state, id);
             drop(state);
+            FIBER_TASK.with(|task| *task.borrow_mut() = Some((weak.clone(), started, name.clone())));
+            let mut panicked = false;
             let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let result = begun.and_then(|()| inner.call(func, this, args, started));
+                // A panic under a group ends this task alone (2628): told, if it was not, and the
+                // task ends as panicked.
+                if matches!(&result, Err(Unwind::Stop(stop)) if matches!(&**stop, Stop::Panicked | Stop::Diag(_))) && unwinding_alone() {
+                    inner.tell_untold();
+                    UNWINDING.with(|unwinding| unwinding.set(false));
+                    panicked = true;
+                }
                 drop(inner);
                 // A panic that already shows a second place keeps it: the line of a task
                 // started inside this one, or the borrow it met.
@@ -4956,6 +5082,7 @@ impl<'a, 'e> Interp<'a, 'e> {
             let task = weak.upgrade();
             drop(weak);
             match ran {
+                Ok(_) if panicked => sched.finish_panicked(id, task, started),
                 Ok(result) => sched.finish(id, task, result, started),
                 Err(crash) => {
                     drop(task);
@@ -5028,7 +5155,22 @@ impl<'a, 'e> Interp<'a, 'e> {
         // What the function still holds ends in the reverse order of its names. A stop of the
         // run waits for nothing: the program ends. Otherwise a task left behind (an exit with
         // an error) is awaited where its name ends, before what was declared before it.
-        let stops = matches!(result, Err(Unwind::Stop(_) | Unwind::Abandon));
+        // A panic that ends a task under a group alone is not a stop: what the function holds is
+        // let go, disposed of and waited for as it unwinds (choices 2625, 2626).
+        let stops = matches!(result, Err(Unwind::Stop(_) | Unwind::Abandon)) && !unwinding_alone();
+        // Such a panic is told before anything runs, so it is moved to the call of the program now,
+        // as it will be below.
+        if matches!(&result, Err(Unwind::Stop(stop)) if matches!(&**stop, Stop::Diag(diag) if diag.kind == crate::diag::Kind::Panic && in_library(self.libraries, diag.span.start)))
+            && !in_library(self.libraries, call_span.start)
+            && !(func.this.is_some() && crate::emit_c::RUNTIME_METHODS.contains(&func.name.as_str()))
+        {
+            UNTOLD.with(|untold| {
+                if let Some(diag) = untold.borrow_mut().as_mut() {
+                    diag.span = call_span;
+                    diag.hint = None;
+                }
+            });
+        }
         let mut ended = Ok(());
         while let Some(mut scope) = frame.scopes.pop() {
             while let Some(slot) = scope.pop() {
@@ -5117,6 +5259,7 @@ impl<'a, 'e> Interp<'a, 'e> {
             if batch.is_empty() {
                 return Ok(());
             }
+            self.tell_untold();
             for (name, cells) in batch {
                 let func = self.methods[&*name]["dispose"];
                 let value = cell(Value::Struct(name, Fields::plain(cells)));
@@ -5446,8 +5589,10 @@ impl<'a, 'e> Interp<'a, 'e> {
             }
         }
         self.locking += 1;
+        LOCKS.with(|locks| locks.set(locks.get() + 1));
         let flow = self.block(body, frame);
         self.locking -= 1;
+        LOCKS.with(|locks| locks.set(locks.get() - 1));
         frame.scopes.pop();
         self.lock_ended(&keys);
         flow
@@ -6821,7 +6966,8 @@ impl<'a, 'e> Interp<'a, 'e> {
             Callee::TaskRun => {
                 let Value::Func(name) = strip(self.expr(&args[0], frame)?) else { unreachable!("the checker lets `Task.run` start only a function") };
                 let values = self.values(&args[1..], frame)?;
-                let task = Rc::new(RefCell::new(Task { state: TaskState::Lazy(name, values), started: expr.span, waiters: Vec::new(), fiber: None }));
+                let bounded = bounded_now() || self.grouping == Some(expr.span);
+                let task = Rc::new(RefCell::new(Task { state: TaskState::Lazy(name, values), started: expr.span, waiters: Vec::new(), fiber: None, bounded }));
                 self.started.push(task.clone());
                 let mut state = self.io.sched.lock();
                 // Those that have run, or are gone, are let go of now and then.
@@ -8454,7 +8600,7 @@ impl<'a, 'e> Interp<'a, 'e> {
 
     /// A task that has ended with `value`, to be awaited.
     fn ended_task(&mut self, value: Value, at: Span) -> Value {
-        let task = Rc::new(RefCell::new(Task { state: TaskState::Done(Some(value)), started: at, waiters: Vec::new(), fiber: None }));
+        let task = Rc::new(RefCell::new(Task { state: TaskState::Done(Some(value)), started: at, waiters: Vec::new(), fiber: None, bounded: false }));
         self.started.push(task.clone());
         Value::Task(task)
     }

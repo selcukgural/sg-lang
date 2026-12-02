@@ -1,0 +1,31 @@
+// A panic while a panic unwinds a task of a `TaskGroup` ends the program (choice 2625): here
+// `dispose` panics as the first panic drops the value. The second is told after the first. Its
+// lines go to the standard error, with the messages, to keep their order.
+
+struct Fragile : Disposable {
+    int n
+
+    void dispose(ref this) {
+        printError($"dispose {this.n}")
+        if this.n == 2 {
+            panic("a panic as it is disposed")
+        }
+    }
+}
+
+async void breaks(int n) {
+    var held = Fragile { n = n }
+    await Task.delay(100)
+    panic($"the first panic, holding {held.n}")
+}
+
+async void main() {
+    var group = TaskGroup()
+    group.add(breaks(1))
+    await group.whenAll()
+    printError("after the first group: a panic that unwinds alone")
+    var second = TaskGroup()
+    second.add(breaks(2))
+    await second.whenAll()
+    printError("never: the program has ended")
+}

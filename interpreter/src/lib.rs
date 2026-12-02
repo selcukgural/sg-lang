@@ -363,7 +363,7 @@ pub fn tell_at_end(stop: &Stop, sources: &Sources) {
             let _ = writeln!(err, "error: cannot write output: {error}");
             false
         }
-        Stop::OutputClosed | Stop::TestsFailed | Stop::Exit(_) => false,
+        Stop::OutputClosed | Stop::TestsFailed | Stop::Exit(_) | Stop::Panicked => false,
     };
     drop(err);
     if into_a_pipe_no_one_reads {

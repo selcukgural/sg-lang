@@ -536,7 +536,11 @@ apart with `await Task.run(work, x)`. Channels have `sendAsync` and `receiveAsyn
 gives their values in the order of the list, or one at a time as they end with `Task.whenAny(ref tasks)`.
 Tasks that give nothing, such as the connections of a server, go in a `TaskGroup`, which lets go of each as
 it ends: `group.add(task)`, `await group.whenRoom()` while a limit of them run, and `await group.whenAll()`
-at the end ([Tasks](../../library/tasks.md#taskgroup) shows a server written with it).
+at the end ([Tasks](../../library/tasks.md#taskgroup) shows a server written with it). A panic in a task of
+a group, or in a task it started, ends that task alone: the message is written as it happens, what the task
+held is dropped (`dispose` runs), whoever waits for it panics in turn, and the group goes on, so a bug in one
+connection does not end the server. The program then ends with 1, and a test fails. A panic anywhere else,
+or inside a `lock` block, still ends the program at once.
 
 ## Cancellation
 

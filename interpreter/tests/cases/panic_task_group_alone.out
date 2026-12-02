@@ -1,0 +1,63 @@
+panic: before the first wait
+  --> panic_task_group_alone.sg:89:9
+ 89 |         panic("before the first wait")
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  in the task `early` started here:
+  --> panic_task_group_alone.sg:104:15
+ 104 |     group.add(early(1))
+     |               ^^^^^^^^
+dispose early
+first ended
+dispose first
+panic: index 7 is out of range: the length is 3
+  --> panic_task_group_alone.sg:20:12
+ 20 |     return numbers[at] + (int)text.length() + (int)own.name.length()
+    |            ^^^^^^^^^^^
+  in the task `reads` started here:
+  --> panic_task_group_alone.sg:106:15
+ 106 |     group.add(reads("second", 200, 7))
+     |               ^^^^^^^^^^^^^^^^^^^^^^^
+  hint: `.get(i)` reads with `null` instead; before a write, compare the index with `.length()`
+dispose second, deep
+dispose second
+dispose second
+panic: the child gives up
+  --> panic_task_group_alone.sg:40:5
+ 40 |     panic("the child gives up")
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  in the task `child` started here:
+  --> panic_task_group_alone.sg:46:19
+ 46 |     var started = child(ms)
+    |                   ^^^^^^^^^
+dispose child
+dispose parent
+panic: a thread of `Task.run` gives up at 400
+  --> panic_task_group_alone.sg:52:9
+ 52 |         panic($"a thread of `Task.run` gives up at {n}")
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  in the task `heavy` started here:
+  --> panic_task_group_alone.sg:60:16
+ 60 |     var task = Task.run(heavy, ms)
+    |                ^^^^^^^^^^^^^^^^^^^
+panic: leaving a task behind
+  --> panic_task_group_alone.sg:80:9
+ 80 |         panic("leaving a task behind")
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  in the task `leaves` started here:
+  --> panic_task_group_alone.sg:109:15
+ 109 |     group.add(leaves(500))
+     |               ^^^^^^^^^^^
+the sleeper was let go
+dispose sleeper
+panic: the child gives up
+  --> panic_task_group_alone.sg:40:5
+ 40 |     panic("the child gives up")
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  in the task `child` started here:
+  --> panic_task_group_alone.sg:97:15
+ 97 |     tasks.add(child(ms))
+    |               ^^^^^^^^^
+dispose child
+last ended
+dispose last
+the group went on
