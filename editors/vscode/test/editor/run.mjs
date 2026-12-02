@@ -3,15 +3,16 @@
 // and `suite/index.js` asks the editor, as a person would by hand, for what `sg lsp` gives:
 // the errors as a file is typed and their fixes, layout, hover, the places of a name, renaming,
 // completion, the hints, the colours, the lenses and what they run, the calls. Then a program
-// is built and stopped on a line of a `.sg` file in CodeLLDB and in lldb-dap, by the launch
-// configurations of `workspace/.vscode`, and its values read as SG writes them.
+// is built and stopped on a line of a `.sg` file in CodeLLDB and in lldb-dap, by configurations of
+// the type `sg` in `workspace/.vscode/launch.json` and by the lenses "Debug" and "Debug test", and
+// its values read as SG writes them.
 //   SG=/path/to/sg node test/editor/run.mjs        (`sg` on the PATH by default)
 // The user settings and the workspace are made new in a temporary folder each time, and the only
 // extensions are this one and the two debuggers, so what is on this machine plays no part.
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
@@ -39,7 +40,7 @@ const workspace = join(work, 'workspace');
 cpSync(join(here, 'workspace'), workspace, { recursive: true });
 const user = join(work, 'user');
 mkdirSync(join(user, 'User'), { recursive: true });
-writeFileSync(join(user, 'User', 'settings.json'), JSON.stringify({
+const settings = {
   'sg.path': sg,
   'security.workspace.trust.enabled': false,
   'extensions.autoUpdate': false,
@@ -48,14 +49,15 @@ writeFileSync(join(user, 'User', 'settings.json'), JSON.stringify({
   'telemetry.telemetryLevel': 'off',
   'workbench.startupEditor': 'none',
   'git.enabled': false,
-}, null, 2));
+};
 
-// The tasks of the workspace run `sg` by that name, as a person's do: the folder of the sg given
-// comes first on the PATH. The files of formatters are those of this repository.
-if (sg.includes('/') || sg.includes('\\')) {
-  process.env.PATH = `${dirname(resolve(sg))}${delimiter}${process.env.PATH}`;
+// The extension finds the formatters beside an `sg` built in a repository (`target/release/sg`);
+// an `sg` from elsewhere is given those of this repository by the setting.
+const sgPath = sg.includes('/') || sg.includes('\\') ? resolve(sg) : undefined;
+if (sgPath === undefined || !existsSync(join(dirname(realpathSync(sgPath)), '..', '..', 'src', 'debug', 'sg_lldb.py'))) {
+  settings['sg.debugFormatters'] = resolve(extension, '..', '..', 'interpreter', 'src', 'debug');
 }
-process.env.SG_DEBUG_FILES = resolve(extension, '..', '..', 'interpreter', 'src', 'debug');
+writeFileSync(join(user, 'User', 'settings.json'), JSON.stringify(settings, null, 2));
 
 let code = 1;
 try {

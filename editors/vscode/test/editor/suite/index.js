@@ -195,8 +195,19 @@ check("the lenses, and what Run and Run test run", async () => {
     const document = await open(sums);
     const lenses = await until("lenses", () => vscode.commands.executeCommand("vscode.executeCodeLensProvider", document.uri, 100), (all) => all?.some((each) => each.command?.title === "▶ Run"));
     const titles = lenses.map((each) => each.command?.title);
-    for (const title of ["▶ Run", "▶ Run all tests", "▶ Run test"]) {
+    for (const title of ["▶ Run", "▶ Run all tests", "▶ Run test", "Debug", "Debug test"]) {
         assert.ok(titles.includes(title), titles.join(" | "));
+    }
+    // "Debug" beside each "▶ Run", "Debug test" beside each "▶ Run test", none beside "▶ Run all
+    // tests" (choices 2578, 2581); each given what the lens beside it runs.
+    const count = (title) => titles.filter((each) => each === title).length;
+    assert.equal(count("Debug"), count("▶ Run"));
+    assert.equal(count("Debug test"), count("▶ Run test"));
+    for (const [index, lens] of lenses.entries()) {
+        if (lens.command?.command === "sg.debug") {
+            assert.deepEqual(lens.command.arguments, lenses[index - 1].command.arguments, show(lens));
+            assert.ok(lens.range.isEqual(lenses[index - 1].range), show(lens));
+        }
     }
     assert.ok(titles.some((each) => /^\d+ references?$/.test(each)), titles.join(" | "));
     const run = await ranBy(lenses.find((each) => each.command.title === "▶ Run"));
@@ -235,12 +246,20 @@ function event(name, after, ms = 120000) {
     return until(`the debugger's event "${name}"`, () => said.slice(after).find((each) => each.message.type === "event" && each.message.event === name), Boolean, ms);
 }
 
-// Starts the configuration of `.vscode/launch.json` of that name (its task builds the program
-// first) and waits until the program stops; the session and the frames of the stopped thread.
-async function stopped(name) {
+// The lens of that title above the `nth` (0 first) of its kind in a file.
+async function lensOf(file, title, nth = 0) {
+    const document = await open(file);
+    const lenses = await until(`the lens "${title}"`, () => vscode.commands.executeCommand("vscode.executeCodeLensProvider", document.uri, 100), (all) => all?.filter((each) => each.command?.title === title).length > nth);
+    return lenses.filter((each) => each.command?.title === title)[nth];
+}
+
+// Starts the configuration of `.vscode/launch.json` of that name (the extension builds the program
+// first), or what `start` starts, and waits until the program stops; the session and the frames
+// of the stopped thread.
+async function stopped(name, start) {
     const from = said.length;
     const folder = vscode.workspace.workspaceFolders[0];
-    assert.ok(await vscode.debug.startDebugging(folder, name), `${name} did not start`);
+    assert.ok(await (start ? start() : vscode.debug.startDebugging(folder, name)), `${name} did not start`);
     const stop = await event("stopped", from);
     const session = stop.session;
     const threadId = stop.message.body.threadId ?? (await session.customRequest("threads")).threads[0].id;
@@ -328,6 +347,52 @@ if (process.env.SG_EDITOR_DEBUG) {
             }
         });
     }
+    check("the lens Debug builds the program and stops on the line, in the first debugger installed", async () => {
+        const lens = await lensOf(sums, "Debug");
+        const { session, threadId, frames } = await stopped("Debug", () => vscode.commands.executeCommand(lens.command.command, ...lens.command.arguments));
+        try {
+            assert.equal(session.type, "lldb", "CodeLLDB comes first");
+            assert.equal(path.basename(frames[0].source?.path ?? ""), "main.sg", show(frames[0]));
+            assert.equal(frames[0].line, 18, show(frames[0]));
+            // Built in a folder of the extension, not beside the files of the program.
+            assert.ok(!require("node:fs").existsSync(path.join(workspace, "sums", "sums")), "a program was written beside the files");
+            await session.customRequest("continue", { threadId });
+            await ended(session);
+            return `${session.name}: ${session.configuration.program}`;
+        } finally {
+            await vscode.debug.stopDebugging(session).catch(() => {});
+        }
+    });
+    check("the lens Debug test stops in the test, which runs alone and passes", async () => {
+        const document = await open(sums);
+        const where = at(document, "assert(sum(read xs) == 3)");
+        vscode.debug.addBreakpoints([new vscode.SourceBreakpoint(new vscode.Location(document.uri, where))]);
+        const lens = (await vscode.commands.executeCommand("vscode.executeCodeLensProvider", document.uri, 100)).find((each) => each.command?.title === "Debug test" && each.command.arguments[0].test === "sums two");
+        assert.ok(lens, "no lens Debug test above `sums two`");
+        const from = said.length;
+        const { session, threadId, frames } = await stopped("Debug test", () => vscode.commands.executeCommand(lens.command.command, ...lens.command.arguments));
+        try {
+            assert.equal(path.basename(frames[0].source?.path ?? ""), "main.sg", show(frames[0]));
+            assert.equal(frames[0].line, where.line + 1, show(frames[0]));
+            assert.deepEqual(session.configuration.args, ["--only", "0"]);
+            await session.customRequest("continue", { threadId });
+            await ended(session);
+            const exit = said.slice(from).find((each) => each.session.id === session.id && each.message.event === "exited")?.message.body.exitCode;
+            assert.equal(exit, 0, "the test did not pass");
+            return `${session.name}: stopped on line ${frames[0].line}, ended with ${exit}`;
+        } finally {
+            vscode.debug.removeBreakpoints(vscode.debug.breakpoints.filter((each) => each.location?.range.start.line === where.line));
+            await vscode.debug.stopDebugging(session).catch(() => {});
+        }
+    });
+    check("a test no program has is not debugged", async () => {
+        const before = said.length;
+        const folder = vscode.workspace.workspaceFolders[0];
+        assert.equal(await vscode.debug.startDebugging(folder, "a test no program has"), false);
+        await sleep(1000);
+        assert.ok(!said.slice(before).some((each) => each.message.event === "initialized"), "a debugger was started");
+        return "sg build said so, and no debugger started";
+    });
 }
 
 async function run() {

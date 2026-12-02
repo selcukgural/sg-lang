@@ -629,6 +629,58 @@ fn runs_the_tests_of_a_name() {
     }
 }
 
+/// `sg build --test --only name` (choice 2581): the program of the tests of that name alone, in
+/// every module, the first of them test 0, which a debugger starts in its own process with
+/// `--only 0`; a name no test has is told as `sg test` tells it, and nothing is built. It goes
+/// only with `--test`, of a build.
+#[test]
+fn builds_the_tests_of_a_name() {
+    if !has_compiler() {
+        return;
+    }
+    let dir = work("builds_the_tests_of_a_name");
+    std::fs::create_dir_all(dir.join("shop/stock")).unwrap();
+    write(&dir, "shop/main.sg", "use stock\n\nvoid main() {\n    print(twice(2))\n}\n\ntest \"doubles\" {\n    assert(twice(2) == 4)\n}\n\ntest \"fails\" {\n    print(\"ran\")\n    assert(twice(1) == 3)\n}\n");
+    write(&dir, "shop/stock/stock.sg", "public int twice(int x) {\n    return x * 2\n}\n\ntest \"doubles\" {\n    assert(twice(0) == 0)\n}\n\ntest \"is \\\"quoted\\\"\" {\n    print(\"quoted ran\")\n}\n");
+    // Before or after the other words; the tests of the name in each module, and no other.
+    for words in [&["build", "shop", "--test", "--only", "doubles", "-o", "doubles"][..], &["build", "--only", "doubles", "-o", "doubles", "--test", "shop"]] {
+        assert_eq!(ran(&sg(&dir, words)), (0, String::new(), String::new()), "{words:?}");
+        let (code, out, err) = ran(&Command::new(program(&dir, "doubles")).output().unwrap());
+        assert_eq!((code, out.as_str(), err.as_str()), (0, "ok    doubles\nok    stock: doubles\n2 test(s) passed\n", ""), "{words:?}");
+    }
+    // Test 0 alone, in the program's own process, as a debugger starts it.
+    assert_eq!(ran(&sg(&dir, &["build", "shop", "--test", "--only", "is \"quoted\"", "-o", "quoted"])).0, 0);
+    let (code, out, err) = ran(&Command::new(program(&dir, "quoted")).args(["--only", "0"]).output().unwrap());
+    assert_eq!((code, out.as_str(), err.as_str()), (0, "quoted ran\n", ""));
+    let (code, _, err) = ran(&Command::new(program(&dir, "quoted")).args(["--only", "1"]).output().unwrap());
+    assert_eq!((code, err.as_str()), (2, "error: `--only` takes the number of a test, from 0 to 0\n"));
+    assert_eq!(ran(&sg(&dir, &["build", "shop", "--test", "--only", "fails", "-o", "fails"])).0, 0);
+    let (code, out, err) = ran(&Command::new(program(&dir, "fails")).args(["--only", "0"]).output().unwrap());
+    assert_eq!((code, out.as_str()), (1, "ran\n"));
+    assert!(err.starts_with("panic: assert failed: twice(1) == 3"), "{err}");
+    // The whole name, in its case; nothing is built.
+    for name in ["double", "Doubles", ""] {
+        let (code, out, err) = ran(&sg(&dir, &["build", "shop", "--test", "--only", name, "-o", "none"]));
+        assert_eq!((code, out.as_str()), (2, ""), "{name}");
+        assert_eq!(err, format!("error: no test is named `{name}`\n  its tests are `doubles`, `fails`, `doubles`, `is \"quoted\"`\n"));
+        assert!(!program(&dir, "none").exists());
+    }
+    // Not without `--test`, not of `emit-c`, not with nothing after it, not twice.
+    let wrong: [&[&str]; 6] = [
+        &["build", "shop", "--only", "doubles"],
+        &["build", "shop", "--library", "--only", "doubles"],
+        &["emit-c", "shop", "--test", "--only", "doubles"],
+        &["build", "shop", "--test", "--only"],
+        &["build", "shop", "--test", "--only", "a", "--only", "b"],
+        &["build", "shop", "--only", "doubles", "--release"],
+    ];
+    for words in wrong {
+        let (code, out, err) = ran(&sg(&dir, words));
+        assert_eq!((code, out.as_str()), (2, ""), "{words:?}");
+        assert!(err.starts_with("usage: sg "), "{words:?}: {err}");
+    }
+}
+
 #[test]
 fn builds_a_program() {
     if !has_compiler() {
