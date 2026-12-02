@@ -139,6 +139,10 @@ extern "C" {
     fn sysconf(name: std::ffi::c_int) -> std::ffi::c_long;
     #[cfg(target_os = "linux")]
     fn syscall(number: std::ffi::c_long, ...) -> std::ffi::c_long;
+    #[cfg(target_os = "macos")]
+    fn proc_pidinfo(pid: std::ffi::c_int, flavor: std::ffi::c_int, arg: u64, buffer: *mut u8, size: std::ffi::c_int) -> std::ffi::c_int;
+    #[cfg(target_os = "macos")]
+    fn getpid() -> std::ffi::c_int;
     fn killpg(group: std::ffi::c_int, signal: std::ffi::c_int) -> std::ffi::c_int;
     fn waitpid(pid: std::ffi::c_int, status: *mut std::ffi::c_int, options: std::ffi::c_int) -> std::ffi::c_int;
     fn setsid() -> std::ffi::c_int;
@@ -523,9 +527,37 @@ fn open_max() -> std::ffi::c_int {
     std::ffi::c_int::try_from(max.clamp(256, 1 << 20)).unwrap_or(1 << 20)
 }
 
+/// Room for the list of the descriptors this process has open, which a child on macOS asks the
+/// system for (`cloexec_from_3`): made in the parent, since the child may not allocate. As long
+/// as the table of descriptors, and some more for those opened before the program is started.
+/// Empty where the child needs no list, or when the system does not say how long.
+fn room_for_open() -> Vec<u8> {
+    #[cfg(target_os = "macos")]
+    {
+        // SAFETY: with no buffer `proc_pidinfo` only tells how many bytes the list may take.
+        let bytes = unsafe { proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, std::ptr::null_mut(), 0) };
+        match usize::try_from(bytes) {
+            Ok(bytes) if bytes > 0 => vec![0; bytes + 1024 * FDINFO_BYTES],
+            _ => Vec::new(),
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    Vec::new()
+}
+
+/// `PROC_PIDLISTFDS` of `proc_pidinfo`, and the length of one `struct proc_fdinfo` of its answer:
+/// the descriptor's number in 32 bits, then its kind in 32 bits.
+#[cfg(target_os = "macos")]
+const PROC_PIDLISTFDS: std::ffi::c_int = 1;
+#[cfg(target_os = "macos")]
+const FDINFO_BYTES: usize = 8;
+
 /// Marks every descriptor from 3 up close-on-exec, in the child between `fork` and `exec`: one
-/// call of `close_range` on Linux 5.11 and later, otherwise one `fcntl` for each.
-fn cloexec_from_3(last: std::ffi::c_int) {
+/// call of `close_range` on Linux 5.11 and later; on macOS the child asks the system which are
+/// open, into `room`, and marks those (the limit of open files may be a million, and a call for
+/// each number took a tenth of a second for each program started); otherwise, and when the list
+/// may have been cut short, one `fcntl` for each number below `last`.
+fn cloexec_from_3(last: std::ffi::c_int, room: &mut [u8]) {
     const F_SETFD: std::ffi::c_int = 2;
     const FD_CLOEXEC: std::ffi::c_int = 1;
     #[cfg(target_os = "linux")]
@@ -537,6 +569,24 @@ fn cloexec_from_3(last: std::ffi::c_int) {
             return;
         }
     }
+    #[cfg(target_os = "macos")]
+    if let Ok(size) = std::ffi::c_int::try_from(room.len()) {
+        // SAFETY: the system writes at most `size` bytes into `room`, which is that long.
+        let bytes = unsafe { proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, room.as_mut_ptr(), size) };
+        // A list that fills the room may have been cut short: every number is marked then.
+        if bytes > 0 && bytes < size {
+            for seen in room[..bytes as usize].as_chunks::<FDINFO_BYTES>().0 {
+                let fd = std::ffi::c_int::from_ne_bytes([seen[0], seen[1], seen[2], seen[3]]);
+                if fd > 2 {
+                    // SAFETY: setting the flag of a descriptor only changes that flag.
+                    unsafe { fcntl(fd, F_SETFD, FD_CLOEXEC) };
+                }
+            }
+            return;
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = room;
     for fd in 3..last {
         // SAFETY: setting the flag of a descriptor that is not open fails and does nothing.
         unsafe { fcntl(fd, F_SETFD, FD_CLOEXEC) };
@@ -588,11 +638,13 @@ pub(crate) fn command_of(values: &[Value]) -> std::process::Command {
         };
     }
     let last = open_max();
+    let mut room = room_for_open();
     // SAFETY: between `fork` and `exec` the closure only calls `fcntl` and the system call of
-    // `close_range`, which are safe there, and allocates nothing.
+    // `close_range` or of `proc_pidinfo`, which are safe there, and allocates nothing: the room
+    // for the list is made here.
     unsafe {
         command.pre_exec(move || {
-            cloexec_from_3(last);
+            cloexec_from_3(last, &mut room);
             Ok(())
         });
     }
