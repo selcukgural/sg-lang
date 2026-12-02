@@ -1,0 +1,24 @@
+// `contains` compares the items with `equals`, which takes a lock.
+static locked int Count = 0
+
+struct Key : Equatable {
+    int n
+
+    bool equals(read this, read Key other) {
+        lock Count as c {
+            c += 1
+        }
+        return this.n == other.n
+    }
+}
+
+void main() {
+    var keys = List<Key>()
+    keys.add(Key { n = 1 })
+    lock Count as c {
+        if keys.contains(read Key { n = 1 }) {
+            c += 1
+        }
+    }
+    print("done")
+}

@@ -1,0 +1,58 @@
+// Two tasks, two locks: each block compares with `==`, whose `equals` takes the other lock. Each
+// task would hold one lock and wait for the other for ever.
+static locked int A = 0
+static locked int B = 0
+
+struct KeyA : Equatable {
+    int n
+
+    bool equals(read this, read KeyA other) {
+        lock B as b {
+            b += 1
+        }
+        return this.n == other.n
+    }
+}
+
+struct KeyB : Equatable {
+    int n
+
+    bool equals(read this, read KeyB other) {
+        lock A as a {
+            a += 1
+        }
+        return this.n == other.n
+    }
+}
+
+void one(int rounds) {
+    for i in 0..rounds {
+        lock A as a {
+            var x = KeyA { n = i }
+            var y = KeyA { n = i }
+            if x == y {
+                a += 1
+            }
+        }
+    }
+}
+
+void two(int rounds) {
+    for i in 0..rounds {
+        lock B as b {
+            var x = KeyB { n = i }
+            var y = KeyB { n = i }
+            if x == y {
+                b += 1
+            }
+        }
+    }
+}
+
+void main() {
+    var first = Task.run(one, 1000)
+    var second = Task.run(two, 1000)
+    first.wait()
+    second.wait()
+    print("done")
+}

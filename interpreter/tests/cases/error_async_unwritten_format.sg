@@ -1,0 +1,18 @@
+// `print` calls `format`, which waits for a task: an async function does not hold its thread.
+int slow(int n) {
+    return n + 1
+}
+
+struct Point : Formattable {
+    int x
+
+    void format(read this, ref Formatter f) {
+        var task = Task.run(slow, this.x)
+        f.write($"{task.wait()}")
+    }
+}
+
+async void main() {
+    var p = Point { x = 1 }
+    print(p)
+}

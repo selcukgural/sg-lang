@@ -1,0 +1,26 @@
+// `<` calls `compare`, which waits for a task.
+int slow(int n) {
+    return n
+}
+
+struct Rank : Comparable {
+    int n
+
+    int compare(read this, read Rank other) {
+        var task = Task.run(slow, this.n)
+        return task.wait().compare(other.n)
+    }
+}
+
+static locked int Count = 0
+
+void main() {
+    var a = Rank { n = 1 }
+    var b = Rank { n = 2 }
+    lock Count as c {
+        if a < b {
+            c += 1
+        }
+    }
+    print("done")
+}

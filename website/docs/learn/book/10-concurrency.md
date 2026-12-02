@@ -166,7 +166,9 @@ It prints:
 
 The work outside the lock runs in parallel; only the two additions take turns. A `lock` block never waits:
 inside one there is no other `lock`, no `wait`, no send or receive on a channel, and no call of a function
-that does one. A task that holds a lock therefore always lets it go, and locks cannot deadlock.
+that does one, a call the language makes for you among them: `==` calls `equals`, `sort` calls `compare`,
+`print` calls `format`, and a value that ends in the block calls its `dispose`. A task that holds a lock
+therefore always lets it go, and locks cannot deadlock.
 
 ```sg error
 void main() {

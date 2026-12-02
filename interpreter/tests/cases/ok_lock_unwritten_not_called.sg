@@ -1,0 +1,46 @@
+// What the language calls without a call written is counted only where it may run: reading the
+// fields of a value whose `equals`, `format` and `dispose` take a lock, and lending it, inside a
+// `lock` block, calls none of them.
+static locked int Count = 0
+
+struct Key : Equatable, Formattable, Disposable {
+    int n
+
+    bool equals(read this, read Key other) {
+        lock Count as c {
+            c += 1
+        }
+        return this.n == other.n
+    }
+
+    void format(read this, ref Formatter f) {
+        lock Count as c {
+            c += 1
+        }
+        f.write($"key {this.n}")
+    }
+
+    void dispose(ref this) {
+        lock Count as c {
+            c += 1
+        }
+    }
+}
+
+int twice(read Key key) {
+    return key.n * 2
+}
+
+void main() {
+    var key = Key { n = 4 }
+    lock Count as c {
+        c += key.n
+        c += twice(read key)
+    }
+    if key == (Key { n = 4 }) {
+        print(key)
+    }
+    lock Count as c {
+        print(c)
+    }
+}

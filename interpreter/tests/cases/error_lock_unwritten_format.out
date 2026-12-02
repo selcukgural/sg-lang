@@ -1,0 +1,10 @@
+error: `print` may call `Point.format`, which waits, and a `lock` block does not wait
+  a task that holds a lock never waits, so it always lets the lock go: locks and waits cannot deadlock
+  --> error_lock_unwritten_format.sg:19:9
+ 19 |         print(p)
+    |         ^^^^^
+  `format` takes a lock here:
+  --> error_lock_unwritten_format.sg:8:9
+ 8 |         lock Count as c {
+   |         ^^^^^^^^^^^^^^^^^
+  hint: do it before the block or after it

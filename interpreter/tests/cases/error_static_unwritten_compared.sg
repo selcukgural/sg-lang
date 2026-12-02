@@ -1,0 +1,20 @@
+// `==` on structs with an `equals` of their own runs it, so the static is found where it is first
+// used, and its `equals` takes a lock.
+static locked int L = 0
+
+struct Key : Equatable {
+    int n
+
+    bool equals(read this, read Key other) {
+        lock L as l {
+            l += 1
+        }
+        return this.n == other.n
+    }
+}
+
+static bool S = (Key { n = 1 }) == (Key { n = 2 })
+
+void main() {
+    print(S)
+}

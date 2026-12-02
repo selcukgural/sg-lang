@@ -25,7 +25,9 @@ and `name` is a `ref` to what it holds until the closing `}`. Whatever way the b
 `return`, `break`, `continue` or `try`, the lock is let go there.
 
 A `lock` block never waits. Inside it there is no other `lock`, no `wait`, no `await`, no send, receive or
-`select` on a channel, and no call of a function that does one of these, followed through the calls. A task
+`select` on a channel, and no call of a function that does one of these, followed through the calls. The calls
+the language makes for you count too: `==` calls `equals`, `<` and `sort` call `compare`, `print` and a text
+call `format`, and a value that ends in the block calls its `dispose`. A task
 that holds a lock therefore always lets it go, and locks cannot deadlock. Values needed together are locked
 in one block: `lock a as x, b as y` takes them in the order of their addresses, whatever order it names them
 in, so two tasks never hold one each. A task may be started in a `lock` block; since it is not waited for

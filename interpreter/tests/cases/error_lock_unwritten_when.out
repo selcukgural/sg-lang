@@ -1,0 +1,9 @@
+error: `==` calls `Key.equals`, which waits, and a `lock` block does not wait
+  a task that holds a lock never waits, so it always lets the lock go: locks and waits cannot deadlock
+  --> error_lock_unwritten_when.sg:18:26
+ 18 |     lock Count as c when a == b {
+    |                          ^^^^^^
+  `equals` takes a lock here:
+  --> error_lock_unwritten_when.sg:8:9
+ 8 |         lock Count as c {
+   |         ^^^^^^^^^^^^^^^^^

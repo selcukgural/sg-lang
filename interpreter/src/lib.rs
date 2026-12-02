@@ -54,6 +54,7 @@ pub mod types;
 pub mod unicode;
 pub mod unicode_tables;
 pub mod unread;
+pub mod unwritten;
 pub mod waits;
 pub mod watch;
 

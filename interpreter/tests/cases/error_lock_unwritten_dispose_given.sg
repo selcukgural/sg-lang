@@ -1,0 +1,24 @@
+// A value given to a function ends there, and its `dispose` takes a lock.
+static locked int Count = 0
+
+struct Guard : Disposable {
+    int n
+
+    void dispose(ref this) {
+        lock Count as c {
+            c += 1
+        }
+    }
+}
+
+void keep(Guard guard) {
+    print(guard.n)
+}
+
+void main() {
+    var guard = Guard { n = 1 }
+    lock Count as c {
+        keep(guard)
+    }
+    print("done")
+}

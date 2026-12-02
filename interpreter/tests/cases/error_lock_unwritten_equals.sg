@@ -1,0 +1,24 @@
+// `==` calls `equals`, which takes a lock: inside a `lock` block that is a lock in a lock.
+static locked int Count = 0
+
+struct Key : Equatable {
+    int n
+
+    bool equals(read this, read Key other) {
+        lock Count as c {
+            c += 1
+        }
+        return this.n == other.n
+    }
+}
+
+void main() {
+    var a = Key { n = 1 }
+    var b = Key { n = 1 }
+    lock Count as c {
+        if a == b {
+            c += 10
+        }
+    }
+    print("done")
+}

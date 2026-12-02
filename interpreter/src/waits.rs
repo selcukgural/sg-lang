@@ -18,6 +18,7 @@ use crate::ast::*;
 use crate::diag::{Diag, Span};
 use crate::sums::children;
 use crate::types::Ty;
+use crate::unwritten::{Fields, Finder, Site};
 
 type Res<T> = Result<T, Diag>;
 
@@ -56,15 +57,18 @@ struct Body {
     holds: Option<(Span, String)>,
     /// The async functions it awaits by name, with where.
     awaits: Vec<(String, Span)>,
-    /// The functions it calls by name, with where.
+    /// The functions it calls by name, with where: those the language calls without a call
+    /// written too (`==` calls `equals`).
     calls: Vec<(String, Span)>,
+    /// Of those, the ones not written, with what calls them, for the message.
+    unwritten: Vec<(String, Span, Site)>,
     /// The calls through a function value: how many arguments, the return type, where.
     values: Vec<(usize, Ty, Span)>,
     /// Whether it calls C, which may call any `export` function back.
     calls_c: bool,
 }
 
-pub fn check(prog: &Program) -> Res<()> {
+pub fn check(prog: &Program, fields: &Fields) -> Res<()> {
     // What a call of C may call back.
     let exports: Vec<String> = prog.funcs.iter().filter(|func| func.export).map(|func| func.name.clone()).collect();
     // Every body, under the name a call reaches it by.
@@ -82,13 +86,17 @@ pub fn check(prog: &Program) -> Res<()> {
             bodies.push((format!("{}.{}", decl.name, method.name), &method.body));
         }
     }
+    // What the language calls without a call written reaches these bodies too.
+    let names: HashSet<String> = bodies.iter().map(|(name, _)| name.clone()).collect();
+    let mut finder = Finder::new(fields, &names);
     let mut scans: HashMap<&str, Body> = HashMap::new();
     let mut taken: Vec<(String, usize, Ty)> = Vec::new();
     for (name, body) in &bodies {
         let mut scan = Body::default();
         let mut lock = None;
         let mut when = None;
-        walk_block(body, &mut |expr| look(expr, &mut scan, &mut taken), &mut |stmt| {
+        finder.begin();
+        walk_block(body, &mut |expr| look(expr, &mut scan, &mut taken, &mut finder), &mut |stmt| {
             lock.get_or_insert(stmt.span);
             // `lock ... when` that is not awaited waits on its thread.
             if let StmtKind::Lock { when: Some(_), awaited: false, .. } = &stmt.kind {
@@ -118,7 +126,8 @@ pub fn check(prog: &Program) -> Res<()> {
         scans.insert(name, scan);
     }
     for test in &prog.tests {
-        walk_block(&test.body, &mut |expr| look(expr, &mut Body::default(), &mut taken), &mut |_| {});
+        finder.begin();
+        walk_block(&test.body, &mut |expr| look(expr, &mut Body::default(), &mut taken, &mut finder), &mut |_| {});
     }
 
     // Which functions wait: those that do it themselves, then those that call them, until
@@ -150,7 +159,7 @@ pub fn check(prog: &Program) -> Res<()> {
     }
 
     for (_, body) in &bodies {
-        locks_in(body, &waits, &taken, &exports)?;
+        locks_in(body, &waits, &taken, &exports, &mut finder)?;
     }
     // What the language's own functions read that changes while no `lock` block ends: the
     // conditions of `when` do not call them.
@@ -182,7 +191,7 @@ pub fn check(prog: &Program) -> Res<()> {
         static_waits(decl, &scans[decl.init.as_str()], &waits, &taken, &exports)?;
     }
     for test in &prog.tests {
-        locks_in(&test.body, &waits, &taken, &exports)?;
+        locks_in(&test.body, &waits, &taken, &exports, &mut finder)?;
     }
 
     // Which functions hold their thread, found the same way. An async function never does
@@ -205,7 +214,7 @@ pub fn check(prog: &Program) -> Res<()> {
             if holds.contains_key(*name) || asyncs.contains(name) {
                 continue;
             }
-            if let Some((callee, _)) = scan.calls.iter().find(|(callee, _)| holds.contains_key(callee)) {
+            if let Some((callee, _)) = scan.calls.iter().find(|(callee, _)| holds.contains_key(callee) && !ends_at_once(callee)) {
                 found.push((name.to_string(), Why::Calls(callee.clone())));
             } else if let Some(target) = scan.values.iter().find_map(|(count, ret, _)| value_target(&taken, &holds, *count, ret)) {
                 found.push((name.to_string(), Why::CallsValue(target)));
@@ -219,7 +228,7 @@ pub fn check(prog: &Program) -> Res<()> {
         holds.extend(found);
     }
     for (_, body) in &async_bodies {
-        held_in(body, &holds, &taken, &exports)?;
+        held_in(body, &holds, &taken, &exports, &mut finder)?;
     }
     for (name, _) in &async_bodies {
         awaits_itself(name, &scans, &asyncs)?;
@@ -228,15 +237,23 @@ pub fn check(prog: &Program) -> Res<()> {
 }
 
 /// Refuses what holds the thread in the body of an async function.
-fn held_in(body: &Block, holds: &HashMap<String, Why>, taken: &[(String, usize, Ty)], exports: &[String]) -> Res<()> {
+fn held_in(body: &Block, holds: &HashMap<String, Why>, taken: &[(String, usize, Ty)], exports: &[String], finder: &mut Finder) -> Res<()> {
     let mut error: Option<Diag> = None;
+    finder.begin();
     // The calls a `.name`, `[i]` or `[a..b]` follows: `await` takes all of what follows it, so
     // one of them is awaited in parentheses.
     let mut followed: HashSet<(usize, usize)> = HashSet::new();
     walk_block(
         body,
         &mut |expr| {
+            // What the language calls without a call written, before the expression itself.
+            let unwritten = finder.calls(expr);
             if error.is_some() {
+                return;
+            }
+            if let Some(call) = unwritten.iter().find(|call| holds.contains_key(&call.name) && !ends_at_once(&call.name)) {
+                let diag = Diag::error(call.span, format!("{} `{}`, which holds the thread until it is done, and an async function does not hold its thread", call.site.calls(), shown_std(&call.name)));
+                error = Some(explained(diag, &call.name, holds).note(NO_HOLD).hint(RUN_APART));
                 return;
             }
             if let ExprKind::Field { recv, .. } | ExprKind::Method { recv, .. } | ExprKind::Index { recv, .. } | ExprKind::Slice { recv, .. } = &expr.kind {
@@ -369,6 +386,13 @@ fn channel_loops<'a>(block: &'a Block, each: &mut dyn FnMut(&'a Stmt)) {
 
 /// The full names of the functions of the language's own module start with it.
 const STD_PREFIX: &str = "std.";
+
+/// Whether this is the end of a value of the language's own module, which does not hold the
+/// thread: a `Process` let go of is stopped before it is waited for, so the wait is over at once.
+/// (It may still wait, for a lock block: the rule of locks counts it.)
+fn ends_at_once(name: &str) -> bool {
+    name.starts_with(STD_PREFIX) && name.ends_with(".dispose")
+}
 
 /// What a function of the language's own module does at the end of its calls that holds the
 /// thread, as `holding` names it.
@@ -678,7 +702,11 @@ fn value_target(taken: &[(String, usize, Ty)], waits: &HashMap<String, Why>, cou
 
 /// Records what one expression does: a `wait`, a call, a call through a value, a function
 /// whose address is taken.
-fn look(expr: &Expr, scan: &mut Body, taken: &mut Vec<(String, usize, Ty)>) {
+fn look(expr: &Expr, scan: &mut Body, taken: &mut Vec<(String, usize, Ty)>, finder: &mut Finder) {
+    for call in finder.calls(expr) {
+        scan.calls.push((call.name.clone(), call.span));
+        scan.unwritten.push((call.name, call.span, call.site));
+    }
     if scan.holds.is_none() {
         scan.holds = holding(expr);
     }
@@ -921,7 +949,7 @@ pub(crate) fn walk_expr<'a>(expr: &'a Expr, each: &mut dyn FnMut(&'a Expr), lock
 }
 
 /// Finds every `lock` block in a body and refuses what waits inside it.
-fn locks_in(block: &Block, waits: &HashMap<String, Why>, taken: &[(String, usize, Ty)], exports: &[String]) -> Res<()> {
+fn locks_in(block: &Block, waits: &HashMap<String, Why>, taken: &[(String, usize, Ty)], exports: &[String], finder: &mut Finder) -> Res<()> {
     let mut error = None;
     each_lock(block, &mut |stmt| {
         let StmtKind::Lock { when, body, .. } = &stmt.kind else { unreachable!("a `lock` statement") };
@@ -930,7 +958,7 @@ fn locks_in(block: &Block, waits: &HashMap<String, Why>, taken: &[(String, usize
             if let Some(when) = when {
                 let cond = vec![Stmt { kind: StmtKind::Expr((**when).clone()), span: when.span }];
                 // The condition cannot be moved before or after the block: no hint says so.
-                error = inside(&cond, waits, taken, exports).err().map(|mut diag| {
+                error = inside(&cond, waits, taken, exports, finder).err().map(|mut diag| {
                     if diag.hint.as_deref().is_some_and(|hint| hint.ends_with("before the block or after it")) {
                         diag.hint = None;
                     }
@@ -939,7 +967,7 @@ fn locks_in(block: &Block, waits: &HashMap<String, Why>, taken: &[(String, usize
             }
         }
         if error.is_none() {
-            error = inside(body, waits, taken, exports).err();
+            error = inside(body, waits, taken, exports, finder).err();
         }
     });
     error.map_or(Ok(()), Err)
@@ -1002,13 +1030,25 @@ fn arms_in<'a>(expr: &'a Expr, arms: &mut Vec<&'a Block>) {
 }
 
 /// What waits inside the body of one `lock` block, as an error.
-fn inside(body: &Block, waits: &HashMap<String, Why>, taken: &[(String, usize, Ty)], exports: &[String]) -> Res<()> {
+fn inside(body: &Block, waits: &HashMap<String, Why>, taken: &[(String, usize, Ty)], exports: &[String], finder: &mut Finder) -> Res<()> {
     let mut error: Option<Diag> = None;
     let mut nested = None;
+    finder.begin();
     walk_block(
         body,
         &mut |expr| {
+            // What the language calls without a call written: `==` calls `equals`.
+            let unwritten = finder.calls(expr);
             if error.is_some() {
+                return;
+            }
+            if let Some(call) = unwritten.iter().find(|call| waits.contains_key(&call.name)) {
+                let diag = Diag::error(call.span, format!("{} `{}`, which waits, and a `lock` block does not wait", call.site.calls(), shown_std(&call.name)));
+                let hint = match call.site {
+                    Site::Ends => "let the value end before the block or after it",
+                    _ => "do it before the block or after it",
+                };
+                error = Some(explained(diag, &call.name, waits).note(NO_WAIT).hint(hint));
                 return;
             }
             error = match &expr.kind {
@@ -1093,7 +1133,12 @@ fn static_waits(decl: &StaticDecl, scan: &Body, waits: &HashMap<String, Why>, ta
         }
         Why::Calls(callee) => {
             let span = scan.calls.iter().find(|(called, _)| called == callee).map_or(decl.name_span, |(_, span)| *span);
-            explained(Diag::error(span, format!("the value of the static `{name}` is found where it is first used, and `{}` waits", short_name(callee))), callee, waits)
+            // `==` calls `equals` without a call written.
+            let diag = match scan.unwritten.iter().find(|(called, at, _)| called == callee && *at == span) {
+                Some((_, _, site)) => Diag::error(span, format!("the value of the static `{name}` is found where it is first used, and {} `{}`, which waits", site.calls(), shown_std(callee))),
+                None => Diag::error(span, format!("the value of the static `{name}` is found where it is first used, and `{}` waits", short_name(callee))),
+            };
+            explained(diag, callee, waits)
         }
         Why::CallsValue(target) => {
             let span = scan.values.iter().find(|(count, ret, _)| value_target(taken, waits, *count, ret).is_some()).map(|(_, _, span)| *span);
