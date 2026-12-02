@@ -1,0 +1,94 @@
+// Requests whose bytes come in parts, with a pause between them (choice 2603): the line of a
+// chunk is read only from what has come, never from what an earlier request left in the block
+// past it, a line end split between its `\r` and its `\n` is waited for, and `headTimeout`
+// counts from the first byte of a head however slowly the rest comes.
+
+use http
+
+async Result<void, IoError> serve(TcpStream stream, HttpOptions options) {
+    var conn = HttpConnection(stream, options)
+    while try await conn.receiveHeadAsync() {
+        if !try await conn.receiveBodyAsync() {
+            break
+        }
+        var text = $"{conn.request().target()} body '{string.fromUtf8(conn.request().body()) ?? "(not UTF-8)"}'".toString()
+        try await conn.respondAsync(200, "text/plain", text.asBytes())
+    }
+    print($"  server: closed, refused {conn.refused() ?? 0}")
+    return Ok()
+}
+
+// The server as a task of its own, so that it reads each part as it comes.
+async void served(TcpStream stream, HttpOptions options) {
+    if await serve(stream, options) is Error(cause) {
+        print($"  server: {cause}")
+    }
+}
+
+// The first line of each answer that comes back, until the server closes.
+async Result<void, IoError> answers(ref TcpStream client) {
+    var got = List<byte>()
+    var buffer = byte[4096](0)
+    while true {
+        match await client.receiveAsync(ref buffer[..]) {
+            Ok(0) => break
+            Ok(n) => got.addAll(buffer[0..n])
+            // A server that closes on bytes it has not read resets the connection on some
+            // systems and not on others: what came before is shown either way.
+            Error(_) => break
+        }
+    }
+    var text = string.fromUtf8(read got) ?? "(not UTF-8)"
+    for line in text.split("\r\n") {
+        if line.startsWith("HTTP/") || line.startsWith("/") {
+            print($"  {line}")
+        }
+    }
+    return Ok()
+}
+
+// Sends each part, waiting `pause` milliseconds after each but the last, then reads what comes.
+async Result<void, IoError> run(read TcpListener listener, read string name, read List<string> parts, int pause, HttpOptions options) {
+    print($"{name}:")
+    var address = $"127.0.0.1:{listener.port()}".toString()
+    var client = try await TcpStream.connectAsync(read address)
+    var accepted = try await listener.acceptAsync()
+    var server = TaskGroup()
+    server.add(served(accepted, options))
+    for i in 0..parts.length() {
+        _ = await client.sendAsync(parts[i].asBytes())
+        if i + 1 < parts.length() {
+            await Task.delay(pause)
+        }
+    }
+    try await answers(ref client)
+    await server.whenAll()
+    return Ok()
+}
+
+async Result<void, IoError> main() {
+    var listener = try TcpListener.bind("127.0.0.1:0")
+    var options = HttpOptions { idleTimeout = 2000, headTimeout = 2000 }
+    var head = "POST /chunks HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n"
+
+    // A first request with a long header leaves its bytes in the block; the line of the second
+    // request's chunk ends, in what has come, before the `\r\n` that was left there.
+    var first = $"GET /first HTTP/1.1\r\nHost: a\r\nX: {"y".repeat(200)}\r\n\r\n".toString()
+    var from = head.length() + 3
+    var at = from + (first[from..].indexOf("\r\n") ?? 0) - head.length() - 3
+    var second = $"{head}\r\n{"0".repeat(at)}1".toString()
+    try await run(read listener, "a chunk line not ended yet, after a longer request", read List<string> { first, second, "\r\nA\r\n0\r\n\r\n" }, 200, options)
+
+    try await run(read listener, "a chunk line split between \\r and \\n", read List<string> { $"{head}Connection: close\r\n\r\n1\r".toString(), "\nA\r\n0\r\n\r\n" }, 200, options)
+    try await run(read listener, "the line after the data split", read List<string> { $"{head}Connection: close\r\n\r\n1\r\nA\r".toString(), "\n0\r\n\r\n" }, 200, options)
+    try await run(read listener, "data that ends where what has come ends", read List<string> { $"{head}Connection: close\r\n\r\n3\r\nabc".toString(), "\r\n0\r\n\r\n" }, 200, options)
+
+    // A head sent a byte at a time, each in less than the limit: closed once the limit has
+    // passed since its first byte, with no answer.
+    var slow = List<string>()
+    for c in "GET /slow HTTP/1.1\r\nHost: a\r\n\r\n".chars() {
+        slow.add(c.toString())
+    }
+    try await run(read listener, "a head a byte at a time", read slow, 50, HttpOptions { idleTimeout = 2000, headTimeout = 300 })
+    return Ok()
+}

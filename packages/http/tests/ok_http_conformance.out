@@ -503,3 +503,37 @@ a chunk longer than it said:
   content-length: 11
   
   Bad Request
+the largest chunk size after a chunk:
+  (refused 413)
+  HTTP/1.1 413 Content Too Large
+  date: <date>
+  connection: close
+  content-type: text/plain
+  content-length: 17
+  
+  Content Too Large
+the largest chunk size after a chunk, let go of:
+  HTTP/1.1 200 OK
+  date: <date>
+  content-type: text/plain
+  content-length: 30
+  
+  POST /skip 1.1 host 'a' body 0
+sixteen f after a chunk:
+  (refused 413)
+  HTTP/1.1 413 Content Too Large
+  date: <date>
+  connection: close
+  content-type: text/plain
+  content-length: 17
+  
+  Content Too Large
+zeros in front of a chunk size past the limit:
+  (refused 413)
+  HTTP/1.1 413 Content Too Large
+  date: <date>
+  connection: close
+  content-type: text/plain
+  content-length: 17
+  
+  Content Too Large

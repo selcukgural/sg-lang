@@ -678,7 +678,8 @@ Result<int, DateError> httpName(read string text, ref nint at, read string names
         var i = 0
         while (nint)i * width < names.length() {
             var start = (nint)i * width
-            if text[at..at + width] == names[start..start + width] {
+            // Bytes, not text: a character of several bytes may stand across `at + width`.
+            if text.asBytes()[at..at + width] == names.asBytes()[start..start + width] {
                 at += width
                 return Ok(i)
             }
@@ -702,7 +703,7 @@ Result<int, DateError> httpLongDay(read string text, ref nint at) {
     } else if i == 5 {
         rest = "urday"
     }
-    if at + rest.length() > text.length() || text[at..at + rest.length()] != rest {
+    if at + rest.length() > text.length() || text.asBytes()[at..at + rest.length()] != rest.asBytes() {
         return Error(DateError.InvalidText(at))
     }
     at += rest.length()

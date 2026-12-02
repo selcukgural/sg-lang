@@ -1,0 +1,19 @@
+a chunk line not ended yet, after a longer request:
+  server: closed, refused 0
+  HTTP/1.1 200 OK
+  /first body ''HTTP/1.1 200 OK
+  /chunks body 'A'
+a chunk line split between \r and \n:
+  server: closed, refused 0
+  HTTP/1.1 200 OK
+  /chunks body 'A'
+the line after the data split:
+  server: closed, refused 0
+  HTTP/1.1 200 OK
+  /chunks body 'A'
+data that ends where what has come ends:
+  server: closed, refused 0
+  HTTP/1.1 200 OK
+  /chunks body 'abc'
+a head a byte at a time:
+  server: closed, refused 0

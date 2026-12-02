@@ -28,8 +28,8 @@ public struct HttpOptions : Copyable {
     public int maxHeaders = 100
     // The most bytes of a body; more is answered 413 when it is asked for.
     public long maxBodyBytes = 1048576
-    // Milliseconds a head may take from its first byte; 0 for no limit. Past it the connection
-    // is closed with no answer.
+    // Milliseconds a head may take from its first byte, counted once however slowly the rest
+    // comes; 0 for no limit. Past it the connection is closed with no answer.
     public int headTimeout = 10000
     // Milliseconds a connection may wait for the next request, for more of a body, or for its
     // answers to be taken in; 0 for no limit.
@@ -215,7 +215,10 @@ public struct HttpConnection {
         if !try await this.leaveRequestAsync(read token) {
             return Ok(false)
         }
+        // `headTimeout` counts from the first byte of the head, once: a client that sends it a
+        // byte at a time does not make it start again.
         var started = false
+        var firstByte = Instant.now()
         while true {
             var step = this.headStep()
             if step == 0 {
@@ -226,11 +229,22 @@ public struct HttpConnection {
                 return Ok(false)
             }
             try await this.flushAsync(read token)
-            var ms = this.options.idleTimeout
-            if started || this.filled > this.start {
-                ms = this.options.headTimeout
+            if !started && this.filled > this.start {
+                started = true
+                firstByte = Instant.now()
             }
-            started = started || this.filled > this.start
+            var ms = this.options.idleTimeout
+            if started {
+                ms = this.options.headTimeout
+                if ms > 0 {
+                    var left = (long)ms - firstByte.elapsed().milliseconds()
+                    if left <= 0 {
+                        this.open = false
+                        return Ok(false)
+                    }
+                    ms = (int)left
+                }
+            }
             this.roomForHead()
             if !try await this.fillAsync(ms, !started, read token) {
                 this.open = false
@@ -409,7 +423,7 @@ public struct HttpConnection {
             return 400
         }
         q += 8
-        var lineEnd = httpLineEnd(b, q)
+        var lineEnd = httpLineEnd(b, q, stop)
         if lineEnd != q {
             return 400
         }
@@ -462,7 +476,7 @@ public struct HttpConnection {
         var chunked = false
         var coded = false
         while true {
-            var eol = httpLineEnd(b, q)
+            var eol = httpLineEnd(b, q, stop)
             if eol < 0 {
                 return 400
             }
@@ -712,7 +726,7 @@ public struct HttpConnection {
             }
             if left == 0 {
                 // The line end after the data of a chunk.
-                var dataEnd = httpLineEnd(read this.block, r)
+                var dataEnd = httpLineEnd(read this.block, r, this.filled)
                 if dataEnd == -2 {
                     break
                 }
@@ -722,7 +736,7 @@ public struct HttpConnection {
                 r = httpNextLine(read this.block, dataEnd)
                 left = -1
             }
-            var eol = httpLineEnd(read this.block, r)
+            var eol = httpLineEnd(read this.block, r, this.filled)
             if eol == -2 {
                 if this.filled - r > 4096 {
                     return 400
@@ -757,22 +771,24 @@ public struct HttpConnection {
                 r = httpNextLine(read this.block, eol)
                 continue
             }
-            // The size of the next chunk, in hex, then any extensions.
+            // The size of the next chunk, in hex, then any extensions. It is never let past what
+            // the body may still take, so nothing it is added to overflows; zeros in front are let
+            // be.
+            var room = this.options.maxBodyBytes - (long)(w - this.headStop)
             long size = 0
             var q = r
             while q < eol && httpHexValue(this.block[q]) >= 0 {
-                // Past 2^59 the next digit would not fit; zeros in front are let be.
-                if size >= 0x800000000000000 {
+                if size > room / 16 {
                     return 413
                 }
                 size = size * 16 + (long)httpHexValue(this.block[q])
+                if size > room {
+                    return 413
+                }
                 q += 1
             }
             if q == r || (q < eol && this.block[q] != ';' && this.block[q] != ' ' && this.block[q] != '\t') {
                 return 400
-            }
-            if (long)(w - this.headStop) + size > this.options.maxBodyBytes {
-                return 413
             }
             r = httpNextLine(read this.block, eol)
             if size == 0 {
@@ -1535,11 +1551,13 @@ int httpHexValue(byte c) {
     return -1
 }
 
-// Where the line at `at` ends: the place of its `\n`, or of the `\r` before it; -2 when the block
-// holds no `\n` yet, -1 for a `\r` that is not followed by `\n` (a bare CR is refused).
-nint httpLineEnd(read List<byte> b, nint at) {
+// Where the line at `at` ends: the place of its `\n`, or of the `\r` before it; -2 when the bytes
+// before `end` (what has been received) hold no `\n` yet, also when the last of them is a `\r`,
+// -1 for a `\r` that is not followed by `\n` (a bare CR is refused). Nothing at or past `end` is
+// looked at: it may be left from an earlier request.
+nint httpLineEnd(read List<byte> b, nint at, nint end) {
     var i = at
-    var n = b.length()
+    var n = end
     while i < n {
         var c = b[i]
         if c == '\n' {

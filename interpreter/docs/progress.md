@@ -810,6 +810,9 @@ takes a lock or waits is refused there; before, a compiled program could wait fo
 A copy of a field or an item that carries a borrow carries what its owner borrowed, a field or an item that holds a
 `read` borrow makes its owner borrow what it is pointed at, `swap` of two such items exchanges the borrows, also in
 compiled code, and a `ref` chosen by `?:` or `match` lends each place it may be (2601).
+The `http` package reads the line of a chunk only from the bytes that have come, waits for a line end split between
+its `\r` and its `\n`, refuses a chunk size past what the body may still take before adding it up (413), and counts
+`headTimeout` once from the first byte of a head; `DateTime.parseHttpDate` compares names as bytes (2603).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site
