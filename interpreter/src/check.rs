@@ -6189,8 +6189,10 @@ impl<'a> Checker<'a> {
         if path == STD_MODULE {
             return Some(path);
         }
+        // A module the file cannot reach is not one: the language's own files write `System`
+        // and `Entropy` for calls of the compiler, never for a module of the program (choice 2604).
         let full = match self.names.file(expr.span) {
-            Some(file) => file.map.full(&path),
+            Some(file) => Some(file.map.full(&path)).filter(|full| file.map.reaches(full))?,
             None => path,
         };
         self.names.modules.contains(&full).then_some(full)
@@ -12223,8 +12225,11 @@ impl<'a> Checker<'a> {
                 _ => language_type(&recv.ty),
             };
         }
+        // In the language's own files a name is never a type of the program (choice 2604):
+        // `Entropy.fill` there is the compiler's, not the program's `Entropy`.
+        let program_type = |name: &str| self.names.module(recv.span) == STD_MODULE && self.names.spans.get(name).is_some_and(|at| self.names.module(*at) != STD_MODULE);
         match &recv.kind {
-            ExprKind::Var(name) if self.find(name).is_none() => Some(match Ty::from_name(name) {
+            ExprKind::Var(name) if self.find(name).is_none() && !program_type(name) => Some(match Ty::from_name(name) {
                 Some(ty) if ty.is_number() => "number".to_string(),
                 _ => name.clone(),
             }),
@@ -16733,7 +16738,10 @@ impl<'a> Checker<'a> {
                     *callee = Callee::Memory(if name == "fromCode" { MemoryCall::IoErrorOf } else { MemoryCall::IoErrorOfErrno });
                     return Ok(Ty::Enum(IO_ERROR.to_string()));
                 }
-                if !language && (self.structs.contains_key(owner.as_str()) || self.enums.contains_key(owner.as_str())) {
+                // A type of the program's root files is never what the language's own files mean
+                // by a name they write (choice 2604).
+                let reached = self.names.module(span) != STD_MODULE || self.names.spans.get(owner.as_str()).is_none_or(|at| self.names.module(*at) == STD_MODULE);
+                if !language && reached && (self.structs.contains_key(owner.as_str()) || self.enums.contains_key(owner.as_str())) {
                     return self.static_call(owner, name, name_span, args, callee, span, awaited);
                 }
                 if owner == "File" {

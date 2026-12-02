@@ -39,6 +39,25 @@ static STD_FILES: &[(&str, &str, &[&str])] = &[
     ("unicode.sg", include_str!("std/unicode.sg"), &["UnicodeCategory"]),
 ];
 
+include!(concat!(env!("OUT_DIR"), "/std_names.rs"));
+
+/// The calls only the language's own module makes are written in front with these (`System.open`,
+/// `Clock.wall`, `Entropy.fill`).
+const COMPILER_NAMES: &[&str] = &["System", "Clock", "Entropy"];
+
+/// Whether `name` is kept for the language's own module, so that no package and no folder of a
+/// program is given it (choice 2636): what the compiler's own calls are written with, and every
+/// name the module declares at the top that starts with a capital (`LogFrom`, `Civil`).
+pub fn is_std_name(name: &str) -> bool {
+    COMPILER_NAMES.contains(&name) || STD_NAMES.contains(&name)
+}
+
+/// How a file of the language's own module writes the names of modules: it reaches its own
+/// alone, whatever the program and its packages name (choice 2604).
+fn std_map() -> Arc<ModuleMap> {
+    Arc::new(ModuleMap { language: true, ..ModuleMap::default() })
+}
+
 /// The files of the language's own module, a name and its text each, as they are written to the
 /// disk for an editor to open (choice 2479).
 pub fn std_files() -> Vec<(&'static str, &'static str)> {
@@ -63,7 +82,7 @@ pub fn load_std_over(folder: &Path, open: &HashMap<PathBuf, String>) -> Result<S
             Some(text) => text.clone(),
             None => std::fs::read_to_string(&file).map_err(|error| format!("cannot read {}: {error}", file.display()))?,
         };
-        sources.add(file.to_string_lossy().into_owned(), STD_MODULE, &text, true, Arc::default());
+        sources.add(file.to_string_lossy().into_owned(), STD_MODULE, &text, true, std_map());
     }
     Ok(sources)
 }
@@ -253,7 +272,7 @@ impl Sources {
                 if !added[at] && types.iter().any(|name| named.contains(*name)) {
                     added[at] = true;
                     more = true;
-                    let start = self.add(format!("<built-in>/std/{file}"), STD_MODULE, text, false, Arc::default());
+                    let start = self.add(format!("<built-in>/std/{file}"), STD_MODULE, text, false, std_map());
                     let file = &self.files[start];
                     names_in(&self.text[..file.end], file.start, &mut named);
                 }
@@ -420,7 +439,7 @@ fn is_project(folder: &Path) -> bool {
 /// A folder is a module only if its name can be written in the language, and is not the name of
 /// one of its types (choice 1591).
 fn is_module_name(name: &str) -> bool {
-    if name == STD_MODULE || crate::check::is_language_type(name) {
+    if name == STD_MODULE || crate::check::is_language_type(name) || is_std_name(name) {
         return false;
     }
     let mut chars = name.chars();
@@ -589,15 +608,20 @@ pub fn load_over(path: &Path, every_module: bool, open: &HashMap<PathBuf, String
     if let Some(project) = project::read(&root)? {
         sources.packages = packages(&project, &base)?;
         let every: Arc<Vec<String>> = Arc::new(sources.packages.iter().map(|package| package.name.clone()).collect());
-        sources.map = Arc::new(ModuleMap { prefix: String::new(), packages: sources.packages.iter().filter(|package| package.named).map(|package| (package.name.clone(), package.name.clone())).collect(), every_package: every.clone() });
+        sources.map = Arc::new(ModuleMap { prefix: String::new(), packages: sources.packages.iter().filter(|package| package.named).map(|package| (package.name.clone(), package.name.clone())).collect(), every_package: every.clone(), language: false });
         for package in &mut sources.packages {
             Arc::get_mut(&mut package.map).expect("not shared yet").every_package = every.clone();
         }
     }
     // A folder of modules named as a type of the language would take the calls of the type
-    // (`Hex.encode`), in the program and inside the language's own module (choice 1591).
+    // (`Hex.encode`) in the program (choice 1591); the other names its own module keeps are
+    // refused too, `Entropy` and `LogFrom` (choice 2636).
     for folder in std::iter::once(&base).chain(sources.packages.iter().map(|package| &package.folder)) {
         if let Some(found) = folder_named_as_a_type(folder) {
+            let name = found.file_name().and_then(|name| name.to_str()).unwrap_or("");
+            if !crate::check::is_language_type(name) {
+                return Err(format!("the folder {} has a name the language's own module keeps, and a folder of modules cannot have it: name it otherwise", shown(&found)));
+            }
             return Err(format!("the folder {} has the name of a type of the language, and a folder of modules cannot have it: name it otherwise", shown(&found)));
         }
     }
@@ -787,7 +811,7 @@ fn packages(project: &Project, base: &Path) -> Result<Vec<Package>, String> {
             }
             names.push((needed.name.clone(), given.name.clone()));
         }
-        let map = Arc::new(ModuleMap { prefix: package.name.clone(), packages: names, every_package: Arc::default() });
+        let map = Arc::new(ModuleMap { prefix: package.name.clone(), packages: names, every_package: Arc::default(), language: false });
         packages.push(Package {
             name: package.name.clone(),
             address: package.address.clone(),
@@ -801,10 +825,11 @@ fn packages(project: &Project, base: &Path) -> Result<Vec<Package>, String> {
     Ok(packages)
 }
 
-/// A folder in `base` with source files in it or below it, named as a type of the language.
+/// A folder in `base` with source files in it or below it, named as a type of the language or
+/// with another name its own module keeps.
 fn folder_named_as_a_type(base: &Path) -> Option<PathBuf> {
     let listed = if base.as_os_str().is_empty() { Path::new(".") } else { base };
-    let mut found: Vec<PathBuf> = std::fs::read_dir(listed).ok()?.flatten().filter(|entry| entry.file_name().to_str().is_some_and(crate::check::is_language_type)).map(|entry| base.join(entry.file_name())).collect();
+    let mut found: Vec<PathBuf> = std::fs::read_dir(listed).ok()?.flatten().filter(|entry| entry.file_name().to_str().is_some_and(|name| crate::check::is_language_type(name) || is_std_name(name))).map(|entry| base.join(entry.file_name())).collect();
     found.sort();
     found.into_iter().find(|folder| {
         if !folder.is_dir() || is_project(folder) {
@@ -843,4 +868,39 @@ pub(crate) fn cleaned(path: &Path) -> PathBuf {
         }
     }
     out.iter().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The names `build.rs` keeps for the language's own module (choice 2636) are those its files
+    /// declare at the top that start with a capital, as the parser reads them.
+    #[test]
+    fn std_names_are_those_declared() {
+        let mut declared = std::collections::BTreeSet::new();
+        for (file, text, _) in STD_FILES {
+            let program = crate::parser::parse(text).unwrap_or_else(|_| panic!("{file} is read"));
+            let names = program.structs.iter().map(|decl| &decl.name)
+                .chain(program.enums.iter().map(|decl| &decl.name))
+                .chain(program.aliases.iter().map(|decl| &decl.name))
+                .chain(program.consts.iter().map(|decl| &decl.name))
+                .chain(program.statics.iter().map(|decl| &decl.name))
+                .chain(program.funcs.iter().map(|func| &func.name).filter(|name| !name.contains('.')));
+            // What the parser makes of its own (`LogFrom#init`) has a `#`, which no name written has.
+            declared.extend(names.filter(|name| name.starts_with(|c: char| c.is_ascii_uppercase()) && !name.contains('#')).cloned());
+        }
+        let kept: std::collections::BTreeSet<String> = STD_NAMES.iter().map(|name| name.to_string()).collect();
+        assert_eq!(kept, declared);
+    }
+
+    /// A file of the language's own module reaches its own module alone (choice 2604).
+    #[test]
+    fn std_reaches_its_own_module_alone() {
+        let map = std_map();
+        assert!(map.reaches(STD_MODULE));
+        assert!(!map.reaches("Entropy"));
+        assert!(!map.reaches(""));
+        assert!(ModuleMap::default().reaches("Entropy"));
+    }
 }

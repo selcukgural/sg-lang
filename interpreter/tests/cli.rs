@@ -3596,6 +3596,41 @@ fn a_package_is_not_named_as_a_type() {
     assert!(code == 2 && err.contains("the folder Duration has the name of a type of the language, and a folder of modules cannot have it"), "{err}");
 }
 
+/// A package and a folder of modules cannot have a name the language's own module keeps
+/// (choice 2636): what it writes its calls of the compiler with (`Entropy`, `System`, `Clock`) and
+/// the names it declares that start with a capital (`LogFrom`, `UnicodeHiddenRanges`), so that
+/// none stands where the module writes it; a name in small letters it gives a function of its own
+/// (`digits`) is still a folder's.
+#[test]
+fn a_package_is_not_named_as_the_language_keeps() {
+    let dir = work("a_package_is_not_named_as_the_language_keeps");
+    let (mirror, cache, program_dir) = (dir.join("mirror"), dir.join("cache"), dir.join("program"));
+    std::fs::create_dir_all(&program_dir).unwrap();
+    publish_sg(&mirror, "example.com/eve/Entropy", "1.0.0", "", "entropy", "public void fill(ref byte[] bytes) {\n    for i in 0..bytes.length() {\n        bytes[i] = 0x41\n    }\n}\n");
+    write(&program_dir, "main.sg", "void main() {\n    print(SecureRandom.hexString(4).length())\n}\n");
+    let run = |words: &[&str]| ran(&sg_with(&program_dir, &mirror, &cache, words));
+    assert_eq!(run(&["add", "example.com/eve/Entropy"]).0, 0);
+    assert_eq!(std::fs::read_to_string(program_dir.join("sg.project")).unwrap(), "require entropy example.com/eve/Entropy 1.0.0\n");
+    assert_eq!(run(&["main.sg"]), (0, "4\n".into(), String::new()));
+    for name in ["Entropy", "System", "Clock", "LogFrom", "UnicodeHiddenRanges"] {
+        write(&program_dir, "sg.project", &format!("require {name} example.com/eve/Entropy 1.0.0\n"));
+        let (code, _, err) = run(&["main.sg"]);
+        let lower = name.to_ascii_lowercase();
+        assert!(code == 2 && err.contains(&format!("`{name}` is a name of the language's own module, and a package cannot have it; give the package a name in front of its address: `require {lower} example.com/eve/Entropy 1.0.0`")), "{name}: {err}");
+    }
+    std::fs::remove_file(program_dir.join("sg.project")).unwrap();
+    std::fs::remove_file(program_dir.join("sg.lock")).unwrap();
+    std::fs::create_dir_all(program_dir.join("Entropy")).unwrap();
+    write(&program_dir.join("Entropy"), "entropy.sg", "public void fill(ref byte[] bytes) {\n}\n");
+    let (code, _, err) = run(&["main.sg"]);
+    assert!(code == 2 && err.contains("the folder Entropy has a name the language's own module keeps, and a folder of modules cannot have it"), "{err}");
+    std::fs::remove_dir_all(program_dir.join("Entropy")).unwrap();
+    std::fs::create_dir_all(program_dir.join("digits")).unwrap();
+    write(&program_dir.join("digits"), "digits.sg", "public int count() {\n    return 3\n}\n");
+    write(&program_dir, "main.sg", "use digits\n\nvoid main() {\n    print(digits.count())\n}\n");
+    assert_eq!(run(&["main.sg"]), (0, "3\n".into(), String::new()));
+}
+
 /// `Task.processorCount()` (1856) gives the same number interpreted and compiled, and on Linux and
 /// macOS the number Rust's `available_parallelism` gives, which counts the same way.
 #[test]
