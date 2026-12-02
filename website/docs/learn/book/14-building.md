@@ -270,10 +270,11 @@ warning on it. The extension for VS Code
 (`editors/vscode`) brings colours, an icon for `.sg` files, brackets, comments and indentation, snippets for the
 forms written most,
 starts `sg lsp`, and is the formatter of
-`.sg` files, so formatting on save works once `editor.formatOnSave` is on; how to install it is in
+`.sg` files, so formatting on save works once `editor.formatOnSave` is on; beside the lenses that run it puts
+lenses that debug ([Debugging a program](./15-debugging.md#in-an-editor)); how to install it is in
 [Install](../install.md). The extension for Zed (`editors/zed`) brings colours, the outline, brackets and
 indentation from a tree-sitter grammar of SG, a run button beside `main` and each test that offers the file or
-its folder, and starts `sg lsp` too, through which Zed lays a file out.
+its folder and can debug it, and starts `sg lsp` too, through which Zed lays a file out.
 Another editor starts `sg lsp` the same way, with `--stdio` if its client adds it, or
 runs `sg fmt --stdin-path file.sg -` to lay out what it holds.
 

@@ -791,6 +791,10 @@ function and out of it, and goes from an interface of the language to the types 
 In both editors a breakpoint is set on a line of SG and a configuration written by hand builds the program and
 stops it there in CodeLLDB or lldb-dap, which the extension for VS Code is now tested with, in a real VS Code
 (2571-2573). A line of SG is stopped on once in lldb, also where its C computes a value in a block of its own (2575).
+A program and one test are then debugged with no configuration written: a lens "Debug" beside "Run" in VS Code,
+whose type of debugging `sg` runs `sg build` and starts the debugger with the formatters found, and the run buttons
+of Zed through a locator; `sg build --test --only "name"` builds one test for a debugger, and nothing of an editor
+goes into `sg` (2578-2584).
 The mended documents follow; `embed`, `Memory.offsetOf` and `(a..b).reversed()` stay (2436 withdrawn).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night, and the time clang

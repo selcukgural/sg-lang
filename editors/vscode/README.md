@@ -2,8 +2,8 @@
 
 Colours for SG (`.sg` files), with the brackets, `//` comments and indentation of the language,
 the errors of the checker as you type, from `sg lsp`, and files laid out as `sg fmt` lays them
-out, with a warning on each name written against the naming rule, lenses that run the program and
-its tests, and snippets for the forms written most.
+out, with a warning on each name written against the naming rule, lenses that run and debug the
+program and its tests, and snippets for the forms written most.
 
 `.sg` files and `sg.format` have an icon of their own in the file tree and on their tabs: the
 letters `sg` in teal. VS Code shows it when the file icon theme has no icon of its own for the
@@ -98,6 +98,7 @@ program: `sg` with the folder of a program of a folder (one with a `main.sg`), o
 Above each `test` a lens **▶ Run test** runs that test (`sg test <program> --only "name"`), and
 above the first test of a file **▶ Run all tests** runs every test of the program. A workspace
 that is not trusted runs nothing: trust it first (Workspace Trust), since its code would run.
+Beside **▶ Run** and **▶ Run test** stand **Debug** and **Debug test** (see Debugging below).
 
 Above each declaration at the top of a file, but `main`, and above each method, a lens says how
 many places write its name, its declaration left out, in the program and its packages; clicked,
@@ -135,80 +136,67 @@ workspace that is not trusted cannot set it.
 
 ## Debugging
 
-A breakpoint can be set in a `.sg` file, in the gutter or with F9. `sg build` makes a debug build
-whose lines are those of the `.sg` files, and a debugger for C runs it: the extension brings none,
-and has no configuration of its own yet. A task builds the program, in `.vscode/tasks.json`:
+A breakpoint is set in a `.sg` file, in the gutter or with F9. Above `main` the lens **Debug** stands
+beside **▶ Run**, and **Debug test** beside each **▶ Run test**: a click builds the program with
+`sg build`, a debug build whose lines are those of the `.sg` files, and stops it on the breakpoint.
+F5 with no `launch.json` does the same for the program of the file in the editor. Nothing is
+written beside the files: the program is built in a folder of the extension for the workspace.
+A test is built alone, `sg build --test --only "name"`, and run with `--only 0`, since the program
+of the tests runs each test in a process of its own, which a debugger does not follow; so there is
+no lens that debugs every test.
 
-```json
-{
-    "version": "2.0.0",
-    "tasks": [
-        {
-            "label": "sg build",
-            "type": "process",
-            "command": "sg",
-            "args": ["build", "."],
-            "options": { "cwd": "${workspaceFolder}" },
-            "problemMatcher": []
-        }
-    ]
-}
-```
+The extension brings no debugger: it starts the first of these that is installed.
 
-`sg build .` in a folder that holds a program writes it beside the files, named as the folder.
-A configuration in `.vscode/launch.json` builds it with that task and starts it, in one of three
-debuggers:
+- **CodeLLDB** (`vadimcn.vscode-lldb`) brings its own lldb, on Linux, macOS and Windows.
+- **LLDB DAP** (`llvm-vs-code-extensions.lldb-dap`) runs the `lldb-dap` of LLVM, which Xcode has on
+  a Mac (`xcrun -f lldb-dap`).
+- **The C/C++ extension of Microsoft** (`ms-vscode.cpptools`) runs gdb, on Linux. Its licence lets
+  it run only in Microsoft's own VS Code. This one has not been tried.
+
+The debugger loads the file that shows a text, a list, a map, an enum or a `Result` as SG writes
+it, and stops the program where it panics: `sg_lldb.py` or `sg_gdb.py`, in
+[`interpreter/src/debug`](https://github.com/sg-language/sg-lang/tree/main/interpreter/src/debug).
+The extension finds them beside an `sg` built in a copy of the repository
+(`interpreter/target/release/sg`); `sg.debugFormatters` in the settings names their folder when
+`sg` is elsewhere. Without them the values are shown as the C has them, which is said once. The
+SG Book has a chapter on it,
+[Debugging a program](https://sg-lang.org/learn/book/debugging.html).
+
+A configuration of `launch.json` says more, of the type `sg`:
 
 ```json
 {
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Debug (CodeLLDB)",
-            "type": "lldb",
+            "name": "Debug",
+            "type": "sg",
             "request": "launch",
-            "program": "${workspaceFolder}/${workspaceFolderBasename}",
-            "cwd": "${workspaceFolder}",
-            "preLaunchTask": "sg build",
-            "initCommands": ["command script import /path/to/sg_lldb.py"]
+            "program": "${workspaceFolder}",
+            "args": ["--verbose"],
+            "debugger": "lldb-dap"
         },
         {
-            "name": "Debug (lldb-dap)",
-            "type": "lldb-dap",
+            "name": "Debug a test",
+            "type": "sg",
             "request": "launch",
-            "program": "${workspaceFolder}/${workspaceFolderBasename}",
-            "cwd": "${workspaceFolder}",
-            "preLaunchTask": "sg build",
-            "initCommands": ["command script import /path/to/sg_lldb.py"]
-        },
-        {
-            "name": "Debug (gdb)",
-            "type": "cppdbg",
-            "request": "launch",
-            "program": "${workspaceFolder}/${workspaceFolderBasename}",
-            "cwd": "${workspaceFolder}",
-            "preLaunchTask": "sg build",
-            "MIMode": "gdb",
-            "setupCommands": [{ "text": "source /path/to/sg_gdb.py" }]
+            "program": "${workspaceFolder}",
+            "test": "sums two"
         }
     ]
 }
 ```
 
-- **CodeLLDB** (`vadimcn.vscode-lldb`) brings its own lldb, on Linux, macOS and Windows (where the
-  program's name ends in `.exe`).
-- **lldb-dap** (`llvm-vs-code-extensions.lldb-dap`) runs the `lldb-dap` of LLVM, which Xcode has on
-  a Mac (`xcrun -f lldb-dap`).
-- **The C/C++ extension of Microsoft** (`ms-vscode.cpptools`) runs gdb (`cppdbg`, Linux), and on
-  Windows the debugger of Visual Studio (`"type": "cppvsdbg"`, with
-  `"visualizerFile": "/path/to/sg.natvis"` and the program's `.exe`). Its licence lets it run only
-  in Microsoft's own VS Code. This one has not been tried.
+- `program`: a file of SG, or the folder of a program. It is built before each start.
+- `args`, `cwd`, `env`: the words given to the program (not with `test`), the folder it runs in
+  (the program's own by default), and variables added to its environment.
+- `test`: the name of a test; its program holds the tests of that name, and the first is run.
+- `debugger`: `codelldb`, `lldb-dap` or `gdb` (Linux); by default the first installed.
 
-The last line of each loads the file that shows a text, a list, a map, an enum or a `Result` as SG
-writes it, and stops the program where it panics: `sg_lldb.py`, `sg_gdb.py` and `sg.natvis` are in
-[`interpreter/src/debug`](https://github.com/sg-language/sg-lang/tree/main/interpreter/src/debug)
-of the repository; without it the values are shown as the C has them. The SG Book has a chapter on
-it, [Debugging a program](https://sg-lang.org/learn/book/debugging.html).
+When `sg build` fails, its messages are in the terminal of its task and nothing starts. A workspace
+that is not trusted debugs nothing, and does not read `sg.debugFormatters`. On Windows the debugger
+of Visual Studio (`cppvsdbg`, with `sg.natvis`) is not offered yet: a configuration of its own,
+written by hand, can still name `"visualizerFile"`.
 
 What a debugger shows is the C's: a function is named `f_main`, a variable `v_total_1`, and the
 runtime's own variables of a thread (`sg_stack_mark`) may stand among those of `main`. Both are
@@ -299,9 +287,12 @@ they are, so that the extension stays plain JavaScript with nothing to build.
   layout, hover, definition, implementation, references, rename, completion, the parameters of a
   call, the hints, the colours, folding, the symbols, the lenses with what Run and Run test run, the
   calls in and out. Then a breakpoint is set on a line of SG, and the program is built and stopped
-  there in CodeLLDB and in lldb-dap, by the configurations of `test/editor/workspace/.vscode`, with
-  `sg_lldb.py` loaded: the values must be shown as SG writes them, and a program that panics must
-  stop with its line of SG in the stack. The two debuggers, each at a pinned version, are installed
+  there in CodeLLDB and in lldb-dap, by the configurations of the type `sg` in
+  `test/editor/workspace/.vscode/launch.json`, with `sg_lldb.py` found beside the `sg` of the
+  repository: the values must be shown as SG writes them, and a program that panics must stop with
+  its line of SG in the stack. The lens Debug must build the program in the extension's folder and
+  stop it, Debug test must stop in the test, which runs alone and passes, and a test no program
+  has must start no debugger. The two debuggers, each at a pinned version, are installed
   once from the Marketplace into `.vscode-test/extensions`; `npm run test:editor -- --no-debug`
   leaves them and their checks out. About 90 seconds; a window of VS Code opens while it runs.
 

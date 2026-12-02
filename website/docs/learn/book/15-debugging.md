@@ -328,7 +328,9 @@ in both. Without the files the same stop is `break sg_panic_stop` in gdb and `br
 sg_panic_stop` in lldb. A release build has no such function, and ends.
 
 In a program with tasks the stop is on the thread that panics, in a test (`gdb --args ./tests --only 1`) in
-the test that does.
+the test that does. The program of the tests runs each test in a process of its own, which a debugger does not
+follow, so a test is debugged alone: by its number, or built alone by its name, `sg build tests.sg --test --only
+"a point sums" -o tests`, which makes it test 0, `lldb -- ./tests --only 0`.
 
 ## The stack
 
@@ -397,13 +399,17 @@ The frame itself, `print *sg_f`, has the parameters and the variables by their n
 
 ## In an editor
 
-VS Code and Zed stop a program on a line of a `.sg` file too: a breakpoint is set in the gutter, and a
-configuration of the editor runs `sg build` first, then starts the program in a debugger with the file of the
-formatters loaded. In VS Code the debugger is CodeLLDB, lldb-dap or the C/C++ extension of Microsoft, set up in
-`.vscode/tasks.json` and `.vscode/launch.json`; Zed carries CodeLLDB, set up in `.zed/debug.json`. The README of
-each extension, in [`editors/vscode`](https://github.com/sg-language/sg-lang/tree/main/editors/vscode) and
-[`editors/zed`](https://github.com/sg-language/sg-lang/tree/main/editors/zed), gives the configuration to copy.
-The Variables of the editor show a value as the formatters do, under the names of the C, as above.
+VS Code and Zed stop a program on a line of a `.sg` file too, with nothing written by hand: a breakpoint is set
+in the gutter, and the extension builds the program with `sg build`, into a folder of its own, and starts it in
+a debugger with the file of the formatters loaded. In VS Code a lens **Debug** stands beside **▶ Run** above
+`main`, and **Debug test** beside **▶ Run test**; the debugger is CodeLLDB, lldb-dap or, on Linux, gdb through the
+C/C++ extension of Microsoft, whichever is installed, and a configuration of the type `sg` in `launch.json` names
+another program, its words or a test. In Zed the run button beside `main` or a test debugs it in CodeLLDB. A
+test is built alone, as above. The extensions find the formatters in the repository `sg` was built in, or in the
+folder their setting names. The README of each extension, in
+[`editors/vscode`](https://github.com/sg-language/sg-lang/tree/main/editors/vscode) and
+[`editors/zed`](https://github.com/sg-language/sg-lang/tree/main/editors/zed), tells the rest. The Variables of
+the editor show a value as the formatters do, under the names of the C, as above.
 
 ## An optimised build
 

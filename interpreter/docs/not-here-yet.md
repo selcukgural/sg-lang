@@ -179,16 +179,18 @@
   C's other types of a size that differs (`size_t` is `nuint` already, `wchar_t` is 16 bits on Windows)
   have no type of their own;
   the interpreter runs a function C calls only on a thread that is in a call of C (736).
-- **Of debugging in an editor (2571, 2573)**: a type of debugging of `sg`'s own in VS Code, which would build the
-  program and hand it to the debugger that is installed, with a lens "Debug" beside "Run", and a locator in Zed; until
-  then a configuration is written by hand. The tests of the extension in a real VS Code (`npm run test:editor`) are not
-  run in CI. The drops at the end of a block carry the line of its last statement, since a block of the parser keeps
+- **Of debugging in an editor (2573, 2578-2584)**: debugging every test of a program at once (its program runs each
+  test in a process of its own); of the tests of one name in several modules, the first alone is debugged; the
+  formatters are found in the repository `sg` was built in or by a setting, until a package of `sg` carries them;
+  in VS Code the debugger of Visual Studio (`cppvsdbg`) with `sg.natvis`, and gdb on Windows, are not offered; a
+  workspace that is not trusted is not among the tests of the editor. The tests of the extension in a real VS Code
+  (`npm run test:editor`) are not run in CI. The drops at the end of a block carry the line of its last statement, since a block of the parser keeps
   no place for its closing brace (2577). CodeLLDB lists the runtime's variables of a thread (`sg_stack_mark`) among
   those of `main`.
 - **Of the debugger (1943-1949, 2487-2495)**: the names of SG in place of those of the C: of variables (`total` for
   `v_total_1`; how is left open, 2491), and of a function where a breakpoint is set by its name (`break f_pick`)
-  and in the line gdb writes when it stops; the formatters of `src/debug` loaded without a line typed by hand,
-  and carried by `sg` (2487); in them a task and a channel, the frame of a function that is awaited and not
+  and in the line gdb writes when it stops; the formatters of `src/debug` loaded without a line typed by hand in
+  a debugger of the command line, and carried by a package of `sg` (2487, 2580); in them a task and a channel, the frame of a function that is awaited and not
   running (the C does not say which of the frames inside `sg_u` it is), and the variant of an enum with numbers
   wider than a byte; on Windows a `char` and a `shared` value told from a `uint` and a pointer (a `.pdb`
   keeps no typedef of a variable), and the tag of an enum, written there as an enum of a fixed type, seen in a
