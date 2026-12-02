@@ -289,7 +289,9 @@ fn build(path: &str, out: Option<String>, release: bool, made: Made, machine: &M
         (_, status) => status,
     };
     // The libraries as a program that links this one gives them: the folders of `-L` first.
-    let with_folders: Vec<String> = dirs.iter().map(|dir| format!("-L{}", dir.display())).chain(libs.iter().cloned()).collect();
+    // Each word as a shell reads it back, since a name may hold anything a file's name may (choice 2605).
+    let with_folders: Vec<String> = dirs.iter().map(|dir| format!("-L{}", dir.display())).chain(libs.iter().cloned()).map(|word| sg::cc::shell_word(&word)).collect();
+    let quoted = sg::cc::shell_word(&out);
     match status {
         Ok(status) if status.success() && made == Made::Freestanding => {
             let links = match libs.is_empty() {
@@ -307,23 +309,24 @@ fn build(path: &str, out: Option<String>, release: bool, made: Made, machine: &M
             }
             let Some(header) = header else { return ExitCode::SUCCESS };
             let header_path = os_path(&out).with_file_name(format!("{name}.h"));
-            if let Err(error) = std::fs::write(&header_path, header) {
+            // A link put at its name since the check is replaced, not written through (choice 2605).
+            if let Err(error) = sg::cc::write_new(&header_path, header.as_bytes()) {
                 tell!("error: cannot write {}: {error}", header_path.display());
                 return ExitCode::FAILURE;
             }
             let linked = match made {
                 // On Windows the libraries of the system are named inside the library itself.
-                Made::Static if cfg!(windows) => with_folders.iter().fold(out.clone(), |line, flag| format!("{line} {flag}")),
-                Made::Static => with_folders.iter().cloned().chain(["-lm".to_string(), "-pthread".to_string()]).fold(out.clone(), |line, flag| format!("{line} {flag}")),
-                Made::Shared if cfg!(windows) => format!("{out}.lib"),
+                Made::Static if cfg!(windows) => with_folders.iter().fold(quoted.clone(), |line, flag| format!("{line} {flag}")),
+                Made::Static => with_folders.iter().cloned().chain(["-lm".to_string(), "-pthread".to_string()]).fold(quoted.clone(), |line, flag| format!("{line} {flag}")),
+                Made::Shared if cfg!(windows) => sg::cc::shell_word(&format!("{out}.lib")),
                 // `-l` is made of the name `-o` gave (choice 2231): `-lscore` finds `libscore.so`
                 // (`.dylib` on macOS), and nothing else, so another name is linked by its path.
                 _ => match shared_link_name(&out) {
                     Some(linked_name) => {
                         let dir = os_path(&out).parent().map(|dir| dir.display().to_string()).filter(|dir| !dir.is_empty()).unwrap_or_else(|| ".".to_string());
-                        format!("-L{dir} -l{linked_name}")
+                        format!("{} {}", sg::cc::shell_word(&format!("-L{dir}")), sg::cc::shell_word(&format!("-l{linked_name}")))
                     }
-                    None => out.clone(),
+                    None => quoted.clone(),
                 },
             };
             match made {
@@ -584,6 +587,29 @@ fn bytes(word: std::ffi::OsString) -> Vec<u8> {
     word.into_encoded_bytes()
 }
 
+/// A link at `target`, or in it when it is a folder the build writes into (macOS's `x.dSYM`), which
+/// the C compiler, the linker or `dsymutil` would write through (choice 2605): the first one found.
+fn link_in(target: &Path) -> Option<PathBuf> {
+    let meta = std::fs::symlink_metadata(target).ok()?;
+    if meta.file_type().is_symlink() {
+        return Some(target.to_path_buf());
+    }
+    if !meta.is_dir() {
+        return None;
+    }
+    let mut folders = vec![target.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
+            match entry.file_type() {
+                Ok(kind) if kind.is_symlink() => return Some(entry.path()),
+                Ok(kind) if kind.is_dir() => folders.push(entry.path()),
+                _ => {}
+            }
+        }
+    }
+    None
+}
+
 /// Whether writing `target` would replace a source of the program at `program` (choice 2089): the program's
 /// file itself, a file of SG or of C that is there, or a header there that `sg build` did not write. A program or
 /// a header the last build wrote is written again.
@@ -841,6 +867,27 @@ fn main() -> ExitCode {
                 // refuses an output that is one of its inputs: the program's own file, a file of SG or of C, or
                 // a header that `sg build` did not write. A library writes its header beside it.
                 let header = matches!(made, Made::Static | Made::Shared).then(|| os_path(out).with_file_name(format!("{name}.h")));
+                // Nor does it write through a link at a name it writes (choice 2605): what a project
+                // holds would then be written wherever its link points, a start-up file of the shell
+                // or a program on the path. The linker's side files are looked at too: the folder of
+                // what a debugger reads on macOS (`x.dSYM`), the file of it on Windows (`x.pdb`) and
+                // the import library of a DLL (`x.dll.lib`).
+                let debug_beside = !release && matches!(made, Made::Program | Made::Tests | Made::Shared);
+                let side = [
+                    (debug_beside && cfg!(target_os = "macos")).then(|| os_path(&format!("{file}.dSYM"))),
+                    (debug_beside && cfg!(windows)).then(|| os_path(&file).with_extension("pdb")),
+                    (made == Made::Shared && cfg!(windows)).then(|| os_path(&format!("{file}.lib"))),
+                ];
+                for target in std::iter::once(os_path(&file)).chain(header.clone()).chain(side.into_iter().flatten()) {
+                    if let Some(link) = link_in(&target) {
+                        let what = match link == target {
+                            true => "it".to_string(),
+                            false => format!("{}, in it,", link.display()),
+                        };
+                        tell!("error: cannot write {}: {what} is a link, which the build would write through; take it away, or name the output with -o", target.display());
+                        return ExitCode::from(2);
+                    }
+                }
                 for target in std::iter::once(os_path(&file)).chain(header) {
                     if let Some(what) = writes_over_source(&os_path(path), &target) {
                         tell!("error: cannot write {}: it is {what}, which the build would replace; name the output with -o", target.display());

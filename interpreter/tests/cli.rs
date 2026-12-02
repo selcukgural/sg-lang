@@ -4143,6 +4143,72 @@ fn a_build_never_writes_over_a_source() {
     }
 }
 
+/// What a build writes is never written through a link (choice 2605): a link at the name of the program, of a
+/// library's header or of macOS's `x.dSYM`, or in that folder, is refused before anything is compiled, whether
+/// it points at a file or at nothing yet, and what it points at is left as it was. A name that is not plain is
+/// shown in the header's comment with `_` for what is not, and quoted in the command a build prints.
+#[cfg(unix)]
+#[test]
+fn a_build_never_writes_through_a_link() {
+    use std::os::unix::fs::symlink;
+    let dir = work("a_build_never_writes_through_a_link");
+    let outside = dir.join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(dir.join("main.sg"), "void main() {\n    print(\"hi\")\n}\n").unwrap();
+    let name = "calc$(touch made) a*b";
+    std::fs::create_dir_all(dir.join(name)).unwrap();
+    std::fs::write(dir.join(name).join("calc.sg"), "export int add(int a, int b) {\n    return a + b\n}\n").unwrap();
+    std::fs::write(outside.join("kept"), "kept\n").unwrap();
+    let refused = |words: &[&str], link: &str| {
+        let (code, said, err) = ran(&sg(&dir, words));
+        assert_eq!((code, said.as_str()), (2, ""), "{words:?}");
+        assert_eq!(err, format!("error: cannot write {link}: it is a link, which the build would write through; take it away, or name the output with -o\n"), "{words:?}");
+    };
+    // At the name of the header, pointing at nothing yet and at a file.
+    let header = format!("{name}.h");
+    for target in ["outside/new", "outside/kept"] {
+        symlink(dir.join(target), dir.join(&header)).unwrap();
+        refused(&["build", name, "--library"], &header);
+        refused(&["build", name, "--shared"], &header);
+        std::fs::remove_file(dir.join(&header)).unwrap();
+    }
+    // At the name of the program, from the default name and from -o.
+    for out in ["main", "hello"] {
+        symlink(dir.join("outside/new"), dir.join(out)).unwrap();
+        let words: &[&str] = if out == "main" { &["build", "main.sg"] } else { &["build", "main.sg", "-o", "hello"] };
+        refused(words, out);
+        std::fs::remove_file(dir.join(out)).unwrap();
+    }
+    assert!(!dir.join("outside/new").exists());
+    assert_eq!(std::fs::read_to_string(outside.join("kept")).unwrap(), "kept\n");
+    // What a debugger reads, beside a debug build on macOS: the folder a link, or a link in it.
+    if cfg!(target_os = "macos") {
+        symlink(&outside, dir.join("main.dSYM")).unwrap();
+        refused(&["build", "main.sg"], "main.dSYM");
+        std::fs::remove_file(dir.join("main.dSYM")).unwrap();
+        std::fs::create_dir_all(dir.join("main.dSYM/Contents")).unwrap();
+        symlink(&outside, dir.join("main.dSYM/Contents/Resources")).unwrap();
+        let (code, _, err) = ran(&sg(&dir, &["build", "main.sg"]));
+        assert_eq!(code, 2);
+        assert_eq!(err, "error: cannot write main.dSYM: main.dSYM/Contents/Resources, in it, is a link, which the build would write through; take it away, or name the output with -o\n");
+        // A release build writes none.
+        let (code, _, err) = ran(&sg(&dir, &["build", "main.sg", "--release"]));
+        assert_eq!(code, 0, "{err}");
+        std::fs::remove_dir_all(dir.join("main.dSYM")).unwrap();
+    }
+    assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 1);
+    // The name as the header's comment and the printed command have it.
+    let (code, said, err) = ran(&sg(&dir, &["build", name, "--library"]));
+    assert_eq!((code, err.as_str()), (0, ""));
+    assert_eq!(said, format!("built lib{name}.a and {name}.h; a program links it with `'lib{name}.a' -lm -pthread`\n"));
+    let text = std::fs::read_to_string(dir.join(&header)).unwrap();
+    assert!(text.starts_with("/* calc__touch_made__a_b.h: the functions of the library calc__touch_made__a_b, written in SG"), "{text}");
+    let (code, said, err) = ran(&sg(&dir, &["build", name, "--shared"]));
+    assert_eq!((code, err.as_str()), (0, ""));
+    assert!(said.ends_with(&format!("a program links it with `-L. '-l{name}'`\n")), "{said}");
+    assert!(!dir.join("made").exists());
+}
+
 /// Every page of a word on the site is a page of `sg help`, with the line its Markdown gives it: the files of
 /// `src/help/` were made from the words as they are (`npm run build` in `website/plain` makes them again).
 #[test]

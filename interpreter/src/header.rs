@@ -49,6 +49,10 @@ pub fn header(prog: &Program, name: &str, links: &[String]) -> String {
         }
     }
 
+    // The name is the folder's or the file's, which may hold anything a file name may: in the
+    // comment it is shown with what is not a letter, a digit, `_`, `.` or `-` as `_`, so that it
+    // cannot end the comment, nor be read by a shell that is given the line (choice 2605).
+    let name: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-') { c } else { '_' }).collect();
     let mut text = String::new();
     let _ = writeln!(text, "/* {name}.h: the functions of the library {name}, written in SG, as C calls them.");
     let _ = writeln!(text, "   Written by `sg build`; it is written again with the library, so it is not changed by hand.");
