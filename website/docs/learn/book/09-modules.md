@@ -372,7 +372,9 @@ Inside the package, its folders are named from its own root (`use reader`), and 
 names its own `sg.project` gives them. A package sees nothing of the program that uses it: a `use stock` in
 it does not find the program's folder `stock`. Its `internal` folder is its own. A folder beside the program
 cannot have the name of a package, and a package kept inside the program's folder is read only as the
-package.
+package. Neither a package nor a folder of modules can have the name of a type of the language (`Duration`)
+or another name the language keeps (`Entropy`, `LogFrom`): `sg add` names such a package in small letters,
+`require duration example.com/ada/Duration 1.0.0`.
 
 A package with `unsafe` or `extern` in it is built only when the program allows it, with `unsafe` at the end
 of the package's line, also for a package it uses through another:

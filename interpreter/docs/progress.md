@@ -822,6 +822,10 @@ frames unwind and drop what they hold (`dispose` runs), the tasks it left are cu
 for it panics in turn, and the program ends with 1 when `main` ends; a test fails. A `lock` block, a static being
 found, a stack or a memory that ran out and a second panic still end the process. Only a program with a group is
 compiled with `-fexceptions`; Windows on Arm ends the process, in the interpreter too (2619, 2621 to 2634).
+The language's own module names only what it declares, whatever the program and its packages name: neither a package
+nor a folder of modules can have a name it keeps, what its calls of the compiler are written with (`System`,
+`Clock`, `Entropy`) or a name it declares at the top that starts with a capital (`LogFrom`), listed by `build.rs`
+from its sources; a name in small letters (`digits`) is still a folder's (2604, 2636).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site

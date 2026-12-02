@@ -194,6 +194,11 @@ behind them is in [`design/decisions/`](../../design/decisions/README.md).
   `std.File.readText(path)`; a program's `List` written with `<...>` is an error with that hint. A type, const
   or static named as a word of the language (`int`, `string`, ...), and a type or function named `Result`,
   `Task`, `Func`, `Stdin`, `Stdout` or `Stderr`, is an error (2250-2252).
+- A package or a folder of modules named as a type of the language (1591), as what the language's own module writes
+  its calls of the compiler with (`System`, `Clock`, `Entropy`), or as a name that module declares at the top that
+  starts with a capital (`LogFrom`), is an error; `sg add` names such a package in small letters. The files of that
+  module name only what it declares: a module or a type of the program with one of its names is never theirs
+  (2604, 2636).
 - `private` before a field, a function, a method or a type is an error: a name without `public` stays in its
   module, and a folder of its own hides it from the files beside it too (2254).
   `use` of a folder that is not there, `use` written twice and `use` below the first definition are errors.

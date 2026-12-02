@@ -5,6 +5,10 @@
 //! `sg help` (choice 2082) carries the pages in `src/help/`, which `website/plain/build.mjs` writes:
 //! this lists them for `src/help.rs`, so that a new page needs no line of Rust. It writes `members.tsv`
 //! there too, the members of the language's own types the language server shows (choice 2480).
+//!
+//! It writes `std_names.rs` from the sources of the language's own module (`src/std/`): every
+//! name they declare at the top that starts with a capital, which no package and no folder of a
+//! program may take (choice 2636).
 
 use std::path::Path;
 
@@ -38,4 +42,41 @@ fn main() {
     let members = help.join("members.tsv");
     code.push_str(&format!("/// A line for every member of the language's own types, for the language server.\npub(crate) static MEMBERS: &str = include_str!({:?});\n", members.to_str().unwrap()));
     std::fs::write(Path::new(&std::env::var("OUT_DIR").unwrap()).join("help.rs"), code).unwrap();
+    std_names(&root);
+}
+
+/// The names the files of `src/std/` declare at the top that start with a capital: a line with
+/// nothing before it declares a type (`struct`, `enum`, `interface`, `alias`: the word after),
+/// a `const` or a `static` (the word before `=`), or a function (the word before `(`). The test
+/// `std_names_are_those_declared` reads the same files with the parser.
+fn std_names(root: &str) {
+    println!("cargo:rerun-if-changed=src/std");
+    let std = Path::new(root).join("src").join("std");
+    let mut files: Vec<_> = std::fs::read_dir(&std).unwrap().map(|entry| entry.unwrap().path()).filter(|path| path.extension().is_some_and(|e| e == "sg")).collect();
+    files.sort();
+    let mut names = std::collections::BTreeSet::new();
+    let is_word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    for path in files {
+        for line in std::fs::read_to_string(&path).unwrap().lines() {
+            if !line.starts_with(|c: char| c.is_ascii_alphabetic()) {
+                continue;
+            }
+            let line = line.strip_prefix("public ").unwrap_or(line);
+            let first = line.split(' ').next().unwrap_or("");
+            let name = match first {
+                "struct" | "enum" | "interface" | "alias" => line[first.len()..].trim_start().split(|c: char| !is_word(c)).next(),
+                "const" | "static" => line.split('=').next().and_then(|head| head.trim_end().rsplit(|c: char| !is_word(c)).next()),
+                _ => line.split('(').next().and_then(|head| head.trim_end().rsplit(|c: char| !is_word(c)).next()),
+            };
+            if let Some(name) = name.filter(|name| name.starts_with(|c: char| c.is_ascii_uppercase())) {
+                names.insert(name.to_string());
+            }
+        }
+    }
+    let mut code = String::from("/// The names the language's own module declares at the top that start with a capital.\npub(crate) static STD_NAMES: &[&str] = &[\n");
+    for name in &names {
+        code.push_str(&format!("    {name:?},\n"));
+    }
+    code.push_str("];\n");
+    std::fs::write(Path::new(&std::env::var("OUT_DIR").unwrap()).join("std_names.rs"), code).unwrap();
 }

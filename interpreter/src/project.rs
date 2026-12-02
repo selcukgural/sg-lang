@@ -74,12 +74,13 @@ pub fn read(folder: &Path) -> Result<Option<Project>, String> {
 }
 
 /// A name a package can be given: one a folder of modules can have (letters, digits and `_`,
-/// not starting with a digit), other than `std` and the names of the language's types
-/// (choice 1591).
+/// not starting with a digit), other than `std`, the names of the language's types (choice 1591)
+/// and those its own module keeps (choice 2636).
 pub fn is_name(name: &str) -> bool {
     let mut chars = name.chars();
     name != crate::source::STD_MODULE
         && !crate::check::is_language_type(name)
+        && !crate::source::is_std_name(name)
         && chars.next().is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
@@ -161,6 +162,7 @@ pub fn parse(text: &str, path: &Path) -> Result<Project, String> {
                     let message = match name == crate::source::STD_MODULE {
                         true => "`std` is the language's own module, and a package cannot have its name".to_string(),
                         false if crate::check::is_language_type(&name) => format!("`{name}` is a type of the language, and a package cannot have its name"),
+                        false if crate::source::is_std_name(&name) => format!("`{name}` is a name of the language's own module, and a package cannot have it"),
                         false => format!("`{name}` cannot be written after `use`: a name is letters, digits and `_`, and it does not start with a digit"),
                     };
                     return Err(fail(format!("{message}; give the package a name in front of its address: `require {} {address} {version}`", suggested(&name))));
@@ -203,10 +205,10 @@ pub fn suggested(name: &str) -> String {
     if let Some(rest) = out.strip_prefix("sg_") {
         out = rest.to_string();
     }
-    if crate::check::is_language_type(&out) {
+    if crate::check::is_language_type(&out) || crate::source::is_std_name(&out) {
         out = out.to_ascii_lowercase();
     }
-    if out.is_empty() || out == crate::source::STD_MODULE || out.starts_with(|c: char| c.is_ascii_digit()) || crate::check::is_language_type(&out) {
+    if out.is_empty() || out == crate::source::STD_MODULE || out.starts_with(|c: char| c.is_ascii_digit()) || crate::check::is_language_type(&out) || crate::source::is_std_name(&out) {
         out = format!("p{out}");
     }
     out

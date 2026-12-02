@@ -1,0 +1,29 @@
+// A type of the program with the name the language's own module writes its calls of the
+// compiler with (choice 2604): the program's `Entropy.fill` is its own, and `SecureRandom`
+// still reads the system's random bytes, never the program's.
+public struct Entropy {
+    public void fill(ref byte[] bytes) {
+        for i in 0..bytes.length() {
+            bytes[i] = 0x41
+        }
+    }
+}
+
+bool allA(read byte[] bytes) {
+    for b in bytes {
+        if b != 0x41 {
+            return false
+        }
+    }
+    return true
+}
+
+void main() {
+    var own = byte[32]
+    Entropy.fill(ref own)
+    print($"the program's own: {allA(read own)}")
+    var key = byte[32]
+    SecureRandom.fill(ref key)
+    print($"SecureRandom.fill: {allA(read key)}")
+    print($"SecureRandom.hexString: {SecureRandom.hexString(32).contains("4141414141414141")}")
+}
