@@ -174,6 +174,9 @@ fn build(path: &str, out: Option<String>, release: bool, made: Made, machine: &M
     if made != Made::Freestanding {
         cc.args(sg::cc::compile_flags(!release));
     }
+    if !release {
+        cc.args(sg::cc::debug_flags(&compiler));
+    }
     let system = match made {
         Made::Program | Made::Tests | Made::Shared => match sg::cc::link_flags(work.path()) {
             Ok(flags) => flags,

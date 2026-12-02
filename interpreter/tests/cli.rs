@@ -4496,6 +4496,57 @@ fn tells_the_mistake_of_each_body() {
 /// one; and, built for release and stripped, it is at most 24 KB larger than the same program
 /// written in C and built by the same compiler with `-O2`. On macOS the difference was 18.4 KB on
 /// 2 December 2026 (51,800 bytes against 33,432). On Windows only the first half is tried.
+/// Choice 2595: a function whose lines of `print` call more than 256 pieces calls the twins of
+/// them that the C compiler does not put in place, in a program and in a test, and writes what
+/// the interpreter writes, in a debug build and a release one; a function with a few lines keeps
+/// the calls as they were.
+#[test]
+fn a_function_of_many_prints_calls_the_pieces_apart() {
+    let dir = work("a_function_of_many_prints_calls_the_pieces_apart");
+    let line = |i: usize| format!("    print($\"{i}: {{word}} {{n}} {{u}} {{x}} {{x:F2}} {{n:X4}} {{yes}}\")\n");
+    let values = "    var word = \"w\"\n    var n = -7\n    uint u = 9\n    var x = 1.5\n    var yes = true\n";
+    let many: String = (0..100).map(line).collect();
+    let few: String = (0..3).map(line).collect();
+    let source = format!("void few() {{\n{values}{few}}}\n\nvoid main() {{\n{values}{many}    few()\n}}\n\ntest \"many\" {{\n{values}{many}}}\n");
+    write(&dir, "many.sg", &source);
+    let (code, interpreted, err) = ran(&sg(&dir, &["many.sg"]));
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(interpreted.lines().count(), 103, "{interpreted}");
+    let far_in = |c: &str, function: &str| {
+        let start = c.find(&format!("{function} {{")).unwrap_or_else(|| panic!("no {function} in the C"));
+        let body = &c[start..start + c[start..].find("\n}\n").unwrap()];
+        body.matches("_far(").count()
+    };
+    for words in [&["emit-c", "many.sg"][..], &["emit-c", "many.sg", "--release"], &["emit-c", "many.sg", "--test"]] {
+        let (code, c, err) = ran(&sg(&dir, words));
+        assert_eq!(code, 0, "{err}");
+        if words.contains(&"--test") {
+            assert!(far_in(&c, "static void t_0(void)") > 256, "{words:?}: the test calls the pieces in place");
+        } else {
+            assert!(far_in(&c, "static void f_main(void)") > 256, "{words:?}: main calls the pieces in place");
+            assert_eq!(far_in(&c, "static void f_few(void)"), 0, "{words:?}: few calls the twins");
+        }
+    }
+    if !has_compiler() {
+        return;
+    }
+    for release in [false, true] {
+        let mut words = vec!["build", "many.sg", "-o", "many"];
+        if release {
+            words.push("--release");
+        }
+        let (code, _, err) = ran(&sg(&dir, &words));
+        assert_eq!(code, 0, "{err}");
+        let out = Command::new(program(&dir, "many")).current_dir(&dir).stdin(Stdio::null()).finished();
+        assert!(out.status.success(), "{}", text(&out.stderr));
+        assert_eq!(text(&out.stdout), interpreted, "release: {release}");
+    }
+    let (code, _, err) = ran(&sg(&dir, &["build", "many.sg", "--test", "-o", "many-tests"]));
+    assert_eq!(code, 0, "{err}");
+    let out = Command::new(program(&dir, "many-tests")).current_dir(&dir).stdin(Stdio::null()).finished();
+    assert!(out.status.success(), "{}{}", text(&out.stdout), text(&out.stderr));
+}
+
 #[test]
 fn a_small_program_carries_a_small_runtime() {
     let dir = work("a_small_program_carries_a_small_runtime");
