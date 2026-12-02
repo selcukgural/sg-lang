@@ -856,6 +856,9 @@ at it in one step, so a task that becomes an owner from a `weak` look meanwhile 
 given at most 0x7ffff000 bytes and the rest after, where macOS refused a buffer of 2 GiB; a width counts the
 characters of a text longer than 2 GiB in 64 bits; a receive of a datagram into a buffer with no room is
 `MessageTooLong` on macOS too; and a program started with `fork` beside tasks that open sockets gets only its streams.
+On macOS a program started by the interpreter costs the same whatever the limit of open files is (2644): the child
+asks the system what is open and marks those, where it marked every number up to the limit, a tenth of a second for
+each program under a limit of a million.
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site

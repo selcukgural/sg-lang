@@ -360,6 +360,37 @@ fn a_program_started_beside_tasks_gets_only_its_streams() {
     assert_eq!((code, out.as_str(), err.as_str()), (0, expected, ""));
 }
 
+/// A program started by the interpreter costs the same whatever the limit of open files is: the
+/// child marks the descriptors that are open, asked of the system in one call, and not every
+/// number up to the limit. On macOS, where the limit of a shell may be a million, a hundred
+/// programs took nine seconds under that limit and a third of a second under 256. The same
+/// hundred are started under both and the times compared, so a loaded machine slows both; where
+/// the limit cannot be raised the two runs are alike and the test says so.
+#[cfg(unix)]
+#[test]
+fn a_program_is_started_as_fast_under_a_high_limit_of_open_files() {
+    let dir = work("a_program_is_started_as_fast_under_a_high_limit_of_open_files");
+    let source = "Result<void, IoError> main(List<string> args) {\n    for _ in 0..100 {\n        var sh = Command(\"sh\")\n        sh.arg(\"-c\")\n        sh.arg(\"echo asked\")\n        sh.pipeOutput()\n        \
+                  var process = try sh.start()\n        var out = process.takeOutput() ?? panic(\"asked for\")\n        var line = \"\"\n        _ = out.readLine(ref line)\n        \
+                  if line != \"asked\" {\n            panic(\"the program said {line}\")\n        }\n        _ = try process.wait()\n    }\n    print(\"started 100\")\n    return Ok()\n}\n";
+    write(&dir, "starts.sg", source);
+    let timed = |limit: &str| {
+        let line = format!("ulimit -n {limit} 2>/dev/null; ulimit -n; exec '{}' starts.sg", env!("CARGO_BIN_EXE_sg"));
+        let started = std::time::Instant::now();
+        let (code, out, err) = ran(&Command::new("sh").args(["-c", &line]).current_dir(&dir).stdin(Stdio::null()).finished());
+        let took = started.elapsed();
+        let (limit, said) = out.split_once('\n').unwrap_or_default();
+        assert_eq!((code, said, err.as_str()), (0, "started 100\n", ""), "under a limit of {limit}");
+        (limit.to_string(), took)
+    };
+    let (_, low) = timed("256");
+    let (limit, high) = timed("1048576");
+    if limit != "1048576" {
+        eprintln!("the limit of open files is {limit} and cannot be raised to 1048576: the starts are timed under {limit}");
+    }
+    assert!(high < low * 4 + std::time::Duration::from_secs(2), "100 programs took {high:?} under a limit of {limit} open files and {low:?} under 256");
+}
+
 /// A terminal made raw and left so, by a panic, by `exit` or by `SIGTERM` with no listener, is put
 /// back as it was before the first `rawMode`, interpreted and compiled (2050): `stty -a` after
 /// each, at the same terminal (`script`), shows lines and echo on again.
