@@ -7,9 +7,9 @@
 //     http PORT [--idle-limit MS] [--grace MS]
 //
 // Every connection is a task of a `TaskGroup`, which lets go of each as it ends, as in
-// `../../resp/sg/resp.sg`. `--idle-limit` is the module's `idleTimeout` and `headTimeout`: a
-// connection that goes that many milliseconds without a whole request, or with its answers not
-// taken in, is closed (the module's own limits, 60 and 10 seconds, without it); the first SIGTERM
+// `../../resp/sg/resp.sg`. `--idle-limit` is the module's `idleTimeout`, `headTimeout` and
+// `bodyTimeout`: a connection that goes that many milliseconds without a whole request, or with
+// its answers not taken in, is closed (the module's own limits, 60, 10 and 60 seconds, without it); the first SIGTERM
 // or Ctrl-C stops the server taking connections and gives those open that many milliseconds to
 // end (choice 1751).
 
@@ -88,6 +88,7 @@ void main(List<string> args) {
         if name == "--idle-limit" {
             options.idleTimeout = ms
             options.headTimeout = ms
+            options.bodyTimeout = ms
         } else if name == "--grace" {
             grace = ms
         } else {

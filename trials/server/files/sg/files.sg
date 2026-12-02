@@ -456,6 +456,7 @@ void main(List<string> args) {
         if name == "--idle-limit" {
             options.idleTimeout = ms
             options.headTimeout = ms
+            options.bodyTimeout = ms
         } else if name == "--grace" {
             grace = ms
         } else if name == "--inside" {

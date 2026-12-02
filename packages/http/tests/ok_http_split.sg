@@ -1,13 +1,21 @@
 // Requests whose bytes come in parts, with a pause between them (choice 2603): the line of a
 // chunk is read only from what has come, never from what an earlier request left in the block
 // past it, a line end split between its `\r` and its `\n` is waited for, and `headTimeout`
-// counts from the first byte of a head however slowly the rest comes.
+// counts from the first byte of a head however slowly the rest comes; `bodyTimeout` (choice 2617)
+// counts from when a body is first read, whether the program reads it or lets it go.
 
 use http
 
-async Result<void, IoError> serve(TcpStream stream, HttpOptions options) {
+// `readBody` false answers each request without reading its body, which the connection then
+// reads and lets go of before the next.
+async Result<void, IoError> serve(TcpStream stream, HttpOptions options, bool readBody) {
     var conn = HttpConnection(stream, options)
     while try await conn.receiveHeadAsync() {
+        if !readBody {
+            var target = $"{conn.request().target()} not read".toString()
+            try await conn.respondAsync(200, "text/plain", target.asBytes())
+            continue
+        }
         if !try await conn.receiveBodyAsync() {
             break
         }
@@ -19,8 +27,8 @@ async Result<void, IoError> serve(TcpStream stream, HttpOptions options) {
 }
 
 // The server as a task of its own, so that it reads each part as it comes.
-async void served(TcpStream stream, HttpOptions options) {
-    if await serve(stream, options) is Error(cause) {
+async void served(TcpStream stream, HttpOptions options, bool readBody) {
+    if await serve(stream, options, readBody) is Error(cause) {
         print($"  server: {cause}")
     }
 }
@@ -48,13 +56,13 @@ async Result<void, IoError> answers(ref TcpStream client) {
 }
 
 // Sends each part, waiting `pause` milliseconds after each but the last, then reads what comes.
-async Result<void, IoError> run(read TcpListener listener, read string name, read List<string> parts, int pause, HttpOptions options) {
+async Result<void, IoError> run(read TcpListener listener, read string name, read List<string> parts, int pause, HttpOptions options, bool readBody = true) {
     print($"{name}:")
     var address = $"127.0.0.1:{listener.port()}".toString()
     var client = try await TcpStream.connectAsync(read address)
     var accepted = try await listener.acceptAsync()
     var server = TaskGroup()
-    server.add(served(accepted, options))
+    server.add(served(accepted, options, readBody))
     for i in 0..parts.length() {
         _ = await client.sendAsync(parts[i].asBytes())
         if i + 1 < parts.length() {
@@ -90,5 +98,20 @@ async Result<void, IoError> main() {
         slow.add(c.toString())
     }
     try await run(read listener, "a head a byte at a time", read slow, 50, HttpOptions { idleTimeout = 2000, headTimeout = 300 })
+
+    // A body sent a byte at a time, each in less than the limit: closed once `bodyTimeout` has
+    // passed since it was first read, with no answer; the same when nobody reads it and it is
+    // let go to reach the next request.
+    var trickle = List<string> { $"{head}\r\n".toString() }
+    for c in "9\r\nabcdefghi\r\n0\r\n\r\n".chars() {
+        trickle.add(c.toString())
+    }
+    try await run(read listener, "a body a byte at a time", read trickle, 50, HttpOptions { idleTimeout = 2000, bodyTimeout = 300 })
+    var slowBody = List<string> { "POST /drop HTTP/1.1\r\nHost: a\r\nContent-Length: 20\r\n\r\n" }
+    for c in "abcdefghijklmnopqrst".chars() {
+        slowBody.add(c.toString())
+    }
+    slowBody.add("GET /after HTTP/1.1\r\nHost: a\r\n\r\n")
+    try await run(read listener, "a body let go a byte at a time", read slowBody, 50, HttpOptions { idleTimeout = 2000, bodyTimeout = 300 }, false)
     return Ok()
 }
