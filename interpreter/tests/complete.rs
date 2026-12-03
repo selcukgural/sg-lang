@@ -186,5 +186,10 @@ fn what_is_offered_costs_the_same_among_many_files() {
         shortest
     };
     let (alone, among) = (asked("alone", 0), asked("among", 2000));
-    assert!(among < alone * 5 + std::time::Duration::from_millis(5), "alone {alone:?}, among 2,000 files {among:?}");
+    // The folder is still listed once, for a folder named as a type, and Windows lists 2,000
+    // names in several milliseconds where the others take a fraction of one (14.7 ms on a
+    // runner of Windows on Arm, against 1.0 alone): the room beside is for the listing, far
+    // under what reading the files took.
+    let listing = std::time::Duration::from_millis(if cfg!(windows) { 50 } else { 5 });
+    assert!(among < alone * 5 + listing, "alone {alone:?}, among 2,000 files {among:?}");
 }
