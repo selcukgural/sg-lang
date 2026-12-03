@@ -1,4 +1,4 @@
-# The tests on Linux (choice 1754): every pull request into `main` and every push to it runs the
+# The tests on Linux (choice 1754): every push to `main` (choice 2672) runs the
 # whole `cargo test --release` on GitHub's Ubuntu, for whether it is right, not how fast it is
 # (the numbers are measured on a machine of our own, `trials/server/measure.py`). Among them is the stand of the server lane
 # (`tests/cli.rs`, `the_servers_stand`): 10,000 connections that reset, close half, send a byte at
@@ -11,11 +11,9 @@ name: linux
 on:
   push:
     branches: [main]
-  # A pull request into `main` runs the same, so that what it breaks is seen on it (choice 2666); a
-  # merge does not wait for the run. Never `pull_request_target`: the run of a pull request has the
-  # token that only reads and no secret, whoever wrote it.
-  pull_request:
-    branches: [main]
+  # A pull request runs nothing here (choice 2672, in place of 2666): each change is tested on macOS
+  # and Linux before its pull request is opened, and a run of three machines for every pull request,
+  # Dependabot's among them, filled the queue that the runs of `main` wait in.
   workflow_dispatch:
 
 permissions:
@@ -23,16 +21,15 @@ permissions:
 
 concurrency:
   group: linux-${{ github.ref }}
-  # A newer push stops the run of an older one on a pull request; on `main` every merge is run to its
-  # end (choice 2667), so that no commit of `main` is left untested.
+  # On `main` every merge is run to its end (choice 2667), so that no commit of `main` is left
+  # untested; a newer run started by hand on another branch stops the older one.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   # What the change touches: a change of only what describes the language (the site, the design
   # notes, the measurements, the brand) runs no test, as `.github/needs-tests.sh` says, the one list
-  # of both workflows. A pull request is run on its merge into `main`, whose first parent is that
-  # `main`; a push to `main` is compared with what `main` was before it, and tests when that cannot
-  # be fetched. A run started by hand tests.
+  # of both workflows. A push to `main` is compared with what `main` was before it, and tests when
+  # that cannot be fetched. A run started by hand tests.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -48,9 +45,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
         run: |
-          if [ "$EVENT" = pull_request ]; then
-            test=$(git diff --name-only HEAD^1 HEAD | .github/needs-tests.sh)
-          elif [ "$EVENT" = push ] && [ -n "$BEFORE" ] && git fetch --quiet --depth 1 origin "$BEFORE" 2>/dev/null; then
+          if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && git fetch --quiet --depth 1 origin "$BEFORE" 2>/dev/null; then
             test=$(git diff --name-only "$BEFORE" HEAD | .github/needs-tests.sh)
           else
             test=true
