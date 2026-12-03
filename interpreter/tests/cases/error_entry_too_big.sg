@@ -1,0 +1,6 @@
+// A map keeps each key beside its value, so the two together take no more than a value: a
+// value that fits alone does not fit beside a key.
+void main() {
+    var all = HashMap<long, byte[1152921504606846968]>()
+    print(all.length())
+}

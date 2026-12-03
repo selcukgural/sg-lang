@@ -1,0 +1,6 @@
+// A `shared` value lies behind the counts of its owners, and the two together take no more
+// than a value: a value that fits alone does not fit behind them.
+void main() {
+    var all = List<shared byte[1152921504606846975]>()
+    print(all.length())
+}

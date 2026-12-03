@@ -1,0 +1,6 @@
+error: what a `static locked byte[1152921504606846975]` keeps is too big: a value takes at most 1 152 921 504 606 846 975 bytes
+  it lies behind what is kept with it, a lock and the counts of its owners, and the two are one value
+  --> error_static_locked_too_big.sg:4:15
+ 4 | static locked byte[1152921504606846975] big = byte[1152921504606846975]()
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^
+  hint: keep the large part on the heap, in a `List<T>`

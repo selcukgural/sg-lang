@@ -2644,9 +2644,11 @@ fn const_text(value: &ConstVal, structs: &HashMap<String, StructInfo>) -> String
 }
 
 /// The most bytes a value of one type takes. As in Rust, the largest object whose addresses
-/// pointer arithmetic still counts right (`isize`), cut to what Clang accepts for an array on
-/// a machine of 64 bits. A machine of 32 bits, once one is supported, would have 2^31 - 1.
-pub const VALUE_BYTES: u64 = (1 << 61) - 1;
+/// pointer arithmetic still counts right (`isize`), cut to what Clang accepts for a struct on
+/// a machine of 64 bits: an array of C may have 2^61 - 1 bytes, but an array of SG is a struct
+/// of C that holds one, and a struct of 2^60 bytes is refused where it is used (choice 2656).
+/// A machine of 32 bits, once one is supported, would have 2^31 - 1.
+pub const VALUE_BYTES: u64 = (1 << 60) - 1;
 
 /// The size and the alignment of a value of `ty`, at most what C gives it (a field of bits
 /// counted as its whole type, a tag as eight bytes); `None` past `VALUE_BYTES`. What lies
@@ -2697,15 +2699,44 @@ pub(crate) fn value_layout(ty: &Ty, layouts: &HashMap<String, (u64, u64)>) -> Op
 
 /// A type whose values would take more than `VALUE_BYTES` is an error.
 fn too_big(ty: &Ty, layouts: &HashMap<String, (u64, u64)>, at: Span) -> Res<()> {
-    match value_layout(ty, layouts) {
-        Some(_) => Ok(()),
-        None => Err(Diag::error(at, format!("a `{ty}` is too big: a value takes at most {} bytes", crate::interp::group_digits(VALUE_BYTES)))
+    let most = crate::interp::group_digits(VALUE_BYTES);
+    if value_layout(ty, layouts).is_none() {
+        return Err(Diag::error(at, format!("a `{ty}` is too big: a value takes at most {most} bytes"))
             .note("that is the largest value whose addresses a pointer can count on a machine of 64 bits")
             .hint(match ty.strip_borrow() {
                 Ty::Array(item, _) => format!("a `List<{item}>` keeps its items on the heap, as many as the memory holds"),
                 _ => "keep the large part on the heap, in a `List<T>`".to_string(),
-            })),
+            }));
     }
+    // What is kept behind a handle lies in a struct of C of its own, which takes no more than a
+    // value either: a key beside its value in a map, and a value behind its lock and the counts
+    // of its owners when it is `shared` or `locked`, the result of a task or goes over a channel.
+    match ty.strip_borrow() {
+        Ty::Map(key, value) if value_layout(&Ty::Entry(key.clone(), value.clone()), layouts).is_none() => Err(Diag::error(at, format!("an entry of a `{ty}` is too big: a value takes at most {most} bytes"))
+            .note("a map keeps each key beside its value, and the two are one value")
+            .hint("keep the large part on the heap, in a `List<T>`")),
+        Ty::Shared(inner, _) | Ty::Weak(inner, _) | Ty::Locked(inner) | Ty::Task(inner) | Ty::Channel(inner) | Ty::Sender(inner) if !fits_kept(inner, layouts) => {
+            Err(Diag::error(at, format!("what a `{ty}` keeps is too big: a value takes at most {most} bytes")).note(KEPT_NOTE).hint("keep the large part on the heap, in a `List<T>`"))
+        }
+        // What is pointed at, lent or kept on the heap is a type of C as well, measured as one
+        // written alone is: `byte[N]*` names the array.
+        Ty::Ptr(inner) | Ty::Raw(inner) | Ty::Read(inner) | Ty::Ref(inner) | Ty::Slice(inner) | Ty::Nullable(inner) | Ty::Atomic(inner) => too_big(inner, layouts, at),
+        Ty::List(inner) | Ty::Set(inner) | Ty::Array(inner, _) | Ty::Vector(inner, _) => too_big(inner, layouts, at),
+        Ty::Shared(inner, _) | Ty::Weak(inner, _) | Ty::Locked(inner) | Ty::Task(inner) | Ty::Channel(inner) | Ty::Sender(inner) => too_big(inner, layouts, at),
+        Ty::Map(first, second) | Ty::Result(first, second) | Ty::Entry(first, second) => too_big(first, layouts, at).and_then(|()| too_big(second, layouts, at)),
+        _ => Ok(()),
+    }
+}
+
+/// The most bytes the run time keeps in front of a value that is `shared` or `locked`, the
+/// result of a task or an item of a channel: a lock and the counts of the owners.
+const KEPT_FRONT: u64 = 128;
+
+const KEPT_NOTE: &str = "it lies behind what is kept with it, a lock and the counts of its owners, and the two are one value";
+
+/// Whether a value of `ty` and what the run time keeps in front of it take no more than a value.
+fn fits_kept(ty: &Ty, layouts: &HashMap<String, (u64, u64)>) -> bool {
+    value_layout(ty, layouts).is_some_and(|(size, align)| size.checked_add(KEPT_FRONT.next_multiple_of(align.max(1))).is_some_and(|all| all <= VALUE_BYTES))
 }
 
 /// An alignment written on a field makes it larger, on every system the program is built for: a
@@ -3030,6 +3061,11 @@ fn static_type(decl: &StaticDecl, ty: &Ty, structs: &HashMap<String, StructInfo>
     }
     if decl.locked && matches!(ty, Ty::Atomic(_)) {
         return Err(Diag::error(span, "`static locked` holds the value itself, which is reached inside a `lock` block"));
+    }
+    if decl.locked && names.layouts.as_ref().is_some_and(|layouts| !fits_kept(ty, layouts)) {
+        return Err(Diag::error(span, format!("what a `static locked {ty}` keeps is too big: a value takes at most {} bytes", crate::interp::group_digits(VALUE_BYTES)))
+            .note(KEPT_NOTE)
+            .hint("keep the large part on the heap, in a `List<T>`"));
     }
     if let Some((part, at)) = stays(ty, structs, enums, names, &mut Vec::new()) {
         let what = if part == *ty { String::new() } else { format!(", which holds a `{part}`{at}") };

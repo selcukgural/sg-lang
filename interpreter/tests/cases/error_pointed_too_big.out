@@ -1,0 +1,6 @@
+error: a `byte[1152921504606846976]` is too big: a value takes at most 1 152 921 504 606 846 975 bytes
+  that is the largest value whose addresses a pointer can count on a machine of 64 bits
+  --> error_pointed_too_big.sg:3:20
+ 3 |     var all = List<byte[1152921504606846976]*>()
+   |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  hint: a `List<byte>` keeps its items on the heap, as many as the memory holds
