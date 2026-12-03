@@ -485,7 +485,10 @@ public struct Directory {
 
     // `watch` of the folder and of every folder in it, however deep, and of those made or moved
     // into it later: what is in a folder that comes in is told as made, each name. A link to a
-    // folder is a name, and what it points at is not watched.
+    // folder is a name, and what it points at is not watched, nor read: a folder that becomes a
+    // link while it is read is not read through it. A folder in it that cannot be opened or
+    // watched (no right to read it, too many files open) is a `Lost` of it, the first changes
+    // told when it was there already.
     public Result<DirectoryWatcher, IoError> watchAll(read string path) {
         var id = try System.watchStart(path, true)
         return Ok(DirectoryWatcher.of(path, id))
@@ -787,9 +790,11 @@ List<DirectoryEntry> entriesOf(read List<string> names, read List<byte> kinds) {
 // `Deleted` at the old path and `Created` at the new one, on every system, since not every
 // system can tell which two go together. `Changed` is a file written or its attributes changed;
 // a folder is never `Changed`. `Lost`: the system, or the watcher, kept no more changes because
-// they came faster than the program took them; what changed under that path is to be found by
-// listing it again. A file made and at once written may come as made and changed, or only as
-// made; one made as its folder came in may come twice as made.
+// they came faster than the program took them, or a folder under `watchAll` could not be opened
+// or watched; what changed under that path is to be found by listing it again, and what
+// changes in a folder that could not be watched is not told. A file made and at once written
+// may come as made and changed, or only as made; one made as its folder came in may come twice
+// as made.
 public enum FileChange : Equatable, Formattable {
     Created(string path)
     Deleted(string path)

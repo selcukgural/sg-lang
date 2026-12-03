@@ -35,9 +35,12 @@ typedef struct sg_fw {
     void* block;
     void* read;
 #else
-    /* The folder as it was given, as the system takes it. */
+    /* The folder as it was given, as the system takes it; its device and node, which tell that
+       what its path opens is still the folder the watch began with. */
     char* root;
     int64_t root_len;
+    dev_t dev;
+    ino_t ino;
 #endif
 #if defined(__linux__)
     int fd, stop[2], root_wd;
@@ -51,11 +54,9 @@ typedef struct sg_fw {
 #elif defined(__APPLE__)
     void* stream;
     void* queue;
-    /* The folder as FSEvents names it, its real path; its device and node, to tell it gone. */
+    /* The folder as FSEvents names it, its real path. */
     char* real;
     int64_t real_len;
-    dev_t dev;
-    ino_t ino;
     bool stopped;
     /* The names under the folder as the watcher last knew them, each with its node: FSEvents
        gathers the flags of a file over several seconds, before the watch too, so what changed is
@@ -157,12 +158,64 @@ static char* sg_fw_copy(const char* name, int64_t len) {
     out[len] = 0;
     return out;
 }
-/* The path of a name under the folder, for the system. */
-static char* sg_fw_full(sg_fw* w, const char* rel, int64_t len) {
-    int64_t n;
-    return len == 0 ? sg_fw_join(w->root, w->root_len, "", 0, &n) : sg_fw_join(w->root, w->root_len, rel, len, &n);
+/* The most folders a scan keeps open at once: those it came through last. */
+#define SG_FW_OPEN 32
+/* What the system says of a folder that is not there, or of a name that is no folder (a link is
+   none): nothing under it is lost. */
+static bool sg_fw_gone(int code) { return code == ENOENT || code == ENOTDIR || code == ELOOP; }
+/* The folder of that name in the folder open at `dir`, to be read; a link is not followed. */
+static int sg_fw_open_in(int dir, const char* name) {
+    for (;;) {
+        int fd = openat(dir, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+        if (fd >= 0 || errno != EINTR) return fd;
+    }
 }
-typedef struct { char* name; int64_t len; uint64_t node; bool folder; } sg_fw_found;
+/* Whether the folder open at `fd` is the one of that device and node. */
+static bool sg_fw_is(int fd, dev_t dev, ino_t ino) {
+    struct stat info;
+    return fstat(fd, &info) == 0 && info.st_dev == dev && info.st_ino == ino;
+}
+/* The first `len` bytes of `rel`, a folder under the watched one, open: the watched folder is
+   opened by its path, and is the folder the watch began with, and each part after it is opened
+   by its name in the folder before it, so no link on the way is followed, whenever it became one.
+   -1, and `errno` says why. */
+static int sg_fw_reach(sg_fw* w, const char* rel, int64_t len) {
+    int at;
+    do at = open(w->root, O_RDONLY | O_DIRECTORY | O_CLOEXEC); while (at < 0 && errno == EINTR);
+    if (at < 0) return -1;
+    if (!sg_fw_is(at, w->dev, w->ino)) { close(at); errno = ENOENT; return -1; }
+    for (int64_t i = 0; i < len;) {
+        int64_t end = i;
+        while (end < len && rel[end] != '/') end++;
+        char* part = sg_fw_copy(rel + i, end - i);
+        int next = sg_fw_open_in(at, part);
+        int code = errno;
+        free(part);
+        close(at);
+        if (next < 0) { errno = code; return -1; }
+        at = next;
+        i = end + 1;
+    }
+    return at;
+}
+/* Where the folder that holds the name ends in it: 0 for a name of the watched folder itself. */
+static int64_t sg_fw_above(const char* rel, int64_t len) {
+    while (len > 0 && rel[len - 1] != '/') len--;
+    return len > 0 ? len - 1 : 0;
+}
+/* A name a scan found: in the folder at `up` of the folders it came through (-1 for the folder
+   the scan starts at). */
+typedef struct { char* name; int64_t len; uint64_t node; bool folder; int64_t up; } sg_fw_found;
+/* A folder a scan came through: open while it is one of the last `SG_FW_OPEN`, `fd` its
+   descriptor (the listing's own while `dir` is set). One closed with folders in it still to be
+   read keeps which folder of the system it was. */
+typedef struct { DIR* dir; int fd; dev_t dev; ino_t ino; } sg_fw_level;
+static void sg_fw_shut(sg_fw_level* level) {
+    if (level->dir) closedir(level->dir);
+    else if (level->fd >= 0) close(level->fd);
+    level->dir = NULL;
+    level->fd = -1;
+}
 static int sg_fw_order(const void* x, const void* y) {
     const sg_fw_found* a = x;
     const sg_fw_found* b = y;
@@ -170,22 +223,92 @@ static int sg_fw_order(const void* x, const void* y) {
     int c = memcmp(a->name, b->name, (size_t)n);
     return c ? c : (a->len > b->len) - (a->len < b->len);
 }
-/* What is in the folder `rel` and in every folder in it, each name with its node handed to
-   `on_item` when there is one, in the order of the bytes of the names in each folder. `on_folder`
-   is called for each folder found before what is in it is read, and gives 0 to go into it, -1 to
-   pass it over, or a code that ends the scan with it. A link is not followed. */
-static int sg_fw_scan(sg_fw* w, const char* rel, int64_t rel_len, void (*on_item)(sg_fw*, const char*, int64_t, uint64_t, bool), int (*on_folder)(sg_fw*, const char*, int64_t)) {
+/* What is in the folder `rel` and, with `deep`, in every folder in it, each name with its node
+   handed to `on_item` when there is one, in the order of the bytes of the names in each folder.
+
+   No folder is opened by its path: each is opened by its name in the folder that holds it, which
+   the scan has open, and a link is not followed, so what is read lies under the watched folder
+   whatever is made of the names meanwhile. The scan keeps open the last `SG_FW_OPEN` folders it
+   came through; back in one it closed, it takes what the system says is above the folder under
+   it, when that is the very folder it came through (the same device and node), and otherwise
+   walks to it from the watched folder again.
+
+   `on_open` is called for each folder once it is open and before what is in it is read (Linux
+   adds its watch there, on the descriptor), and gives 0 to read it, -1 to pass it over, or a
+   code that ends the scan with it. A folder that cannot be opened, for another reason than being
+   gone or being no folder, is a lost change of it. */
+static int sg_fw_scan(sg_fw* w, const char* rel, int64_t rel_len, void (*on_item)(sg_fw*, const char*, int64_t, uint64_t, bool), bool deep, int (*on_open)(sg_fw*, int, const char*, int64_t)) {
     sg_fw_found* stack = NULL;
     int64_t depth = 0, room = 0;
     stack = sg_grow(stack, &room, sizeof *stack, _Alignof(sg_fw_found));
-    stack[depth++] = (sg_fw_found){ sg_fw_copy(rel, rel_len), rel_len, 0, true };
+    stack[depth++] = (sg_fw_found){ sg_fw_copy(rel, rel_len), rel_len, 0, true, -1 };
+    sg_fw_level* levels = NULL;
+    int64_t open = 0, levels_room = 0;
     int code = 0;
     while (depth > 0 && !code) {
         sg_fw_found dir = stack[--depth];
-        char* path = sg_fw_full(w, dir.name, dir.len);
-        DIR* folder = opendir(path);
-        free(path);
-        if (!folder) { free(dir.name); continue; }
+        int64_t up = dir.up;
+        int fd = -1, why = 0;
+        if (up < 0) {
+            fd = sg_fw_reach(w, dir.name, dir.len);
+            why = errno;
+        } else {
+            sg_fw_level* holds = &levels[up];
+            if (holds->fd < 0) {
+                /* Closed since: back up from the nearest folder under it that is open still,
+                   through those the scan came down by, each the very folder it was. */
+                int64_t at = up + 1;
+                while (at < open && levels[at].fd < 0) at++;
+                while (open > at + 1) sg_fw_shut(&levels[--open]);
+                while (at < open && at > up) {
+                    int back = sg_fw_open_in(levels[at].fd, "..");
+                    if (back >= 0 && !sg_fw_is(back, levels[at - 1].dev, levels[at - 1].ino)) { close(back); back = -1; }
+                    if (back < 0) break;
+                    sg_fw_shut(&levels[at--]);
+                    levels[at].fd = back;
+                }
+                /* It was moved meanwhile, or the folder under it was: found from the watched
+                   folder, if it is where it was. */
+                if (holds->fd < 0) {
+                    int back = sg_fw_reach(w, dir.name, sg_fw_above(dir.name, dir.len));
+                    why = errno;
+                    if (back >= 0 && !sg_fw_is(back, holds->dev, holds->ino)) { close(back); back = -1; why = ENOENT; }
+                    holds->fd = back;
+                }
+            }
+            /* The folders under it are done with. */
+            while (open > up + 1) sg_fw_shut(&levels[--open]);
+            if (holds->fd >= 0) {
+                int64_t above = sg_fw_above(dir.name, dir.len);
+                fd = sg_fw_open_in(holds->fd, dir.name + (above ? above + 1 : 0));
+                why = errno;
+            }
+        }
+        if (fd < 0) {
+            if (!sg_fw_gone(why)) sg_fw_push(w, 3, dir.name, dir.len);
+            free(dir.name);
+            continue;
+        }
+        int go = on_open ? on_open(w, fd, dir.name, dir.len) : 0;
+        DIR* folder = go == 0 ? fdopendir(fd) : NULL;
+        if (!folder) {
+            if (go == 0) sg_fw_push(w, 3, dir.name, dir.len);
+            if (go > 0) code = go;
+            close(fd);
+            free(dir.name);
+            continue;
+        }
+        if (open == levels_room) levels = sg_grow(levels, &levels_room, sizeof *levels, _Alignof(sg_fw_level));
+        int64_t here = open++;
+        levels[here] = (sg_fw_level){ folder, fd, 0, 0 };
+        if (here >= SG_FW_OPEN && levels[here - SG_FW_OPEN].fd >= 0) {
+            sg_fw_level* far = &levels[here - SG_FW_OPEN];
+            struct stat info;
+            bool known = fstat(far->fd, &info) == 0;
+            far->dev = known ? info.st_dev : 0;
+            far->ino = known ? info.st_ino : 0;
+            sg_fw_shut(far);
+        }
         sg_fw_found* found = NULL;
         int64_t n = 0, cap = 0;
         for (struct dirent* e; (e = readdir(folder));) {
@@ -194,26 +317,21 @@ static int sg_fw_scan(sg_fw* w, const char* rel, int64_t rel_len, void (*on_item
             bool is_folder = e->d_type == DT_DIR;
             if (e->d_type == DT_UNKNOWN) {
                 struct stat info;
-                is_folder = fstatat(dirfd(folder), d, &info, AT_SYMLINK_NOFOLLOW) == 0 && S_ISDIR(info.st_mode);
+                is_folder = fstatat(fd, d, &info, AT_SYMLINK_NOFOLLOW) == 0 && S_ISDIR(info.st_mode);
             }
             if (n == cap) found = sg_grow(found, &cap, sizeof *found, _Alignof(sg_fw_found));
             int64_t len;
             found[n].name = sg_fw_join(dir.name, dir.len, d, (int64_t)strlen(d), &len);
             found[n].len = len;
             found[n].node = (uint64_t)e->d_ino;
+            found[n].up = here;
             found[n++].folder = is_folder;
         }
-        closedir(folder);
         free(dir.name);
         if (n > 1) qsort(found, (size_t)n, sizeof *found, sg_fw_order);
         for (int64_t i = 0; i < n; i++) {
-            if (on_item && !code) on_item(w, found[i].name, found[i].len, found[i].node, found[i].folder);
-            int go = -1;
-            if (found[i].folder && !code) {
-                go = on_folder(w, found[i].name, found[i].len);
-                if (go > 0) code = go;
-            }
-            if (go == 0) {
+            if (on_item) on_item(w, found[i].name, found[i].len, found[i].node, found[i].folder);
+            if (found[i].folder && deep) {
                 if (depth == room) stack = sg_grow(stack, &room, sizeof *stack, _Alignof(sg_fw_found));
                 stack[depth++] = found[i];
             } else {
@@ -224,10 +342,10 @@ static int sg_fw_scan(sg_fw* w, const char* rel, int64_t rel_len, void (*on_item
     }
     while (depth > 0) free(stack[--depth].name);
     free(stack);
+    while (open > 0) sg_fw_shut(&levels[--open]);
+    free(levels);
     return code;
 }
-static int sg_fw_go_in(sg_fw* w, const char* rel, int64_t len) { (void)w; (void)rel; (void)len; return 0; }
-static int sg_fw_stay(sg_fw* w, const char* rel, int64_t len) { (void)w; (void)rel; (void)len; return -1; }
 static void sg_fw_made(sg_fw* w, const char* rel, int64_t len, uint64_t node, bool folder) { (void)node; (void)folder; sg_fw_push(w, 0, rel, len); }
 #endif
 #if defined(__linux__)
@@ -281,31 +399,36 @@ static void sg_fw_drop(sg_fw* w, int64_t slot) {
     w->rels[slot] = NULL;
     w->wds[slot] = -1;
 }
-/* A watch of the folder under the watched one, a link not followed: 0, or the code of the system. */
-static int sg_fw_add(sg_fw* w, const char* rel, int64_t len) {
-    char* path = sg_fw_full(w, rel, len);
-    int wd = inotify_add_watch(w->fd, path, SG_FW_MASK | IN_DONT_FOLLOW);
-    int code = wd < 0 ? sg_os_error() : 0;
-    free(path);
-    if (code) return code;
+/* A watch of the folder open at `fd`, which is `rel` under the watched one: of that very folder,
+   whatever its name leads to by now, since the system is given the descriptor (its name in
+   `/proc/self/fd`) and no path to walk. 0, or the code of the system. */
+static int sg_fw_add(sg_fw* w, int fd, const char* rel, int64_t len) {
+    char name[40];
+    snprintf(name, sizeof name, "/proc/self/fd/%d", fd);
+    int wd = inotify_add_watch(w->fd, name, SG_FW_MASK);
+    if (wd < 0) return sg_os_error();
     sg_fw_put(w, wd, sg_fw_copy(rel, len), len);
     return 0;
 }
-/* While the watch starts: a folder the system has no room for is an error of the call. */
-static int sg_fw_first(sg_fw* w, const char* rel, int64_t len) {
-    int code = sg_fw_add(w, rel, len);
-    return code == 0 ? 0 : code == ENOSPC ? code : -1;
+/* While the watch starts: a folder the system has no room for is an error of the call, and one
+   not watched for another reason a lost change of it. The watched folder itself is watched
+   before. */
+static int sg_fw_first(sg_fw* w, int fd, const char* rel, int64_t len) {
+    if (len == 0) return 0;
+    int code = sg_fw_add(w, fd, rel, len);
+    if (code == ENOSPC) return code;
+    if (code) sg_fw_push(w, 3, rel, len);
+    return code == 0 ? 0 : -1;
 }
-/* After: one is a lost change of that folder. */
-static int sg_fw_later(sg_fw* w, const char* rel, int64_t len) {
-    int code = sg_fw_add(w, rel, len);
-    if (code == ENOSPC) sg_fw_push(w, 3, rel, len);
+/* After: a folder not watched is a lost change of it. */
+static int sg_fw_later(sg_fw* w, int fd, const char* rel, int64_t len) {
+    int code = sg_fw_add(w, fd, rel, len);
+    if (code) sg_fw_push(w, 3, rel, len);
     return code == 0 ? 0 : -1;
 }
 /* A folder came in: watched, and what is in it told as made. */
 static void sg_fw_came_in(sg_fw* w, const char* rel, int64_t len) {
-    if (sg_fw_later(w, rel, len) != 0) return;
-    (void)sg_fw_scan(w, rel, len, sg_fw_made, sg_fw_later);
+    (void)sg_fw_scan(w, rel, len, sg_fw_made, true, sg_fw_later);
 }
 /* The watches of the folder and of those under it go: it was moved away. */
 static void sg_fw_forget(sg_fw* w, const char* rel, int64_t len) {
@@ -380,7 +503,18 @@ static int sg_fw_system(sg_fw* w) {
     if (!code) {
         w->root_wd = wd;
         sg_fw_put(w, wd, sg_fw_copy("", 0), 0);
-        if (w->all) code = sg_fw_scan(w, "", 0, NULL, sg_fw_first);
+    }
+    if (!code && w->all) {
+        /* The folders under it are watched by their descriptors, which the system takes by their
+           names in `/proc`: without it they cannot be, and the call says so. */
+        int root = sg_fw_reach(w, "", 0);
+        if (root < 0) code = sg_os_error();
+        else {
+            code = sg_fw_add(w, root, "", 0);
+            if (code == ENOENT || code == ENOTDIR) code = ENOTSUP;
+            close(root);
+        }
+        if (!code) code = sg_fw_scan(w, "", 0, NULL, true, sg_fw_first);
     }
     if (!code && pipe2(w->stop, O_NONBLOCK | O_CLOEXEC) != 0) code = sg_os_error();
     if (!code) {
@@ -533,6 +667,26 @@ static void sg_fse_made(sg_fw* w, const char* rel, int64_t len, uint64_t node, b
     sg_fw_push(w, 0, rel, len);
     sg_fse_know(w, rel, len, node, folder);
 }
+/* What the system says of the name of an event, `rel` under the watched folder, at the path
+   FSEvents gave: a link at its end is told as itself, and none on the way is followed, so a name
+   whose folder became a link is not there. A system that does not know the flag, and a path
+   longer than it takes in one piece, have the folder that holds the name walked to. */
+static int sg_fse_look(sg_fw* w, const char* path, const char* rel, int64_t len, struct stat* info) {
+#if defined(AT_SYMLINK_NOFOLLOW_ANY)
+    if (fstatat(AT_FDCWD, path, info, AT_SYMLINK_NOFOLLOW_ANY) == 0) return 0;
+    if (errno != EINVAL && errno != ENAMETOOLONG) return -1;
+#else
+    (void)path;
+#endif
+    int64_t above = sg_fw_above(rel, len);
+    int dir = sg_fw_reach(w, rel, above);
+    if (dir < 0) return -1;
+    char* name = sg_fw_copy(rel + (above ? above + 1 : 0), len - (above ? above + 1 : 0));
+    int got = fstatat(dir, name, info, AT_SYMLINK_NOFOLLOW);
+    free(name);
+    close(dir);
+    return got;
+}
 static void sg_fse_event(sg_fw* w, const char* path, uint32_t flags) {
     if (flags & SG_FSE_ROOT_CHANGED) {
         struct stat info;
@@ -553,7 +707,7 @@ static void sg_fse_event(sg_fw* w, const char* path, uint32_t flags) {
            told (choice 2428). Told first, a name the program made on it could be learnt here
            and its event then taken for no change: what is made after the program took it is told. */
         sg_fse_forget(w, rel, len, true);
-        (void)sg_fw_scan(w, rel, len, sg_fse_learn, w->all ? sg_fw_go_in : sg_fw_stay);
+        (void)sg_fw_scan(w, rel, len, sg_fse_learn, w->all, NULL);
         sg_fw_push(w, 3, rel, len);
         return;
     }
@@ -561,7 +715,7 @@ static void sg_fse_event(sg_fw* w, const char* path, uint32_t flags) {
     sg_fse_known** at = sg_fse_link(w, rel, len);
     sg_fse_known* k = at ? *at : NULL;
     struct stat info;
-    if (lstat(path, &info) != 0) {
+    if (sg_fse_look(w, path, rel, len, &info) != 0) {
         if (k) {
             bool folder = k->folder;
             sg_fw_push(w, 1, rel, len);
@@ -582,7 +736,7 @@ static void sg_fse_event(sg_fw* w, const char* path, uint32_t flags) {
     }
     sg_fw_push(w, 0, rel, len);
     sg_fse_know(w, rel, len, (uint64_t)info.st_ino, folder);
-    if (folder && w->all) (void)sg_fw_scan(w, rel, len, sg_fse_made, sg_fw_go_in);
+    if (folder && w->all) (void)sg_fw_scan(w, rel, len, sg_fse_made, true, NULL);
 }
 static void sg_fse_told(const void* stream, void* info, size_t count, void* paths, const uint32_t* flags, const uint64_t* ids) {
     (void)stream;
@@ -596,7 +750,6 @@ static void sg_fse_told(const void* stream, void* info, size_t count, void* path
 }
 static void sg_fse_nothing(void* unused) { (void)unused; }
 static int sg_fw_system(sg_fw* w) {
-    int code = 0;
     char* real = realpath(w->root, NULL);
     if (!real) return sg_os_error();
     w->real_len = (int64_t)strlen(real);
@@ -604,14 +757,10 @@ static int sg_fw_system(sg_fw* w) {
     if (!w->real) abort();
     memcpy(w->real, real, (size_t)w->real_len + 1);
     (free)(real);
-    struct stat info;
-    if (stat(w->root, &info) != 0) { code = sg_os_error(); free(w->real); return code; }
-    w->dev = info.st_dev;
-    w->ino = info.st_ino;
     /* What is there now is known before the stream starts: an event of it is no change. */
     pthread_once(&sg_fse_once, sg_fse_load);
     if (!sg_fse.loaded) { free(w->real); return ENOTSUP; }
-    (void)sg_fw_scan(w, "", 0, sg_fse_learn, w->all ? sg_fw_go_in : sg_fw_stay);
+    (void)sg_fw_scan(w, "", 0, sg_fse_learn, w->all, NULL);
     const void* name = sg_fse.string(NULL, w->real);
     const void* paths = sg_fse.array(NULL, &name, 1, sg_fse.callbacks);
     sg_fse_context context = { 0, w, NULL, NULL, NULL };
@@ -901,6 +1050,8 @@ static int sg_fw_start(sg_str path, bool all, int64_t* id) {
     else if (!S_ISDIR(info.st_mode)) code = ENOTDIR;
     if (code) { free(given); free(w); return code; }
     w->root = given;
+    w->dev = info.st_dev;
+    w->ino = info.st_ino;
     w->root_len = (int64_t)strlen(given);
     /* No `/` at the end: a name under it is joined after one. */
     while (w->root_len > 1 && given[w->root_len - 1] == '/') given[--w->root_len] = 0;

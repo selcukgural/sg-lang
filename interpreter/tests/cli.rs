@@ -4917,3 +4917,240 @@ fn a_buffer_of_two_gib_is_moved_in_parts() {
                     datagram: message too long\npad: 0 spaces in front, starts with a space: false\npad: 0 spaces after, ends with a space: false\n";
     assert_eq!((code, out.as_str(), err.as_str()), (0, expected, ""));
 }
+
+/// A watcher of a folder with every folder in it (`tests/watch/told.sg`), its lines taken as
+/// they come: one that never comes fails the test with what was said, and holds nothing up.
+#[cfg(unix)]
+struct Watched {
+    child: std::process::Child,
+    lines: std::sync::mpsc::Receiver<String>,
+    said: Vec<String>,
+    way: String,
+}
+
+#[cfg(unix)]
+impl Watched {
+    fn start(mut command: Command, way: &str, folder: &Path) -> Watched {
+        use std::io::BufRead;
+        let mut child = command.env("WATCHED", folder).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+        let (tell, lines) = std::sync::mpsc::channel();
+        let out = std::io::BufReader::new(child.stdout.take().unwrap());
+        std::thread::spawn(move || {
+            for line in out.lines() {
+                if line.map_err(drop).and_then(|line| tell.send(line).map_err(drop)).is_err() {
+                    break;
+                }
+            }
+        });
+        let mut watched = Watched { child, lines, said: Vec::new(), way: way.to_string() };
+        watched.until("watching");
+        watched
+    }
+
+    /// What the watcher says up to that line, or up to its end for no line.
+    fn read(&mut self, line: Option<&str>) {
+        loop {
+            match self.lines.recv_timeout(std::time::Duration::from_secs(120)) {
+                Ok(said) => {
+                    let found = line == Some(said.as_str());
+                    self.said.push(said);
+                    if found {
+                        return;
+                    }
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) if line.is_none() => return,
+                Err(_) => {
+                    let _ = self.child.kill();
+                    let mut errors = String::new();
+                    let _ = std::io::Read::read_to_string(&mut self.child.stderr.take().unwrap(), &mut errors);
+                    let last: Vec<&String> = self.said.iter().rev().take(5).rev().collect();
+                    panic!("{}: {} was not told; {} lines came, the last {last:?}; standard error: {errors}", self.way, line.unwrap_or("the end"), self.said.len());
+                }
+            }
+        }
+    }
+
+    fn until(&mut self, line: &str) {
+        self.read(Some(line));
+    }
+
+    /// Every line it said, once it ended, which it does well.
+    fn ended(mut self) -> Vec<String> {
+        self.read(None);
+        let out = self.child.wait_with_output().unwrap();
+        assert_eq!((out.status.code(), text(&out.stderr).as_str()), (Some(0), ""), "{}", self.way);
+        self.said
+    }
+}
+
+/// A program run `levels` folders of the name `step` below `dir`, each gone into by its name
+/// before the program starts: a path that long is not taken in one piece, by the system or by a
+/// shell.
+#[cfg(unix)]
+fn run_below(dir: &Path, step: &str, levels: usize, program: &str, words: &[&str]) {
+    use std::os::unix::process::CommandExt;
+    extern "C" {
+        fn chdir(path: *const std::ffi::c_char) -> std::ffi::c_int;
+    }
+    let name = std::ffi::CString::new(step).unwrap();
+    let mut command = Command::new(program);
+    command.args(words).current_dir(dir).stdin(Stdio::null());
+    // SAFETY: between `fork` and `exec` only `chdir` is called, with a text made before.
+    unsafe {
+        command.pre_exec(move || {
+            for _ in 0..levels {
+                if chdir(name.as_ptr()) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+            }
+            Ok(())
+        });
+    }
+    assert_eq!(ran(&command.finished()), (0, String::new(), String::new()), "{program} {words:?}, {levels} folders down");
+}
+
+/// A folder that becomes a link while what is in it is being read is not read through the link
+/// (C5-F1): `watchAll` opens each folder by its name in the folder that holds it, without
+/// following a link, and on Linux watches the folder it opened and not what its path leads to.
+/// A folder `X` is moved in with a folder `a` and, beside it, a thousand folders the scan reads
+/// first; when the watcher tells the folder that holds those, `a` is moved aside and a link to a
+/// folder outside put at its name, as someone who may write in the watched folder could. Read by
+/// its path, `a` gave the names outside as made in the watched folder, and on Linux the folders
+/// outside were watched from then on. Nothing outside is told, then or when a file is made there
+/// later, and everything inside is. Interpreted and compiled.
+#[cfg(unix)]
+#[test]
+fn a_folder_changed_to_a_link_is_not_read_through() {
+    let dir = work("a_folder_changed_to_a_link_is_not_read_through");
+    for (command, way) in both_ways(&dir, &[("told", include_str!("watch/told.sg"))]) {
+        let base = dir.join(way.replace(' ', "_"));
+        let (watched, outside, moved) = (base.join("w"), base.join("outside"), base.join("stage").join("X"));
+        std::fs::create_dir_all(&watched).unwrap();
+        std::fs::create_dir_all(outside.join("osub")).unwrap();
+        write(&outside, "OUTSIDE_MARKER", "");
+        write(&outside.join("osub"), "OUTSIDE_DEEP", "");
+        std::fs::create_dir_all(moved.join("a")).unwrap();
+        write(&moved.join("a"), "inside_a", "");
+        for i in 0..1000 {
+            let folder = moved.join("b").join(format!("c{i:03}"));
+            std::fs::create_dir_all(&folder).unwrap();
+            for j in 0..5 {
+                write(&folder, &format!("f{j}"), "");
+            }
+        }
+        let name = |rel: &str| format!("C {}", watched.join(rel).display());
+        let mut watcher = Watched::start(command, &way, &watched);
+        std::fs::rename(&moved, watched.join("X")).unwrap();
+        watcher.until(&name("X/b"));
+        std::fs::rename(watched.join("X/a"), watched.join("X/a_old")).unwrap();
+        std::os::unix::fs::symlink(&outside, watched.join("X/a")).unwrap();
+        // What comes after is told once the folder that came in was read to its end.
+        write(&watched, "mid", "");
+        watcher.until(&name("mid"));
+        write(&outside.join("osub"), "OUTSIDE_LATER", "later");
+        write(&watched, "end", "");
+        let said = watcher.ended();
+        let from_outside: Vec<&String> = said.iter().filter(|line| line.contains("OUTSIDE")).collect();
+        assert!(from_outside.is_empty(), "{way}: told of what is outside the folder: {from_outside:?}");
+        let lost: Vec<&String> = said.iter().filter(|line| line.starts_with("L ")).collect();
+        assert!(lost.is_empty(), "{way}: {lost:?}");
+        for i in 0..1000 {
+            for j in 0..5 {
+                let file = name(&format!("X/b/c{i:03}/f{j}"));
+                assert!(said.contains(&file), "{way}: not told: {file}");
+            }
+        }
+        assert!(said.contains(&name("X/a_old")), "{way}: the folder moved aside was not told");
+    }
+}
+
+/// Folders deeper than the system takes a path in one piece are watched to the bottom (C5-F2):
+/// forty folders of 200 bytes each one in the other, 8,040 bytes where Linux takes 4,096 and
+/// macOS 1,024, and beside each a folder `c` with a file, which the scan comes back to after it
+/// went to the bottom, through more folders than it keeps open. One such tree is there when the
+/// watch starts, and a file made at its bottom then is told (on macOS, where FSEvents gives no
+/// path that long, a folder above it is `Lost`); one is moved in, and every file of it is told
+/// as made. Named by their paths, the folders past the limit were passed over and nothing said.
+/// Interpreted and compiled.
+#[cfg(unix)]
+#[test]
+fn folders_deeper_than_a_path_are_watched_to_the_bottom() {
+    let dir = work("folders_deeper_than_a_path_are_watched_to_the_bottom");
+    let deep = "d".repeat(200);
+    // Forty folders one in the other, beside each a folder `c` with a file, and a file at the
+    // bottom.
+    let tree = |top: &Path| {
+        std::fs::create_dir_all(top).unwrap();
+        for level in 0..40 {
+            run_below(top, &deep, level, "mkdir", &["c", &deep]);
+            run_below(top, &deep, level, "touch", &["c/f"]);
+        }
+        run_below(top, &deep, 40, "touch", &["bottom"]);
+    };
+    for (command, way) in both_ways(&dir, &[("told", include_str!("watch/told.sg"))]) {
+        let base = dir.join(way.replace(' ', "_"));
+        let (watched, stage) = (base.join("w"), base.join("stage"));
+        tree(&watched.join("old"));
+        tree(&stage.join("new"));
+        let under = |tree: &str, levels: usize, name: &str| format!("{}/{tree}/{}{name}", watched.display(), format!("{deep}/").repeat(levels));
+        let watcher = Watched::start(command, &way, &watched);
+        run_below(&watched.join("old"), &deep, 40, "touch", &["late"]);
+        std::fs::rename(stage.join("new"), watched.join("new")).unwrap();
+        write(&watched, "end", "");
+        let said = watcher.ended();
+        let late = under("old", 40, "late");
+        let told = said.contains(&format!("C {late}"));
+        let lost_above = said.iter().any(|line| line.strip_prefix("L ").is_some_and(|folder| late.starts_with(&format!("{folder}/"))));
+        assert!(told || (cfg!(target_os = "macos") && lost_above), "{way}: the file made at the bottom was not told, {} lines came", said.len());
+        for level in 0..40 {
+            let file = under("new", level, "c/f");
+            assert!(said.contains(&format!("C {file}")), "{way}: not told: the file beside folder {level} of the tree that came in");
+        }
+        assert!(said.contains(&format!("C {}", under("new", 40, "bottom"))), "{way}: not told: the file at the bottom of the tree that came in");
+        let lost: Vec<&String> = said.iter().filter(|line| line.starts_with("L ") && !cfg!(target_os = "macos")).collect();
+        assert!(lost.is_empty(), "{way}: {} lost", lost.len());
+    }
+}
+
+/// A folder under a watched one that cannot be opened is a `Lost` of it, since what changes in
+/// it is not told (C5-F2): one that is there when `watchAll` starts, told before any change, and
+/// one in a folder that comes in. A folder that is gone by then, or a name that is no folder, is
+/// none. Whoever may open every folder (root) has nothing to try this with. Interpreted and
+/// compiled.
+#[cfg(unix)]
+#[test]
+fn a_folder_that_cannot_be_opened_is_lost() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = work("a_folder_that_cannot_be_opened_is_lost");
+    let shut = |folder: &Path, mode: u32| std::fs::set_permissions(folder, std::fs::Permissions::from_mode(mode)).unwrap();
+    for (command, way) in both_ways(&dir, &[("told", include_str!("watch/told.sg"))]) {
+        let base = dir.join(way.replace(' ', "_"));
+        let (watched, moved) = (base.join("w"), base.join("stage").join("Y"));
+        std::fs::create_dir_all(watched.join("shut").join("in")).unwrap();
+        std::fs::create_dir_all(watched.join("open")).unwrap();
+        std::fs::create_dir_all(moved.join("shut").join("in")).unwrap();
+        std::fs::create_dir_all(moved.join("open")).unwrap();
+        write(&moved.join("open"), "f", "");
+        shut(&watched.join("shut"), 0);
+        shut(&moved.join("shut"), 0);
+        if std::fs::read_dir(watched.join("shut")).is_ok() {
+            eprintln!("every folder can be opened here (root): a folder that cannot be is not tested");
+            return;
+        }
+        let name = |kind: &str, rel: &str| format!("{kind} {}", watched.join(rel).display());
+        let mut watcher = Watched::start(command, &way, &watched);
+        write(&watched.join("open"), "f", "");
+        watcher.until(&name("C", "open/f"));
+        std::fs::rename(&moved, watched.join("Y")).unwrap();
+        write(&watched, "end", "");
+        let said = watcher.ended();
+        shut(&watched.join("shut"), 0o755);
+        shut(&watched.join("Y").join("shut"), 0o755);
+        let expected = ["watching".to_string(), name("L", "shut"), name("C", "open/f")];
+        assert_eq!(said[..3], expected, "{way}");
+        for line in [name("C", "Y"), name("C", "Y/open"), name("C", "Y/open/f"), name("C", "Y/shut"), name("L", "Y/shut")] {
+            assert!(said.contains(&line), "{way}: not told: {line}; told: {said:?}");
+        }
+        assert_eq!(said.iter().filter(|line| line.starts_with("L ")).count(), 2, "{way}: {said:?}");
+    }
+}

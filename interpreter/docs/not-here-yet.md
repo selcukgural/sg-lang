@@ -294,7 +294,9 @@
   FSEvents cannot); watching a single file (its folder is watched, and the program picks its name); waiting for a
   quiet time (debounce) in `std`; telling a file written from its attributes changed; the names macOS keeps cost
   about 65 bytes each (a table of hashes would cost less, but a folder deleted could not take its names out); a
-  folder moved away on Windows is found gone only with the next change in it.
+  folder moved away on Windows is found gone only with the next change in it; `watchAll` on a Linux without `/proc`
+  (it watches each folder through its descriptor there, 2647), and a change told by its name at a path longer than
+  1,024 bytes on macOS (FSEvents has a folder above read again: a `Lost` of it).
 - **Of the lock and the memory of a file (191)**: a lock of a part of a file (`fcntl`'s ranges, `LockFileEx` of
   a range), the order in which waiting programs get a lock (`lockAsync` tries it every 1 to 10 ms, 1983), a file
   put in memory to be written or of a part only (`MAP_SHARED` with `PROT_WRITE`, an offset), and advice to the

@@ -866,6 +866,11 @@ A program the checker takes and the back end gives no C for is written in the li
 `tests/golden.rs`, or the test of compiled programs fails (2646): three programs that call
 `Directory.createAllAsync`, which was not compiled, had been run by the interpreter alone. It is compiled now, and so
 are `<`, `<=`, `>` and `>=` on two `shared` values.
+`Directory.watchAll` finds the folders under the watched one each by its name in the folder that holds it, on Linux
+and macOS (2647): it named them by their paths, so a folder that became a link while it was read was read through
+the link, names outside the watched folder were told, and on Linux the folders outside were watched. A scan keeps
+at most 32 folders open; Linux watches the folder that is open, through `/proc/self/fd`, and a tree deeper than a
+path is watched to the bottom; a folder that cannot be opened or watched is a `Lost` of it.
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site
