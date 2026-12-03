@@ -12,14 +12,19 @@
 //! `sg remove` write it, choosing the versions by minimal version selection (1577, 1580), and
 //! the other commands only read it. `SG_MIRROR` names a folder of bare repositories to take the
 //! packages from in place of the network (1582).
+//!
+//! Fetching is bounded (choice 2648): git runs no longer than it is given (`git.rs`), one run of
+//! `sg` fetches no more than `LIMITS` says, and the cache is a folder of the user's own.
 
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use crate::diag::Span;
+use crate::git::{self, git, git_on, Grows, Limit, Stopped};
 use crate::lexer::{self, Part, Tok};
 use crate::project::{self, Project, Version};
 use crate::sha256::{self, Sha256};
@@ -30,11 +35,108 @@ pub const LOCK: &str = "sg.lock";
 pub const MAX_BYTES: u64 = 64 << 20;
 pub const MAX_FILE_BYTES: u64 = 16 << 20;
 pub const MAX_FILES: usize = 10_000;
-/// The most files and the most bytes git may list for a tag, the packages kept in its folders
-/// too, before `sg` stops it (choice 1591): a tree of a few kilobytes can name billions of files.
-/// The bound is twice the files a package may have.
+/// The most files and folders and the most bytes git may list for a tag, the packages kept in
+/// its folders too, before `sg` stops it (choice 1591): a tree of a few kilobytes can name
+/// billions of files, or of folders with nothing in them (choice 2648). The bound is twice the
+/// files a package may have.
 const MAX_LISTED: usize = 20_000;
 const MAX_LISTING_BYTES: usize = 8 << 20;
+/// The most bytes of tags read of a repository, and the most read of a git that has nothing
+/// to say.
+const MAX_TAGS_BYTES: usize = 8 << 20;
+const MAX_QUIET_BYTES: usize = 64 << 10;
+
+/// What fetching may take in one run of `sg` (choice 2648).
+#[derive(Clone, Copy)]
+struct Limits {
+    /// All the runs of git together, from the start of the first.
+    run: Duration,
+    /// One run of git on what it fetched: the listing of a tag, its files.
+    step: Duration,
+    /// The bytes git may bring: the packs of the tags fetched, together.
+    brought: u64,
+    /// The bytes of the files of the packages put into the cache.
+    kept: u64,
+    /// The versions of packages one resolution reads.
+    versions: usize,
+}
+
+const LIMITS: Limits = Limits { run: Duration::from_secs(30 * 60), step: Duration::from_secs(2 * 60), brought: 1 << 30, kept: 1 << 30, versions: 1_000 };
+
+/// A folder of a fetch left in the cache this long is of an `sg` that is gone, since none
+/// fetches for longer than `LIMITS.run`.
+const STALE: Duration = Duration::from_secs(60 * 60);
+
+/// What is said with a limit of a run: the packages fetched before it are in the cache.
+const AGAIN: &str = "what was fetched is kept, and running it again goes on from there";
+
+/// `30 minutes`, or seconds where it is not whole minutes.
+fn spoken(time: Duration) -> String {
+    match time.as_secs() {
+        seconds if seconds >= 60 && seconds.is_multiple_of(60) && time.subsec_nanos() == 0 => format!("{} minutes", seconds / 60),
+        _ => format!("{} seconds", time.as_secs_f64()),
+    }
+}
+
+/// `1 GB`, `64 MB`, or bytes where it is neither whole.
+fn sized(bytes: u64) -> String {
+    match bytes {
+        _ if bytes >= 1 << 30 && bytes.is_multiple_of(1 << 30) => format!("{} GB", bytes >> 30),
+        _ if bytes >= 1 << 20 && bytes.is_multiple_of(1 << 20) => format!("{} MB", bytes >> 20),
+        _ => format!("{bytes} bytes"),
+    }
+}
+
+/// What a run of `sg` has used of its limits.
+struct Budget {
+    limits: Limits,
+    started: Option<Instant>,
+    brought: u64,
+    kept: u64,
+}
+
+impl Budget {
+    const fn new(limits: Limits) -> Budget {
+        Budget { limits, started: None, brought: 0, kept: 0 }
+    }
+
+    fn run_over(&self) -> String {
+        format!("fetching packages took more than the {} one run of `sg` gives it; {AGAIN}", spoken(self.limits.run))
+    }
+
+    fn brought_over(&self) -> String {
+        format!("git brought more than the {} one run of `sg` fetches; {AGAIN}", sized(self.limits.brought))
+    }
+
+    /// What is left of the time of the run, which starts with the first git.
+    fn left(&mut self) -> Result<Duration, String> {
+        let started = *self.started.get_or_insert_with(Instant::now);
+        match self.limits.run.checked_sub(started.elapsed()) {
+            Some(left) if !left.is_zero() => Ok(left),
+            _ => Err(self.run_over()),
+        }
+    }
+
+    /// The time of a git that reaches the repository of a package: what is left of the run's.
+    fn far(&mut self) -> Result<Limit, String> {
+        Ok(Limit { time: self.left()?, said: self.run_over() })
+    }
+
+    /// The time of a git that reads what was fetched: that of a step, within the run's.
+    fn near(&mut self) -> Result<Limit, String> {
+        let left = self.left()?;
+        Ok(match left < self.limits.step {
+            true => Limit { time: left, said: self.run_over() },
+            false => Limit { time: self.limits.step, said: format!("git took more than the {} it has to read what it fetched", spoken(self.limits.step)) },
+        })
+    }
+}
+
+/// The budget of this run of `sg`.
+fn run_budget() -> MutexGuard<'static, Budget> {
+    static RUN: Mutex<Budget> = Mutex::new(Budget::new(LIMITS));
+    RUN.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// Set by `sg lsp`: a package the cache has not is not fetched (choice 1591). An editor that
 /// opens a file is no reason to reach the network.
@@ -158,84 +260,100 @@ struct Origin {
     protocols: &'static str,
 }
 
-/// `https://` and the address (choice 1575), or the folder of the address in the mirror
-/// `SG_MIRROR` names, which alone may be read as files (choice 1582).
-fn origin(address: &str) -> Result<Origin, String> {
-    match std::env::var_os("SG_MIRROR").filter(|value| !value.is_empty()) {
-        Some(mirror) => {
-            let mut path = std::path::absolute(PathBuf::from(&mirror)).map_err(|error| format!("cannot find the mirror SG_MIRROR names: {error}"))?;
-            for part in address.split('/') {
-                path.push(part);
+/// Where packages are fetched from and kept: as the environment says, for a run of `sg`.
+struct Places {
+    cache: Result<PathBuf, String>,
+    /// The folder `SG_MIRROR` names.
+    mirror: Option<PathBuf>,
+}
+
+impl Places {
+    fn of_environment() -> Places {
+        Places { cache: cache(), mirror: std::env::var_os("SG_MIRROR").filter(|value| !value.is_empty()).map(PathBuf::from) }
+    }
+
+    /// The folder of the cache, which may not be there yet; one that is there is the user's
+    /// own (choice 2648).
+    fn cache(&self) -> Result<PathBuf, String> {
+        let cache = self.cache.clone()?;
+        own(&cache)?;
+        Ok(cache)
+    }
+
+    /// The folder of the cache, made when it is not there, for the user alone; the folders
+    /// that fetches of an `sg` now gone left in it are taken away.
+    fn made_cache(&self) -> Result<PathBuf, String> {
+        let cache = self.cache.clone()?;
+        crate::sys::make_own(&cache).map_err(|error| format!("cannot make the folder of the cache {}: {error}", cache.display()))?;
+        own(&cache)?;
+        sweep(&cache, STALE);
+        Ok(cache)
+    }
+
+    /// `https://` and the address (choice 1575), or the folder of the address in the mirror
+    /// `SG_MIRROR` names, which alone may be read as files (choice 1582).
+    fn origin(&self, address: &str) -> Result<Origin, String> {
+        match &self.mirror {
+            Some(mirror) => {
+                let mut path = std::path::absolute(mirror).map_err(|error| format!("cannot find the mirror SG_MIRROR names: {error}"))?;
+                for part in address.split('/') {
+                    path.push(part);
+                }
+                if !path.is_dir() {
+                    return Err(format!("{address} is not in the mirror SG_MIRROR names: there is no folder {}", path.display()));
+                }
+                Ok(Origin { url: path.to_string_lossy().into_owned(), protocols: "file" })
             }
-            if !path.is_dir() {
-                return Err(format!("{address} is not in the mirror SG_MIRROR names: there is no folder {}", path.display()));
-            }
-            Ok(Origin { url: path.to_string_lossy().into_owned(), protocols: "file" })
-        }
-        None => Ok(Origin { url: format!("https://{address}"), protocols: "https:ssh" }),
-    }
-}
-
-/// `git`, which may reach a repository only in the ways given, never asks for a password on
-/// the terminal, and gives up on a transfer that stalls (choice 1573). The user's own settings
-/// (credentials, `insteadOf`) are kept.
-///
-/// It runs in `place`, an empty folder `sg` made, and finds no repository there or above it: a
-/// folder of the user's that holds the files of a repository (a `config` among them) is never
-/// read, and a bare repository is one only when `--git-dir` names it. No `GIT_` variable of the
-/// user's reaches it, since one may hold settings or name other places (choice 1591).
-fn git(protocols: &str, place: &Path) -> Command {
-    let mut command = Command::new("git");
-    for (name, _) in std::env::vars_os() {
-        if name.to_string_lossy().starts_with("GIT_") {
-            command.env_remove(name);
+            None => Ok(Origin { url: format!("https://{address}"), protocols: "https:ssh" }),
         }
     }
-    command
-        .current_dir(place)
-        .env("GIT_CEILING_DIRECTORIES", place.parent().unwrap_or(place))
-        .env("GIT_ALLOW_PROTOCOL", protocols)
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .env("LC_ALL", "C")
-        .env("LANGUAGE", "C")
-        .args(["-c", "safe.bareRepository=explicit", "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=60"])
-        .stdin(Stdio::null());
-    command
 }
 
-/// `git` on the bare repository `repository`, named so, in the folder above it.
-fn git_on(protocols: &str, repository: &Path) -> Command {
-    let mut command = git(protocols, repository.parent().unwrap_or(repository));
-    command.arg(format!("--git-dir={}", repository.display()));
-    command
-}
-
-fn not_started(error: std::io::Error) -> String {
-    match error.kind() {
-        std::io::ErrorKind::NotFound => "`git` is not found: `sg` fetches packages with git, which is installed where `sg` runs (git-scm.com)".to_string(),
-        _ => format!("cannot run git: {error}"),
+/// Packages are taken from the cache as they are found there, so it is a folder no other user
+/// can write in (choice 2648; asked on Linux and macOS).
+fn own(cache: &Path) -> Result<(), String> {
+    match crate::sys::not_own(cache) {
+        Some(why) => Err(format!(
+            "the cache {} {why}, so what is in it may not be the user's: `sg` keeps packages only in a folder the user alone can write. SG_CACHE names another folder",
+            cache.display()
+        )),
+        None => Ok(()),
     }
 }
 
-/// What git writes, or why it could not: `what` and the last of git's own words.
-fn run(command: &mut Command, what: &str) -> Result<Vec<u8>, String> {
-    let out = command.output().map_err(not_started)?;
-    if !out.status.success() {
-        let said = String::from_utf8_lossy(&out.stderr);
-        let said = project::printable(said.trim().lines().rfind(|line| !line.trim().is_empty()).unwrap_or("").trim());
-        return Err(match said.is_empty() {
-            true => what.to_string(),
-            false => format!("{what}: {said}"),
-        });
+/// Takes away the folders of fetches (`tmp-`) in the cache that are older than `stale`: an `sg`
+/// that was ended in a fetch left its folder there.
+fn sweep(cache: &Path, stale: Duration) {
+    let Ok(read) = std::fs::read_dir(cache) else { return };
+    for entry in read.flatten() {
+        let old = || entry.metadata().and_then(|folder| folder.modified()).is_ok_and(|made| made.elapsed().is_ok_and(|age| age > stale));
+        if entry.file_name().to_string_lossy().starts_with("tmp-") && old() {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
     }
-    Ok(out.stdout)
+}
+
+/// The folder of the cache, made when it is not there.
+pub(crate) fn made_cache() -> Result<PathBuf, String> {
+    Places::of_environment().made_cache()
+}
+
+/// A folder that is there itself, and no link to one.
+fn is_folder(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|found| found.is_dir())
 }
 
 /// The versions the tags of a package give, `vX.Y.Z` only (choice 1577), from the least.
 pub fn tags(address: &str) -> Result<Vec<Version>, String> {
-    let origin = origin(address)?;
-    let scratch = Scratch::new(&made_cache()?)?;
-    let out = run(git(origin.protocols, &scratch.0).args(["ls-remote", "--tags", "--refs", "--", &origin.url]), &format!("cannot read the tags of {address}"))?;
+    tags_in(&Places::of_environment(), &mut run_budget(), address)
+}
+
+fn tags_in(places: &Places, budget: &mut Budget, address: &str) -> Result<Vec<Version>, String> {
+    let origin = places.origin(address)?;
+    let scratch = Scratch::new(&places.made_cache()?)?;
+    let what = format!("cannot read the tags of {address}");
+    let far = budget.far().map_err(|why| format!("{what}: {why}"))?;
+    let out = git::run(git(origin.protocols, &scratch.0).args(["ls-remote", "--tags", "--refs", "--", &origin.url]), &what, &far, None, MAX_TAGS_BYTES, "it has more than 8 MB of tags")?;
     let text = String::from_utf8_lossy(&out);
     let mut found: Vec<Version> = text.lines().filter_map(|line| line.split('\t').nth(1)?.strip_prefix("refs/tags/v")).filter_map(|written| project::version_of(written).ok()).collect();
     found.sort();
@@ -271,13 +389,6 @@ struct Entry {
     size: u64,
 }
 
-/// The folder of the cache, made when it is not there.
-fn made_cache() -> Result<PathBuf, String> {
-    let cache = cache()?;
-    std::fs::create_dir_all(&cache).map_err(|error| format!("cannot make the folder of the cache {}: {error}", cache.display()))?;
-    Ok(cache)
-}
-
 /// The files of the language's own module on the disk, for an editor to open (choice 2479): in
 /// the cache, under `std/` and the SHA-256 of their texts, so that two versions of `sg` never
 /// share a folder and a folder is never written twice. They are written once, read only, as a
@@ -288,7 +399,7 @@ pub fn std_on_disk(files: &[(&str, &str)]) -> Result<PathBuf, String> {
     let sum = tree_sum(&mut tree);
     let cache = made_cache()?;
     let folder = cache.join("std").join(&sum);
-    if folder.is_dir() {
+    if is_folder(&folder) {
         return Ok(folder);
     }
     let scratch = Scratch::new(&cache)?;
@@ -324,10 +435,14 @@ fn place_in_cache(cache: &Path, address: &str, version: Version, sum: &str) -> P
 /// once its files are checked, its SHA-256 is the lock's and its `package` line is its address
 /// (choice 1591).
 pub fn fetched(address: &str, version: Version, sum: Option<&str>) -> Result<(String, PathBuf), String> {
-    let cache = cache()?;
+    fetched_in(&Places::of_environment(), &mut run_budget(), address, version, sum)
+}
+
+fn fetched_in(places: &Places, budget: &mut Budget, address: &str, version: Version, sum: Option<&str>) -> Result<(String, PathBuf), String> {
+    let cache = places.cache()?;
     if let Some(sum) = sum {
         let folder = place_in_cache(&cache, address, version, sum);
-        if folder.is_dir() {
+        if is_folder(&folder) {
             return Ok((sum.to_string(), folder));
         }
     }
@@ -336,22 +451,43 @@ pub fn fetched(address: &str, version: Version, sum: Option<&str>) -> Result<(St
         return Err(format!("{what} is not in the cache, and the language server fetches nothing: `sg` or `sg build` in the folder of the program fetches it"));
     }
     let tag = format!("v{version}");
-    let cache = made_cache()?;
+    let cache = places.made_cache()?;
     let scratch = Scratch::new(&cache)?;
-    let origin = origin(address)?;
+    let origin = places.origin(address)?;
     let repository = scratch.0.join("git");
-    run(git(origin.protocols, &scratch.0).args(["init", "--bare", "-q", "--"]).arg(&repository), "cannot make a repository in the cache")?;
+    let unfetched = format!("cannot fetch the tag {tag} of {address}");
+    let near = budget.near().map_err(|why| format!("{unfetched}: {why}"))?;
+    git::run(git(origin.protocols, &scratch.0).args(["init", "--bare", "-q", "--"]).arg(&repository), "cannot make a repository in the cache", &near, None, MAX_QUIET_BYTES, "git wrote more than it does")?;
     let reference = format!("refs/tags/{tag}");
     // The objects are kept in their pack, never unpacked into a file each: `ls-tree -l` reads
     // the size of every file it lists, and opening a loose object for each is slow on Windows
-    // (18,000 names of one loose file took 38 seconds there, of one packed 0.8).
-    run(
+    // (18,000 names of one loose file took 38 seconds there, of one packed 0.8). The pack is
+    // watched as it comes, and git stopped once the run has brought all it may.
+    let pack = repository.join("objects").join("pack");
+    let far = budget.far().map_err(|why| format!("{unfetched}: {why}"))?;
+    let grows = Grows { folder: &pack, most: budget.limits.brought.saturating_sub(budget.brought), said: budget.brought_over() };
+    git::run(
         git_on(origin.protocols, &repository).args(["-c", "fetch.unpackLimit=1", "fetch", "-q", "--depth", "1", "--no-tags", "--", &origin.url, &format!("+{reference}:{reference}")]),
-        &format!("cannot fetch the tag {tag} of {address}"),
+        &unfetched,
+        &far,
+        Some(&grows),
+        MAX_QUIET_BYTES,
+        "git wrote more than it does",
     )?;
-    let listing = listed(&repository, origin.protocols, &reference).map_err(|why| format!("cannot list the files of {what}: {why}"))?;
+    budget.brought += git::bytes_in(&pack);
+    if budget.brought > budget.limits.brought {
+        return Err(format!("{unfetched}: {}", budget.brought_over()));
+    }
+    let unlisted = |why: String| format!("cannot list the files of {what}: {why}");
+    let listing = listed(&repository, origin.protocols, &reference, &budget.near().map_err(unlisted)?).map_err(unlisted)?;
     let entries = checked(&listing).map_err(|why| format!("{what} is refused: {why}"))?;
-    let blobs = read_blobs(&repository, origin.protocols, &entries).map_err(|why| format!("cannot read the files of {what}: {why}"))?;
+    let bytes: u64 = entries.iter().map(|entry| entry.size).sum();
+    if budget.kept + bytes > budget.limits.kept {
+        return Err(format!("{what} is not fetched: with it the packages fetched have more than the {} one run of `sg` fetches; {AGAIN}", sized(budget.limits.kept)));
+    }
+    let unread = |why: String| format!("cannot read the files of {what}: {why}");
+    let blobs = read_blobs(&repository, origin.protocols, &entries, &budget.near().map_err(unread)?).map_err(unread)?;
+    budget.kept += bytes;
     let mut files: Vec<(&str, &[u8])> = entries.iter().zip(&blobs).map(|(entry, bytes)| (entry.path.as_str(), bytes.as_slice())).collect();
     let found = tree_sum(&mut files);
     if let Some(sum) = sum {
@@ -373,7 +509,7 @@ pub fn fetched(address: &str, version: Version, sum: Option<&str>) -> Result<(St
         None => return Err(format!("{shown}: the `{}` of a package says where it is fetched from: `package {address}`", project::FILE)),
     }
     let folder = place_in_cache(&cache, address, version, &found);
-    if !folder.is_dir() {
+    if !is_folder(&folder) {
         let written = scratch.0.join("files");
         written_strictly(&written, &files).map_err(|why| format!("{what} cannot be kept on this system: {why}"))?;
         let above = folder.parent().expect("a folder in the cache is in a folder");
@@ -381,7 +517,7 @@ pub fn fetched(address: &str, version: Version, sum: Option<&str>) -> Result<(St
         match std::fs::rename(&written, &folder) {
             Ok(()) => sealed(&folder),
             // Another `sg` may have put the same files there first.
-            Err(_) if folder.is_dir() => {}
+            Err(_) if is_folder(&folder) => {}
             Err(error) => return Err(format!("cannot put {what} into the cache {}: {error}", folder.display())),
         }
     }
@@ -389,52 +525,32 @@ pub fn fetched(address: &str, version: Version, sum: Option<&str>) -> Result<(St
 }
 
 /// What `git ls-tree` lists for the tree of `reference`, read as git writes it and stopped once
-/// it lists more than a package could hold (choice 1591).
-fn listed(repository: &Path, protocols: &str, reference: &str) -> Result<Vec<u8>, String> {
-    let mut child = git_on(protocols, repository)
-        .args(["ls-tree", "-r", "-l", "-z", "--full-tree", &format!("{reference}^{{tree}}")])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(not_started)?;
-    let mut errors = child.stderr.take().ok_or("git gave no output")?;
-    let said = std::thread::spawn(move || {
-        let mut text = Vec::new();
-        let _ = errors.by_ref().take(64 << 10).read_to_end(&mut text);
-        String::from_utf8_lossy(&text).into_owned()
-    });
-    let mut out = child.stdout.take().ok_or("git gave no output")?;
-    let mut listing = Vec::new();
-    let mut records = 0;
-    let mut block = [0u8; 64 << 10];
-    let too_many = loop {
-        let read = match out.read(&mut block) {
-            Ok(0) => break false,
-            Ok(read) => read,
-            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(error) => return Err(error.to_string()),
-        };
-        records += block[..read].iter().filter(|byte| **byte == 0).count();
-        listing.extend_from_slice(&block[..read]);
-        if records > MAX_LISTED || listing.len() > MAX_LISTING_BYTES {
-            break true;
+/// it lists more than a package could hold (choice 1591). The folders are listed with the
+/// files (`-t`), so that git writes of each folder it walks: a tree of folders with nothing in
+/// them, which it would walk for ever and say nothing of, is stopped as one of files is (choice
+/// 2648).
+fn listed(repository: &Path, protocols: &str, reference: &str, limit: &Limit) -> Result<Vec<u8>, String> {
+    let mut command = git_on(protocols, repository);
+    command.args(["ls-tree", "-r", "-t", "-l", "-z", "--full-tree", &format!("{reference}^{{tree}}")]);
+    let read = |out: &mut dyn Read| {
+        let mut listing = Vec::new();
+        let mut records = 0;
+        let mut block = [0u8; 64 << 10];
+        loop {
+            let read = match out.read(&mut block) {
+                Ok(0) => return Ok(listing),
+                Ok(read) => read,
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(error) => return Err(error.to_string()),
+            };
+            records += block[..read].iter().filter(|byte| **byte == 0).count();
+            listing.extend_from_slice(&block[..read]);
+            if records > MAX_LISTED || listing.len() > MAX_LISTING_BYTES {
+                return Err("git lists more than the 20,000 files and folders `sg` reads of a tag, the packages kept in its folders too".to_string());
+            }
         }
     };
-    if too_many {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Err("git lists more than the 20,000 files `sg` reads of a tag, the packages kept in its folders too".into());
-    }
-    let status = child.wait().map_err(|error| error.to_string())?;
-    let said = said.join().unwrap_or_default();
-    if !status.success() {
-        let said = project::printable(said.trim().lines().rfind(|line| !line.trim().is_empty()).unwrap_or("").trim());
-        return Err(match said.is_empty() {
-            true => "git stopped".to_string(),
-            false => said,
-        });
-    }
-    Ok(listing)
+    git::bounded(&mut command, None, limit, None, read).map_err(Stopped::why)
 }
 
 /// The files git lists, checked before any is read (choice 1574): no link or submodule, names
@@ -447,7 +563,10 @@ fn checked(listing: &[u8]) -> Result<Vec<Entry>, String> {
         let (head, path) = text.split_once('\t').ok_or("git listed its files in a way `sg` does not read")?;
         let words: Vec<&str> = head.split_whitespace().collect();
         let [mode, _, object, size] = words[..] else { return Err("git listed its files in a way `sg` does not read".into()) };
-        all.push((mode, object, size, path));
+        // A folder is listed for its files; one with none is not of the package.
+        if mode != "040000" {
+            all.push((mode, object, size, path));
+        }
     }
     // The folders of other packages, each with its `/`: a path is in one when a folder above it is.
     let nested: HashSet<&str> = all.iter().filter_map(|(.., path)| path.strip_suffix(project::FILE).filter(|folder| folder.ends_with('/'))).collect();
@@ -513,20 +632,8 @@ fn path_problem(path: &str) -> Option<&'static str> {
         if part.chars().any(|c| matches!(c, '\\' | ':' | '"' | '*' | '<' | '>' | '?' | '|')) {
             return Some("has a character a name on Windows cannot have");
         }
-        if part.ends_with(['.', ' ']) {
-            return Some("has a part that ends in a dot or a space, which Windows takes away");
-        }
-        let stem = part.split('.').next().unwrap_or(part).to_ascii_lowercase();
-        let kept = matches!(stem.as_str(), "con" | "prn" | "aux" | "nul" | "conin$" | "conout$" | "clock$")
-            || ((stem.starts_with("com") || stem.starts_with("lpt")) && stem.chars().count() == 4 && stem.chars().nth(3).is_some_and(|c| c.is_ascii_digit() || matches!(c, '¹' | '²' | '³')));
-        if kept {
-            return Some("has a name Windows keeps for a device");
-        }
-        // `GIT~1`: the short name Windows may give another file.
-        if let Some((_, after)) = stem.rsplit_once('~') {
-            if !after.is_empty() && after.bytes().all(|b| b.is_ascii_digit()) {
-                return Some("has a `~` and digits, which Windows writes as the short name of another file");
-            }
+        if let Some(why) = project::part_problem(part) {
+            return Some(why);
         }
         if part.eq_ignore_ascii_case(".git") {
             return Some("has a part `.git`");
@@ -604,32 +711,31 @@ fn sealed(folder: &Path) {
 }
 
 /// The bytes of each file, from `git cat-file --batch`.
-fn read_blobs(repository: &Path, protocols: &str, entries: &[Entry]) -> Result<Vec<Vec<u8>>, String> {
-    let mut child = git_on(protocols, repository).args(["cat-file", "--batch"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(not_started)?;
-    let mut input = child.stdin.take().ok_or("git took no input")?;
+fn read_blobs(repository: &Path, protocols: &str, entries: &[Entry], limit: &Limit) -> Result<Vec<Vec<u8>>, String> {
+    let mut command = git_on(protocols, repository);
+    command.args(["cat-file", "--batch"]);
     let asked: String = entries.iter().map(|entry| format!("{}\n", entry.object)).collect();
-    let writer = std::thread::spawn(move || {
-        let _ = input.write_all(asked.as_bytes());
-    });
-    let mut out = BufReader::new(child.stdout.take().ok_or("git gave no output")?);
-    let mut blobs = Vec::with_capacity(entries.len());
-    let wrong = || "git gave the files in a way `sg` does not read".to_string();
-    for entry in entries {
-        let mut header = String::new();
-        out.by_ref().take(256).read_line(&mut header).map_err(|error| error.to_string())?;
-        let words: Vec<&str> = header.split_whitespace().collect();
-        if words.len() != 3 || words[1] != "blob" || words[2].parse::<u64>().ok() != Some(entry.size) {
-            return Err(wrong());
+    let sizes: Vec<u64> = entries.iter().map(|entry| entry.size).collect();
+    let read = move |out: &mut dyn Read| {
+        let mut out = BufReader::new(out);
+        let mut blobs = Vec::with_capacity(sizes.len());
+        let wrong = || "git gave the files in a way `sg` does not read".to_string();
+        for size in sizes {
+            let mut header = String::new();
+            out.by_ref().take(256).read_line(&mut header).map_err(|error| error.to_string())?;
+            let words: Vec<&str> = header.split_whitespace().collect();
+            if words.len() != 3 || words[1] != "blob" || words[2].parse::<u64>().ok() != Some(size) {
+                return Err(wrong());
+            }
+            let mut bytes = vec![0; size as usize];
+            out.read_exact(&mut bytes).map_err(|error| error.to_string())?;
+            let mut end = [0u8; 1];
+            out.read_exact(&mut end).map_err(|error| error.to_string())?;
+            blobs.push(bytes);
         }
-        let mut bytes = vec![0; entry.size as usize];
-        out.read_exact(&mut bytes).map_err(|error| error.to_string())?;
-        let mut end = [0u8; 1];
-        out.read_exact(&mut end).map_err(|error| error.to_string())?;
-        blobs.push(bytes);
-    }
-    let _ = writer.join();
-    let _ = child.wait();
-    Ok(blobs)
+        Ok(blobs)
+    };
+    git::bounded(&mut command, Some(asked.into_bytes()), limit, None, read).map_err(Stopped::why)
 }
 
 /// The SHA-256 of a tree of files (choice 1572): in the byte order of their paths, each path, a
@@ -720,6 +826,10 @@ fn scan(folder: &Path) -> (bool, Vec<String>) {
 /// line takes from a folder have no line (choice 1578); what the old lock holds is not fetched
 /// again.
 pub fn resolve(project: &Project, old: &[Locked]) -> Result<Vec<Locked>, String> {
+    resolve_in(&Places::of_environment(), &mut run_budget(), project, old)
+}
+
+fn resolve_in(places: &Places, budget: &mut Budget, project: &Project, old: &[Locked]) -> Result<Vec<Locked>, String> {
     type Key = (String, u64);
     let folder = project.path.parent().map(Path::to_path_buf).unwrap_or_default();
     let mut locals: HashMap<Key, PathBuf> = HashMap::new();
@@ -737,6 +847,10 @@ pub fn resolve(project: &Project, old: &[Locked]) -> Result<Vec<Locked>, String>
         if !seen.insert((address.clone(), version)) {
             continue;
         }
+        // A package may ask for a version of itself that asks for the next, without end.
+        if seen.len() > budget.limits.versions {
+            return Err(format!("the packages of the program reach more than the {} versions of packages `sg` reads to choose among them; the last is {address} {version}", budget.limits.versions));
+        }
         let key = (address.clone(), version.major);
         let best = newest.entry(key.clone()).or_insert(version);
         *best = (*best).max(version);
@@ -744,7 +858,7 @@ pub fn resolve(project: &Project, old: &[Locked]) -> Result<Vec<Locked>, String>
             Some(place) => project::read(place)?.ok_or_else(|| format!("{} has no `{}`, which every package has, with its `package` line", place.display(), project::FILE))?,
             None => {
                 let known = old.iter().find(|entry| entry.address == address && entry.version == version).map(|entry| entry.sum.as_str());
-                let (sum, place) = fetched(&address, version, known)?;
+                let (sum, place) = fetched_in(places, budget, &address, version, known)?;
                 found.insert((address.clone(), version), (sum, place.clone()));
                 project::read(&place)?.ok_or_else(|| format!("{address} {version} has no `{}`, which every package has", project::FILE))?
             }
@@ -1099,7 +1213,7 @@ mod tests {
 
     #[test]
     fn refuses_names_not_every_system_has() {
-        for bad in ["a/../b", "a//b", "con.sg", "lib/LPT1", "x:y", "a\\b", "name.", "name ", "GIT~1/x", ".git/config", "a\u{1}", "CONIN$", "conout$.sg", "COM\u{b9}.sg", "lpt\u{b2}", "a\u{202e}gs.exe", "zero\u{200b}width.sg", "tab\tbed.sg", "nb\u{a0}sp.sg", "tag\u{e0041}.sg"] {
+        for bad in ["con .sg", "lib/aux  .txt", "a/../b", "a//b", "con.sg", "lib/LPT1", "x:y", "a\\b", "name.", "name ", "GIT~1/x", ".git/config", "a\u{1}", "CONIN$", "conout$.sg", "COM\u{b9}.sg", "lpt\u{b2}", "a\u{202e}gs.exe", "zero\u{200b}width.sg", "tab\tbed.sg", "nb\u{a0}sp.sg", "tag\u{e0041}.sg"] {
             assert!(path_problem(bad).is_some(), "{bad}");
         }
         for good in ["xml/reader.sg", "console.sg", "com10.sg", "a~b.sg", ".gitignore", "README.md", "été.sg"] {
@@ -1151,6 +1265,154 @@ mod tests {
             }
         }
         std::fs::remove_dir_all(root)
+    }
+
+    /// `git` for a repository of the tests, without the settings of the user or of the system.
+    fn test_git(repository: &Path, words: &[&str], index: Option<&Path>, input: &[u8]) -> String {
+        use std::process::{Command, Stdio};
+        let mut command = Command::new("git");
+        command.arg("-C").arg(repository).args(["-c", "user.name=SG", "-c", "user.email=sg@example.com", "-c", "commit.gpgsign=false"]).args(words);
+        command.env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_CONFIG_GLOBAL", repository.join("no-such-config")).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        if let Some(index) = index {
+            command.env("GIT_INDEX_FILE", index);
+        }
+        let mut child = command.spawn().expect("git is installed where the tests run");
+        child.stdin.take().unwrap().write_all(input).unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert!(out.status.success(), "git {words:?}: {}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    /// A version of a package in the mirror: its `sg.project` with `requires` and a file of
+    /// `bytes` bytes that do not pack small.
+    fn publish(mirror: &Path, address: &str, version: &str, requires: &str, bytes: usize) {
+        let repository = mirror.join(address);
+        if !repository.exists() {
+            std::fs::create_dir_all(&repository).unwrap();
+            test_git(&repository, &["init", "-q", "--bare"], None, b"");
+        }
+        let index = repository.join("test-index");
+        let _ = std::fs::remove_file(&index);
+        let mut noise = Vec::with_capacity(bytes);
+        let mut state = 0x9e37_79b9_7f4a_7c15u64 ^ (bytes as u64);
+        while noise.len() < bytes {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            noise.push((state >> 56) as u8);
+        }
+        for (path, text) in [("sg.project", format!("package {address}\n{requires}").into_bytes()), ("data.bin", noise)] {
+            let object = test_git(&repository, &["hash-object", "-w", "--stdin", "--no-filters"], None, &text);
+            test_git(&repository, &["update-index", "--add", "--cacheinfo", &format!("100644,{object},{path}")], Some(&index), b"");
+        }
+        let tree = test_git(&repository, &["write-tree"], Some(&index), b"");
+        let commit = test_git(&repository, &["commit-tree", &tree, "-m", version], None, b"");
+        test_git(&repository, &["update-ref", &format!("refs/tags/v{version}"), &commit], None, b"");
+    }
+
+    /// A folder of the tests made new, and the places of a mirror and a cache in it.
+    fn places(name: &str) -> (PathBuf, Places) {
+        let dir = std::env::temp_dir().join(format!("sg-fetch-{name}-{}", std::process::id()));
+        if dir.exists() {
+            make_writable_and_remove(&dir).unwrap();
+        }
+        std::fs::create_dir_all(dir.join("mirror")).unwrap();
+        let places = Places { cache: Ok(dir.join("cache")), mirror: Some(dir.join("mirror")) };
+        (dir, places)
+    }
+
+    fn version(patch: u64) -> Version {
+        Version { major: 1, minor: 0, patch }
+    }
+
+    /// One run fetches no more than its limits (choice 2648): of versions a resolution reads,
+    /// of bytes kept, of bytes git brings, of time. What was fetched before a limit is in the
+    /// cache, and the next run goes on from there.
+    #[test]
+    fn a_run_fetches_within_its_limits() {
+        let (dir, places) = places("limits");
+        let chain = "example.com/mal/chain";
+        // Each version asks for the next, and the last for one that is not there.
+        for patch in 0..8 {
+            publish(&dir.join("mirror"), chain, &format!("1.0.{patch}"), &format!("require self {chain} 1.0.{}\n", patch + 1), 40_000);
+        }
+        let program = project::parse(&format!("require chain {chain} 1.0.0\n"), &dir.join("program").join(project::FILE)).unwrap();
+        let most = |change: fn(&mut Limits)| {
+            let mut limits = LIMITS;
+            change(&mut limits);
+            Budget::new(limits)
+        };
+        let said = resolve_in(&places, &mut most(|limits| limits.versions = 5), &program, &[]).unwrap_err();
+        assert_eq!(said, "the packages of the program reach more than the 5 versions of packages `sg` reads to choose among them; the last is example.com/mal/chain 1.0.5");
+        // With all the versions allowed, the chain is read to the tag that is not there.
+        let said = resolve_in(&places, &mut Budget::new(LIMITS), &program, &[]).unwrap_err();
+        assert!(said.starts_with("cannot fetch the tag v1.0.8 of example.com/mal/chain"), "{said}");
+
+        // The bytes kept: two versions of 40,000 bytes fit in 100,000, the third does not, and
+        // a run after it takes the two from the cache and fetches on.
+        let (dir, places) = self::places("kept");
+        for patch in 0..5 {
+            publish(&dir.join("mirror"), chain, &format!("1.0.{patch}"), "", 40_000);
+        }
+        let mut budget = most(|limits| limits.kept = 100_000);
+        let mut sums = Vec::new();
+        for patch in 0..2 {
+            sums.push(fetched_in(&places, &mut budget, chain, version(patch), None).unwrap().0);
+        }
+        let said = fetched_in(&places, &mut budget, chain, version(2), None).unwrap_err();
+        assert_eq!(said, "example.com/mal/chain 1.0.2 is not fetched: with it the packages fetched have more than the 100000 bytes one run of `sg` fetches; what was fetched is kept, and running it again goes on from there");
+        let mut budget = most(|limits| limits.kept = 100_000);
+        for patch in 0..2 {
+            assert_eq!(fetched_in(&places, &mut budget, chain, version(patch), Some(&sums[patch as usize])).unwrap().0, sums[patch as usize]);
+        }
+        fetched_in(&places, &mut budget, chain, version(2), None).unwrap();
+        fetched_in(&places, &mut budget, chain, version(3), None).unwrap();
+        assert!(fetched_in(&places, &mut budget, chain, version(4), None).is_err());
+
+        // The bytes git brings: a pack of 40,000 bytes that do not pack small is more than 10,000.
+        let mut budget = most(|limits| limits.brought = 10_000);
+        let said = fetched_in(&places, &mut budget, chain, version(4), None).unwrap_err();
+        assert_eq!(said, "cannot fetch the tag v1.0.4 of example.com/mal/chain: git brought more than the 10000 bytes one run of `sg` fetches; what was fetched is kept, and running it again goes on from there");
+
+        // The time: a run that has none left starts no git.
+        let mut budget = most(|limits| limits.run = Duration::ZERO);
+        let said = fetched_in(&places, &mut budget, chain, version(4), None).unwrap_err();
+        assert_eq!(said, "cannot fetch the tag v1.0.4 of example.com/mal/chain: fetching packages took more than the 0 seconds one run of `sg` gives it; what was fetched is kept, and running it again goes on from there");
+        assert_eq!(tags_in(&places, &mut budget, chain).unwrap_err(), "cannot read the tags of example.com/mal/chain: fetching packages took more than the 0 seconds one run of `sg` gives it; what was fetched is kept, and running it again goes on from there");
+        assert_eq!(tags_in(&places, &mut Budget::new(LIMITS), chain).unwrap(), (0..5).map(version).collect::<Vec<_>>());
+
+        // Nothing of a fetch that was stopped is left in the cache, and a folder of a fetch
+        // that an `sg` now gone left there is taken away once it is old.
+        let cache = places.cache().unwrap();
+        let left = || std::fs::read_dir(&cache).unwrap().flatten().map(|entry| entry.file_name().to_string_lossy().into_owned()).filter(|name| name.starts_with("tmp-")).count();
+        assert_eq!(left(), 0);
+        std::fs::create_dir_all(cache.join("tmp-1-2-3").join("git")).unwrap();
+        sweep(&cache, STALE);
+        assert_eq!(left(), 1);
+        sweep(&cache, Duration::ZERO);
+        assert_eq!(left(), 0);
+        for name in ["limits", "kept"] {
+            let _ = make_writable_and_remove(&std::env::temp_dir().join(format!("sg-fetch-{name}-{}", std::process::id())));
+        }
+    }
+
+    /// The cache is a folder of the user's alone to write (choice 2648): `sg` makes it so,
+    /// and takes nothing from one others can write in.
+    #[cfg(unix)]
+    #[test]
+    fn the_cache_is_the_users_own() {
+        use std::os::unix::fs::PermissionsExt;
+        let (dir, places) = places("own");
+        let cache = places.made_cache().unwrap();
+        assert_eq!(std::fs::metadata(&cache).unwrap().permissions().mode() & 0o777, 0o700);
+        for (mode, taken) in [(0o755, true), (0o775, false), (0o757, false), (0o1777, false), (0o700, true)] {
+            std::fs::set_permissions(&cache, std::fs::Permissions::from_mode(mode)).unwrap();
+            for found in [places.cache(), places.made_cache()] {
+                match found {
+                    Ok(_) => assert!(taken, "{mode:o}"),
+                    Err(why) => assert!(!taken && why.contains("can be written by other users") && why.contains(&format!("its mode is {mode:o}")) && why.contains("SG_CACHE names another folder"), "{mode:o}: {why}"),
+                }
+            }
+        }
+        let _ = make_writable_and_remove(&dir);
     }
 
     #[test]

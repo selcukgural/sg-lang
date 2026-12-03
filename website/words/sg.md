@@ -310,7 +310,7 @@ the program in test
 
 ```text
 $ sg nothere.sg; echo "exit code $?"
-error: cannot read nothere.sg: No such file or directory (os error 2)
+error: cannot read nothere.sg: there is no such file
 exit code 2
 $ mkdir -p empty && sg empty; echo "exit code $?"
 error: there is no `.sg` file in empty

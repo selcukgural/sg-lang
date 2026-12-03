@@ -15,9 +15,12 @@
 - **Of packages (1552, 1555-1583)**: a package in a folder of a repository (Go's `sub/v1.0.0` tags), an
   address that leads to another through `?go-get=1`, versions before a release, branches and commits, a
   mirror on the network and a page of packages (1575, 1577, 1552); `vcpkg` and `pkg-config` for the
-  libraries of C (1560). Git cannot limit what it downloads, so a repository that is too large is found
-  only once it is down (1574). A folder `tmp-` that an `sg` stopped while fetching leaves in the cache is
-  not cleaned, and nothing takes old packages out of the cache yet.
+  libraries of C (1560). Git cannot limit what it downloads, so a package that is too large is found
+  only once its tag is down (1574); what git brings is watched as it comes, and stopped at the 1 GB of a run
+  (2648). Nothing takes old packages out of the cache yet. The cache is asked whose it is on Linux and macOS
+  only: on Windows what others may do in a folder is not read (2648). An `sg` ended with a signal that cannot
+  be caught (`SIGKILL`) leaves its git on Linux and macOS, which ends when it next writes to `sg` or its
+  transfer stalls; on Windows it is ended with `sg` however `sg` ends.
 
 - **Of the output (1543-1547)**: on Windows, the message of an output that cannot be written is C's text of
   the error compiled and Windows' interpreted (1547). The padding inside a struct of

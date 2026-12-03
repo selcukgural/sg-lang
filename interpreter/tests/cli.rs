@@ -3446,6 +3446,175 @@ fn refuses_a_package_not_every_system_can_hold() {
     }
 }
 
+/// A tag whose folders have nothing in them is stopped as one of too many files is (choice
+/// 2648): git lists the folders it walks, so a tree of a thousand folders in each of a
+/// thousand, five deep, which names no file, is refused at once, by `sg add` and by a program
+/// whose lock names it, and nothing is left in the cache. A few such folders are no harm, and
+/// are not of the package.
+#[test]
+fn folders_with_nothing_in_them_are_counted() {
+    let dir = work("folders_with_nothing_in_them_are_counted");
+    let (mirror, cache, program_dir) = (dir.join("mirror"), dir.join("cache"), dir.join("program"));
+    std::fs::create_dir_all(&program_dir).unwrap();
+    let tagged = |address: &str, folders: &str| {
+        let repository = mirror.join(address);
+        std::fs::create_dir_all(&repository).unwrap();
+        git(&repository, &["init", "-q", "--bare"], None, b"");
+        let project = git(&repository, &["hash-object", "-w", "--stdin", "--no-filters"], None, format!("package {address}\n").as_bytes());
+        let code = git(&repository, &["hash-object", "-w", "--stdin", "--no-filters"], None, b"public int one() {\n    return 1\n}\n");
+        let top = git(&repository, &["mktree"], None, format!("100644 blob {project}\tsg.project\n100644 blob {code}\thollow.sg\n{folders}").as_bytes());
+        let commit = git(&repository, &["commit-tree", &top, "-m", "1.0.0"], None, b"");
+        git(&repository, &["update-ref", "refs/tags/v1.0.0", &commit], None, b"");
+    };
+    let seed = mirror.join("seed");
+    std::fs::create_dir_all(&seed).unwrap();
+    git(&seed, &["init", "-q", "--bare"], None, b"");
+    let empty = git(&seed, &["mktree"], None, b"");
+    tagged("example.com/eve/few", &format!("040000 tree {empty}\tnone\n040000 tree {empty}\tnothing\n"));
+    let (code, out, err) = ran(&sg_with(&program_dir, &mirror, &cache, &["add", "example.com/eve/few"]));
+    assert_eq!((code, out.as_str(), err.as_str()), (0, "example.com/eve/few 1.0.0 (added)\n", ""));
+    let kept = cached(&cache);
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    let mut names: Vec<String> = std::fs::read_dir(&kept[0]).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    names.sort();
+    assert_eq!(names, ["hollow.sg", "sg.project"]);
+
+    // A thousand folders in each of a thousand, five deep: a few kilobytes of trees.
+    let hollow = mirror.join("example.com/eve/hollow");
+    std::fs::create_dir_all(&hollow).unwrap();
+    git(&hollow, &["init", "-q", "--bare"], None, b"");
+    let mut tree = git(&hollow, &["mktree"], None, b"");
+    for _ in 0..5 {
+        let lines: String = (0..1000).map(|at| format!("040000 tree {tree}\td{at:04}\n")).collect();
+        tree = git(&hollow, &["mktree"], None, lines.as_bytes());
+    }
+    let project = git(&hollow, &["hash-object", "-w", "--stdin", "--no-filters"], None, b"package example.com/eve/hollow\n");
+    let top = git(&hollow, &["mktree"], None, format!("100644 blob {project}\tsg.project\n040000 tree {tree}\thollow\n").as_bytes());
+    let commit = git(&hollow, &["commit-tree", &top, "-m", "1.0.0"], None, b"");
+    git(&hollow, &["update-ref", "refs/tags/v1.0.0", &commit], None, b"");
+    let start = std::time::Instant::now();
+    let said = "cannot list the files of example.com/eve/hollow 1.0.0: git lists more than the 20,000 files and folders `sg` reads of a tag, the packages kept in its folders too";
+    let (code, out, err) = ran(&sg_with(&program_dir, &mirror, &cache, &["add", "example.com/eve/hollow"]));
+    assert!(code == 1 && out.is_empty() && err.contains(said), "{err}");
+    // A program whose lock names it fetches it before it can compare what came.
+    let victim = dir.join("victim");
+    std::fs::create_dir_all(&victim).unwrap();
+    write(&victim, "sg.project", "require hollow example.com/eve/hollow 1.0.0\n");
+    write(&victim, "sg.lock", &format!("example.com/eve/hollow 1.0.0 sha256-{}\n", "0".repeat(64)));
+    write(&victim, "main.sg", "void main() {\n    print(1)\n}\n");
+    let (code, out, err) = ran(&sg_with(&victim, &mirror, &cache, &["main.sg"]));
+    assert!(code == 2 && out.is_empty() && err.contains(said), "{err}");
+    assert!(start.elapsed() < std::time::Duration::from_secs(30), "{:?}", start.elapsed());
+    assert_eq!(cached(&cache), kept);
+}
+
+/// The cache is the user's alone to write (choice 2648): packages are read from it as they
+/// are, so one that others can write in is not read, whatever is in it; and what `sg fmt`
+/// marks there is a file made new, never one written through a link.
+#[cfg(unix)]
+#[test]
+fn a_cache_others_can_write_is_not_read() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = work("a_cache_others_can_write_is_not_read");
+    let (mirror, cache, program_dir) = (dir.join("mirror"), dir.join("cache"), dir.join("program"));
+    std::fs::create_dir_all(&program_dir).unwrap();
+    publish_sg(&mirror, "example.com/ada/xml", "1.0.0", "", "xml", "public string name() {\n    return \"xml\"\n}\n");
+    assert_eq!(ran(&sg_with(&program_dir, &mirror, &cache, &["add", "example.com/ada/xml"])).0, 0);
+    write(&program_dir, "main.sg", "use xml\n\nvoid main() {\n    print(xml.name())\n}\n");
+    assert_eq!(ran(&sg_with(&program_dir, &mirror, &cache, &["main.sg"])), (0, "xml\n".to_string(), String::new()));
+    // `sg` made the cache for the user alone.
+    assert_eq!(std::fs::metadata(&cache).unwrap().permissions().mode() & 0o777, 0o700);
+    for mode in [0o777, 0o1777, 0o770] {
+        std::fs::set_permissions(&cache, std::fs::Permissions::from_mode(mode)).unwrap();
+        for words in [&["main.sg"][..], &["add", "example.com/ada/xml"], &["lock"]] {
+            let (code, out, err) = ran(&sg_with(&program_dir, &mirror, &cache, words));
+            // A program that cannot be read ends with 2, a command of packages with 1.
+            assert!(code == if words.len() == 1 && words[0] == "main.sg" { 2 } else { 1 }, "{mode:o} {words:?}: {code}");
+            assert!(out.is_empty() && err.contains("can be written by other users") && err.contains("SG_CACHE names another folder"), "{mode:o} {words:?}: {out}{err}");
+        }
+    }
+    // Another folder is taken, and this one again once it is the user's alone.
+    assert_eq!(ran(&sg_with(&program_dir, &mirror, &dir.join("other"), &["main.sg"])), (0, "xml\n".to_string(), String::new()));
+    std::fs::set_permissions(&cache, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(ran(&sg_with(&program_dir, &mirror, &cache, &["main.sg"])), (0, "xml\n".to_string(), String::new()));
+
+    // The mark of `sg fmt`: a link with its name is not written through, and the note is
+    // given again.
+    let (told, precious) = (dir.join("told"), dir.join("precious"));
+    std::fs::create_dir_all(&told).unwrap();
+    std::os::unix::fs::symlink(&precious, told.join("fmt-told-unused-uses")).unwrap();
+    let laid = dir.join("laid");
+    std::fs::create_dir_all(&laid).unwrap();
+    write(&laid, "sg.format", "removeUnusedUses yes\n");
+    write(&laid, "main.sg", "void main() {\n    print(1)\n}\n");
+    for _ in 0..2 {
+        let (code, _, err) = ran(&sg_cached(&laid, &told, &["fmt"]));
+        assert!(code == 0 && err.starts_with("note: removeUnusedUses checks the program"), "{err}");
+        assert!(!precious.exists());
+    }
+}
+
+/// A git that `sg` waits for does not go on when `sg` is ended (choice 2648): the signal that
+/// ends `sg` ends it first, and `sg` then ends by that signal, as it does with no git.
+#[cfg(unix)]
+#[test]
+fn git_ends_with_the_sg_that_started_it() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::process::ExitStatusExt;
+    let dir = work("git_ends_with_the_sg_that_started_it");
+    let (mirror, cache, fake) = (dir.join("mirror"), dir.join("cache"), dir.join("fake"));
+    std::fs::create_dir_all(mirror.join("example.com/ada/slow")).unwrap();
+    std::fs::create_dir_all(&fake).unwrap();
+    // A git that never ends, and says which program it is.
+    std::fs::write(fake.join("git"), "#!/bin/sh\necho $$ > \"$SG_TEST_GIT\"\nexec sleep 600\n").unwrap();
+    std::fs::set_permissions(fake.join("git"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let lives = |pid: &str| Command::new("kill").args(["-0", pid]).stderr(Stdio::null()).status().unwrap().success();
+    let waited = |what: &str, start: std::time::Instant| {
+        assert!(start.elapsed() < std::time::Duration::from_secs(60), "{what}");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    for (signal, number) in [("TERM", 15), ("HUP", 1), ("INT", 2)] {
+        let named = dir.join(format!("git-{signal}"));
+        let path = format!("{}:{}", fake.display(), std::env::var("PATH").unwrap());
+        let mut child = Command::new(env!("CARGO_BIN_EXE_sg"))
+            .args(["add", "example.com/ada/slow"])
+            .current_dir(&dir)
+            .env("PATH", path)
+            .env("SG_TEST_GIT", &named)
+            .env("SG_MIRROR", &mirror)
+            .env("SG_CACHE", &cache)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let start = std::time::Instant::now();
+        while !std::fs::read_to_string(&named).is_ok_and(|pid| pid.ends_with('\n')) {
+            waited("git was not started", start);
+        }
+        let pid = std::fs::read_to_string(&named).unwrap().trim().to_string();
+        assert!(lives(&pid));
+        assert!(Command::new("kill").args([&format!("-{signal}"), &child.id().to_string()]).status().unwrap().success());
+        let start = std::time::Instant::now();
+        let ended = loop {
+            match child.try_wait().unwrap() {
+                Some(ended) => break ended,
+                None => waited("sg did not end", start),
+            }
+        };
+        assert_eq!(ended.signal(), Some(number), "{signal}");
+        // `sg` ended it before it ended itself: it is gone, or is being taken away.
+        let start = std::time::Instant::now();
+        while lives(&pid) {
+            if start.elapsed() > std::time::Duration::from_secs(10) {
+                let _ = Command::new("kill").args(["-9", &pid]).status();
+                panic!("git went on after {signal} ended sg");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+}
+
 /// `unsafe` in a package is allowed only by the program (choices 1562, 1578, 1583): on the
 /// package's own `require` line, also for one the program uses through another; a new version
 /// that starts to use it stops `sg update`.
@@ -3702,7 +3871,7 @@ fn stops_reading_a_tree_that_names_too_many_files() {
     git(&repository, &["update-ref", "refs/tags/v1.0.0", &commit], None, b"");
     let started = std::time::Instant::now();
     let (code, _, err) = ran(&sg_with(&program_dir, &mirror, &cache, &["add", "example.com/eve/bomb"]));
-    assert!(code == 1 && err.contains("git lists more than the 20,000 files `sg` reads of a tag"), "{err}");
+    assert!(code == 1 && err.contains("git lists more than the 20,000 files and folders `sg` reads of a tag"), "{err}");
     assert!(started.elapsed() < std::time::Duration::from_secs(60), "{:?}", started.elapsed());
     assert_eq!(cached(&cache), Vec::<PathBuf>::new());
 }

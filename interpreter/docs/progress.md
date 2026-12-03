@@ -871,6 +871,12 @@ and macOS (2647): it named them by their paths, so a folder that became a link w
 the link, names outside the watched folder were told, and on Linux the folders outside were watched. A scan keeps
 at most 32 folders open; Linux watches the folder that is open, through `/proc/self/fd`, and a tree deeper than a
 path is watched to the bottom; a folder that cannot be opened or watched is a `Lost` of it.
+Fetching packages is bounded (2648): git lists the folders of a tag with its files, so a tag of folders with
+nothing in them is stopped at 20,000 as one of files is, where git walked it for ever; every git has a limit of
+time, 30 minutes for a run of `sg`, and ends with the `sg` that started it; a run takes at most 1 GB from git and
+keeps at most 1 GB of packages, a resolution reads at most 1,000 versions, and what was fetched before a limit is
+kept for the next run. On Linux and macOS the cache is made for the user alone and is not read when others can
+write in it. `con .sg` in a package and `nul` or `ada.` in an address are refused.
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site

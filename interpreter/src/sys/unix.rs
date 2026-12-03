@@ -265,6 +265,106 @@ pub(crate) fn terminal_front(group: i64) -> std::io::Result<()> {
     }
 }
 
+/// The program tied to this one, 0 when there is none: the signal that ends `sg` ends it first.
+static TIED: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+
+/// The signals that end `sg` and can be caught: `SIGHUP`, `SIGINT` and `SIGTERM`.
+const ENDING: [std::ffi::c_int; 3] = [1, 2, 15];
+const SIG_DFL: usize = 0;
+const SIG_IGN: usize = 1;
+
+extern "C" {
+    #[link_name = "signal"]
+    fn signal_does(number: std::ffi::c_int, handler: usize) -> usize;
+    fn geteuid() -> u32;
+}
+
+/// Ends the tied program, then this one by the same signal, as it ends with no handler.
+extern "C" fn end_tied_and_self(number: std::ffi::c_int) {
+    let pid = TIED.load(std::sync::atomic::Ordering::SeqCst);
+    // SAFETY: `kill`, `signal` and `raise` may be called in a handler. The number is that of a
+    // program this one started and has not waited for, so it names no other.
+    unsafe {
+        if pid > 0 {
+            kill(pid, 9);
+        }
+        signal_does(number, SIG_DFL);
+        raise_signal(number);
+    }
+}
+
+/// A program `sg` started and waits for (git, as it fetches a package; choice 2648), which does
+/// not go on when `sg` is ended by a signal: while it is tied, the signals that end `sg` end it
+/// first. It stays in the group of `sg`, so what it starts can still ask at the terminal, and
+/// Ctrl-C there reaches them all as it did; what it started ends once it is gone, their pipes
+/// to it closed. One program is tied at a time.
+pub(crate) struct Tied {
+    before: [usize; 3],
+}
+
+impl Tied {
+    pub(crate) fn of(child: &std::process::Child) -> Tied {
+        TIED.store(child.id() as std::ffi::c_int, std::sync::atomic::Ordering::SeqCst);
+        let mut before = [SIG_IGN; 3];
+        for (at, number) in ENDING.into_iter().enumerate() {
+            // SAFETY: the handler makes only calls a handler may make.
+            before[at] = unsafe { signal_does(number, end_tied_and_self as extern "C" fn(std::ffi::c_int) as usize) };
+            // A signal the user has `sg` ignore (`nohup`) stays ignored.
+            if before[at] == SIG_IGN {
+                // SAFETY: what the signal did before.
+                unsafe { signal_does(number, SIG_IGN) };
+            }
+        }
+        Tied { before }
+    }
+
+    /// Ends the program, which has not been waited for.
+    pub(crate) fn end(&self, child: &mut std::process::Child) {
+        let _ = child.kill();
+    }
+
+    /// The program was waited for: its number is no longer its own.
+    pub(crate) fn over(&self) {
+        TIED.store(0, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+impl Drop for Tied {
+    fn drop(&mut self) {
+        self.over();
+        for (at, number) in ENDING.into_iter().enumerate() {
+            // `SIG_ERR` is what a refused handler gives: nothing was changed then.
+            if self.before[at] != SIG_IGN && self.before[at] != usize::MAX {
+                // SAFETY: what the signal did before.
+                unsafe { signal_does(number, self.before[at]) };
+            }
+        }
+    }
+}
+
+/// Why packages are not taken from the folder `folder` (choice 2648): it belongs to another
+/// user, or others can write in it, so what it holds may be theirs. None for a folder of this
+/// user's alone to write, of the system's (root's), or one that is not there.
+pub(crate) fn not_own(folder: &std::path::Path) -> Option<String> {
+    use std::os::unix::fs::MetadataExt;
+    let found = std::fs::metadata(folder).ok()?;
+    // SAFETY: gives the number of the user, and changes nothing.
+    let me = unsafe { geteuid() };
+    if found.uid() != me && found.uid() != 0 {
+        return Some("belongs to another user".to_string());
+    }
+    match found.mode() & 0o022 {
+        0 => None,
+        _ => Some(format!("can be written by other users (its mode is {:o})", found.mode() & 0o7777)),
+    }
+}
+
+/// A folder made with every folder above it that is not there, for this user alone.
+pub(crate) fn make_own(folder: &std::path::Path) -> std::io::Result<()> {
+    use std::os::unix::fs::DirBuilderExt;
+    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(folder)
+}
+
 // The calls of a terminal: a pseudo terminal made for a program (2043), its size (2048, 2051)
 // and the raw mode of this program's own (2049).
 extern "C" {

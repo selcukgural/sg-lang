@@ -262,7 +262,7 @@ The error is the one `sg late.sg` gives, and no C is printed, not even a part of
 
 ```text
 $ sg emit-c nothere.sg; echo $?
-error: cannot read nothere.sg: No such file or directory (os error 2)
+error: cannot read nothere.sg: there is no such file
 2
 $ sg emit-c twice.sg -L nowhere; echo $?
 error: -L nowhere: no such folder
