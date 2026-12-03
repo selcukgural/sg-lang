@@ -919,7 +919,7 @@ Two promises say what is built (2663, 2664): a `DirectoryRoot` keeps paths and s
 folder, and a hard link of a file outside is that file, so the root keeps out a name from outside, not someone
 who can write into the folder; a C file of the program is trusted as any C that is built is, since an
 `#include` or an `.incbin` takes any file the builder may read, and a package brings none.
-A pull request into `main` runs the tests of Linux and Windows and is merged only when they pass (2665-2671):
+A pull request into `main` runs the tests of Linux and Windows, a merge not waiting for them (2665-2671):
 every run on `main` goes to its end, vcpkg is fetched at its pinned commit, CodeQL reads the repository, and the
 images of the tests, the fuzzing and the server lane are named by digest and run as a user of their own.
 
