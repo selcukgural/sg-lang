@@ -53,6 +53,17 @@ words and marks of the language.
 An input that fails is made smaller with `cargo fuzz tmin` and becomes a test in
 `interpreter/tests/cases` before it is fixed (choice 1321).
 
+Every target, those of `compiled.sh` below too, runs in turn at night, started by hand (choice 2682):
+
+    fuzz/night.sh 28800              # the seconds for all of them, shared out evenly
+    fuzz/night.sh 3600 fmt json      # only the targets named
+
+Each run is stopped, with a line that says so, half an hour past its share, and the end says how many
+inputs that fail each target holds and how many are new. It is not a scheduled workflow of GitHub:
+the repository is public, and so would be the inputs that crash, before they are fixed. libFuzzer's
+`slow-unit-` files are not counted: a machine that stalls a while writes them for inputs that are not
+slow.
+
 ## Fuzzing the packages compiled
 
 `compiled/` holds, for each official package fuzzed so (choice 2679), a program `harness.sg` that
