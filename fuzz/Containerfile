@@ -3,14 +3,24 @@
 # runs without the network. Built with the network, from the folder of the repository:
 #   podman build -t sg-fuzz -f fuzz/Containerfile fuzz
 # and built again when `Cargo.lock` changes. `README.md` beside this file says how it is run.
-FROM docker.io/library/rust:1.99.1
+# The fuzzing runs as the user `sg`, not as root (choice 2671); the toolchain and cargo-fuzz are put
+# in as root, and the crates are fetched into the cargo of `sg`. The image is named by its digest as
+# well as its tag; Dependabot moves both.
+FROM docker.io/library/rust:1.99.1@sha256:8a4e90c7946b74626488b1446f712c0fe0ed1a596cbd3d871684bc9c5433ae07
 ENV RUSTUP_TOOLCHAIN=nightly-2026-11-01
 RUN rustup toolchain install nightly-2026-11-01 --profile minimal \
  && cargo install cargo-fuzz --version 0.13.2 --locked
+RUN useradd --create-home --uid 1000 sg \
+ && mkdir /data \
+ && chown sg:sg /data
+USER sg
+WORKDIR /home/sg
+ENV CARGO_HOME=/home/sg/.cargo
 # `sg` has no dependencies, so a crate of the same name stands for it while the others are fetched.
-COPY Cargo.toml Cargo.lock /fetch/fuzz/
-RUN mkdir -p /fetch/fuzz/fuzz_targets /fetch/fuzz/src /fetch/interpreter/src \
- && printf '[package]\nname = "sg"\nversion = "0.1.0"\nedition = "2021"\n' > /fetch/interpreter/Cargo.toml \
- && touch /fetch/interpreter/src/lib.rs /fetch/fuzz/src/lib.rs /fetch/fuzz/fuzz_targets/parse.rs /fetch/fuzz/fuzz_targets/check.rs \
- && cd /fetch/fuzz && cargo fetch --locked \
- && rm -rf /fetch
+COPY --chown=sg:sg Cargo.toml Cargo.lock /home/sg/fetch/fuzz/
+RUN cd /home/sg/fetch \
+ && mkdir -p fuzz/fuzz_targets fuzz/src interpreter/src \
+ && printf '[package]\nname = "sg"\nversion = "0.1.0"\nedition = "2021"\n' > interpreter/Cargo.toml \
+ && touch interpreter/src/lib.rs fuzz/src/lib.rs fuzz/fuzz_targets/parse.rs fuzz/fuzz_targets/check.rs \
+ && cd fuzz && cargo fetch --locked \
+ && rm -rf /home/sg/fetch

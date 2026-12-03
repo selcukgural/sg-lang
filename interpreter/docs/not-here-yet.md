@@ -20,7 +20,10 @@
   (2648). Nothing takes old packages out of the cache yet. The cache is asked whose it is on Linux and macOS
   only: on Windows what others may do in a folder is not read (2648). An `sg` ended with a signal that cannot
   be caught (`SIGKILL`) leaves its git on Linux and macOS, which ends when it next writes to `sg` or its
-  transfer stalls; on Windows it is ended with `sg` however `sg` ends.
+  transfer stalls; on Windows it is ended with `sg` however `sg` ends. The repository and the commit each
+  official name (`sg-lang.org/NAME`) stands for, carried by `sg` itself or in a signed index: until then no
+  official package has its line in the site's `_redirects`, so that what the site leads to does not alone
+  decide what an official name fetches (2669).
 
 - **Of the output (1543-1547)**: on Windows, the message of an output that cannot be written is C's text of
   the error compiled and Windows' interpreted (1547). The padding inside a struct of

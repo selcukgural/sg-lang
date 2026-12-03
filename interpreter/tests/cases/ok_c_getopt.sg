@@ -33,10 +33,14 @@ void main() {
         var list = List<string> { "tool", "-v", "-o", "out.txt", "-x", "in.txt" }
         var argv = words(read list)
         var options = CString.from("vo:") ?? return
-        // From the first word on, whatever an earlier scan left.
+        // From the first word on, whatever an earlier scan left: the C libraries of Linux (glibc,
+        // musl) begin anew at `optind = 0`, and keep from an earlier scan of the same process, at
+        // 1, which words they moved and where they were; macOS begins anew at 1, and at 0 would
+        // take the name of the program for the first word. The tests run a program twice in one
+        // process, its numbers kept as bytes and in cells.
         unsafe {
             opterr = 0
-            optind = 1
+            optind = OperatingSystem.isLinux() ? 0 : 1
         }
         while true {
             int found = unsafe getopt((int)list.length(), argv, read options)
