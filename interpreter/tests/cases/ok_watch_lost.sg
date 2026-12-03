@@ -75,7 +75,12 @@ async Result<void, IoError> main() {
     // What came is not more than every name, every mark and every `Lost`, and more than the
     // `Lost` alone. How many of the names came is the system's: on a quiet machine the 16384 kept,
     // on a busy one macOS drops most of them itself, and says so with a `Lost`.
-    print($"taken {counts[0] <= 20000 + 2 * counts[2] && counts[0] > counts[1]}, lost {counts[1] >= 1}")
+    var taken = counts[0] <= 20000 + 2 * counts[2] && counts[0] > counts[1]
+    print($"taken {taken}, lost {counts[1] >= 1}")
+    if !taken || counts[1] < 1 {
+        // What the system did, for whoever reads a run that failed.
+        print($"  came {counts[0]}, of them Lost {counts[1]}, marks made {counts[2]}")
+    }
     var listed = try await Directory.listAsync(read root)
     print($"listed again: {listed.length() - counts[2]}")
 
@@ -119,7 +124,11 @@ async Result<void, IoError> main() {
             Error(cause) => return Error(cause)
         }
     }
-    print($"200 writes: {ended && changes < 200 && (changes >= 1 || lostWrites)}")
+    var gathered = ended && changes < 200 && (changes >= 1 || lostWrites)
+    print($"200 writes: {gathered}")
+    if !gathered {
+        print($"  the end came {ended}, changes of the file {changes}, a Lost {lostWrites}")
+    }
     try await Directory.deleteAllAsync(read root)
     return Ok()
 }
