@@ -17,20 +17,27 @@ permissions:
 
 concurrency:
   group: windows-${{ github.ref }}
-  # On `main` every merge is run to its end (choice 2667), so that no commit of `main` is left
-  # untested; a newer run started by hand on another branch stops the older one.
+  # On `main` a run that has started goes to its end (choice 2667); of the runs waiting behind it
+  # GitHub keeps only the newest, which tests what the ones it stopped brought (`changes` below). A
+  # newer run started by hand on another branch stops the older one.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   # What the change touches: a change of only what describes the language (the site, the design
   # notes, the measurements, the brand) runs no test, as `.github/needs-tests.sh` says, the one list
-  # of both workflows. A push to `main` is compared with what `main` was before it, and tests when
-  # that cannot be fetched. A run started by hand tests.
+  # of both workflows. A push to `main` is compared with the commit of the last run of this workflow
+  # on `main` that passed, not with the push before it: a run still waiting is stopped by a newer
+  # push, so what the pushes between brought is tested here. It tests when there is no such run or
+  # its commit cannot be fetched. A run started by hand tests.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
       test: ${{ steps.what.outputs.test }}
+      base: ${{ steps.what.outputs.base }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,15 +46,22 @@ jobs:
       - id: what
         env:
           EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
-          if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && git fetch --quiet --depth 1 origin "$BEFORE" 2>/dev/null; then
-            test=$(git diff --name-only "$BEFORE" HEAD | .github/needs-tests.sh)
+          base=""
+          if [ "$EVENT" = push ]; then
+            base=$(gh run list --repo "$REPO" --workflow windows.yml --branch main --status success --limit 1 --json headSha --jq '.[0].headSha // empty' || true)
+          fi
+          if [ -n "$base" ] && git fetch --quiet --depth 1 origin "$base" 2>/dev/null; then
+            test=$(git diff --name-only "$base" HEAD | .github/needs-tests.sh)
           else
+            base=""
             test=true
           fi
-          echo "the tests run: $test"
+          echo "compared with: ${base:-nothing}; the tests run: $test"
           echo "test=$test" >> "$GITHUB_OUTPUT"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
   test:
     needs: changes
     if: needs.changes.outputs.test == 'true'
