@@ -246,7 +246,19 @@ for (const other of ['sg update', 'sg remove', 'sg lock']) {
 // ---------------------------------------------------------------------------------------------------------
 // Colouring a program of SG, with each name a link
 
-const TOKEN = /(\/\/[^\n]*)|(\$?"""[\s\S]*?""")|(\$?"(?:\\.|\{[^{}"]*\}|[^"\\\n])*")|('(?:\\[^'\n]+|[^'\\\n])')|(\b(?:0x[\dA-Fa-f_]+|0b[01_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?)\b)|([A-Za-z_]\w*)|(\s+|[\s\S])/g;
+// In a text a `{` begins a `{...}` when one follows, and is a character only when none does, so that no
+// text can be read two ways (which would take time doubling with each `{...}` of an unended text).
+const TOKEN = /(\/\/[^\n]*)|(\$?"""[\s\S]*?""")|(\$?"(?:\\.|\{[^{}"]*\}|\{(?![^{}"]*\})|[^"\\\n{])*")|('(?:\\[^'\n]+|[^'\\\n])')|(\b(?:0x[\dA-Fa-f_]+|0b[01_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?)\b)|([A-Za-z_]\w*)|(\s+|[\s\S])/g;
+
+// The host of an address, or '' when it is no address (a link of the site is outside when its host is
+// another, not when its text only starts with the site's).
+function hostOf(href) {
+  try {
+    return new URL(href).hostname;
+  } catch {
+    return '';
+  }
+}
 
 function colour(code, from) {
   let html = '';
@@ -322,7 +334,7 @@ marked.use({
       inLink += 1;
       const inner = this.parser.parseInline(tokens);
       inLink -= 1;
-      const outside = /^https?:/.test(href) && !href.startsWith('https://sg-lang.org');
+      const outside = /^https?:/.test(href) && hostOf(href) !== 'sg-lang.org';
       return `<a href="${escape(href)}"${title ? ` title="${escape(title)}"` : ''}${outside ? ' rel="noopener"' : ''}>${inner}</a>`;
     },
     codespan({ text }) {
