@@ -5063,6 +5063,92 @@ fn many_statics_arms_and_mistakes_cost_each_the_same() {
     assert!(started.elapsed() < limit, "200,000 mistakes: {:?}", started.elapsed());
 }
 
+/// What a program writes shortly costs what is written, not what it stands for (C7-F2, C7-F4):
+/// a struct of two structs of two structs, 56 deep, and an enum of two of itself, 48 deep, are
+/// compared, written, hashed, lent, kept in lists, maps, statics and channels, laid out
+/// packed and in a union and pointed at raw, each asked about once and not once for every way
+/// to reach it, where the answer took two to the power of the depth; a static and a const of
+/// sixteen million zeros are found without a value made for each and written into C as no
+/// data, so the program built is as small as without them; and a static of one value that
+/// takes more than 64 MB is not written into the program, but found where it is first used.
+#[test]
+fn what_stands_for_much_costs_what_is_written() {
+    let dir = work("what_stands_for_much_costs_what_is_written");
+    let limit = std::time::Duration::from_secs(10);
+    let can = " : Copyable, Equatable, Formattable, Hashable";
+    let (structs, enums) = (56, 48);
+    let mut deep = format!("struct P0{can} {{\n    byte x\n}}\nenum E0{can} {{\n    None\n    One(byte x)\n}}\n");
+    for at in 1..=structs {
+        deep.push_str(&format!("struct P{at}{can} {{\n    P{below} a\n    P{below} b\n}}\n", below = at - 1));
+    }
+    for at in 1..=enums {
+        deep.push_str(&format!("enum E{at}{can} {{\n    None\n    Two(E{below} a, E{below} b)\n}}\n", below = at - 1));
+    }
+    let (first, last) = (".a".repeat(structs), ".b".repeat(structs));
+    deep.push_str(&format!(
+        "struct Holder {{\n    List<P56> items\n    P56* one\n    P50? maybe\n    HashMap<P50, int> by\n    List<E48> more\n    HashSet<E48> set\n}}\n\
+         packed struct Tight {{\n    P50 inside\n    byte after\n}}\n\
+         union Either {{\n    P50 whole\n    long number\n}}\n\
+         static List<P56> all = List<P56>()\nstatic P50? none = null\nstatic List<E48> every = List<E48>()\nstatic locked List<P56> guarded = List<P56>()\n\
+         bool alike(read P56 a, read P56 b) {{\n    return a == b\n}}\n\
+         bool alikeE(read E48 a, read E48 b) {{\n    return a == b\n}}\n\
+         void show(read P56 a, read E48 e) {{\n    print(a)\n    print(e)\n}}\n\
+         byte first(read P56 a) {{\n    return a{first}.x\n}}\n\
+         void change(ref P56 a) {{\n    a{last}.x = 3\n}}\n\
+         async int sent(Channel<P56*> jobs, Channel<E48*> others) {{\n    return 1\n}}\n\
+         int raws(raw P56 p, raw Tight t, raw Either e) {{\n    return 2\n}}\n\
+         void main() {{\n    List<P56> mine = List<P56>()\n    List<E48> other = List<E48>()\n\
+         \x20   for item in read mine {{\n        for e in read other {{\n            show(read item, read e)\n            print(alikeE(read e, read e))\n        }}\n\
+         \x20       print(alike(read item, read item))\n        print(first(read item))\n    }}\n\
+         \x20   var keyed = HashMap<P50, int>()\n    print(keyed.length())\n    var set = HashSet<E48>()\n    print(set.length())\n\
+         \x20   for i in 0..mine.length() {{\n        change(ref mine[i])\n    }}\n    print(mine.length())\n}}\n"
+    ));
+    write(&dir, "deep.sg", &deep);
+    let started = std::time::Instant::now();
+    let (code, out, err) = ran(&sg(&dir, &["deep.sg"]));
+    assert_eq!((code, out.as_str(), err.as_str()), (0, "0\n0\n0\n", ""));
+    assert!(started.elapsed() < limit, "structs {structs} deep, checked and run: {:?}", started.elapsed());
+    let started = std::time::Instant::now();
+    let (code, out, err) = ran(&sg(&dir, &["emit-c", "deep.sg"]));
+    assert!(code == 0 && err.is_empty() && out.contains("S_P56"), "{code} {err}");
+    assert!(started.elapsed() < limit, "structs {structs} deep, written as C: {:?}", started.elapsed());
+
+    // Sixteen million zeros in a static and in a const, and some behind a lock: none of them
+    // in the C.
+    let zeros = "const int N = 1 << 24\nconst int M = 1 << 16\nconst int[N] Zeros = int[N]()\nstatic int[N] big = int[N]()\nstatic locked long[M] kept = long[M]()\n\
+                 void main() {\n    print(big[N - 1] + Zeros[N / 2])\n    lock kept as k {\n        k[M - 1] = 7\n        print(k[M - 1] + k[0])\n    }\n}\n";
+    write(&dir, "zeros.sg", zeros);
+    let started = std::time::Instant::now();
+    let (code, out, err) = ran(&sg(&dir, &["emit-c", "zeros.sg"]));
+    assert!(code == 0 && err.is_empty(), "{code} {err}");
+    assert!(out.len() < 1 << 20, "sixteen million zeros are written as {} bytes of C", out.len());
+    assert!(started.elapsed() < limit, "sixteen million zeros, written as C: {:?}", started.elapsed());
+
+    // 65 MB of ones: found where the program first uses it, so the C has a function that finds
+    // it and not the ones.
+    let ones = "const int N = 65 << 20\nstatic byte[N] big = byte[N](1)\nvoid main() {\n    print(big[N - 1])\n}\n";
+    write(&dir, "ones.sg", ones);
+    let started = std::time::Instant::now();
+    let (code, out, err) = ran(&sg(&dir, &["emit-c", "ones.sg"]));
+    assert!(code == 0 && err.is_empty(), "{code} {err}");
+    assert!(out.len() < 1 << 20 && out.contains("sg_s_big_once"), "65 MB of ones are written as {} bytes of C", out.len());
+    assert!(started.elapsed() < limit, "65 MB of ones, written as C: {:?}", started.elapsed());
+
+    if !has_compiler() {
+        return;
+    }
+    let started = std::time::Instant::now();
+    assert_eq!(ran(&sg(&dir, &["build", "zeros.sg"])), (0, String::new(), String::new()));
+    assert!(started.elapsed() < limit * 3, "sixteen million zeros, built: {:?}", started.elapsed());
+    let built = program(&dir, "zeros");
+    // The zeros of the static and of the const are not in the file of the program, 64 MB each;
+    // those behind the lock are, beside a lock that is not zeros.
+    let size = std::fs::metadata(&built).expect("the program built").len();
+    assert!(size < 8 << 20, "the program of zeros takes {size} bytes");
+    let (code, out, err) = ran(&Command::new(&built).current_dir(&dir).stdin(Stdio::null()).finished());
+    assert_eq!((code, out.as_str(), err.as_str()), (0, "0\n7\n", ""));
+}
+
 /// What one call of the system is asked to read or to write has a limit, and a compiled program
 /// gives a buffer of 2 GiB and 16 bytes in parts (C4-F1: on macOS every such call was refused
 /// with "system error 22"): a file written whole, through a writer and as pieces, a read and a

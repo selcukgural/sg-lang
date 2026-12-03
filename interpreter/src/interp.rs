@@ -3484,8 +3484,19 @@ fn value_of(found: &ConstVal) -> Value {
         ConstVal::Str(text) => Value::Str(text.as_str().to_string().into()),
         ConstVal::Array(items) => Value::Array(Rc::new(items.iter().map(|item| cell(value_of(item))).collect())),
         ConstVal::Bytes(bytes) => byte_array(bytes),
+        // One cell for all the items, as for the bytes of `byte_array`.
+        ConstVal::Fill(item, count) => Value::Array(Rc::new(vec![cell(value_of(item)); *count])),
         ConstVal::Struct(name, fields) => Value::Struct(name.as_str().into(), Fields::plain(fields.iter().map(|field| cell(value_of(field))).collect())),
         ConstVal::Enum(name, index, fields) => Value::Enum(name.as_str().into(), *index, Rc::new(fields.iter().map(|field| cell(value_of(field))).collect())),
+    }
+}
+
+/// How many items an array of one value has, the items of its rows counted; `None` when they
+/// are more than can be counted.
+fn filled_items(found: &ConstVal) -> Option<usize> {
+    match found {
+        ConstVal::Fill(item, count) => count.checked_mul(filled_items(item)?),
+        _ => Some(1),
     }
 }
 
@@ -3582,9 +3593,16 @@ fn run_consts(prog: &Program, src: &str, given: &BTreeMap<String, (Ty, ConstVal)
                     continue;
                 }
             }
-            match interp.const_cell(&decl.name, decl.name_span) {
-                Ok(slot) => {
-                    found.insert(decl.name.clone(), const_of(&slot.borrow()));
+            // An array of one value is that value and how many (2655); anything else is found
+            // as the program would find it.
+            let made = match interp.fill_const(&decl.init) {
+                Ok(Some(filled)) => Ok(filled),
+                Ok(None) => interp.const_cell(&decl.name, decl.name_span).map(|slot| const_of(&slot.borrow())),
+                Err(stop) => Err(stop),
+            };
+            match made {
+                Ok(value) => {
+                    found.insert(decl.name.clone(), value);
                 }
                 Err(Unwind::Stop(stop)) if matches!(*stop, Stop::Diag(_)) => {
                     let Stop::Diag(mut diag) = *stop else { unreachable!() };
@@ -3683,6 +3701,34 @@ impl<'a, 'e> Interp<'a, 'e> {
     }
 
     /// The cell of a const, made the first time it is read.
+    /// The value of a const or a static given an array of one value, `int[N]()` or
+    /// `byte[16](255)`: the value and how many, without an item made for each (choice 2655).
+    /// `None` for anything else, and for an array of structs or of enums, whose items are found
+    /// as the program finds them.
+    fn fill_const(&mut self, init: &'a Expr) -> Res<Option<ConstVal>> {
+        let ExprKind::Array { args, items: None, .. } = &init.kind else { return Ok(None) };
+        let mut counts = Vec::new();
+        let mut item = &init.ty;
+        while let Ty::Array(inner, count) = item {
+            counts.push(*count);
+            item = inner;
+        }
+        if counts.is_empty() {
+            return Ok(None);
+        }
+        let one = match (args.first(), item) {
+            (None, Ty::Int(ty)) => ConstVal::Int(*ty, 0),
+            (None, Ty::Float(ty)) => ConstVal::Float(*ty, 0.0),
+            (None, Ty::Bool) => ConstVal::Bool(false),
+            (Some(value), Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char) => {
+                let found = self.expr(value, &mut Frame { scopes: vec![Scope::default()], windows: Vec::new(), temps: Vec::new() })?;
+                const_of(&owned(found))
+            }
+            _ => return Ok(None),
+        };
+        Ok(Some(counts.iter().rev().fold(one, |made, count| ConstVal::Fill(Box::new(made), *count))))
+    }
+
     fn const_cell(&mut self, name: &str, span: Span) -> Res<Cell> {
         if let Some(found) = self.consts.cells.borrow().get(name) {
             return Ok(found.clone());
@@ -3746,6 +3792,14 @@ impl<'a, 'e> Interp<'a, 'e> {
                 }
                 None => {
                     if let Some(value) = self.consts.static_values.get(name) {
+                        // An array of one value is as long as its type says, which may be more
+                        // than the memory holds: a panic, as for an array made as the program
+                        // runs, not an abort.
+                        if let ConstVal::Fill(_, length) = value {
+                            if filled_items(value).is_none_or(|items| Vec::<Cell>::new().try_reserve_exact(items).is_err()) {
+                                return Err(Diag::panic(span, format!("there is no memory for an array of {length} items")).into());
+                            }
+                        }
                         // A static may be written, so its items get cells of their own (`byte_array`).
                         let slot = cell(fresh(&value_of(value)));
                         self.consts.statics.borrow_mut().insert(name.to_string(), StaticState::Found(slot.clone()));
@@ -7323,8 +7377,16 @@ impl<'a, 'e> Interp<'a, 'e> {
                         if size.is_none_or(|size| repeated.try_reserve_exact(size as usize).is_err()) {
                             return Err(Diag::panic(expr.span, format!("there is no memory for a text of {} bytes repeated {times} times", text.len())).into());
                         }
-                        for _ in 0..*times {
+                        // Nothing is written of an empty text or of no times, however many times
+                        // are asked; and the bytes written so far are copied after themselves,
+                        // as compiled code does (`sg_repeat`), where each time was written alone.
+                        let size = size.map_or(0, |size| size as usize);
+                        if size > 0 {
                             repeated.push_str(text);
+                        }
+                        while repeated.len() < size {
+                            let part = repeated.len().min(size - repeated.len());
+                            repeated.extend_from_within(..part);
                         }
                         return Ok(Value::Str(repeated.into()));
                     }

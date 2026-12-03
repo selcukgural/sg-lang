@@ -896,6 +896,13 @@ characters of format the older list lacked are refused there now.
 A source file has no character that turns the direction of the text as itself (2653): the nine embeddings,
 overrides and isolates are a compile error in a comment, a text, a character and a raw text, where a file with
 one was taken with no word said; a text has one by its code, and the mistake carries the edit.
+What a program writes shortly costs what is written (2654, 2655): what is asked of a struct of two structs of
+two structs is answered once for each type, where it was found again for every field and 60 structs were never
+checked; a static known when the program is compiled lies in the program when its type takes at most 64 MB, as
+a const, and is found at its first use above; a const or a static given an array of one value is that value
+and how many, and an array of zeros is written into neither the C nor the file of the program (sixteen million
+zeros took 5 GB to check and are built in 0.09 s); and an empty text repeated is the empty text at once in the
+interpreter, as in compiled code.
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site

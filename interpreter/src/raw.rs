@@ -488,6 +488,21 @@ pub struct Plain {
     pub aligns: Vec<usize>,
     /// `align(N)`: at least this alignment; 0 when none is written.
     pub align: usize,
+    /// Its size and its alignment under each `Abi`, found once (`layout_for`).
+    pub kept: Kept,
+}
+
+/// The size and the alignment of a struct or a union under each `Abi`, kept once found: found
+/// again for every field each time it was asked, the layout of a struct of two structs of two
+/// structs took two to the power of the depth. A copy has none, since a copy is made to be
+/// changed.
+#[derive(Debug, Default)]
+pub struct Kept([std::sync::OnceLock<(usize, usize)>; 3]);
+
+impl Clone for Kept {
+    fn clone(&self) -> Self {
+        Kept::default()
+    }
 }
 
 /// The structs and unions of plain data of a program, by full name.
@@ -582,7 +597,12 @@ pub fn layout_for(ty: &Ty, plain: &PlainTypes, abi: Abi) -> (usize, usize) {
             (size * length, size * length)
         }
         Ty::Struct(name) => {
+            let kept = &plain[name].kept.0[abi as usize];
+            if let Some(found) = kept.get() {
+                return *found;
+            }
             let shape = shape_for(name, plain, abi);
+            let _ = kept.set((shape.size, shape.align));
             (shape.size, shape.align)
         }
         other => unreachable!("the checker lets a raw pointer point only at plain data, not at `{other}`"),

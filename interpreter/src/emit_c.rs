@@ -593,6 +593,7 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
         unwinds: unwinds(prog, tests),
         grouping: None,
         frame_drops: std::cell::RefCell::new(Vec::new()),
+        asked: std::cell::RefCell::new(HashMap::new()),
         cleaned: HashSet::new(),
         layouts: &prog.value_layouts,
         frame: 0,
@@ -809,6 +810,13 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
             bytes_defined.push((ty, bytes, const_cname(&name)));
         }
         let ctype = emitter.ctype(ty, Span::new(0, 0))?;
+        // An array of zeros is a variable C fills with zeros, which is not in the file of the
+        // program: written as a `const` with its zeros, it is, in a build that is not optimised
+        // (choice 2655). Nothing the language lets a program write changes it.
+        if zero_data(ty, value) {
+            let _ = writeln!(const_defs, "static {ctype} {};", const_cname(&name));
+            continue;
+        }
         let init = emitter.const_init(ty, value)?;
         let _ = writeln!(const_defs, "static const {ctype} {} = {init};", const_cname(&name));
     }
@@ -1745,6 +1753,40 @@ fn const_cname(full: &str) -> String {
 
 /// A const of a number, a `bool` or a `char` in C, as a constant expression. A fractional
 /// number is written with the fewest digits that give it back.
+/// Whether a const or a static of this type and value is an array of zeros, which is written as
+/// no data: `{ 0 }` where a value is asked for, and on its own a variable C fills with zeros,
+/// which takes no room in the file of the program (choice 2655). An array of no items has
+/// nothing to write a zero for.
+fn zero_data(ty: &Ty, value: &ConstVal) -> bool {
+    matches!(ty, Ty::Array(_, length) if *length > 0) && value.is_zero()
+}
+
+/// The bytes of an array as a text of C, which fills the array to its last byte: a file of
+/// `embed` may be 64 MB, and a C compiler takes a list of numbers that long in a hundred times
+/// the memory (#45). A printable byte stands as it is, any other as three octal digits, which
+/// no digit after them can lengthen; `?` is escaped, against trigraphs.
+fn bytes_init(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 3 + bytes.len() / 24 + 8);
+    out.push_str("{ \"");
+    for (at, byte) in bytes.iter().enumerate() {
+        if at > 0 && at % 96 == 0 {
+            out.push_str("\"\n\"");
+        }
+        match byte {
+            b'"' | b'\\' | b'?' => {
+                out.push('\\');
+                out.push(*byte as char);
+            }
+            b' '..=b'~' => out.push(*byte as char),
+            _ => {
+                let _ = write!(out, "\\{byte:03o}");
+            }
+        }
+    }
+    out.push_str("\" }");
+    out
+}
+
 fn const_scalar(value: &ConstVal) -> String {
     match value {
         ConstVal::Int(ty, value) => int_literal(*value, *ty),
@@ -2506,6 +2548,11 @@ struct Emitter<'a> {
     /// In an async function of a program that unwinds: each variable of its frame that holds what
     /// it drops, with its type, which the frame drops as a panic unwinds it (`a_unwind_...`).
     frame_drops: std::cell::RefCell<Vec<(String, Ty)>>,
+    /// What is asked of a struct or an enum and of all it holds by value (`droppable`,
+    /// `clones_itself`, `holds_atomic`), under the question and the name, found once for each
+    /// (`once`): found again for every field each time it was asked, the answer for a struct of
+    /// two structs of two structs took two to the power of the depth.
+    asked: std::cell::RefCell<HashMap<(&'static str, String), bool>>,
     /// The variables freed by C's `cleanup` attribute, whose drop is not written.
     cleaned: HashSet<String>,
     /// The size and the alignment of each struct and enum (`Program::value_layouts`).
@@ -3937,6 +3984,17 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// What `find` gives for the struct or the enum `name`, found once for each question and
+    /// kept (`asked`).
+    fn once(&self, question: &'static str, name: &str, find: impl FnOnce() -> bool) -> bool {
+        if let Some(found) = self.asked.borrow().get(&(question, name.to_string())) {
+            return *found;
+        }
+        let found = find();
+        self.asked.borrow_mut().insert((question, name.to_string()), found);
+        found
+    }
+
     /// Whether a value of this type owns something that is freed when it ends.
     fn droppable(&self, ty: &Ty) -> bool {
         match ty {
@@ -3945,16 +4003,16 @@ impl<'a> Emitter<'a> {
             Ty::Entry(key, value) => self.droppable(key) || self.droppable(value),
             Ty::Nullable(inner) | Ty::Array(inner, _) => self.droppable(inner),
             Ty::Result(ok, error) => self.droppable(ok) || self.droppable(error),
-            Ty::Struct(name) => {
-                let decl = self.structs[name.as_str()];
-                decl.disposable() || decl.fields.iter().any(|field| self.written(&field.ty).is_ok_and(|ty| self.droppable(&ty)))
-            }
             // An `IoError` owns the paths it names (2443).
             Ty::Enum(name) if name == crate::check::IO_ERROR => true,
-            Ty::Enum(name) => {
+            Ty::Struct(name) => self.once("drops", name, || {
+                let decl = self.structs[name.as_str()];
+                decl.disposable() || decl.fields.iter().any(|field| self.written(&field.ty).is_ok_and(|ty| self.droppable(&ty)))
+            }),
+            Ty::Enum(name) => self.once("drops", name, || {
                 let mut fields = self.enums[name.as_str()].variants.iter().flat_map(|variant| &variant.fields);
                 fields.any(|field| self.written(&field.ty).is_ok_and(|ty| self.droppable(&ty)))
-            }
+            }),
             _ => false,
         }
     }
@@ -4121,8 +4179,8 @@ impl<'a> Emitter<'a> {
         }
         match self.full(&ty.name, ty.span) {
             Some(full) => match (self.structs.get(full.as_str()), self.enums.get(full.as_str())) {
-                (Some(decl), _) => decl.fields.iter().any(|field| self.holds_atomic(&field.ty)),
-                (_, Some(decl)) => decl.variants.iter().flat_map(|variant| &variant.fields).any(|field| self.holds_atomic(&field.ty)),
+                (Some(decl), _) => self.once("atomic", &full, || decl.fields.iter().any(|field| self.holds_atomic(&field.ty))),
+                (_, Some(decl)) => self.once("atomic", &full, || decl.variants.iter().flat_map(|variant| &variant.fields).any(|field| self.holds_atomic(&field.ty))),
                 _ => false,
             },
             None => false,
@@ -4151,6 +4209,10 @@ impl<'a> Emitter<'a> {
             }
             (true, None) => {
                 let _ = writeln!(out, "static struct {{ sg_mutex m; sg_rc rc; {ctype} value; }} {cname} = {{ .m = {{ .m = SG_MTX_INIT }}, .rc = {{ 1, 1 }} }};");
+            }
+            // An array of zeros takes no room in the file, as a const of zeros (2655).
+            (false, Some(_)) if decl.value.as_ref().is_some_and(|value| zero_data(&ty, value)) => {
+                let _ = writeln!(out, "static {ctype} {cname};");
             }
             (false, Some(init)) if !self.holds_atomic(&decl.ty) => {
                 let _ = writeln!(out, "static const {ctype} {cname} = {init};");
@@ -4191,31 +4253,29 @@ impl<'a> Emitter<'a> {
     /// What a const of an array, a struct or an enum holds, as the braces of C give it.
     fn const_init(&mut self, ty: &Ty, value: &ConstVal) -> Res<String> {
         Ok(match (ty, value) {
-            // The bytes as a text of C, which fills the array to its last byte: a file of `embed`
-            // may be 64 MB, and a C compiler takes a list of numbers that long in a hundred
-            // times the memory (#45). A printable byte stands as it is, any other as three octal
-            // digits, which no digit after them can lengthen; `?` is escaped, against trigraphs.
-            (Ty::Array(..), ConstVal::Bytes(bytes)) => {
-                let mut out = String::with_capacity(bytes.len() * 3 + bytes.len() / 24 + 8);
-                out.push_str("{ \"");
-                for (at, byte) in bytes.iter().enumerate() {
-                    if at > 0 && at % 96 == 0 {
-                        out.push_str("\"\n\"");
-                    }
-                    match byte {
-                        b'"' | b'\\' | b'?' => {
-                            out.push('\\');
-                            out.push(*byte as char);
+            // An array of zeros is written as its first item alone: C fills what is not written
+            // with zeros (choice 2655).
+            _ if zero_data(ty, value) => self.zero_init(ty, value)?,
+            (Ty::Array(..), ConstVal::Bytes(bytes)) => bytes_init(bytes),
+            // An array of one value: of bytes, the text of C that `embed` has; of anything else,
+            // the value written once and repeated.
+            (Ty::Array(..), ConstVal::Fill(one, count)) => match **one {
+                ConstVal::Int(IntTy::Byte, byte) => bytes_init(&vec![byte as u8; *count]),
+                _ => {
+                    let Ty::Array(item, _) = ty else { unreachable!("matched above") };
+                    let one = self.const_init(item, one)?;
+                    let mut out = String::with_capacity((one.len() + 2) * *count + 8);
+                    out.push_str("{ { ");
+                    for at in 0..*count {
+                        if at > 0 {
+                            out.push_str(", ");
                         }
-                        b' '..=b'~' => out.push(*byte as char),
-                        _ => {
-                            let _ = write!(out, "\\{byte:03o}");
-                        }
+                        out.push_str(&one);
                     }
+                    out.push_str(" } }");
+                    out
                 }
-                out.push_str("\" }");
-                out
-            }
+            },
             (Ty::Array(item, _), ConstVal::Array(items)) => {
                 let items = items.iter().map(|each| self.const_init(item, each)).collect::<Res<Vec<String>>>()?;
                 format!("{{ {{ {} }} }}", items.join(", "))
@@ -4242,6 +4302,26 @@ impl<'a> Emitter<'a> {
             }
             (_, scalar) => const_scalar(scalar),
         })
+    }
+
+    /// An array of zeros (`zero_data`) as C is given it: its first item, in the braces of the
+    /// struct that holds the array and of the array, and so on down its rows. GCC takes the
+    /// short `{ 0 }` for a mistake where the braces of what lies inside are left out
+    /// (`-Wmissing-braces`), so each is written.
+    fn zero_init(&mut self, ty: &Ty, value: &ConstVal) -> Res<String> {
+        let Ty::Array(item, _) = ty else { unreachable!("an array of zeros") };
+        let first = match value {
+            ConstVal::Fill(one, _) => Some(&**one),
+            ConstVal::Array(items) => items.first(),
+            _ => None,
+        };
+        let inner = match (first, &**item) {
+            (Some(first), Ty::Array(..)) if zero_data(item, first) => self.zero_init(item, first)?,
+            (Some(first), _) => self.const_init(item, first)?,
+            // The bytes of a file.
+            (None, _) => "0".to_string(),
+        };
+        Ok(format!("{{ {{ {inner} }} }}"))
     }
 
     /// The tag of a variant: where it is written among the variants, or for an enum with
@@ -4652,10 +4732,10 @@ impl<'a> Emitter<'a> {
     fn clones_itself(&self, ty: &Ty) -> bool {
         match ty {
             Ty::Struct(owner) | Ty::Enum(owner) if self.own_method(owner, "clone") => true,
-            Ty::Struct(owner) => {
+            Ty::Struct(owner) => self.once("clones", owner, || {
                 let decl: &'a StructDecl = self.structs[owner.as_str()];
                 decl.fields.iter().any(|field| self.written(&field.ty).is_ok_and(|field_ty| self.clones_itself(&field_ty)))
-            }
+            }),
             Ty::Ptr(inner) | Ty::Nullable(inner) | Ty::List(inner) | Ty::Set(inner) | Ty::Array(inner, _) => self.clones_itself(inner),
             Ty::Map(key, value) => self.clones_itself(key) || self.clones_itself(value),
             _ => false,

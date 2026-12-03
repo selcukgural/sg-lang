@@ -1,0 +1,17 @@
+// An empty text repeated any number of times is the empty text, and so is a text repeated no
+// times: nothing is written however many times are asked. A text repeated many times is
+// written by copying what is written so far after itself.
+void main() {
+    print("".repeat(nint.MaxValue).length())
+    print("".repeat(1_000_000_000) == "")
+    print("ab".repeat(0).length())
+    var empty = ""
+    var many = nint.MaxValue
+    print(empty.repeat(many).length())
+    print("ab".repeat(5))
+    print("é".repeat(3))
+    var lots = "abc".repeat(1_000_001)
+    print(lots.length())
+    print(lots[lots.length() - 4..])
+    print("x".repeat(1))
+}
