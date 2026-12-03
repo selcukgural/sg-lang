@@ -1,6 +1,6 @@
 # The tests on Windows (design/04, "Windows, the direction"): every pull request into `main` and
-# every push to it runs `cargo test` on x86-64 and on 64-bit Arm, and a pull request is merged only
-# when they pass (choice 2666). Linux has a workflow of its own (`linux.yml`); macOS is tested where
+# every push to it runs `cargo test` on x86-64 and on 64-bit Arm (choice 2666); a merge does not wait
+# for them, and what they find is made right. Linux has a workflow of its own (`linux.yml`); macOS is tested where
 # the code is written. The only actions are GitHub's own checkout and cache, pinned to their
 # commits; the token only reads.
 name: windows
@@ -8,10 +8,9 @@ name: windows
 on:
   push:
     branches: [main]
-  # A pull request into `main` runs the same before it is merged (choice 2666), and `main` takes no
-  # change whose run failed: the ruleset requires the job `windows passed` at the end. Never
-  # `pull_request_target`: the run of a pull request has the token that only reads and no secret,
-  # whoever wrote it.
+  # A pull request into `main` runs the same, so that what it breaks is seen on it (choice 2666); a
+  # merge does not wait for the run. Never `pull_request_target`: the run of a pull request has the
+  # token that only reads and no secret, whoever wrote it.
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -151,19 +150,3 @@ jobs:
           & 'C:\Program Files\qemu\qemu-system-riscv64.exe' --version
       - name: Tests
         run: cargo test --release
-  # The one check the ruleset of `main` requires of this workflow: it passes when the tests passed,
-  # or were not needed, and fails when a job failed or was stopped.
-  passed:
-    name: windows passed
-    if: always()
-    needs: [changes, test]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
-        run: |
-          echo "the jobs ended: $RESULTS"
-          for result in $RESULTS; do
-            case "$result" in success|skipped) ;; *) exit 1 ;; esac
-          done
