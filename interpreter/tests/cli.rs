@@ -5217,6 +5217,29 @@ fn a_list_let_go_takes_no_more_than_it_took() {
     assert!(let_go * 10 <= handed * 11, "a list let go took {let_go}, one handed to a `for` took {handed}");
 }
 
+/// Numbers kept as their bytes in the interpreter take what the bytes take (choices 2658 to
+/// 2662): sixteen million bytes made by `repeat`, as an array of zeros and read from a file of
+/// 16 MB each take less than 64 MB, and a static of sixteen million `int` less than 100 MB,
+/// where a cell for each item took 1.4 GB and 1.6 GB.
+#[cfg(all(unix, target_pointer_width = "64"))]
+#[test]
+fn numbers_kept_as_their_bytes_take_what_the_bytes_take() {
+    const N: usize = 16 * 1024 * 1024;
+    let dir = work("numbers_kept_as_their_bytes_take_what_the_bytes_take");
+    std::fs::write(dir.join("data.bin"), vec![1u8; N]).unwrap();
+    write(&dir, "repeat.sg", &format!("void main() {{\n    var xs = List<byte>.repeat(7, {N})\n    print(xs[{N} - 1])\n}}\n"));
+    write(&dir, "array.sg", &format!("void main() {{\n    var xs = byte[{N}]()\n    xs[^1] = 9\n    print(xs[{N} - 1])\n}}\n"));
+    write(&dir, "file.sg", "void main() {\n    if File.readBytes(\"data.bin\") is Ok(bytes) {\n        print(bytes.length())\n    }\n}\n");
+    write(&dir, "static.sg", &format!("static int[{N}] big = int[{N}](3)\n\nvoid main() {{\n    print(big[{N} - 1])\n}}\n"));
+    // `ru_maxrss` counts bytes on macOS and kilobytes elsewhere.
+    let megabytes = |most: i64| if cfg!(target_os = "macos") { most / (1 << 20) } else { most / (1 << 10) };
+    for (name, said, limit) in [("repeat.sg", "7\n".to_string(), 64), ("array.sg", "9\n".to_string(), 64), ("file.sg", format!("{N}\n"), 64), ("static.sg", "3\n".to_string(), 100)] {
+        let (most, out) = most_memory(Command::new(env!("CARGO_BIN_EXE_sg")).arg(name).current_dir(&dir));
+        assert_eq!(out, said, "{name}");
+        assert!(megabytes(most) < limit, "{name} took {} MB, more than {limit}", megabytes(most));
+    }
+}
+
 /// What one call of the system is asked to read or to write has a limit, and a compiled program
 /// gives a buffer of 2 GiB and 16 bytes in parts (C4-F1: on macOS every such call was refused
 /// with "system error 22"): a file written whole, through a writer and as pieces, a read and a

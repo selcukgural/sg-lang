@@ -1,0 +1,150 @@
+// Lists, arrays and slices of numbers, truths and characters, which the interpreter keeps as
+// their bytes, give what a list of cells gives: each way of making one, of reading and
+// writing it, of going over it, of cutting it and of changing its length, for every kind of
+// item; and a list that is lent one item to change, after which it is made cells, goes on
+// the same. The golden test runs this both ways.
+const int[4] Squares = int[4] { 0, 1, 4, 9 }
+const byte[3] Magic = byte[3] { 71, 73, 70 }
+const long[3] Filled = long[3](-5)
+static locked int[5] counts = int[5](2)
+static char[3] letters = char[3]('z')
+
+long total(read long[] items) {
+    long sum = 0
+    for item in items {
+        sum += item
+    }
+    return sum
+}
+
+void twice(ref int[] items) {
+    for i in 0..items.length() {
+        items[i] *= 2
+    }
+}
+
+void bump(ref int item) {
+    item += 100
+}
+
+void main() {
+    // Made by `repeat`, as an array of one value, empty, and item by item.
+    var bytes = List<byte>.repeat(7, 4)
+    var zeros = byte[3]()
+    var signed = sbyte[3](-128)
+    var shorts = List<short>()
+    var words = ulong[2] { 18446744073709551615, 1 }
+    var halves = float[3](0.5)
+    var doubles = List<double>.repeat(-0.0, 2)
+    var truths = bool[3](true)
+    var chars = List<char>.repeat('é', 2)
+    print($"{bytes} {zeros} {signed} {shorts} {words} {halves} {doubles} {truths} {chars}")
+    print($"{Squares} {Magic} {Filled} {letters}")
+
+    // Read and written by index, from the end, and with an operation.
+    bytes[0] = 255
+    bytes[^1] = 1
+    bytes[1] += 3
+    signed[2] += 1
+    words[1] = words[0] - 1
+    halves[1] = halves[0] / 4.0
+    truths[0] = !truths[1]
+    chars[1] = 'ü'
+    lock counts as c {
+        c[4] += 40
+        print(c[4])
+    }
+    print($"{bytes} {signed} {words} {halves} {truths} {chars} {letters[0]} {letters[^1]}")
+
+    // The length, and what a list grows and shrinks by.
+    shorts.add(-32768)
+    shorts.add(32767)
+    shorts.addAll(read short[2] { 1, 2 })
+    var more = short[3] { 5, 6, 7 }
+    shorts.addAll(more[1..])
+    print($"{shorts} {shorts.length()}")
+    var last = shorts.removeLast() ?? 0
+    print($"{last} {shorts.length()}")
+    shorts.reverse()
+    print(shorts)
+    shorts.sort()
+    print(shorts)
+    shorts.clear()
+    var none = shorts.removeLast() ?? 0
+    print($"{shorts} {shorts.length()} {none}")
+
+    // Found, compared, and in order.
+    var numbers = List<int>()
+    for n in 0..10 {
+        numbers.add(n * n % 7)
+    }
+    print($"{numbers} {numbers.indexOf(4) ?? -1} {numbers.contains(3)} {numbers.get(2) ?? -1} {numbers.get(20) ?? -1}")
+    numbers.sort()
+    print($"{numbers} {numbers.binarySearch(2) ?? -1} {numbers.lowerBound(3)} {numbers.upperBound(4)}")
+    var same = List<int>()
+    same.addAll(read numbers)
+    print($"{numbers == same} {numbers[..3] == same[..3]} {numbers[1..3] == same[..2]}")
+    same[0] = 9
+    print($"{numbers == same} {doubles == List<double>.repeat(0.0, 2)}")
+    var notNumbers = double[3] { double.NaN, 1.0, -0.0 }
+    print($"{notNumbers} {notNumbers.contains(double.NaN)} {notNumbers.indexOf(0.0) ?? -1}")
+    print(Squares.binarySearch(4) ?? -1)
+
+    // Gone over by value, by `read`, and by `ref`, which makes the list cells.
+    long sum = 0
+    for b in bytes {
+        sum += b
+    }
+    for b in read zeros {
+        sum += b
+    }
+    print(sum)
+    var lent = List<int>.repeat(1, 3)
+    for item in ref lent {
+        item += 1
+    }
+    print(lent)
+    lent.add(10)
+    lent[0] = 0
+    print($"{lent} {lent.length()}")
+
+    // A slice is the items where they are: what is written through it is in the list.
+    var many = int[6] { 1, 2, 3, 4, 5, 6 }
+    twice(ref many[1..4])
+    print(many)
+    var longs = long[4](3)
+    print($"{total(read longs)} {total(longs[1..])} {total(longs[2..3])}")
+    var part = many[2..5]
+    print($"{part} {part.length()} {part[0]} {part[^1]}")
+    print(many[1..4][1..2])
+
+    // One item lent to change.
+    bump(ref many[0])
+    print(many)
+
+    // An array is a value: its copy is written apart, and copied over.
+    var copy = many
+    copy[5] = -1
+    print($"{many[5]} {copy[5]}")
+    copy.copyFrom(read many)
+    print(copy == many)
+    many[0..3].copyFrom(many[3..6])
+    print(many)
+    many.reverse()
+    print(many)
+    many.sort()
+    print(many)
+
+    // The bytes of a number, of a text, and back.
+    var little = 258.toLittleEndian()
+    print($"{little} {int.fromLittleEndian(read little)}")
+    var text = "héllo".asBytes()
+    print($"{text[1]} {string.fromUtf8(text[0..3]) ?? "?"}")
+
+    // A list of bytes as a key, looked up by a slice.
+    var seen = HashMap<List<byte>, int>()
+    var key = List<byte>.repeat(1, 2)
+    seen.add(key, 5)
+    var probe = byte[3] { 1, 1, 9 }
+    print($"{seen.get(probe[0..2]) ?? -1} {seen.get(probe[1..3]) ?? -1}")
+}
