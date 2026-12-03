@@ -862,6 +862,10 @@ each program under a limit of a million.
 What an editor is offered, and the parameters of a call, cost the same whatever else the folder of the file holds
 (2645): the check behind them tells no hints, which read every other file of the folder, and a name with a dot is
 asked for as a folder before the folder above it is listed.
+A program the checker takes and the back end gives no C for is written in the list `NOT_COMPILED` of
+`tests/golden.rs`, or the test of compiled programs fails (2646): three programs that call
+`Directory.createAllAsync`, which was not compiled, had been run by the interpreter alone. It is compiled now, and so
+are `<`, `<=`, `>` and `>=` on two `shared` values.
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site

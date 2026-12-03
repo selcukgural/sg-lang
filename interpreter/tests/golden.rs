@@ -789,9 +789,36 @@ fn golden() {
     assert!(failures.is_empty(), "{} file(s) differ:\n{}", failures.len(), failures.join("\n"));
 }
 
+/// The programs here that the checker takes and the back end gives no C for, each with why: the
+/// interpreter alone runs them. Short, and written, so that a program cannot stop being compiled
+/// unseen: one the back end refuses that is not here fails the test, and so does one that is here
+/// and is compiled.
+const NOT_COMPILED: &[(&str, &str)] = &[("panic_array_no_memory.sg", "an array too big for the memory: no stack holds it, and `sg build` says so (choice 1346)")];
+
+/// What became of a program the back end gave no C for (`told` is what it said): nothing to tell
+/// when the checker refuses it too (its `.out` is that error), `true` when it is written in
+/// `NOT_COMPILED`, and else what the test fails with.
+fn not_compiled(name: &str, sources: &sg::Sources, tests: bool, told: &sg::diag::Diags) -> Result<bool, String> {
+    if !sg::is_checked(sources, tests) {
+        return Ok(false);
+    }
+    if NOT_COMPILED.iter().any(|(known, _)| *known == name) {
+        return Ok(true);
+    }
+    Err(format!("--- {name}: the checker takes it and the back end gives no C for it, and it is not in `NOT_COMPILED`\n{}", told.first().msg))
+}
+
+/// What a program that was compiled fails with when it is written in `NOT_COMPILED`.
+fn compiled_after_all(name: &str) -> Option<String> {
+    let (_, why) = NOT_COMPILED.iter().find(|(known, _)| *known == name)?;
+    Some(format!("--- {name}: it is compiled now, and `NOT_COMPILED` says it is not ({why}): take it out of the list"))
+}
+
 /// The back end: every program it can compile must print what the interpreter prints, and
 /// panic with the same message (a debug build). The programs in `tests/release` are built as
-/// release builds and compared with their own `.out` files: there overflow wraps. Programs that use what it does not compile yet are skipped.
+/// release builds and compared with their own `.out` files: there overflow wraps. A program the
+/// checker refuses is passed over; one the back end gives no C for is passed over only if it is
+/// written in `NOT_COMPILED`, and is named when the test ends.
 ///
 /// Every compiled program is then run once more to see that it freed everything it took: a
 /// value left behind on an early way out is read by nothing and freed by nothing, so neither
@@ -853,6 +880,8 @@ fn compiled() {
         // To be looked at for leaks: the name, the program, the program under the sanitizers,
         // its command line and the file of its input.
         to_look_at: Option<(String, PathBuf, PathBuf, Vec<String>, PathBuf)>,
+        // The back end gave no C for it, as `NOT_COMPILED` says.
+        not_compiled: Option<String>,
     }
     // The thread sanitizer has to see a race that is there before it is trusted.
     if sanitizers && !cfg!(windows) {
@@ -876,26 +905,36 @@ fn compiled() {
             return done;
         }
         // A library that is not there: the interpreter says so before the program runs, and the
-        // C compiler would refuse to link it.
-        if name == "error_extern_no_library.sg" {
+        // C compiler would refuse to link it; where a block names several and none is there, the
+        // back end says so itself.
+        if name == "error_extern_no_library.sg" || name == "error_extern_none_found.sg" {
             return done;
         }
-        // A program the checker rejects, or one that uses what is not compiled yet.
         // In `tests/release` the build is a release build: overflow wraps.
         let release = path.parent().is_some_and(|dir| dir.ends_with("release"));
         // A program with modules is read from its folder; the folder it is in is left out of
         // the paths in its panic messages, as in the `modules` test.
         let with_modules = path.is_dir() || path.starts_with(&modules) || in_package(path);
-        let (code, golden, within) = match with_modules {
+        let (sources, golden, within) = match with_modules {
             true => {
-                let sources = sg::load(path, false).unwrap();
                 let golden = if path.is_dir() { path.join("main.out") } else { path.with_extension("out") };
                 let within = if in_package(path) { packages_root() } else { path.parent().unwrap().to_path_buf() };
-                (sg::emit_c_sources(&sources, true), golden, format!("{}/", within.display()))
+                (sg::load(path, false).unwrap(), golden, format!("{}/", within.display()))
             }
-            false => (sg::emit_c(&std::fs::read_to_string(path).unwrap(), &name, !release), path.with_extension("out"), String::new()),
+            false => (sg::Sources::single(&std::fs::read_to_string(path).unwrap(), &name), path.with_extension("out"), String::new()),
         };
-        let Ok(code) = code else { return done };
+        // A program the checker rejects, or one of `NOT_COMPILED`.
+        let code = match sg::emit_c_sources(&sources, with_modules || !release) {
+            Ok(code) => code,
+            Err(told) => {
+                match not_compiled(&name, &sources, false, &told) {
+                    Ok(known) => done.not_compiled = known.then(|| name.clone()),
+                    Err(failure) => done.failures.push(failure),
+                }
+                return done;
+            }
+        };
+        done.failures.extend(compiled_after_all(&name));
         let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
         let stem = if in_package(path) { format!("package-{stem}") } else if with_modules { format!("modules-{stem}") } else { stem };
         let (c_file, binary) = (work.join(format!("{stem}.c")), program_at(&work, &stem));
@@ -1041,9 +1080,10 @@ fn compiled() {
     let mut failures = Vec::new();
     let (mut compiled, mut sanitized, mut raced, mut unraced) = (0, 0, 0, 0);
     let (mut ended_in_panic, mut ended_by_signal, mut leak_free_counted) = (0, 0, 0);
-    let mut built = Vec::new();
+    let (mut built, mut not_compiled) = (Vec::new(), Vec::new());
     for done in done {
         failures.extend(done.failures);
+        not_compiled.extend(done.not_compiled);
         compiled += usize::from(done.compiled);
         sanitized += usize::from(done.sanitized);
         raced += usize::from(done.raced);
@@ -1077,12 +1117,18 @@ fn compiled() {
         eprintln!("SG_NO_SANITIZERS is set: the compiled programs were NOT run under the sanitizers and NOT looked at for leaks");
     }
     assert!(failures.is_empty(), "{} compiled program(s) differ:\n{}", failures.len(), failures.join("\n"));
+    // The list names what is there: a program of it that is gone, or that the checker refuses
+    // now, is taken out (the programs of tests are looked at by `compiled_tests`).
+    for (known, _) in NOT_COMPILED.iter().filter(|(known, _)| !known.starts_with("tests_")) {
+        assert!(not_compiled.iter().any(|name| name == known), "`NOT_COMPILED` names {known}, and no program the back end gave no C for has that name");
+    }
     assert!(compiled >= 10, "only {compiled} programs were compiled: the back end skips too much");
     assert!(
         !sanitizers || leak_free + ended_in_panic + ended_by_signal == compiled,
         "only {leak_free} of {compiled} compiled programs were looked at for leaks ({ended_in_panic} ended in a panic, {ended_by_signal} by a signal)"
     );
     assert!(!sanitizers || raced > 0 || cfg!(windows), "no program on several threads ran under the thread sanitizer");
+    eprintln!("{} program(s) the checker takes were given no C, as `NOT_COMPILED` says: {}", not_compiled.len(), not_compiled.join(", "));
     eprintln!(
         "{compiled} of {total} programs compiled through C and gave the same output; {sanitized} also ran clean under the sanitizers, {raced} on several threads under the thread sanitizer; {leak_free} of those that did not end in a panic or by a signal left no memory behind ({ended_in_panic} ended in a panic, {ended_by_signal} by a signal)"
     );
@@ -1541,9 +1587,15 @@ fn compiled_tests() {
             true => sg::load(path, true).unwrap(),
             false => sg::Sources::single(&std::fs::read_to_string(path).unwrap(), &name),
         };
-        // A program the checker rejects (its `.out` is that error), or one that uses what is
-        // not compiled yet.
-        let Ok(code) = sg::emit_c_tests(&sources, true) else { return (failures, false, alone) };
+        // A program the checker rejects (its `.out` is that error), or one of `NOT_COMPILED`.
+        let code = match sg::emit_c_tests(&sources, true) {
+            Ok(code) => code,
+            Err(told) => {
+                failures.extend(not_compiled(&name, &sources, true, &told).err());
+                return (failures, false, alone);
+            }
+        };
+        failures.extend(compiled_after_all(&name));
         let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
         let (c_file, plain, checked) = (work.join(format!("{stem}.c")), program_at(&work, &stem), program_at(&work, &format!("{stem}-san")));
         std::fs::write(&c_file, &code).unwrap();

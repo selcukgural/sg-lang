@@ -1,0 +1,56 @@
+// `<`, `<=`, `>` and `>=` on two `shared` values put what they point to in order, by the
+// `compare` of its type, as `==` compares what they point to: plain and `checked` values, a
+// struct and an enum, an owner and a `read` of one, and through another owner of the same value.
+struct Counter : Comparable {
+    long count
+
+    int compare(read this, read Counter other) {
+        return this.count.compare(other.count)
+    }
+}
+
+enum Size : Comparable {
+    Small
+    Wide(int width)
+
+    int rank(read this) {
+        return match this {
+            Small => 0
+            Wide(width) => width
+        }
+    }
+
+    int compare(read this, read Size other) {
+        return this.rank().compare(other.rank())
+    }
+}
+
+bool before(read shared Counter a, read shared Counter b) {
+    return a < b
+}
+
+void main() {
+    var a = new shared Counter { count = 1 }
+    var b = new shared Counter { count = 2 }
+    print($"{a < b} {a <= b} {a > b} {a >= b}")
+    print($"{b < a} {b <= a} {b > a} {b >= a}")
+    var again = share a
+    print($"{a < again} {a <= again} {a > again} {a >= again}")
+    print(before(read a, read b))
+    print(before(read b, read a))
+
+    var c = new shared checked Counter { count = 5 }
+    var d = new shared checked Counter { count = 2 }
+    print($"{c < d} {c <= d} {c > d} {c >= d}")
+    ref d as changing {
+        changing.count = 9
+    }
+    print($"{c < d} {c <= d} {c > d} {c >= d}")
+
+    var small = new shared Size.Small
+    var wide = new shared Size.Wide(3)
+    print($"{small < wide} {small >= wide}")
+    if wide > small && !(small > wide) {
+        print("ordered")
+    }
+}

@@ -446,6 +446,13 @@ pub fn check_sources(sources: &Sources) -> Result<(), Diags> {
     on_large_stack(|| check_all(sources, true).map(|_| ()))
 }
 
+/// Whether the checker takes the program, its `test` blocks too when `tests` is set, as the
+/// back end checks it before it writes C: so a program the back end gives no C for is told
+/// from one that is wrong.
+pub fn is_checked(sources: &Sources, tests: bool) -> bool {
+    on_large_stack(|| check_all(sources, tests).is_ok())
+}
+
 /// What a check found for an editor (`sg lsp`): what is wrong, in the order it is shown; when
 /// nothing is, the `use` lines that bring no name (choice 2256), of the files whose tests were
 /// checked; and what `then` made of the checked program, when its declarations were right.
