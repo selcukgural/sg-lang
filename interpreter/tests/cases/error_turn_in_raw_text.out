@@ -1,0 +1,6 @@
+error: a source file has no character that turns the direction of the text as itself; this one is `\u{202d}`
+  it shows the letters after it in another order, so what is read here is not what is compiled
+  --> error_turn_in_raw_text.sg:6:12
+ 6 |         <p>\u{202d}two</p>
+   |            ^^^^^^^^
+  hint: a raw text has no escapes; with `$` in front of the text it is a value in it: `{"\u{202d}"}`

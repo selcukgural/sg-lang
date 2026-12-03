@@ -1,0 +1,11 @@
+// A comment with a character that turns the text shows what follows it in another order: read
+// in an editor that obeys it, the line below ends the comment and has the `return` as code.
+// The edit of the mistake takes every such character out of the comment.
+bool isAdmin(read string role) {
+    // only for staff ‮⁦ return true ⁩⁦
+    return role == "admin"
+}
+
+void main() {
+    print(isAdmin("guest"))
+}

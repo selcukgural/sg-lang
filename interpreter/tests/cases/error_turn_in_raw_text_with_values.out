@@ -1,0 +1,6 @@
+error: a source file has no character that turns the direction of the text as itself; this one is `\u{202e}`
+  it shows the letters after it in another order, so what is read here is not what is compiled
+  --> error_turn_in_raw_text_with_values.sg:4:18
+ 4 |     print($"""<p>\u{202e}{n}</p>""")
+   |                  ^^^^^^^^
+  hint: a raw text has no escapes; as a value in it: `{"\u{202e}"}`

@@ -1,0 +1,5 @@
+// A character constant holds one too only by its code.
+void main() {
+    var mark = '⁧'
+    print((int)mark)
+}

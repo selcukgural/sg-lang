@@ -387,7 +387,9 @@ WHAT THE COMPILER REFUSES
             |             ^^^^^^^^^^^^
 
      '\u{110000}' is refused the same way, and '\x41' as an escape it does not
-     know: a code is written '\u{41}'.
+     know: a code is written '\u{41}'. A character that turns the direction of
+     the text (U+202A to U+202E, U+2066 to U+2069) is written by its code too,
+     '\u{202e}': as itself between the quotes it is refused, as in a text.
 
 SEE ALSO
      sg help string, sg help byte, sg help match, sg help int

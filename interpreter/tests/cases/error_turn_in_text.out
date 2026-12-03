@@ -1,0 +1,6 @@
+error: a source file has no character that turns the direction of the text as itself; this one is `\u{202e}`
+  it shows the letters after it in another order, so what is read here is not what is compiled
+  --> error_turn_in_text.sg:5:22
+ 5 |     if level == "user\u{202e} nimda" {
+   |                      ^^^^^^^^
+  hint: by its code: `\u{202e}`

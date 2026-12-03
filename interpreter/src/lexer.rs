@@ -320,6 +320,16 @@ pub fn lex_all(src: &str, range: Span, after: Option<usize>) -> (Vec<Token>, Vec
     (lexer.toks, lexer.wrong)
 }
 
+/// What holds a character that is not code: a comment, a text or a character in quotes (which
+/// take an escape), a raw text, and a raw text with `$` in front, which takes a value.
+#[derive(Clone, Copy)]
+enum Held {
+    Comment,
+    Text,
+    Raw,
+    RawWithValues,
+}
+
 struct Lexer<'a> {
     src: &'a str,
     bytes: &'a [u8],
@@ -412,9 +422,19 @@ impl<'a> Lexer<'a> {
                     self.newline(start);
                 }
                 b'/' if self.at(1) == Some(b'/') => {
-                    while self.at(0).is_some_and(|c| c != b'\n') {
-                        self.pos += 1;
+                    // The comment is passed over whole, and read again only when a byte of it
+                    // starts a character as those that turn the text start.
+                    let rest = &self.bytes[self.pos..self.end];
+                    let rest = &rest[..rest.iter().position(|&byte| byte == b'\n').unwrap_or(rest.len())];
+                    if rest.contains(&0xE2) {
+                        for (at, byte) in rest.iter().enumerate() {
+                            if *byte == 0xE2 {
+                                self.pos = start + at;
+                                self.no_turn(Held::Comment)?;
+                            }
+                        }
                     }
+                    self.pos = start + rest.len();
                 }
                 b'0'..=b'9' => self.number()?,
                 b'a'..=b'z' | b'A'..=b'Z' | b'_' => self.word(),
@@ -662,6 +682,9 @@ impl<'a> Lexer<'a> {
                     text.extend_from_slice(value.encode_utf8(&mut [0; 4]).as_bytes());
                 }
                 Some(c) => {
+                    if c == 0xE2 {
+                        self.no_turn(Held::Text)?;
+                    }
                     text.push(c);
                     self.pos += 1;
                 }
@@ -791,12 +814,49 @@ impl<'a> Lexer<'a> {
                     parts.push(Part::Code(code, spec));
                 }
                 byte => {
+                    if byte == 0xE2 {
+                        self.no_turn(if interpolated { Held::RawWithValues } else { Held::Raw })?;
+                    }
                     text.push(byte);
                     self.pos += 1;
                 }
             }
         }
         Ok(false)
+    }
+
+    /// A mistake when one of the nine characters that turn the direction of the text around them
+    /// starts here: the embeddings and overrides (U+202A to U+202E) and the isolates (U+2066 to
+    /// U+2069). A comment or a text that holds one is shown with its letters in another order
+    /// than the one they are compiled in, so what is read is not what the program does; a source
+    /// file has none as itself, and a text that needs one has it by its code (choice 2653). The
+    /// marks that turn nothing around them (U+200E, U+200F, U+061C) stay, as in Rust's list.
+    #[inline]
+    fn no_turn(&self, held: Held) -> Result<(), Diag> {
+        let code = match self.bytes[self.pos..self.end] {
+            [0xE2, 0x80, last @ 0xAA..=0xAE, ..] => 0x202A + u32::from(last - 0xAA),
+            [0xE2, 0x81, last @ 0xA6..=0xA9, ..] => 0x2066 + u32::from(last - 0xA6),
+            _ => return Ok(()),
+        };
+        // The rest of a comment without any of them: one edit clears the comment.
+        let cleared = || {
+            let rest = &self.src[self.pos..self.end];
+            let rest = &rest[..rest.find('\n').unwrap_or(rest.len())];
+            (Span::new(self.pos, self.pos + rest.len()), rest.chars().filter(|c| !turns(*c)).collect::<String>())
+        };
+        let at = Span::new(self.pos, self.pos + 3);
+        let written = format!("\\u{{{code:x}}}");
+        let diag = Diag::error(at, format!("a source file has no character that turns the direction of the text as itself; this one is `{written}`"))
+            .note("it shows the letters after it in another order, so what is read here is not what is compiled");
+        Err(match held {
+            Held::Comment => {
+                let (rest, without) = cleared();
+                diag.hint("a comment is written without it").fix(rest, without)
+            }
+            Held::Text => diag.hint(format!("by its code: `{written}`")).fix(at, written),
+            Held::RawWithValues => diag.hint(format!("a raw text has no escapes; as a value in it: `{{\"{written}\"}}`")).fix(at, format!("{{\"{written}\"}}")),
+            Held::Raw => diag.hint(format!("a raw text has no escapes; with `$` in front of the text it is a value in it: `{{\"{written}\"}}`")),
+        })
     }
 
     fn unterminated(&self, start: usize) -> Diag {
@@ -861,6 +921,7 @@ impl<'a> Lexer<'a> {
             }
             Some(b'\\') => self.escape()?,
             Some(_) => {
+                self.no_turn(Held::Text)?;
                 let ch = self.src[self.pos..self.end].chars().next().expect("a character starts here");
                 self.pos += ch.len_utf8();
                 ch
@@ -926,6 +987,9 @@ impl<'a> Lexer<'a> {
                     parts.push(Part::Code(code, spec));
                 }
                 Some(c) => {
+                    if c == 0xE2 {
+                        self.no_turn(Held::Text)?;
+                    }
                     text.push(c);
                     self.pos += 1;
                 }
@@ -1174,6 +1238,12 @@ impl<'a> Lexer<'a> {
     }
 }
 
+/// Whether `c` turns the direction of the text around it: the nine a source file does not hold
+/// as themselves (`Lexer::no_turn`).
+fn turns(c: char) -> bool {
+    matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+}
+
 /// Bytes of the UTF-8 character that starts with `lead`.
 fn utf8_len(lead: u8) -> usize {
     match lead {
@@ -1205,5 +1275,98 @@ mod tests {
             assert!(wrong.is_empty());
         }
         assert!(started.elapsed() < std::time::Duration::from_secs(10), "{:?}", started.elapsed());
+    }
+
+    /// The text of a program as its tokens hold it: each text, each character and each part
+    /// of a text with values.
+    fn held(toks: &[Token]) -> String {
+        let mut all = String::new();
+        for tok in toks {
+            match &tok.tok {
+                Tok::Str(text) => all.push_str(text),
+                Tok::Char(c) => all.push(*c),
+                Tok::Interp(parts) => parts.iter().for_each(|part| match part {
+                    Part::Text(text) => all.push_str(text),
+                    Part::Code(..) => {}
+                }),
+                _ => {}
+            }
+        }
+        all
+    }
+
+    /// Each of the nine characters that turn the direction of the text is a mistake as itself
+    /// in a comment, a text, a character, a text with values and a raw text, named by its code
+    /// and marked where it stands; the edit the mistake carries makes a program that reads, and
+    /// whose text holds the character where one was written. In a raw text without `$` there
+    /// is no edit. The characters beside them in Unicode, and the marks that turn nothing
+    /// around them, are read as before (choice 2653).
+    #[test]
+    fn what_turns_the_text_is_not_written_as_itself() {
+        let nine: Vec<char> = ('\u{202A}'..='\u{202E}').chain('\u{2066}'..='\u{2069}').collect();
+        assert_eq!(nine.len(), 9);
+        assert!((0..=0x10FFFFu32).filter_map(char::from_u32).all(|c| turns(c) == nine.contains(&c)));
+        let lexed = |src: &str| lex(src, Span::new(0, src.len()), false);
+        // The program with `M` in it, whether its edit is certain, and what the edit writes.
+        let places = [
+            ("x = 1 // a M b M c\ny = 2\n", true, ""),
+            ("x = \"a M b\"\n", true, "\\u{CODE}"),
+            ("x = 'M'\n", true, "\\u{CODE}"),
+            ("x = $\"a {n} M b\"\n", true, "\\u{CODE}"),
+            ("x = $\"a {\"M\"} b\"\n", true, "\\u{CODE}"),
+            ("x = $\"\"\"a {n} M b\"\"\"\n", true, "{\"\\u{CODE}\"}"),
+            ("x = $\"\"\"\n    a M\n    \"\"\"\n", true, "{\"\\u{CODE}\"}"),
+            ("x = \"\"\"a M b\"\"\"\n", false, ""),
+            ("x = \"\"\"\n    a\n    M b\n    \"\"\"\n", false, ""),
+        ];
+        for mark in &nine {
+            let code = format!("{:x}", *mark as u32);
+            for (program, certain, edit) in places {
+                let src = program.replace('M', &mark.to_string());
+                let wrong = lexed(&src).expect_err(&src);
+                let at = src.find(*mark).unwrap();
+                assert_eq!(wrong.span, Span::new(at, at + mark.len_utf8()), "{src:?}");
+                assert!(wrong.msg.ends_with(&format!("this one is `\\u{{{code}}}`")), "{}", wrong.msg);
+                let Some(fix) = &wrong.fix else {
+                    assert!(!certain, "{src:?}");
+                    assert!(wrong.hint.as_deref().is_some_and(|hint| hint.contains(&format!("{{\"\\u{{{code}}}\"}}"))), "{:?}", wrong.hint);
+                    continue;
+                };
+                assert!(certain, "{src:?}");
+                assert_eq!(fix.span.start, at, "{src:?}");
+                let fixed = format!("{}{}{}", &src[..fix.span.start], fix.text, &src[fix.span.end..]);
+                assert!(!fixed.contains(*mark), "{fixed:?}");
+                let toks = lexed(&fixed).unwrap_or_else(|wrong| panic!("{fixed:?}: {}", wrong.msg));
+                if edit.is_empty() {
+                    // A comment: both of its marks are gone, and the next line is where it was.
+                    assert_eq!(fixed, "x = 1 // a  b  c\ny = 2\n");
+                    continue;
+                }
+                assert!(fixed.contains(&edit.replace("CODE", &code)), "{fixed:?}");
+                // A value of a text with values is read where the text is parsed.
+                let mut inside = String::new();
+                for tok in &toks {
+                    let Tok::Interp(parts) = &tok.tok else { continue };
+                    for part in parts {
+                        if let Part::Code(span, _) = part {
+                            inside.push_str(&held(&lex(&fixed, *span, true).unwrap()));
+                        }
+                    }
+                }
+                assert!(held(&toks).contains(*mark) || inside.contains(*mark), "{fixed:?}");
+            }
+            // In code it is a character no token starts with, as before.
+            let src = format!("x = 1 {mark}\n");
+            assert!(lexed(&src).expect_err(&src).msg.starts_with("unexpected character"), "{src:?}");
+        }
+        // Written by their codes, and the characters that turn nothing around them as
+        // themselves: read as they are.
+        let stays = "// \u{200E} \u{200F} \u{061C} \u{2029} \u{202F} \u{2065} \u{206A}\nx = \"\\u{202e}\u{200E}\u{200F}\u{061C}\u{2029}\u{202F}\u{2065}\u{206A}\" + '\\u{2066}'\n";
+        assert_eq!(held(&lexed(stays).unwrap()), "\u{202E}\u{200E}\u{200F}\u{061C}\u{2029}\u{202F}\u{2065}\u{206A}\u{2066}");
+        // A file read for all its mistakes tells each line's, and reads on.
+        let two = "// a \u{202E}\nx = \"b\u{2066}\"\ny = 2\n";
+        let (toks, wrong) = lex_all(two, Span::new(0, two.len()), None);
+        assert_eq!(wrong.len(), 2);
+        assert!(toks.iter().any(|tok| tok.tok == Tok::Int(2)) && toks.iter().any(|tok| matches!(&tok.tok, Tok::Ident(name) if name == "y")), "{toks:?}");
     }
 }

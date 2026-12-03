@@ -893,6 +893,9 @@ filler is refused as a control character was, with the name without it as the hi
 same in the report are one name. The characters a package's file names and `sg.project` may not hold are that
 same list (2652), with the spaces other than the space and the selectors of a character's look; thirty-three
 characters of format the older list lacked are refused there now.
+A source file has no character that turns the direction of the text as itself (2653): the nine embeddings,
+overrides and isolates are a compile error in a comment, a text, a character and a raw text, where a file with
+one was taken with no word said; a text has one by its code, and the mistake carries the edit.
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site

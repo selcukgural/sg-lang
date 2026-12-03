@@ -62,7 +62,8 @@ infinities are written as `print` writes them, and a small negative number keeps
 Inside the braces a `:` outside the value's own brackets starts the letter, and a `,` starts the width when a
 number follows it; otherwise it stays part of a type, as in `HashMap<string, int>`. Text in quotes may be
 written in the braces. Outside them, the escapes are those of `"..."`. `$"""..."""` is raw text, with values put
-in the same way and `{{` for a brace.
+in the same way and `{{` for a brace. A character that turns the direction of the text is written by its code,
+as in a [text](string.md); in the raw form, which has no escapes, it is a value: `{"\u{202e}"}`.
 
 ## Examples
 

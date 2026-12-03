@@ -86,7 +86,10 @@ DESCRIPTION
      and a , starts the width when a number follows it; otherwise it stays
      part of a type, as in HashMap<string, int>. Text in quotes may be written
      in the braces. Outside them, the escapes are those of "...". $"""..."""
-     is raw text, with values put in the same way and {{ for a brace.
+     is raw text, with values put in the same way and {{ for a brace. A
+     character that turns the direction of the text is written by its code, as
+     in a text; in the raw form, which has no escapes, it is a value:
+     {"\u{202e}"}.
 
 EXAMPLES
    Values in a text

@@ -1,0 +1,5 @@
+// In a raw text with `$` in front the edit puts the character in as a value.
+void main() {
+    var n = 2
+    print($"""<p>‮{n}</p>""")
+}

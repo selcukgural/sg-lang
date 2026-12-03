@@ -465,4 +465,5 @@ error: `0xD800` is not the code of a character
 ```
 
 `'\u{110000}'` is refused the same way, and `'\x41'` as an escape it does not know: a code is written
-`'\u{41}'`.
+`'\u{41}'`. A character that turns the direction of the text (U+202A to U+202E, U+2066 to U+2069) is written
+by its code too, `'\u{202e}'`: as itself between the quotes it is refused, as in a [text](string.md).

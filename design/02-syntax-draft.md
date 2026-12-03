@@ -1291,6 +1291,7 @@ var v = '+'                                      // char (a byte until 13 Novemb
 print('+')                                       // +
 if text[i] == ':' { }                            // byte: text[i] is a byte
 char s = '\u{1F600}'                             // a character by its code, in hex; also inside "..."
+char turn = '\u{202e}'                           // what turns the direction of the text: only by its code (2653)
 for ch in text.chars() { }                       // ch: char
 ```
 
