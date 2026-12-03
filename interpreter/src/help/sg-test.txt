@@ -344,7 +344,7 @@ EXAMPLES
 MISTAKES IT TELLS
    A path that is not there
          $ sg test nothere.sg; echo $?
-         error: cannot read nothere.sg: No such file or directory (os error 2)
+         error: cannot read nothere.sg: there is no such file
          2
 
    A folder of -L that is not there

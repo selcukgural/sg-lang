@@ -1139,11 +1139,10 @@ fn tell_once_of_checks() {
         return;
     }
     eprintln!("note: removeUnusedUses checks the program of each file it lays out, so a run over many files takes longer; this is said once on this machine");
-    if let Ok(mark) = mark {
-        if let Some(folder) = mark.parent() {
-            let _ = std::fs::create_dir_all(folder);
-        }
-        let _ = std::fs::write(&mark, "");
+    // The mark is a file made new in the user's own cache: a link with its name is not written
+    // through, and a cache others can write gets none (choice 2648).
+    if let Ok(cache) = crate::fetch::made_cache() {
+        let _ = std::fs::OpenOptions::new().write(true).create_new(true).open(cache.join(TOLD));
     }
 }
 

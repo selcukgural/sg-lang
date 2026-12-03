@@ -265,7 +265,7 @@ MISTAKES IT TELLS
 
    A path that leads nowhere
          $ sg emit-c nothere.sg; echo $?
-         error: cannot read nothere.sg: No such file or directory (os error 2)
+         error: cannot read nothere.sg: there is no such file
          2
          $ sg emit-c twice.sg -L nowhere; echo $?
          error: -L nowhere: no such folder

@@ -341,7 +341,7 @@ ok    no ounces weigh nothing
 
 ```text
 $ sg test nothere.sg; echo $?
-error: cannot read nothere.sg: No such file or directory (os error 2)
+error: cannot read nothere.sg: there is no such file
 2
 ```
 

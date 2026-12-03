@@ -89,6 +89,10 @@ extern "system" {
     fn CreateToolhelp32Snapshot(flags: u32, pid: u32) -> Handle;
     fn Process32FirstW(snapshot: Handle, entry: *mut ProcessEntry) -> Bool;
     fn Process32NextW(snapshot: Handle, entry: *mut ProcessEntry) -> Bool;
+    fn CreateJobObjectW(security: *const c_void, name: *const u16) -> Handle;
+    fn SetInformationJobObject(job: Handle, class: i32, info: *const c_void, size: u32) -> Bool;
+    fn AssignProcessToJobObject(job: Handle, process: Handle) -> Bool;
+    fn TerminateJobObject(job: Handle, code: u32) -> Bool;
 }
 
 /// `PROCESSENTRY32W`: a program in a snapshot of the system's.
@@ -386,6 +390,85 @@ pub(crate) fn signal(pid: i64, signal: i64) {
             CloseHandle(process);
         }
     }
+}
+
+/// `JOBOBJECT_EXTENDED_LIMIT_INFORMATION`: what a job may take; only the flags are set here.
+#[repr(C)]
+struct JobLimits {
+    process_time: i64,
+    job_time: i64,
+    flags: u32,
+    least_working_set: usize,
+    most_working_set: usize,
+    most_processes: u32,
+    affinity: usize,
+    priority: u32,
+    scheduling: u32,
+    counters: [u64; 6],
+    process_memory: usize,
+    job_memory: usize,
+    peak_process_memory: usize,
+    peak_job_memory: usize,
+}
+
+/// A program `sg` started and waits for (git, as it fetches a package; choice 2648), which does
+/// not go on when `sg` ends: it is put in a job of its own that is closed with `sg`, however
+/// `sg` ends, and what it started is in the job with it (the `git.exe` on the path is often a
+/// program that starts the real one). A system that gives no job has the program ended alone.
+pub(crate) struct Tied {
+    job: Handle,
+}
+
+impl Tied {
+    pub(crate) fn of(child: &std::process::Child) -> Tied {
+        use std::os::windows::io::AsRawHandle;
+        const EXTENDED_LIMITS: i32 = 9;
+        const KILL_ON_JOB_CLOSE: u32 = 0x2000;
+        // SAFETY: a job with no name; the limits are a structure of the size given, zero but
+        // for the flags; the handle of the child is open while the child is.
+        unsafe {
+            let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+            if !job.is_null() {
+                let mut limits: JobLimits = std::mem::zeroed();
+                limits.flags = KILL_ON_JOB_CLOSE;
+                SetInformationJobObject(job, EXTENDED_LIMITS, (&limits as *const JobLimits).cast(), std::mem::size_of::<JobLimits>() as u32);
+                AssignProcessToJobObject(job, child.as_raw_handle().cast());
+            }
+            Tied { job }
+        }
+    }
+
+    /// Ends the program and what it started.
+    pub(crate) fn end(&self, child: &mut std::process::Child) {
+        if !self.job.is_null() {
+            // SAFETY: the job is open until this is dropped.
+            unsafe { TerminateJobObject(self.job, 1) };
+        }
+        let _ = child.kill();
+    }
+
+    pub(crate) fn over(&self) {}
+}
+
+impl Drop for Tied {
+    fn drop(&mut self) {
+        if !self.job.is_null() {
+            // SAFETY: the handle is closed once; what is left in the job ends with it.
+            unsafe { CloseHandle(self.job) };
+        }
+    }
+}
+
+/// Unix asks whether the folder of the cache is the user's alone to write (choice 2648); on
+/// Windows the folder for caches is the user's by what the system lets others do, which is
+/// not read here.
+pub(crate) fn not_own(_folder: &std::path::Path) -> Option<String> {
+    None
+}
+
+/// A folder made with every folder above it that is not there.
+pub(crate) fn make_own(folder: &std::path::Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(folder)
 }
 
 /// `Process.parentId()`: the number of the program that started this one, from a snapshot of

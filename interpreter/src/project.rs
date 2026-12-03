@@ -254,6 +254,29 @@ pub fn suggested(name: &str) -> String {
     out
 }
 
+/// Why a part of a path or of an address cannot be the name of a file or a folder on Windows,
+/// where the cache keeps a folder for each part of an address (choices 1591, 2648): it ends in
+/// a dot or a space, it is the name of a device (`con`, `nul.sg`, and `con .sg`, since the
+/// spaces before the dot are not counted), or the short name of another file (`GIT~1`).
+pub fn part_problem(part: &str) -> Option<&'static str> {
+    if part.ends_with(['.', ' ']) {
+        return Some("has a part that ends in a dot or a space, which Windows takes away");
+    }
+    let stem = part.split('.').next().unwrap_or(part).trim_end_matches(' ').to_ascii_lowercase();
+    let kept = matches!(stem.as_str(), "con" | "prn" | "aux" | "nul" | "conin$" | "conout$" | "clock$")
+        || ((stem.starts_with("com") || stem.starts_with("lpt")) && stem.chars().count() == 4 && stem.chars().nth(3).is_some_and(|c| c.is_ascii_digit() || matches!(c, '¹' | '²' | '³')));
+    if kept {
+        return Some("has a name Windows keeps for a device");
+    }
+    // `GIT~1`: the short name Windows may give another file.
+    if let Some((_, after)) = stem.rsplit_once('~') {
+        if !after.is_empty() && after.bytes().all(|b| b.is_ascii_digit()) {
+            return Some("has a `~` and digits, which Windows writes as the short name of another file");
+        }
+    }
+    None
+}
+
 /// An address is a host and a path, as Go writes them: `github.com/ada/xml`. It is fetched over
 /// HTTPS (choice 1558), so no scheme is written, and nothing in it can lead the fetch elsewhere.
 pub fn address_ok(address: &str) -> Result<(), String> {
@@ -273,6 +296,10 @@ pub fn address_ok(address: &str) -> Result<(), String> {
         if !part.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '~')) {
             return bad("a part of the path is letters, digits and `. - _ ~`");
         }
+    }
+    // The cache has a folder for each part, the host too, on every system.
+    if let Some((part, why)) = parts.iter().find_map(|part| Some((part, part_problem(part)?))) {
+        return bad(&format!("`{part}` {why}"));
     }
     Ok(())
 }
@@ -330,6 +357,19 @@ mod tests {
         assert!(error("require xml https://github.com/ada/xml 1.4.0").contains("without a scheme"));
         assert!(error("require xml github.com/../xml 1.4.0").contains("each part of the path is a name"));
         assert!(error("require xml localhost/xml 1.4.0").contains("name of a host"));
+        // Each part is a folder of the cache, on Windows too (choice 2648).
+        for (address, said) in [
+            ("example.com/nul/xml", "`nul` has a name Windows keeps for a device"),
+            ("example.com/ada/COM1.x", "`COM1.x` has a name Windows keeps for a device"),
+            ("example.com/ada./xml", "`ada.` has a part that ends in a dot"),
+            ("example.com/ada/xml.", "`xml.` has a part that ends in a dot"),
+            ("example.com/abcdef~1/xml", "`abcdef~1` has a `~` and digits"),
+            ("aux.example.com/ada/xml", "`aux.example.com` has a name Windows keeps for a device"),
+        ] {
+            let found = error(&format!("require xml {address} 1.4.0"));
+            assert!(found.contains("is not the address of a package") && found.contains(said), "{address}: {found}");
+        }
+        assert!(parsed("require xml git.sr.ht/~ada/xml 1.4.0\nrequire b example.com/console/nullable 1.0.0").is_ok());
         assert!(error("require xml github.com/ada/xml 1.4.0 safe").contains("only `unsafe`"));
         assert!(error("require std github.com/ada/std 1.0.0").contains("language's own module"));
         assert!(error("require xml github.com/ada/xml 1.4.0\nrequire xml github.com/bob/xml 1.0.0").contains("line 1 too"));
