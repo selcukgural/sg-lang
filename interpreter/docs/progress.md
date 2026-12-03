@@ -922,7 +922,7 @@ who can write into the folder; a C file of the program is trusted as any C that 
 A pull request into `main` ran the tests of Linux and Windows, a merge not waiting for them (2665-2671), and
 since 2672 runs none, a push to `main` alone doing; a change of only the programs of Rust of the trials or of
 an image runs no test, and Dependabot gathers its updates (2673, 2674):
-every run on `main` goes to its end, vcpkg is fetched at its pinned commit, CodeQL reads the repository, and the
+a run on `main` that has started goes to its end, and a push is compared with the last run that passed, so what a run stopped while it waited left is tested by the next; vcpkg is fetched at its pinned commit, CodeQL reads the repository, and the
 images of the tests, the fuzzing and the server lane are named by digest and run as a user of their own.
 The names of an `is` on what a call gives, owned and holding no borrow, borrow that value alone, as those of a
 `match` do: after `conn.receive(ref buffer[..]) is Ok(n)` the buffer is free to be read and changed.
