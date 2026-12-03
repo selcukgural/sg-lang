@@ -9903,9 +9903,12 @@ impl<'a, 'e> Interp<'a, 'e> {
         let _ = self.io.world.borrow_mut().err.flush();
         let spawned = command.spawn();
         // The ends the program writes into are let go of here, so that a reader of them sees the
-        // end once the program has ended.
+        // end once the program has ended; on macOS a copy of the end of its terminal is kept while
+        // it runs (2675, `sys::terminal_reader`).
         drop(command);
         drop(tty);
+        #[cfg(target_os = "macos")]
+        let held = terminal.as_ref().and_then(|(_, theirs)| theirs.try_clone().ok());
         let ours = terminal.map(|(ours, _)| ours);
         let mut child = match spawned {
             Ok(child) => child,
@@ -9923,6 +9926,11 @@ impl<'a, 'e> Interp<'a, 'e> {
             let copies = ours.try_clone().and_then(|reader| Ok((reader, ours.try_clone()?)));
             match copies {
                 Ok((reader, writer)) => {
+                    #[cfg(target_os = "macos")]
+                    let reader = match held {
+                        Some(held) => crate::sys::terminal_reader(reader, held, child.id()),
+                        None => reader,
+                    };
                     made[5] = i128::from(crate::sys::fd_of(reader));
                     made[6] = i128::from(crate::sys::fd_of(writer));
                     made[7] = i128::from(crate::sys::fd_of(ours));

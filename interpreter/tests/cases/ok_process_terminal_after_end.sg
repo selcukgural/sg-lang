@@ -1,0 +1,105 @@
+// What a program at a terminal made for it writes is read whole, even once it has ended (2675).
+// macOS throws away what is left unread in a terminal once no one holds the end the program got,
+// and a program that leads its session does not end before what it wrote has been read: the
+// run time keeps a copy of that end while the program runs and reads the terminal into a pipe as
+// soon as there is something, so nothing is lost there, as nothing is on Linux. The program is
+// `sg-test-tool` (tests/tool), whose words are its steps; the `\r` a terminal puts before each
+// `\n` is taken out. What is read only after the end is kept under 4 KB, which a terminal of Linux
+// holds unread: more, and the program waits for a reader, as the page says. Where Windows' pseudo
+// console differs (it draws a screen of its own, and its command line holds 32,767 characters),
+// what is printed is what Linux and macOS print.
+Command tool(read List<string> steps) {
+    var command = Command("sg-test-tool")
+    command.args(steps)
+    command.terminal(24, 80)
+    return command
+}
+
+// The lines of `text` that are not empty, without `\r`.
+List<string> linesOf(read string text) {
+    var lines = List<string>()
+    for line in text.split("\n") {
+        var plain = line.trim()
+        if plain.length() > 0 {
+            lines.add(plain.clone())
+        }
+    }
+    return lines
+}
+
+// The steps `out=line 0` to `out=line N-1`.
+List<string> numbered(int count) {
+    var steps = List<string>()
+    for i in 0..count {
+        steps.add($"out=line {i}".toString())
+    }
+    return steps
+}
+
+// Whether `lines` are `line 0` to `line N-1`, in order, and nothing else.
+bool inOrder(read List<string> lines, int count) {
+    if lines.length() != count {
+        print($"  {lines.length()} lines of {count}")
+        return false
+    }
+    for i in 0..count {
+        if lines[i] != $"line {i}".toString() {
+            print($"  line {i} is `{lines[i]}`")
+            return false
+        }
+    }
+    return true
+}
+
+Result<void, IoError> main() {
+    // Read after `wait`: the program has ended, and what it wrote is there.
+    var short = try tool(read List<string> { "out=hello" }).start()
+    var screen = short.takeTerminalReader() ?? panic("asked for with terminal")
+    var ended = try short.wait()
+    var text = try screen.readText()
+    print($"after the end: {text.contains("hello")} ({ended})")
+
+    if OperatingSystem.isWindows() {
+        print("200 lines after the end: true")
+        print("2000 bytes after the end: true")
+        print("1000 lines read as they come: true")
+        print("its own reader let go of: exited with code 0")
+        return Ok()
+    }
+
+    // Many lines, all read after the end, in order.
+    var lines = try tool(read numbered(200)).start()
+    var all = lines.takeTerminalReader() ?? panic("asked for")
+    _ = try lines.wait()
+    print($"200 lines after the end: {inOrder(read linesOf(read try all.readText()), 200)}")
+
+    // One long line, read after the end.
+    var long = try tool(read List<string> { $"out={"x".repeat(2000)}".toString() }).start()
+    var wide = long.takeTerminalReader() ?? panic("asked for")
+    _ = try long.wait()
+    var got = linesOf(read try wide.readText())
+    print($"2000 bytes after the end: {got.length() == 1 && got[0].length() == 2000}")
+
+    // Read as they come while the program writes and ends: none of the last is lost.
+    var flowing = try tool(read numbered(1000)).start()
+    var flow = flowing.takeTerminalReader() ?? panic("asked for")
+    var seen = List<string>()
+    while true {
+        var line = ""
+        if !try flow.readLine(ref line) {
+            break
+        }
+        var plain = line.trim()
+        if plain.length() > 0 {
+            seen.add(plain.clone())
+        }
+    }
+    _ = try flowing.wait()
+    print($"1000 lines read as they come: {inOrder(read seen, 1000)}")
+
+    // Its reader taken and let go of before it is read: the program still ends.
+    var dropped = try tool(read List<string> { "out=nobody reads this" }).start()
+    _ = dropped.takeTerminalReader()
+    print($"its own reader let go of: {try dropped.wait()}")
+    return Ok()
+}

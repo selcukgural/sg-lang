@@ -418,7 +418,17 @@ pub(crate) fn open_terminal(rows: i128, columns: i128) -> std::io::Result<(std::
     const FD_CLOEXEC: std::ffi::c_int = 1;
     // SAFETY: the calls take the descriptor `posix_openpt` gave, which `master` owns from here.
     let master = unsafe {
-        let fd = posix_openpt(O_RDWR | O_NOCTTY);
+        // macOS under load has refused a new terminal with a code that is no code of the system
+        // (-6): tried again, at most three times in all (2676). A code of the system is the error
+        // at once.
+        let mut tries = 1;
+        let fd = loop {
+            let fd = posix_openpt(O_RDWR | O_NOCTTY);
+            if fd >= 0 || tries == 3 || std::io::Error::last_os_error().raw_os_error().is_some_and(|code| code > 0) {
+                break fd;
+            }
+            tries += 1;
+        };
         if fd < 0 {
             return Err(std::io::Error::last_os_error());
         }
@@ -433,6 +443,117 @@ pub(crate) fn open_terminal(rows: i128, columns: i128) -> std::io::Result<(std::
     let slave = std::fs::OpenOptions::new().read(true).write(true).custom_flags(O_NOCTTY).open(name)?;
     resize_on(std::os::fd::AsRawFd::as_raw_fd(&master), rows, columns)?;
     Ok((master, slave))
+}
+
+/// The reader of the terminal of the program `child` (2675), as the run time of compiled programs
+/// makes it (`sg_pty_relay_start`): macOS throws away what is left unread in a terminal once no one
+/// holds the end the program got, and a program that leads its session does not end before what
+/// it wrote has been read. So `held`, a copy of that end, is kept, and a thread of its own reads
+/// `from`, the end kept here, as soon as there is something, into a pipe whose other end is the
+/// reader given back. It waits on both the terminal and the end of the program, in one kqueue;
+/// once the program has ended, what is left is read and `held` let go of, and the terminal, then
+/// the pipe, come to their end once no other program holds it. A reader let go of first has what
+/// comes read and dropped. When the system refuses a pipe, a kqueue or a thread, it is `from`
+/// itself, `held` let go of.
+#[cfg(target_os = "macos")]
+pub(crate) fn terminal_reader(from: std::fs::File, held: std::fs::File, child: u32) -> std::fs::File {
+    use std::io::{Read, Write};
+    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+    use std::ffi::{c_int, c_void};
+    #[repr(C)]
+    struct KEvent {
+        ident: usize,
+        filter: i16,
+        flags: u16,
+        fflags: u32,
+        data: isize,
+        udata: *mut c_void,
+    }
+    const EVFILT_READ: i16 = -1;
+    const EVFILT_PROC: i16 = -5;
+    const EV_ADD: u16 = 0x0001;
+    const EV_ONESHOT: u16 = 0x0010;
+    const NOTE_EXIT: u32 = 0x8000_0000;
+    #[repr(C)]
+    struct TimeSpec {
+        seconds: i64,
+        nanoseconds: i64,
+    }
+    const F_SETFD: c_int = 2;
+    const FD_CLOEXEC: c_int = 1;
+    const F_SETNOSIGPIPE: c_int = 73;
+    extern "C" {
+        fn kqueue() -> c_int;
+        fn kevent(kq: c_int, changes: *const KEvent, count: c_int, events: *mut KEvent, room: c_int, timeout: *const TimeSpec) -> c_int;
+    }
+    let event = |ident: usize, filter: i16, flags: u16, fflags: u32| KEvent { ident, filter, flags, fflags, data: 0, udata: std::ptr::null_mut() };
+    let Ok((reader, writer)) = std::io::pipe() else { return from };
+    // SAFETY: `kqueue` takes nothing; the descriptor it gives is owned from here.
+    let kq = match unsafe { kqueue() } {
+        fd if fd >= 0 => unsafe { OwnedFd::from_raw_fd(fd) },
+        _ => return from,
+    };
+    // The thread reads a copy of its own, which the kqueue watches: a watch ends with the
+    // descriptor it was made on.
+    let Ok(source) = from.try_clone() else { return from };
+    // SAFETY: the calls take descriptors owned here, and `kevent` reads one event of the size told.
+    let ended = unsafe {
+        fcntl(kq.as_raw_fd(), F_SETFD, FD_CLOEXEC);
+        fcntl(writer.as_raw_fd(), F_SETNOSIGPIPE, 1);
+        let readable = event(source.as_raw_fd() as usize, EVFILT_READ, EV_ADD, 0);
+        if kevent(kq.as_raw_fd(), &readable, 1, std::ptr::null_mut(), 0, std::ptr::null()) != 0 {
+            return from;
+        }
+        // A program that has ended already cannot be watched (ESRCH): it is taken as ended.
+        let end = event(child as usize, EVFILT_PROC, EV_ADD | EV_ONESHOT, NOTE_EXIT);
+        kevent(kq.as_raw_fd(), &end, 1, std::ptr::null_mut(), 0, std::ptr::null()) != 0
+    };
+    let relay = move || {
+        let (mut from, mut held, mut out, mut ended) = (source, Some(held), Some(writer), ended);
+        let mut block = [0u8; 16384];
+        let forward = |out: &mut Option<std::io::PipeWriter>, bytes: &[u8]| {
+            if out.as_mut().is_some_and(|pipe| pipe.write_all(bytes).is_err()) {
+                *out = None;
+            }
+        };
+        // Once the program has ended, what is left is read without waiting, and when nothing is,
+        // `held` is let go of. The kqueue says what is left: `FIONREAD` on this end says 0.
+        let now = TimeSpec { seconds: 0, nanoseconds: 0 };
+        loop {
+            let leaving = ended && held.is_some();
+            let mut seen = event(0, 0, 0, 0);
+            let wait: *const TimeSpec = if leaving { &now } else { std::ptr::null() };
+            // SAFETY: `seen` has room for the one event asked for.
+            let n = unsafe { kevent(kq.as_raw_fd(), std::ptr::null(), 0, &mut seen, 1, wait) };
+            if n < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+                continue;
+            }
+            if n < 0 {
+                break;
+            }
+            if n == 0 {
+                if leaving {
+                    held = None;
+                }
+                continue;
+            }
+            if seen.filter == EVFILT_PROC {
+                ended = true;
+                continue;
+            }
+            match from.read(&mut block) {
+                Ok(got) if got > 0 => forward(&mut out, &block[..got]),
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+                // The end, or EIO: no program holds the end it got any more.
+                _ => break,
+            }
+        }
+        drop(held);
+    };
+    match std::thread::Builder::new().name("terminal".into()).stack_size(256 * 1024).spawn(relay) {
+        Ok(_) => std::fs::File::from(OwnedFd::from(reader)),
+        Err(_) => from,
+    }
 }
 
 /// The path of the end a program gets of the pseudo terminal whose end here is `master`.

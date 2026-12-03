@@ -290,9 +290,9 @@ public struct Command {
     // the terminal shows back unless the program turned that off. Its input, output and standard
     // error go there, but for those sent elsewhere (`pipeOutput`, `errorTo` and the others). It
     // starts in a session of its own, whose terminal this is: a Ctrl-C written there (the byte 3)
-    // sends `Signal.Interrupt` to the group in front at it, as a key at a terminal does. A
-    // terminal holds little: read what the program writes while it runs, or it waits for the
-    // reader. Only `start` starts it: `run`, `output`, `status` and their async kin are a panic,
+    // sends `Signal.Interrupt` to the group in front at it, as a key at a terminal does. What it
+    // wrote is kept until it is read, even once it has ended (2675). A terminal holds little: read
+    // what the program writes while it runs, or it waits for the reader. Only `start` starts it: `run`, `output`, `status` and their async kin are a panic,
     // since no one would read the terminal, and so are `foreground` with it and a `Pipeline` with
     // it. Rows or columns outside 1 to 65535 are `InvalidInput` where it starts. On Windows a
     // pseudo console (ConPTY, Windows 10 1809 and later), which writes sequences of its own among
@@ -797,9 +797,13 @@ public struct Process : Disposable {
     // the terminal turns it: `"\n"` comes as `"\r\n"`, what was written to `takeTerminalWriter`
     // comes back unless the program turned that off, and on Windows sequences of the pseudo
     // console come among it. It ends once the program, and all it started that still hold the
-    // terminal, have ended. `null` when the program was not started at one, or when it was taken
-    // already. Read it while the program runs: a terminal holds little, and a program that fills
-    // it waits for the reader, and is waited for by `wait` for ever.
+    // terminal, have ended. What the program wrote is kept until it is read, even once it has
+    // ended, on macOS too, where the system throws away what is left unread in a terminal no one
+    // holds (2675): this program keeps a copy of the end the program got while it runs, and reads
+    // the terminal into a pipe as soon as there is something. `null` when the program was not
+    // started at one, or when it was taken already. Read it while the program runs: a terminal
+    // holds little, and a program that fills it waits for the reader, and is waited for by `wait`
+    // for ever.
     public StreamReader? takeTerminalReader(ref this) {
         return this.screen.take()
     }
