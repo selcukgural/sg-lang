@@ -294,7 +294,7 @@ pub fn program_file(out: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{debug_flags, is_clang, judge_flags, shell_word, write_new, Judged};
+    use super::{debug_flags, is_clang, judge_flags, shell_word, Judged};
 
     /// Choice 2594: a debug build is given `-fno-global-isel` only by a compiler known to be
     /// Clang, since GCC refuses the flag.
@@ -373,7 +373,7 @@ mod tests {
         for target in ["kept", "none"] {
             let at = dir.join(format!("at-{target}"));
             std::os::unix::fs::symlink(dir.join(target), &at).unwrap();
-            write_new(&at, b"new").unwrap();
+            super::write_new(&at, b"new").unwrap();
             assert!(!std::fs::symlink_metadata(&at).unwrap().file_type().is_symlink());
             assert_eq!(std::fs::read(&at).unwrap(), b"new");
         }
