@@ -12971,7 +12971,14 @@ impl<'a> Checker<'a> {
         if binds.is_empty() {
             return Ok(binds);
         }
-        self.borrows.binds = self.place_loans(subject, *by_ref, subject.span);
+        // As with a `match`: a value with no name that is owned and holds no borrow lends the
+        // names only itself, whatever its call was lent (`conn.receive(ref buf[..]) is Ok(n)`).
+        let lent_nothing = mode.is_none() && !self.holds(&ty) && store_path(subject).is_none() && raw_pointer(subject).is_none() && !self.through_borrow(subject);
+        self.borrows.binds = match lent_nothing {
+            true if unnamed_owner(base_of(subject)) => vec![Loan { root: UNNAMED, path: String::new(), mutable: *by_ref, held: false, span: base_of(subject).span }],
+            true => Vec::new(),
+            false => self.place_loans(subject, *by_ref, subject.span),
+        };
         self.borrows.binds.extend(opens_shared(subject));
         let not = *negated != flip;
         let nowhere = Diag::error(pattern.span, "nothing here can use the names in this pattern");

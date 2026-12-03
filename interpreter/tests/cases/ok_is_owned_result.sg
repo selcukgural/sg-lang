@@ -1,0 +1,45 @@
+// `is Ok(n)` on what a call gives, when that is owned and holds no borrow: the names borrow
+// only that value, not what the call was lent. After `conn.receive(ref buffer[..]) is Ok(n)`
+// the buffer is free to be read and changed, as after `match` or `var n = try ...`.
+// What still borrows: a result that holds a borrow (`string.fromUtf8(..) is Ok(text)`), and a
+// variable tested by name.
+async Result<void, IoError> later(TcpStream client, TcpStream conn) {
+    var buffer = List<byte>.repeat(0, 16)
+    try await client.sendAsync("world".asBytes())
+    if await conn.receiveAsync(ref buffer[..]) is Ok(n) {
+        buffer[0] = 87
+        print(string.fromUtf8(buffer[0..n]) ?? "not text")
+    }
+    return Ok()
+}
+
+Result<void, IoError> main() {
+    var listener = try TcpListener.bind("127.0.0.1:0")
+    var client = try TcpStream.connect(read $"127.0.0.1:{listener.port()}".toString())
+    var conn = try listener.accept()
+    var buffer = List<byte>.repeat(0, 16)
+
+    try client.send("hello".asBytes())
+    if conn.receive(ref buffer[..]) is Ok(n) {
+        buffer[0] = 72
+        print(string.fromUtf8(buffer[0..n]) ?? "not text")
+    }
+
+    // The same with `is not`, the names used after the block that leaves.
+    try client.send("again".asBytes())
+    if conn.receive(ref buffer[..]) is not Ok(m) {
+        return Ok()
+    }
+    buffer[0] = 65
+    print(string.fromUtf8(buffer[0..m]) ?? "not text")
+
+    // And in `?:`.
+    try client.send("abc".asBytes())
+    var got = conn.receive(ref buffer[..]) is Ok(k) ? k : 0
+    buffer[0] = 97
+    print(got)
+
+    // With `await`.
+    try later(client, conn).wait()
+    return Ok()
+}
