@@ -545,4 +545,14 @@ without one has not been looked at since 27 November 2026.
   of them) as its bytes, laid out as C lays it out, as Rust's evaluation of consts does (an allocation of
   bytes, with a mask of the bytes set and a table of the ones that hold a pointer); `raw.rs` already reads
   and writes values in that layout. Zig keeps an array of bytes as one slice of bytes too. The work is in
-  how the interpreter lends an item that is no longer a cell, so it is a choice of its own.
+  how the interpreter lends an item that is no longer a cell, so it is a choice of its own. Chosen on
+  3 December 2026 for lists, arrays and slices of numbers, `bool` and `char`
+  ([the items of a list in the interpreter](../design/decisions/2026-12-03.md#the-items-of-a-list-in-the-interpreter),
+  2658-2662): the type behind the three is in, and a cell is 85 bytes for a byte; the bytes are the next step.
+
+- **A turn of a loop in the interpreter takes 138 ns** (measured on 3 December 2026, macOS, an M3 Max, built
+  for release): `for i in 0..N { total += i & 1 }` with N of 16,777,216 takes 2.31 s and 5 MB, and reading an
+  item of a list in the turn adds about 10 ns, so what a program of loops takes there is the loop's, not the
+  list's. This touches programs run by the interpreter, not compiled ones. Not looked into yet. Candidate:
+  what a turn does besides the statement (a scope made and let go, the variable of the loop declared by its
+  name, a name looked for by its text in each scope).

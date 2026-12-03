@@ -25,6 +25,46 @@ use crate::types::{FloatTy, IntTy, TextIter, Ty};
 
 type Cell = Rc<RefCell<Value>>;
 
+/// The items of a list, an array or a slice. What needs a cell for each item asks for the
+/// cells by name (`cells`, `cells_mut`, `into_cells`, `taken`), so that every place that does
+/// is found by looking for those names.
+#[derive(Debug, Default)]
+pub struct Items {
+    cells: RefCell<Vec<Cell>>,
+}
+
+impl Items {
+    fn of(cells: Vec<Cell>) -> Rc<Items> {
+        Rc::new(Items { cells: RefCell::new(cells) })
+    }
+
+    /// A cell for each item, to read them or to change what one holds.
+    pub(crate) fn cells(&self) -> std::cell::Ref<'_, Vec<Cell>> {
+        self.cells.borrow()
+    }
+
+    /// The cells, to add to them, take from them or put them in another order.
+    fn cells_mut(&self) -> std::cell::RefMut<'_, Vec<Cell>> {
+        self.cells.borrow_mut()
+    }
+
+    fn into_cells(self) -> Vec<Cell> {
+        self.cells.into_inner()
+    }
+
+    /// The cells of items no other place holds, or the same cells listed again.
+    fn taken(items: Rc<Items>) -> Vec<Cell> {
+        match Rc::try_unwrap(items) {
+            Ok(only) => only.into_cells(),
+            Err(held) => held.cells().clone(),
+        }
+    }
+
+    fn len(&self) -> usize {
+        self.cells.borrow().len()
+    }
+}
+
 /// A part of a `$"..."` whose values are computed and not yet written.
 #[derive(Clone, Debug)]
 pub enum FmtPiece {
@@ -55,14 +95,14 @@ pub enum Value {
     /// carries.
     Enum(Rc<str>, usize, Rc<Vec<Cell>>),
     /// `List<T>`: every item in a cell of its own, so that an item can be lent.
-    List(Rc<RefCell<Vec<Cell>>>),
+    List(Rc<Items>),
     /// `HashMap<K, V>`: under each key, the key as it was given and the cell of the value.
     /// A hash table; the design promises no order (see `Table`).
     Map(Rc<RefCell<Entries>>),
     /// `T[N]`: every item in a cell of its own. A value: a copy gets cells of its own.
-    Array(Rc<Vec<Cell>>),
+    Array(Rc<Items>),
     /// `read T[]` / `ref T[]`: the cells of the items it looks at.
-    Slice(Rc<Vec<Cell>>),
+    Slice(Rc<Items>),
     /// `text.asBytes()` and the slices of it: bytes `start..end` of the text, read where they
     /// are. A byte is made into a value when it is read, so looking at a text's bytes costs
     /// nothing however long the text is; a cell for each byte made `asBytes` as slow as the
@@ -826,7 +866,7 @@ impl Child {
 /// The numbers of `ways` that `System.start` and `System.run` are given.
 fn ways_of(value: &Value) -> Vec<i128> {
     cells_of(value)
-        .iter()
+        .cells().iter()
         .map(|cell| match &*cell.borrow() {
             Value::Int(_, number) => *number,
             _ => unreachable!("the checker makes it a number"),
@@ -838,7 +878,7 @@ fn ways_of(value: &Value) -> Vec<i128> {
 fn texts_of(value: &Value) -> Vec<String> {
     match value {
         Value::List(items) => items
-            .borrow()
+            .cells()
             .iter()
             .map(|item| match &*item.borrow() {
                 Value::Str(text) => text.to_string(),
@@ -1211,8 +1251,9 @@ fn owns_any(value: &Value, ids: &[usize]) -> bool {
     match value {
         Value::Shared(held) => ids.contains(&held.id),
         Value::Struct(_, fields) => fields.iter().any(|item| owns_any(&item.borrow(), ids)),
-        Value::Enum(_, _, cells) | Value::Array(cells) => cells.iter().any(|item| owns_any(&item.borrow(), ids)),
-        Value::List(items) => items.borrow().iter().any(|item| owns_any(&item.borrow(), ids)),
+        Value::Enum(_, _, cells) => cells.iter().any(|item| owns_any(&item.borrow(), ids)),
+        Value::Array(items) => items.cells().iter().any(|item| owns_any(&item.borrow(), ids)),
+        Value::List(items) => items.cells().iter().any(|item| owns_any(&item.borrow(), ids)),
         Value::Map(entries) => entries.borrow().values().any(|(_, item)| owns_any(&item.borrow(), ids)),
         Value::Set(items) => items.borrow().values().any(|item| owns_any(item, ids)),
         Value::Ptr(inner) => owns_any(&inner.borrow(), ids),
@@ -1746,6 +1787,7 @@ enum CopyOf {
 enum CopyFrom {
     Fields(Rc<Fields>),
     Cells(Rc<Vec<Cell>>),
+    Items(Rc<Items>),
     /// The keys and values of a map, one after the other.
     Entries(Vec<(Value, Cell)>),
     Values(Vec<Value>),
@@ -1757,6 +1799,7 @@ impl CopyFrom {
         match self {
             CopyFrom::Fields(fields) => fields.cells.get(at).map(|part| part.borrow().clone()),
             CopyFrom::Cells(cells) => cells.get(at).map(|part| part.borrow().clone()),
+            CopyFrom::Items(items) => items.cells().get(at).map(|part| part.borrow().clone()),
             CopyFrom::Entries(entries) => entries.get(at / 2).map(|(key, item)| match at % 2 {
                 0 => key.clone(),
                 _ => item.borrow().clone(),
@@ -1773,8 +1816,8 @@ impl Copying {
         match self.kind {
             CopyOf::Struct(name) => Value::Struct(name, Fields::plain(made)),
             CopyOf::Enum(name, index) => Value::Enum(name, index, Rc::new(made)),
-            CopyOf::Array => Value::Array(Rc::new(made)),
-            CopyOf::List => Value::List(Rc::new(RefCell::new(made))),
+            CopyOf::Array => Value::Array(Items::of(made)),
+            CopyOf::List => Value::List(Items::of(made)),
             CopyOf::Map(entries) => {
                 let mut copies = Vec::with_capacity(made.len() / 2);
                 let mut parts = made.into_iter();
@@ -1817,8 +1860,8 @@ fn flat_copy(value: &Value) -> Option<Value> {
     Some(match value {
         Value::Struct(name, fields) => Value::Struct(name.clone(), Fields::plain(copies(&fields.cells)?)),
         Value::Enum(name, index, fields) => Value::Enum(name.clone(), *index, Rc::new(copies(fields)?)),
-        Value::Array(items) => Value::Array(Rc::new(copies(items)?)),
-        Value::List(items) => Value::List(Rc::new(RefCell::new(copies(&items.borrow())?))),
+        Value::Array(items) => Value::Array(Items::of(copies(&items.cells())?)),
+        Value::List(items) => Value::List(Items::of(copies(&items.cells())?)),
         _ => return None,
     })
 }
@@ -1969,10 +2012,13 @@ fn flat_key(value: &Value) -> Option<Key> {
         Value::Struct(_, fields) => (None, &fields.cells),
         Value::Enum(_, index, fields) => (Some(*index), fields),
         Value::List(items) => {
-            list = items.borrow();
+            list = items.cells();
             (None, &list[..])
         }
-        Value::Array(items) | Value::Slice(items) => (None, &items[..]),
+        Value::Array(items) | Value::Slice(items) => {
+            list = items.cells();
+            (None, &list[..])
+        }
         Value::Bytes(text, start, end) => return Some(Key::Parts(text.as_bytes()[*start..*end].iter().map(|byte| Key::Int(i128::from(*byte))).collect())),
         _ => return None,
     };
@@ -2007,10 +2053,13 @@ fn open_parts(value: &Value, parts: &mut Vec<Key>, left: &mut Vec<Option<Cell>>)
         }
         // The items of a list are its parts, as the fields of a struct are.
         Value::List(items) => {
-            list = items.borrow();
+            list = items.cells();
             &list[..]
         }
-        Value::Array(items) | Value::Slice(items) => &items[..],
+        Value::Array(items) | Value::Slice(items) => {
+            list = items.cells();
+            &list[..]
+        }
         Value::Bytes(text, start, end) => {
             parts.extend(text.as_bytes()[*start..*end].iter().map(|byte| Key::Int(i128::from(*byte))));
             return true;
@@ -2188,7 +2237,7 @@ fn status_fields(info: &std::fs::Metadata, fields: &Value) -> Value {
     });
     let modified = modified.unwrap_or(0).clamp(i128::from(i64::MIN), i128::from(i64::MAX));
     let size = i128::from(info.len()).min(i128::from(i64::MAX));
-    for (slot, value) in cells_of(fields).iter().zip([i128::from(kind_code(&info.file_type())), size, modified, crate::sys::mode_of(info)]) {
+    for (slot, value) in cells_of(fields).cells().iter().zip([i128::from(kind_code(&info.file_type())), size, modified, crate::sys::mode_of(info)]) {
         *slot.borrow_mut() = Value::Int(IntTy::Long, value);
     }
     ok(Value::Void)
@@ -2276,13 +2325,13 @@ fn load_in(addr: usize, ty: &Ty, plain: &crate::raw::PlainTypes, span: Span, uni
             Ty::Array(item, length) | Ty::Vector(item, length) => {
                 let (size, _) = raw::layout(item, plain);
                 let items = (0..*length).map(|at| load_in(addr + at * size, item, plain, span, union).map(cell)).collect::<Result<Vec<Cell>, Diag>>()?;
-                Value::Array(Rc::new(items))
+                Value::Array(Items::of(items))
             }
             // A union is kept as its bytes, which each read of a field takes as that field.
             Ty::Struct(name) if plain[name].union => {
                 let (size, _) = raw::layout(ty, plain);
                 let bytes = (0..size).map(|at| cell(Value::Int(IntTy::Byte, *at_byte(addr + at) as i128))).collect();
-                Value::Struct(name.as_str().into(), Fields::plain(vec![cell(Value::Array(Rc::new(bytes)))]))
+                Value::Struct(name.as_str().into(), Fields::plain(vec![cell(Value::Array(Items::of(bytes)))]))
             }
             Ty::Struct(name) => {
                 let decl = &plain[name];
@@ -2331,13 +2380,13 @@ fn store(addr: usize, ty: &Ty, value: &Value, plain: &crate::raw::PlainTypes) {
             (Ty::Raw(_) | Ty::CFunc(..), pointer) => at.cast::<usize>().write_unaligned(raw_of(pointer).addr),
             (Ty::Array(item, _) | Ty::Vector(item, _), Value::Array(items)) => {
                 let (size, _) = raw::layout(item, plain);
-                for (position, held) in items.iter().enumerate() {
+                for (position, held) in items.cells().iter().enumerate() {
                     store(addr + position * size, item, &held.borrow(), plain);
                 }
             }
             (Ty::Struct(name), Value::Struct(_, fields)) if plain[name].union => {
                 let Value::Array(bytes) = &*fields[0].borrow() else { unreachable!("a union is kept as its bytes") };
-                for (position, byte) in bytes.iter().enumerate() {
+                for (position, byte) in bytes.cells().iter().enumerate() {
                     let Value::Int(_, byte) = *byte.borrow() else { unreachable!("a union is kept as its bytes") };
                     at.add(position).write(byte as u8);
                 }
@@ -2360,7 +2409,7 @@ fn store(addr: usize, ty: &Ty, value: &Value, plain: &crate::raw::PlainTypes) {
 /// what was written into the memory comes back into the cells after; each side writes only the
 /// items it changed. `memory` and `cells` are the bytes of each side at the last step.
 struct Window {
-    items: Rc<Vec<Cell>>,
+    items: Rc<Items>,
     at: RawPtr,
     item: Ty,
     memory: Vec<u8>,
@@ -2416,7 +2465,7 @@ fn windows_out(plain: &crate::raw::PlainTypes) {
         let mut windows = windows.borrow_mut();
         for window in windows.iter_mut() {
             let (size, _) = raw::layout(&window.item, plain);
-            for (position, held) in window.items.iter().enumerate() {
+            for (position, held) in window.items.cells().iter().enumerate() {
                 let now = bytes_of(&held.borrow(), &window.item, plain);
                 let range = position * size..(position + 1) * size;
                 if now != window.cells[range.clone()] {
@@ -2429,7 +2478,7 @@ fn windows_out(plain: &crate::raw::PlainTypes) {
         }
         // A window lives while its items or one of them is used: a place in raw memory lent is
         // a window of one item that only the borrow holds.
-        windows.retain(|window| Rc::strong_count(&window.items) > 1 || window.items.iter().any(|held| Rc::strong_count(held) > 1));
+        windows.retain(|window| Rc::strong_count(&window.items) > 1 || window.items.cells().iter().any(|held| Rc::strong_count(held) > 1));
     });
 }
 
@@ -2442,7 +2491,7 @@ fn windows_in(plain: &crate::raw::PlainTypes, span: Span) -> Result<(), Diag> {
         windows.retain(|window| window.at.block.is_none() || raw::check(window.at, window.memory.len()).is_ok());
         for window in windows.iter_mut().filter(|window| window.at.block.is_some()) {
             let (size, _) = raw::layout(&window.item, plain);
-            for (position, held) in window.items.iter().enumerate() {
+            for (position, held) in window.items.cells().iter().enumerate() {
                 let at = window.at.addr + position * size;
                 let range = position * size..(position + 1) * size;
                 let now = bytes_at(at, size);
@@ -2494,12 +2543,14 @@ fn struct_name(ty: &Ty) -> Option<&str> {
 /// A union with these bytes.
 fn union_value(name: &str, bytes: &[u8]) -> Value {
     let cells = bytes.iter().map(|byte| cell(Value::Int(IntTy::Byte, *byte as i128))).collect();
-    Value::Struct(name.into(), Fields::plain(vec![cell(Value::Array(Rc::new(cells)))]))
+    Value::Struct(name.into(), Fields::plain(vec![cell(Value::Array(Items::of(cells)))]))
 }
 
 /// The bytes of a union.
 fn union_bytes(fields: &Fields) -> Vec<u8> {
-    let Value::Array(bytes) = &*fields[0].borrow() else { unreachable!("a union is kept as its bytes") };
+    let held = fields[0].borrow();
+    let Value::Array(bytes) = &*held else { unreachable!("a union is kept as its bytes") };
+    let bytes = bytes.cells();
     bytes
         .iter()
         .map(|byte| match *byte.borrow() {
@@ -2604,7 +2655,7 @@ fn fresh(value: &Value) -> Value {
         Value::Struct(_, fields) if fields.disposed_as.is_some() => value.clone(),
         Value::Struct(name, fields) => Value::Struct(name.clone(), Fields::plain(fields.iter().map(|field| cell(fresh(&field.borrow()))).collect())),
         Value::Enum(name, index, fields) => Value::Enum(name.clone(), *index, cells(fields)),
-        Value::Array(items) => Value::Array(cells(items)),
+        Value::Array(items) => Value::Array(Items::of(items.cells().iter().map(|item| cell(fresh(&item.borrow()))).collect())),
         other => other.clone(),
     }
 }
@@ -2630,12 +2681,12 @@ fn items_in(ty: &Ty) -> Option<&Ty> {
 
 /// A list, an array or a slice as the cells of its items; text as its bytes, which a slice
 /// only reads.
-fn cells_of(value: &Value) -> Rc<Vec<Cell>> {
+fn cells_of(value: &Value) -> Rc<Items> {
     match value {
-        Value::List(items) => Rc::new(items.borrow().clone()),
+        Value::List(items) => Items::of(items.cells().clone()),
         Value::Array(items) | Value::Slice(items) => items.clone(),
-        Value::Str(text) => Rc::new(text.bytes().map(byte_cell).collect()),
-        Value::Bytes(text, start, end) => Rc::new(text.as_bytes()[*start..*end].iter().copied().map(byte_cell).collect()),
+        Value::Str(text) => Items::of(text.bytes().map(byte_cell).collect()),
+        Value::Bytes(text, start, end) => Items::of(text.as_bytes()[*start..*end].iter().copied().map(byte_cell).collect()),
         _ => unreachable!("the checker only lets a slice look at items"),
     }
 }
@@ -2651,7 +2702,7 @@ fn put_line(slot: &Cell, line: &[u8]) {
             text.push_str(std::str::from_utf8(line).expect("the line was checked to be text"));
         }
         Value::List(items) => {
-            let mut items = items.borrow_mut();
+            let mut items = items.cells_mut();
             items.clear();
             items.extend(line.iter().map(|byte| byte_cell(*byte)));
         }
@@ -2668,7 +2719,7 @@ fn byte_cell(byte: u8) -> Cell {
 fn byte_values(value: &Value) -> Vec<u8> {
     match value {
         Value::Bytes(text, start, end) => text.as_bytes()[*start..*end].to_vec(),
-        other => cells_of(other).iter().map(|item| match &*item.borrow() {
+        other => cells_of(other).cells().iter().map(|item| match &*item.borrow() {
             Value::Int(_, byte) => *byte as u8,
             _ => unreachable!("the checker makes the items bytes"),
         }).collect(),
@@ -2678,8 +2729,8 @@ fn byte_values(value: &Value) -> Vec<u8> {
 /// What a method of a list finds when it is called on an array or a slice: the same cells.
 fn as_list(value: Value) -> Value {
     match value {
-        Value::Array(items) | Value::Slice(items) => Value::List(Rc::new(RefCell::new(Rc::unwrap_or_clone(items)))),
-        Value::Bytes(..) => Value::List(Rc::new(RefCell::new(Rc::unwrap_or_clone(cells_of(&value))))),
+        Value::Array(items) | Value::Slice(items) => Value::List(Items::of(Items::taken(items))),
+        Value::Bytes(..) => Value::List(cells_of(&value)),
         other => other,
     }
 }
@@ -2687,7 +2738,7 @@ fn as_list(value: Value) -> Value {
 /// An item of `int[2][3](7)`: the value itself, or a row of it in an array of arrays (2392).
 fn filled(item: &Ty, value: &Value) -> Value {
     match item {
-        Ty::Array(inner, length) => Value::Array(Rc::new((0..*length).map(|_| cell(filled(inner, value))).collect())),
+        Ty::Array(inner, length) => Value::Array(Items::of((0..*length).map(|_| cell(filled(inner, value))).collect())),
         _ => fresh(value),
     }
 }
@@ -2695,7 +2746,7 @@ fn filled(item: &Ty, value: &Value) -> Value {
 /// The value every item of `byte[16]` starts with; a row of zeros in an array of arrays.
 fn zero(ty: &Ty) -> Value {
     match ty {
-        Ty::Array(item, length) => Value::Array(Rc::new((0..*length).map(|_| cell(zero(item))).collect())),
+        Ty::Array(item, length) => Value::Array(Items::of((0..*length).map(|_| cell(zero(item))).collect())),
         Ty::Int(ty) => Value::Int(*ty, 0),
         Ty::Float(ty) => Value::Float(*ty, 0.0),
         Ty::Bool => Value::Bool(false),
@@ -3050,14 +3101,14 @@ fn let_go(value: Value) {
                     left.push(only.into_inner());
                 }
             }
-            Value::Enum(_, _, fields) | Value::Array(fields) | Value::Slice(fields) => {
+            Value::Enum(_, _, fields) => {
                 if let Ok(cells) = Rc::try_unwrap(fields) {
                     keep_parts(&mut left, cells);
                 }
             }
-            Value::List(items) => {
+            Value::List(items) | Value::Array(items) | Value::Slice(items) => {
                 if let Ok(items) = Rc::try_unwrap(items) {
-                    keep_parts(&mut left, items.into_inner());
+                    keep_parts(&mut left, items.into_cells());
                 }
             }
             Value::Struct(_, fields) => {
@@ -3106,13 +3157,25 @@ thread_local! {
     static LET_GO: std::cell::Cell<Vec<Value>> = const { std::cell::Cell::new(Vec::new()) };
 }
 
-/// Puts the parts only this value held on the list, the first last.
+/// Puts the parts only this value held on the list, the first last. A part that is a number,
+/// a truth, a character or a text is let go here: nothing happens when it goes, so the order
+/// does not show, and a list of sixteen million bytes does not put as many values on the list
+/// (46 bytes each) to let them go.
 fn keep_parts(left: &mut Vec<Value>, parts: Vec<Cell>) {
     for part in parts.into_iter().rev() {
         if let Ok(only) = Rc::try_unwrap(part) {
-            left.push(only.into_inner());
+            let value = only.into_inner();
+            if !goes_unseen(&value) {
+                left.push(value);
+            }
         }
     }
+}
+
+/// Whether nothing happens when a value is let go but that its memory is given back: it holds
+/// no other value, and nothing is written, closed or counted where it ends.
+fn goes_unseen(value: &Value) -> bool {
+    matches!(value, Value::Int(..) | Value::Float(..) | Value::Bool(_) | Value::Char(_) | Value::Str(_) | Value::Fmt(_) | Value::Void | Value::Null)
 }
 
 /// Whether a value holds others that `let_go` takes apart.
@@ -3183,7 +3246,7 @@ fn run_main(interp: &mut Interp) -> Result<(), Stop> {
         for word in given {
             words.push(cell(Value::Str(Rc::new(crate::names::text_of(&word)))));
         }
-        args.push(Value::List(Rc::new(RefCell::new(words))));
+        args.push(Value::List(Items::of(words)));
     }
     let result = match interp.call(main, None, args, main.name_span) {
         // `Result<void, E> main()` ended with `Error(cause)`: the cause is written out.
@@ -3359,7 +3422,7 @@ fn from_end_panic(span: Span, count: i128, length: i128, bound: bool) -> Diag {
 fn length_of(holder: &Value) -> i128 {
     match holder {
         Value::Str(text) => text.len() as i128,
-        Value::List(items) => items.borrow().len() as i128,
+        Value::List(items) => items.cells().len() as i128,
         Value::Array(items) | Value::Slice(items) => items.len() as i128,
         Value::Bytes(_, start, end) => (end - start) as i128,
         other => cells_of(other).len() as i128,
@@ -3482,10 +3545,10 @@ fn value_of(found: &ConstVal) -> Value {
         ConstVal::Bool(value) => Value::Bool(*value),
         ConstVal::Char(value) => Value::Char(*value),
         ConstVal::Str(text) => Value::Str(text.as_str().to_string().into()),
-        ConstVal::Array(items) => Value::Array(Rc::new(items.iter().map(|item| cell(value_of(item))).collect())),
+        ConstVal::Array(items) => Value::Array(Items::of(items.iter().map(|item| cell(value_of(item))).collect())),
         ConstVal::Bytes(bytes) => byte_array(bytes),
         // One cell for all the items, as for the bytes of `byte_array`.
-        ConstVal::Fill(item, count) => Value::Array(Rc::new(vec![cell(value_of(item)); *count])),
+        ConstVal::Fill(item, count) => Value::Array(Items::of(vec![cell(value_of(item)); *count])),
         ConstVal::Struct(name, fields) => Value::Struct(name.as_str().into(), Fields::plain(fields.iter().map(|field| cell(value_of(field))).collect())),
         ConstVal::Enum(name, index, fields) => Value::Enum(name.as_str().into(), *index, Rc::new(fields.iter().map(|field| cell(value_of(field))).collect())),
     }
@@ -3505,7 +3568,7 @@ fn filled_items(found: &ConstVal) -> Option<usize> {
 /// bytes an item instead of a cell of its own, for a file of up to 64 MB (#45).
 fn byte_array(bytes: &[u8]) -> Value {
     let cells: Vec<Cell> = (0..=255u8).map(|byte| cell(Value::Int(IntTy::Byte, byte as i128))).collect();
-    Value::Array(Rc::new(bytes.iter().map(|byte| cells[*byte as usize].clone()).collect()))
+    Value::Array(Items::of(bytes.iter().map(|byte| cells[*byte as usize].clone()).collect()))
 }
 
 /// What a const holds, out of the value the interpreter found for it.
@@ -3518,8 +3581,8 @@ fn const_of(found: &Value) -> ConstVal {
         Value::Str(text) => ConstVal::Str(text.to_string()),
         Value::Borrow(target) => const_of(&target.borrow()),
         // Bytes are kept as they are, without a value for each first.
-        Value::Array(items) if items.iter().all(|item| matches!(*item.borrow(), Value::Int(IntTy::Byte, _))) => ConstVal::Bytes(
-            items
+        Value::Array(items) if items.cells().iter().all(|item| matches!(*item.borrow(), Value::Int(IntTy::Byte, _))) => ConstVal::Bytes(
+            items.cells()
                 .iter()
                 .map(|item| match *item.borrow() {
                     Value::Int(_, byte) => byte as u8,
@@ -3527,7 +3590,7 @@ fn const_of(found: &Value) -> ConstVal {
                 })
                 .collect(),
         ),
-        Value::Array(items) => ConstVal::Array(items.iter().map(|item| const_of(&item.borrow())).collect()),
+        Value::Array(items) => ConstVal::Array(items.cells().iter().map(|item| const_of(&item.borrow())).collect()),
         Value::Struct(name, fields) => ConstVal::Struct(name.to_string(), fields.iter().map(|field| const_of(&field.borrow())).collect()),
         Value::Enum(name, index, fields) => ConstVal::Enum(name.to_string(), *index, fields.iter().map(|field| const_of(&field.borrow())).collect()),
         _ => unreachable!("the checker gives a const only plain values"),
@@ -4086,14 +4149,14 @@ impl<'a, 'e> Interp<'a, 'e> {
     /// `Task.whenAll(tasks)`: waits for the tasks one after the other, in the order of the
     /// list, which is left empty; a task of `Task.run` runs when its turn comes. Gives an ended
     /// task of what they gave, as a list unless they give nothing.
-    fn when_all(&mut self, list: &Rc<RefCell<Vec<Cell>>>, gives: bool, at: Span) -> Res<Value> {
-        let items = std::mem::take(&mut *list.borrow_mut());
+    fn when_all(&mut self, list: &Rc<Items>, gives: bool, at: Span) -> Res<Value> {
+        let items = std::mem::take(&mut *list.cells_mut());
         let mut values = Vec::with_capacity(items.len());
         for item in items {
             let Value::Task(task) = item.borrow().clone() else { unreachable!("a list of tasks") };
             values.push(cell(self.await_task(&task, at)?));
         }
-        let value = if gives { Value::List(Rc::new(RefCell::new(values))) } else { Value::Void };
+        let value = if gives { Value::List(Items::of(values)) } else { Value::Void };
         Ok(self.ended_task(value, at))
     }
 
@@ -4101,13 +4164,13 @@ impl<'a, 'e> Interp<'a, 'e> {
     /// and an ended task of what it gave is given. When none has, this fiber waits for all of
     /// them at once; when one of them is a task of `Task.run` that has not run, the first such
     /// runs now, as if it were waited for. An empty list is a panic: nothing could end.
-    fn when_any(&mut self, list: &Rc<RefCell<Vec<Cell>>>, at: Span) -> Res<Value> {
-        if list.borrow().is_empty() {
+    fn when_any(&mut self, list: &Rc<Items>, at: Span) -> Res<Value> {
+        if list.cells().is_empty() {
             return Err(Diag::panic(at, "`Task.whenAny` is given an empty list, so no task could end").into());
         }
         loop {
             let tasks: Vec<Rc<RefCell<Task>>> = list
-                .borrow()
+                .cells()
                 .iter()
                 .map(|item| match &*item.borrow() {
                     Value::Task(task) => task.clone(),
@@ -4115,7 +4178,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                 })
                 .collect();
             if let Some(first) = tasks.iter().position(|task| matches!(task.borrow().state, TaskState::Done(_))) {
-                list.borrow_mut().remove(first);
+                list.cells_mut().remove(first);
                 let value = self.await_task(&tasks[first], at)?;
                 return Ok(self.ended_task(value, at));
             }
@@ -5020,7 +5083,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                 loop {
                     match (&*stream).read(&mut bytes) {
                         Ok(got) => {
-                            for (slot, byte) in cells.iter().zip(&bytes[..got]) {
+                            for (slot, byte) in cells.cells().iter().zip(&bytes[..got]) {
                                 *slot.borrow_mut() = Value::Int(IntTy::Byte, *byte as i128);
                             }
                             return Ok(ok(Value::Int(IntTy::Nint, got as i128)));
@@ -5040,7 +5103,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                 // The pieces go out as one run of bytes, as `writev` sends them.
                 let bytes = match call {
                     NetCall::Send => byte_values(&owned(self.expr(&args[0], frame)?)),
-                    _ => cells_of(&owned(self.expr(&args[0], frame)?)).iter().flat_map(|piece| byte_values(&owned(piece.borrow().clone()))).collect(),
+                    _ => cells_of(&owned(self.expr(&args[0], frame)?)).cells().iter().flat_map(|piece| byte_values(&owned(piece.borrow().clone()))).collect(),
                 };
                 let source = match token {
                     Some(token) => self.token(token, frame)?,
@@ -5571,8 +5634,8 @@ impl<'a, 'e> Interp<'a, 'e> {
                     Ok(item) => Some(cell(item)),
                     Err(_) => unreachable!("no token is given"),
                 },
-                (Value::List(items), _) => items.borrow().get(next).cloned(),
-                (Value::Array(items) | Value::Slice(items), _) => items.get(next).cloned(),
+                (Value::List(items), _) => items.cells().get(next).cloned(),
+                (Value::Array(items) | Value::Slice(items), _) => items.cells().get(next).cloned(),
                 (Value::Bytes(text, start, end), _) => text.as_bytes()[*start..*end].get(next).copied().map(byte_cell),
                 _ => unreachable!("the checker only lets `for` go over a collection"),
             };
@@ -5691,7 +5754,7 @@ impl<'a, 'e> Interp<'a, 'e> {
             let (size, _) = raw::layout(&spot.ty, self.plain);
             let written = bytes_of(&value, &spot.ty, self.plain);
             let held = cell(value);
-            let window = Window { items: Rc::new(vec![held.clone()]), at: spot.at, item: spot.ty, memory: bytes_at(spot.at.addr, size), cells: written };
+            let window = Window { items: Items::of(vec![held.clone()]), at: spot.at, item: spot.ty, memory: bytes_at(spot.at.addr, size), cells: written };
             WINDOWS.with(|windows| windows.borrow_mut().push(window));
             return Ok(held);
         }
@@ -5757,14 +5820,14 @@ impl<'a, 'e> Interp<'a, 'e> {
                         None => Err(out_of_range(*at, text.len())),
                     },
                     (Value::List(items), Value::Int(_, at)) => {
-                        let items = items.borrow();
+                        let items = items.cells();
                         match usize::try_from(*at).ok().and_then(|at| items.get(at)) {
                             Some(item) => Ok(item.clone()),
                             None => Err(no_item(*at, items.len())),
                         }
                     }
-                    (Value::Array(items) | Value::Slice(items), Value::Int(_, at)) => match usize::try_from(*at).ok().and_then(|at| items.get(at)) {
-                        Some(item) => Ok(item.clone()),
+                    (Value::Array(items) | Value::Slice(items), Value::Int(_, at)) => match usize::try_from(*at).ok().and_then(|at| items.cells().get(at).cloned()) {
+                        Some(item) => Ok(item),
                         None => Err(no_item(*at, items.len())),
                     },
                     (Value::Bytes(text, start, end), Value::Int(_, at)) => {
@@ -6122,7 +6185,7 @@ impl<'a, 'e> Interp<'a, 'e> {
             for item in given {
                 cells.push(cell(self.expr(&item.values[0], frame)?));
             }
-            return Ok(Value::List(Rc::new(RefCell::new(cells))));
+            return Ok(Value::List(Items::of(cells)));
         }
         if ty.name == "HashSet" {
             let mut set = Table::new();
@@ -6289,7 +6352,7 @@ impl<'a, 'e> Interp<'a, 'e> {
             }
             (None, None) => cells.extend((0..*length).map(|_| cell(zero(item)))),
         }
-        Ok(Value::Array(Rc::new(cells)))
+        Ok(Value::Array(Items::of(cells)))
     }
 
     #[inline(never)]
@@ -6336,11 +6399,11 @@ impl<'a, 'e> Interp<'a, 'e> {
         }
         let Value::Str(text) = holder else {
             let part = match &holder {
-                Value::List(items) => items.borrow()[from as usize..to as usize].to_vec(),
-                Value::Array(items) | Value::Slice(items) => items[from as usize..to as usize].to_vec(),
-                other => cells_of(other)[from as usize..to as usize].to_vec(),
+                Value::List(items) => items.cells()[from as usize..to as usize].to_vec(),
+                Value::Array(items) | Value::Slice(items) => items.cells()[from as usize..to as usize].to_vec(),
+                other => cells_of(other).cells()[from as usize..to as usize].to_vec(),
             };
-            return Ok(Value::Slice(Rc::new(part)));
+            return Ok(Value::Slice(Items::of(part)));
         };
         let (start, end) = (from as usize, to as usize);
         if let Some(cut) = [start, end].into_iter().find(|at| !text.is_char_boundary(*at)) {
@@ -6871,7 +6934,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                 let Value::List(items) = owned(self.expr(&args[1], frame)?) else {
                     unreachable!("the checker makes the second argument a list")
                 };
-                let parts: Vec<String> = items.borrow().iter().map(|item| item.borrow().format()).collect();
+                let parts: Vec<String> = items.cells().iter().map(|item| item.borrow().format()).collect();
                 Ok(Value::Str(parts.join(&separator).into()))
             }
             // `count` copies of the item, each a value of its own (1648).
@@ -6886,7 +6949,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                     return Err(Diag::panic(expr.span, format!("there is no memory for a list of {count} items")).into());
                 }
                 cells.extend((0..count).map(|_| cell(fresh(&value))));
-                Ok(Value::List(Rc::new(RefCell::new(cells))))
+                Ok(Value::List(Items::of(cells)))
             }
             // An empty list with room for `count` items (1652).
             Callee::ListWithCapacity => {
@@ -6898,7 +6961,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                 if cells.try_reserve_exact(count).is_err() {
                     return Err(Diag::panic(expr.span, format!("there is no memory for a list of {count} items")).into());
                 }
-                Ok(Value::List(Rc::new(RefCell::new(cells))))
+                Ok(Value::List(Items::of(cells)))
             }
             Callee::WithCapacity => {
                 let room = self.int(&args[0], frame)?;
@@ -6937,7 +7000,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                     return Err(Diag::panic(expr.span, message).into());
                 }
                 let bytes: Vec<u8> = cells
-                    .iter()
+                    .cells().iter()
                     .map(|item| match *item.borrow() {
                         Value::Int(_, byte) => byte as u8,
                         _ => unreachable!("the checker makes the items bytes"),
@@ -6964,7 +7027,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                     return Err(Diag::panic(expr.span, message).into());
                 }
                 let mut bits: u128 = 0;
-                for (at, item) in cells.iter().enumerate() {
+                for (at, item) in cells.cells().iter().enumerate() {
                     let Value::Int(_, byte) = &*item.borrow() else { unreachable!("the checker makes the items bytes") };
                     let shift = if *big { (size - 1 - at) * 8 } else { at * 8 };
                     bits |= (*byte as u128) << shift;
@@ -6997,7 +7060,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                 if !entropy(&mut bytes) {
                     return Err(Diag::panic(expr.span, "the system gave no random bytes").into());
                 }
-                for (slot, byte) in cells.iter().zip(&bytes) {
+                for (slot, byte) in cells.cells().iter().zip(&bytes) {
                     *slot.borrow_mut() = Value::Int(IntTy::Byte, i128::from(*byte));
                 }
                 Ok(Value::Void)
@@ -7305,13 +7368,13 @@ impl<'a, 'e> Interp<'a, 'e> {
                 // The items given are read before any is written over, as C's `memmove`.
                 if name == "copyFrom" {
                     let into = cells_of(&recv);
-                    let given: Vec<Value> = cells_of(&values[0]).iter().map(|item| fresh(&item.borrow())).collect();
+                    let given: Vec<Value> = cells_of(&values[0]).cells().iter().map(|item| fresh(&item.borrow())).collect();
                     if given.len() != into.len() {
                         return Err(Diag::panic(expr.span, format!("`copyFrom` is given {} item(s) to copy over {}", given.len(), into.len()))
                             .note("the two have the same length: copy over a window of as many, `xs[a..a + n].copyFrom(ys)`")
                             .into());
                     }
-                    for (item, value) in into.iter().zip(given) {
+                    for (item, value) in into.cells().iter().zip(given) {
                         *item.borrow_mut() = value;
                     }
                     return Ok(Value::Void);
@@ -7320,11 +7383,14 @@ impl<'a, 'e> Interp<'a, 'e> {
                 // values move between them.
                 if let (Value::Array(cells) | Value::Slice(cells), "sort" | "reverse") = (&recv, name.as_str()) {
                     let order = match name.as_str() {
-                        "sort" => self.sorted((**cells).clone(), expr.span)?,
-                        _ => cells.iter().rev().cloned().collect(),
+                        "sort" => {
+                            let held = cells.cells().clone();
+                            self.sorted(held, expr.span)?
+                        }
+                        _ => cells.cells().iter().rev().cloned().collect(),
                     };
                     let values: Vec<Value> = order.iter().map(|item| item.borrow().clone()).collect();
-                    for (item, value) in cells.iter().zip(values) {
+                    for (item, value) in cells.cells().iter().zip(values) {
                         *item.borrow_mut() = value;
                     }
                     return Ok(Value::Void);
@@ -7340,7 +7406,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                         return Ok(byte.map_or(Value::Null, |byte| Value::Borrow(byte_cell(byte))));
                     }
                     (Value::Array(cells) | Value::Slice(cells), "get", [Value::Int(_, at)]) => {
-                        return Ok(usize::try_from(*at).ok().and_then(|at| cells.get(at).cloned()).map_or(Value::Null, Value::Borrow));
+                        return Ok(usize::try_from(*at).ok().and_then(|at| cells.cells().get(at).cloned()).map_or(Value::Null, Value::Borrow));
                     }
                     // A run of bytes looked for in bytes (choice 1843); a single byte is an item.
                     (_, "indexOf", [part]) if matches!(args[0].ty.strip_borrow(), Ty::Slice(of) if **of == Ty::Int(IntTy::Byte)) => {
@@ -7626,12 +7692,12 @@ impl<'a, 'e> Interp<'a, 'e> {
                 let item = (**item).clone();
                 let (size, align) = raw::layout(&item, self.plain);
                 let scratch = raw::Scratch::new(items.len() * size, align);
-                for (position, held) in items.iter().enumerate() {
+                for (position, held) in items.cells().iter().enumerate() {
                     store(scratch.addr() + position * size, &item, &held.borrow(), self.plain);
                 }
                 // SAFETY: a slot holds eight bytes, and an address takes as many.
                 unsafe { at.cast::<usize>().write(scratch.addr()) };
-                lent.push((scratch, item, items.to_vec()));
+                lent.push((scratch, item, items.cells().to_vec()));
                 continue;
             }
             let value = self.expr(arg, frame)?;
@@ -7830,7 +7896,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                 let (size, _) = raw::layout(item, self.plain);
                 let zeros = vec![0u64; size.div_ceil(8).max(1)];
                 let zero = load(zeros.as_ptr() as usize, item, self.plain, span)?;
-                for slot in cells.iter() {
+                for slot in cells.cells().iter() {
                     *slot.borrow_mut() = zero.clone();
                 }
                 Ok(Value::Void)
@@ -7864,7 +7930,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                 let Ty::Raw(item) = args[0].ty.strip_borrow() else { unreachable!("the checker gives `Memory.view` a raw pointer") };
                 let count = usize::try_from(count).unwrap_or(usize::MAX);
                 if count == 0 {
-                    return Ok(Value::Slice(Rc::new(Vec::new())));
+                    return Ok(Value::Slice(Items::of(Vec::new())));
                 }
                 if at.addr == 0 {
                     return Err(Diag::panic(span, format!("`Memory.view` is given `null` and a count of {count}")).into());
@@ -7876,7 +7942,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                     let value = load(at.addr + position * size, item, self.plain, span)?;
                     cells.push(cell(value));
                 }
-                Ok(Value::Slice(Rc::new(cells)))
+                Ok(Value::Slice(Items::of(cells)))
             }
             // A window that writes: cells of its own, kept in step with the memory (`Window`).
             MemoryCall::ViewRef => {
@@ -7888,7 +7954,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                 let Ty::Raw(item) = args[0].ty.strip_borrow() else { unreachable!("the checker gives `Memory.viewRef` a raw pointer") };
                 let count = usize::try_from(count).unwrap_or(usize::MAX);
                 if count == 0 {
-                    return Ok(Value::Slice(Rc::new(Vec::new())));
+                    return Ok(Value::Slice(Items::of(Vec::new())));
                 }
                 if at.addr == 0 {
                     return Err(Diag::panic(span, format!("`Memory.viewRef` is given `null` and a count of {count}")).into());
@@ -7902,7 +7968,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                     written.extend(bytes_of(&value, item, self.plain));
                     cells.push(cell(value));
                 }
-                let items = Rc::new(cells);
+                let items = Items::of(cells);
                 let window = Window { items: items.clone(), at, item: (**item).clone(), memory: bytes_at(at.addr, count * size), cells: written };
                 WINDOWS.with(|windows| windows.borrow_mut().push(window));
                 Ok(Value::Slice(items))
@@ -8204,7 +8270,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                 Value::List(items) => {
                     out.push('[');
                     left.push(Writing::Text("]"));
-                    left.extend(between(items.borrow().iter().cloned(), ", "));
+                    left.extend(between(items.cells().iter().cloned(), ", "));
                 }
                 Value::Set(items) => {
                     out.push('{');
@@ -8335,8 +8401,8 @@ impl<'a, 'e> Interp<'a, 'e> {
         let (kind, from) = match value {
             Value::Struct(name, fields) => (CopyOf::Struct(name), CopyFrom::Fields(fields)),
             Value::Enum(name, index, fields) => (CopyOf::Enum(name, index), CopyFrom::Cells(fields)),
-            Value::Array(items) => (CopyOf::Array, CopyFrom::Cells(items)),
-            Value::List(items) => (CopyOf::List, CopyFrom::Cells(Rc::new(items.borrow().clone()))),
+            Value::Array(items) => (CopyOf::Array, CopyFrom::Items(items)),
+            Value::List(items) => (CopyOf::List, CopyFrom::Cells(Rc::new(items.cells().clone()))),
             Value::Map(entries) => {
                 let held: Vec<(Value, Cell)> = entries.borrow().values().cloned().collect();
                 (CopyOf::Map(entries), CopyFrom::Entries(held))
@@ -8384,7 +8450,7 @@ impl<'a, 'e> Interp<'a, 'e> {
         // whatever the order.
         match (&left, &right) {
             (Value::List(a), Value::List(b)) => {
-                let (a, b) = (a.borrow(), b.borrow());
+                let (a, b) = (a.cells(), b.cells());
                 if a.len() != b.len() {
                     return Ok(false);
                 }
@@ -8445,16 +8511,17 @@ impl<'a, 'e> Interp<'a, 'e> {
         if name == "sortBy" {
             match &recv {
                 Value::List(items) => {
-                    let sorted = self.sorted_by(items.borrow().clone(), Some(by), span)?;
-                    *items.borrow_mut() = sorted;
+                    let sorted = self.sorted_by(items.cells().clone(), Some(by), span)?;
+                    *items.cells_mut() = sorted;
                 }
                 // An array or a slice keeps its cells, which are those of its owner; the
                 // values move between them.
                 _ => {
                     let cells = cells_of(&recv);
-                    let order = self.sorted_by((*cells).clone(), Some(by), span)?;
+                    let held = cells.cells().clone();
+                    let order = self.sorted_by(held, Some(by), span)?;
                     let moved: Vec<Value> = order.iter().map(|item| item.borrow().clone()).collect();
-                    for (item, value) in cells.iter().zip(moved) {
+                    for (item, value) in cells.cells().iter().zip(moved) {
                         *item.borrow_mut() = value;
                     }
                 }
@@ -8466,7 +8533,7 @@ impl<'a, 'e> Interp<'a, 'e> {
         let (mut low, mut count) = (0, items.len());
         while count > 0 {
             let half = count / 2;
-            let item = items[low + half].borrow().clone();
+            let item = items.cells()[low + half].borrow().clone();
             let ordering = self.by_order(by, &item, key, span)?;
             let before = match name {
                 "upperBoundBy" => ordering.is_le(),
@@ -8482,7 +8549,8 @@ impl<'a, 'e> Interp<'a, 'e> {
         if name != "binarySearchBy" {
             return Ok(Value::Int(IntTy::Nint, low as i128));
         }
-        if let Some(item) = items.get(low) {
+        let found = items.cells().get(low).cloned();
+        if let Some(item) = found {
             let item = item.borrow().clone();
             if self.by_order(by, &item, key, span)?.is_eq() {
                 return Ok(Value::Int(IntTy::Nint, low as i128));
@@ -8587,7 +8655,7 @@ impl<'a, 'e> Interp<'a, 'e> {
     fn collection_method(&mut self, recv: Value, name: &str, mut args: Vec<Value>, span: Span) -> Res<Value> {
         match (&recv, name) {
             (Value::List(items), "indexOf" | "contains") => {
-                let items: Vec<Cell> = items.borrow().clone();
+                let items: Vec<Cell> = items.cells().clone();
                 let mut found = None;
                 for (at, item) in items.iter().enumerate() {
                     let item = item.borrow().clone();
@@ -8605,7 +8673,7 @@ impl<'a, 'e> Interp<'a, 'e> {
             // The first place whose item is not less than the value (`upperBound`: greater
             // than it), found by halving; `binarySearch` gives it if the item there is equal.
             (Value::List(items), "binarySearch" | "lowerBound" | "upperBound") => {
-                let items: Vec<Cell> = items.borrow().clone();
+                let items: Vec<Cell> = items.cells().clone();
                 let (mut low, mut count) = (0, items.len());
                 while count > 0 {
                     let half = count / 2;
@@ -8634,14 +8702,14 @@ impl<'a, 'e> Interp<'a, 'e> {
                 Ok(Value::Null)
             }
             (Value::List(items), "sort") => {
-                let sorted = self.sorted(items.borrow().clone(), span)?;
-                *items.borrow_mut() = sorted;
+                let sorted = self.sorted(items.cells().clone(), span)?;
+                *items.cells_mut() = sorted;
                 Ok(Value::Void)
             }
             // A key looked up by a slice is put in as a list of its own (choice 1853), not as
             // the cells of what the slice looks at.
             (Value::Map(_), "getOrAdd") if matches!(args[0], Value::List(_) | Value::Array(_) | Value::Slice(_) | Value::Bytes(..)) => {
-                let items = Value::List(Rc::new(RefCell::new(cells_of(&args[0]).to_vec())));
+                let items = Value::List(Items::of(cells_of(&args[0]).cells().to_vec()));
                 args[0] = self.cloned(&items, span)?;
                 Ok(collection_method(recv, name, args))
             }
@@ -8710,7 +8778,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                 Err(error) => done(Err(error)),
             },
             IoCall::ReadBytes => done(std::fs::read(&name).map(|bytes| {
-                Value::List(Rc::new(RefCell::new(bytes.into_iter().map(|byte| cell(Value::Int(IntTy::Byte, byte as i128))).collect())))
+                Value::List(Items::of(bytes.into_iter().map(|byte| cell(Value::Int(IntTy::Byte, byte as i128))).collect()))
             })),
             IoCall::WriteText | IoCall::AppendText => {
                 let Some(Value::Str(text)) = values.next() else { unreachable!("the checker makes the second argument text") };
@@ -8841,7 +8909,7 @@ impl<'a, 'e> Interp<'a, 'e> {
             let Value::List(into) = &values[1] else { unreachable!("the checker makes it a list") };
             let name = text(0);
             let bytes = crate::names::bytes_of(&name);
-            into.borrow_mut().extend(bytes.iter().map(|byte| cell(Value::Int(IntTy::Byte, i128::from(*byte)))));
+            into.cells_mut().extend(bytes.iter().map(|byte| cell(Value::Int(IntTy::Byte, i128::from(*byte)))));
             return Ok(Value::Void);
         }
         if call == SystemCall::NameText {
@@ -8873,7 +8941,7 @@ impl<'a, 'e> Interp<'a, 'e> {
             SystemCall::Start => return self.start_child(values, args[0].span),
             SystemCall::Wait => {
                 let ended = self.reap(number(0) as i64);
-                for (slot, value) in cells_of(&values[1]).iter().zip([ended.0, ended.1]) {
+                for (slot, value) in cells_of(&values[1]).cells().iter().zip([ended.0, ended.1]) {
                     *slot.borrow_mut() = Value::Int(IntTy::Long, i128::from(value));
                 }
                 return Ok(Value::Void);
@@ -8893,7 +8961,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                 return Ok(match std::io::pipe() {
                     Ok((reader, writer)) => {
                         let ends = [i128::from(crate::sys::fd_of(reader)), i128::from(crate::sys::fd_of(writer))];
-                        for (slot, value) in cells_of(&values[0]).iter().zip(ends) {
+                        for (slot, value) in cells_of(&values[0]).cells().iter().zip(ends) {
                             *slot.borrow_mut() = Value::Int(IntTy::Long, value);
                         }
                         ok(Value::Void)
@@ -8939,7 +9007,7 @@ impl<'a, 'e> Interp<'a, 'e> {
             SystemCall::TerminalSize => {
                 return Ok(match crate::sys::terminal_size() {
                     Ok((rows, columns)) => {
-                        for (slot, value) in cells_of(&values[0]).iter().zip([rows, columns]) {
+                        for (slot, value) in cells_of(&values[0]).cells().iter().zip([rows, columns]) {
                             *slot.borrow_mut() = Value::Int(IntTy::Long, i128::from(value));
                         }
                         ok(Value::Void)
@@ -8952,7 +9020,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                 let mut saved = [0u8; 128];
                 return Ok(match crate::sys::terminal_raw(&mut saved) {
                     Ok(()) => {
-                        for (slot, word) in cells_of(&values[0]).iter().zip(saved.chunks(8)) {
+                        for (slot, word) in cells_of(&values[0]).cells().iter().zip(saved.chunks(8)) {
                             let word = i64::from_le_bytes(word.try_into().unwrap_or([0; 8]));
                             *slot.borrow_mut() = Value::Int(IntTy::Long, i128::from(word));
                         }
@@ -8963,7 +9031,7 @@ impl<'a, 'e> Interp<'a, 'e> {
             }
             SystemCall::TerminalRestore => {
                 let mut saved = [0u8; 128];
-                for (word, slot) in saved.chunks_mut(8).zip(cells_of(&values[0]).iter()) {
+                for (word, slot) in saved.chunks_mut(8).zip(cells_of(&values[0]).cells().iter()) {
                     if let Value::Int(_, number) = &*slot.borrow() {
                         word.copy_from_slice(&(*number as i64).to_le_bytes());
                     }
@@ -9026,7 +9094,7 @@ impl<'a, 'e> Interp<'a, 'e> {
             SystemCall::LinkStatus => match std::fs::symlink_metadata(os(0)) {
                 Ok(info) => {
                     status_fields(&info, &values[1]);
-                    if let Some(slot) = cells_of(&values[1]).first() {
+                    if let Some(slot) = cells_of(&values[1]).cells().first() {
                         *slot.borrow_mut() = Value::Int(IntTy::Long, i128::from(crate::sys::link_kind(&os(0), &info)));
                     }
                     ok(Value::Void)
@@ -9045,7 +9113,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                 if let Err(error) = (&file).read_to_end(&mut bytes) {
                     return Ok(done(Err(error)));
                 }
-                if let Some(slot) = cells_of(&values[1]).first() {
+                if let Some(slot) = cells_of(&values[1]).cells().first() {
                     *slot.borrow_mut() = Value::Int(IntTy::Long, bytes.len() as i128);
                 }
                 if bytes.is_empty() {
@@ -9081,8 +9149,8 @@ impl<'a, 'e> Interp<'a, 'e> {
                 // Each name made text (choice 1950), after the sort by its bytes.
                 let names: Vec<_> = found.iter().map(|(name, _)| cell(Value::Str(Rc::new(crate::names::text_of(name))))).collect();
                 let (Value::List(into), Value::List(kinds)) = (&values[1], &values[2]) else { unreachable!("the checker makes them lists") };
-                into.borrow_mut().extend(names);
-                kinds.borrow_mut().extend(found.iter().map(|(_, kind)| cell(Value::Int(IntTy::Byte, i128::from(*kind)))));
+                into.cells_mut().extend(names);
+                kinds.cells_mut().extend(found.iter().map(|(_, kind)| cell(Value::Int(IntTy::Byte, i128::from(*kind)))));
                 ok(Value::Void)
             }
             SystemCall::Status => match std::fs::metadata(os(0)) {
@@ -9091,7 +9159,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                 #[cfg(windows)]
                 Ok(info) if crate::sys::unfollowed(&os(0), &info) => {
                     status_fields(&info, &values[1]);
-                    if let Some(slot) = cells_of(&values[1]).first() {
+                    if let Some(slot) = cells_of(&values[1]).cells().first() {
                         *slot.borrow_mut() = Value::Int(IntTy::Long, 3);
                     }
                     ok(Value::Void)
@@ -9184,7 +9252,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                     Some(value) => {
                         let Value::List(into) = &values[1] else { unreachable!("the checker makes it a list") };
                         let bytes = value.as_encoded_bytes();
-                        into.borrow_mut().extend(bytes.iter().map(|byte| cell(Value::Int(IntTy::Byte, i128::from(*byte)))));
+                        into.cells_mut().extend(bytes.iter().map(|byte| cell(Value::Int(IntTy::Byte, i128::from(*byte)))));
                         Value::Bool(true)
                     }
                     None => Value::Bool(false),
@@ -9321,7 +9389,7 @@ impl<'a, 'e> Interp<'a, 'e> {
             }
         }
         self.io.children.borrow_mut().insert(made[0] as i64, Kid { child: Child::Plain(child), copies });
-        for (slot, value) in cells_of(&values[10]).iter().zip(made) {
+        for (slot, value) in cells_of(&values[10]).cells().iter().zip(made) {
             *slot.borrow_mut() = Value::Int(IntTy::Long, value);
         }
         Ok(ok(Value::Void))
@@ -9343,7 +9411,7 @@ impl<'a, 'e> Interp<'a, 'e> {
         let pid = i128::from(child.id());
         let made = [pid, -1, -1, -1, pid, i128::from(crate::sys::fd_of(screen)), i128::from(crate::sys::fd_of(keys)), i128::from(console)];
         self.io.children.borrow_mut().insert(pid as i64, Kid { child: Child::Console(child), copies: Vec::new() });
-        for (slot, value) in cells_of(&values[10]).iter().zip(made) {
+        for (slot, value) in cells_of(&values[10]).cells().iter().zip(made) {
             *slot.borrow_mut() = Value::Int(IntTy::Long, value);
         }
         Ok(ok(Value::Void))
@@ -9391,7 +9459,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                 let kid = self.io.children.borrow_mut().remove(&pid).expect("looked at above");
                 self.copied(kid.copies);
                 let (kind, number) = ended_as(status);
-                for (slot, value) in cells_of(ended).iter().zip([kind, number]) {
+                for (slot, value) in cells_of(ended).cells().iter().zip([kind, number]) {
                     *slot.borrow_mut() = Value::Int(IntTy::Long, i128::from(value));
                 }
                 ok(Value::Bool(true))
@@ -9416,7 +9484,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                     let kid = self.io.children.borrow_mut().remove(&pid).expect("looked at above");
                     self.copied(kid.copies);
                 }
-                for (slot, value) in cells_of(ended).iter().zip([kind, number]) {
+                for (slot, value) in cells_of(ended).cells().iter().zip([kind, number]) {
                     *slot.borrow_mut() = Value::Int(IntTy::Long, i128::from(value));
                 }
                 ok(Value::Bool(true))
@@ -9431,7 +9499,7 @@ impl<'a, 'e> Interp<'a, 'e> {
             return self.try_reap(pid, ended);
         }
         let (kind, number) = self.reap(pid);
-        for (slot, value) in cells_of(ended).iter().zip([kind, number]) {
+        for (slot, value) in cells_of(ended).cells().iter().zip([kind, number]) {
             *slot.borrow_mut() = Value::Int(IntTy::Long, i128::from(value));
         }
         ok(Value::Bool(true))
@@ -9478,7 +9546,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                 break 'waited failed(io_cancelled());
             }
             let (kind, number) = self.reap(pid);
-            for (slot, value) in cells_of(&ended).iter().zip([kind, number]) {
+            for (slot, value) in cells_of(&ended).cells().iter().zip([kind, number]) {
                 *slot.borrow_mut() = Value::Int(IntTy::Long, i128::from(value));
             }
             ok(Value::Void)
@@ -9534,7 +9602,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                 let value = match kind {
                     Some(kind) => {
                         let into = owned(self.expr(&args[2], frame)?);
-                        if let Some(slot) = cells_of(&into).first() {
+                        if let Some(slot) = cells_of(&into).cells().first() {
                             *slot.borrow_mut() = Value::Int(IntTy::Long, i128::from(kind));
                         }
                         ok(Value::Void)
@@ -9586,7 +9654,7 @@ impl<'a, 'e> Interp<'a, 'e> {
             SystemCall::RootReader => done(crate::root::reader(number(0), &text(1), flag(2)).map(reader)),
             SystemCall::RootWriter => done(crate::root::writer(number(0), &text(1), number(2)).map(|file| writer(file, number(2) != 2, false))),
             SystemCall::RootStatus => done(crate::root::status(number(0), &text(1), flag(2)).map(|fields| {
-                for (slot, value) in cells_of(&values[3]).iter().zip(fields) {
+                for (slot, value) in cells_of(&values[3]).cells().iter().zip(fields) {
                     *slot.borrow_mut() = Value::Int(IntTy::Long, value);
                 }
                 Value::Void
@@ -9594,8 +9662,8 @@ impl<'a, 'e> Interp<'a, 'e> {
             SystemCall::RootList => done(crate::root::list(number(0), &text(1)).map(|mut found| {
                 found.sort();
                 let (Value::List(into), Value::List(kinds)) = (&values[2], &values[3]) else { unreachable!("the checker makes them lists") };
-                into.borrow_mut().extend(found.iter().map(|(name, _)| cell(Value::Str(Rc::new(crate::names::text_of(name))))));
-                kinds.borrow_mut().extend(found.iter().map(|(_, kind)| cell(Value::Int(IntTy::Byte, i128::from(*kind)))));
+                into.cells_mut().extend(found.iter().map(|(name, _)| cell(Value::Str(Rc::new(crate::names::text_of(name))))));
+                kinds.cells_mut().extend(found.iter().map(|(_, kind)| cell(Value::Int(IntTy::Byte, i128::from(*kind)))));
                 Value::Void
             })),
             SystemCall::RootMake => done(crate::root::make(number(0), &text(1)).map(|()| Value::Void)),
@@ -9632,8 +9700,8 @@ impl<'a, 'e> Interp<'a, 'e> {
                 }
                 Ok(match crate::watch::take(id) {
                     Some(changes) => {
-                        let mut names = names.borrow_mut();
-                        let mut kinds = kinds.borrow_mut();
+                        let mut names = names.cells_mut();
+                        let mut kinds = kinds.cells_mut();
                         for (kind, name) in changes {
                             names.push(cell(Value::Str(Rc::new(crate::names::text_of(&name)))));
                             kinds.push(cell(Value::Int(IntTy::Byte, i128::from(kind))));
@@ -9696,7 +9764,7 @@ impl<'a, 'e> Interp<'a, 'e> {
             failed(io_cause(Some(&error), error.raw_os_error()))
         };
         let put = |into: &Value, numbers: &[u64]| {
-            for (slot, value) in cells_of(into).iter().zip(numbers) {
+            for (slot, value) in cells_of(into).cells().iter().zip(numbers) {
                 *slot.borrow_mut() = Value::Int(IntTy::Ulong, i128::from(*value));
             }
         };
@@ -9753,7 +9821,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                     match got {
                         Ok((got, _)) if got > cells.len() => break failed(io_cause(None, Some(crate::sys::MESSAGE_TOO_LONG))),
                         Ok((got, from)) => {
-                            for (slot, byte) in cells.iter().zip(&block[..got]) {
+                            for (slot, byte) in cells.cells().iter().zip(&block[..got]) {
                                 *slot.borrow_mut() = Value::Int(IntTy::Byte, i128::from(*byte));
                             }
                             let [v6, high, low, port, scope] = crate::net::bits_of(from);
@@ -9844,7 +9912,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                         let Value::List(into) = &values[1] else { unreachable!("the checker makes it a list") };
                         for ip in found {
                             let [v6, high, low, _, _] = crate::net::bits_of(std::net::SocketAddr::new(ip, 0));
-                            into.borrow_mut().extend([v6, high, low].iter().map(|value| cell(Value::Int(IntTy::Ulong, i128::from(*value)))));
+                            into.cells_mut().extend([v6, high, low].iter().map(|value| cell(Value::Int(IntTy::Ulong, i128::from(*value)))));
                         }
                         ok(Value::Void)
                     }
@@ -9955,7 +10023,7 @@ impl<'a, 'e> Interp<'a, 'e> {
         }
         let (kind, number) = ended_as(ended);
         let fields = cells_of(&values[12]);
-        for (slot, value) in fields.iter().zip([kind, number, bad]) {
+        for (slot, value) in fields.cells().iter().zip([kind, number, bad]) {
             *slot.borrow_mut() = Value::Int(IntTy::Long, i128::from(value));
         }
         Ok(ok(Value::Void))
@@ -10034,7 +10102,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                         }
                     };
                     let bytes = bytes.unwrap_or_else(|| self.input_do(reader, |input| input.buffer().to_vec()));
-                    Ok(Value::Slice(Rc::new(bytes.into_iter().map(byte_cell).collect())))
+                    Ok(Value::Slice(Items::of(bytes.into_iter().map(byte_cell).collect())))
                 }
             };
         }
@@ -10042,11 +10110,11 @@ impl<'a, 'e> Interp<'a, 'e> {
             if reader.borrow().net.is_some() && call != StreamCall::Lines {
                 let (slot, cells) = match call {
                     StreamCall::ReadLine | StreamCall::ReadLineBytes => match self.expr(&args[0], frame)? {
-                        Value::Borrow(slot) => (Some(behind_borrows(slot)), Rc::new(Vec::new())),
+                        Value::Borrow(slot) => (Some(behind_borrows(slot)), Items::of(Vec::new())),
                         _ => unreachable!("the checker makes the line a `ref string` or a `ref List<byte>`"),
                     },
                     StreamCall::ReadBytes | StreamCall::ReadSome => (None, cells_of(&owned(self.expr(&args[0], frame)?))),
-                    _ => (None, Rc::new(Vec::new())),
+                    _ => (None, Items::of(Vec::new())),
                 };
                 let source = match token {
                     Some(token) => self.token(token, frame)?,
@@ -10055,7 +10123,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                 if source.as_ref().is_some_and(|source| source.borrow().cancelled) {
                     return Ok(failed(io_cancelled()));
                 }
-                return self.net_read(call, reader, slot.as_ref(), &cells, source.as_ref(), recv.span);
+                return self.net_read(call, reader, slot.as_ref(), &cells.cells(), source.as_ref(), recv.span);
             }
         }
         match (call, stream) {
@@ -10101,7 +10169,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                     }
                 };
                 reader.borrow_mut().done += got as u64;
-                for (slot, byte) in cells.iter().zip(&bytes[..got]) {
+                for (slot, byte) in cells.cells().iter().zip(&bytes[..got]) {
                     *slot.borrow_mut() = Value::Int(IntTy::Byte, *byte as i128);
                 }
                 Ok(match read {
@@ -10129,7 +10197,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                 Ok(match read {
                     Ok(got) => {
                         reader.borrow_mut().done += got as u64;
-                        for (slot, byte) in cells.iter().zip(&bytes[..got]) {
+                        for (slot, byte) in cells.cells().iter().zip(&bytes[..got]) {
                             *slot.borrow_mut() = Value::Int(IntTy::Byte, *byte as i128);
                         }
                         ok(Value::Int(IntTy::Nint, got as i128))
@@ -10145,7 +10213,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                     // them into its block or writes them as one run.
                     _ => {
                         let Value::List(pieces) = &given else { unreachable!("the checker makes it a list") };
-                        pieces.borrow().iter().flat_map(|piece| byte_values(&owned(piece.borrow().clone()))).collect()
+                        pieces.cells().iter().flat_map(|piece| byte_values(&owned(piece.borrow().clone()))).collect()
                     }
                 };
                 if self.cancelled(token, frame)? {
@@ -11017,31 +11085,31 @@ fn arithmetic(op: BinOp, ty: IntTy, a: i128, b: i128, span: Span) -> Result<Valu
 fn collection_method(recv: Value, name: &str, mut args: Vec<Value>) -> Value {
     let lent = |found: Option<Cell>| found.map_or(Value::Null, Value::Borrow);
     match (&recv, name) {
-        (Value::List(items), "length") => Value::Int(IntTy::Nint, items.borrow().len() as i128),
+        (Value::List(items), "length") => Value::Int(IntTy::Nint, items.cells().len() as i128),
         (Value::List(items), "clear") => {
-            items.borrow_mut().clear();
+            items.cells_mut().clear();
             Value::Void
         }
         (Value::List(items), "add") => {
-            items.borrow_mut().push(cell(args.remove(0)));
+            items.cells_mut().push(cell(args.remove(0)));
             Value::Void
         }
         // The items are `Copyable`: each gets a cell of its own.
         (Value::List(items), "addAll") => {
-            let added: Vec<Cell> = cells_of(&args[0]).iter().map(|item| cell(fresh(&item.borrow()))).collect();
-            items.borrow_mut().extend(added);
+            let added: Vec<Cell> = cells_of(&args[0]).cells().iter().map(|item| cell(fresh(&item.borrow()))).collect();
+            items.cells_mut().extend(added);
             Value::Void
         }
         (Value::List(items), "get") => {
             let Value::Int(_, at) = args[0] else { unreachable!("the checker makes an index an integer") };
-            lent(usize::try_from(at).ok().and_then(|at| items.borrow().get(at).cloned()))
+            lent(usize::try_from(at).ok().and_then(|at| items.cells().get(at).cloned()))
         }
         (Value::List(items), "removeLast") => {
-            let last = items.borrow_mut().pop();
+            let last = items.cells_mut().pop();
             last.map_or(Value::Null, |item| item.borrow().clone())
         }
         (Value::List(items), "reverse") => {
-            items.borrow_mut().reverse();
+            items.cells_mut().reverse();
             Value::Void
         }
         (Value::Set(items), "length") => Value::Int(IntTy::Nint, items.borrow().len() as i128),
@@ -11666,7 +11734,7 @@ fn method(recv: Value, name: &str, args: Vec<Value>) -> Value {
             if name == "toBigEndian" {
                 bytes.reverse();
             }
-            Value::Array(Rc::new(bytes))
+            Value::Array(Items::of(bytes))
         }
         (Value::Int(_, value), "tryToChar", []) => crate::check::char_of(*value).map_or(Value::Null, Value::Char),
         (Value::Int(_, value), _, []) if crate::check::is_conversion(name) => {
@@ -11845,8 +11913,8 @@ mod let_go_tests {
                 for level in 0..DEEP {
                     tree = match level % 5 {
                         0 => Value::Enum("Tree".into(), 1, Rc::new(vec![cell(Value::Int(IntTy::Int, 1)), cell(tree)])),
-                        1 => Value::List(Rc::new(RefCell::new(vec![cell(tree)]))),
-                        2 => Value::Array(Rc::new(vec![cell(tree)])),
+                        1 => Value::List(Items::of(vec![cell(tree)])),
+                        2 => Value::Array(Items::of(vec![cell(tree)])),
                         3 => Value::Struct("Node".into(), Fields::plain(vec![cell(tree), cell(Value::Bool(true))])),
                         _ => Value::Shared(Held::new(tree, false, Span { start: 0, end: 0 })),
                     };

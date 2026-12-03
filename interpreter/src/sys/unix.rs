@@ -706,7 +706,7 @@ pub(crate) fn command_of(values: &[Value]) -> std::process::Command {
         _ => unreachable!("the checker makes it text"),
     };
     let items = |at: usize| match &values[at] {
-        Value::List(items) => items.borrow().iter().map(|item| item.borrow().clone()).collect::<Vec<Value>>(),
+        Value::List(items) => items.cells().iter().map(|item| item.borrow().clone()).collect::<Vec<Value>>(),
         _ => unreachable!("the checker makes it a list"),
     };
     let texts = |at: usize| {
