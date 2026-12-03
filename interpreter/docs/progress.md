@@ -939,7 +939,7 @@ The language server's reading of what an editor sends, `sg.project` and `sg.lock
 `sg fmt` lays out a file without a line end at its end, which it refused as a mistake of its own (2683, the
 first finding of the target `fmt`).
 The packages `json`, `encoding`, `unicode` and `commandline` are fuzzed compiled, with libFuzzer and the
-sanitizers (`fuzz/compiled.sh`, 2679).
+sanitizers (`fuzz/compiled.sh`, 2679), and `http` through a connection on 127.0.0.1 (2680).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site

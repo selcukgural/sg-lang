@@ -1,0 +1,2 @@
+require http sg-lang.org/http 0.1.0
+local http ../../../packages/http

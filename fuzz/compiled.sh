@@ -8,13 +8,16 @@
 # /data/corpus/compiled-<package> and /data/artifacts/compiled-<package>. The first run starts the
 # corpus from what fuzz/compiled/<package>/seeds.sh writes. JOBS sets how many run at once (6).
 set -euo pipefail
-package=${1:?the package: json}
+package=${1:?the package: json, encoding, unicode, commandline or http}
 seconds=${2:-3600}
 jobs=${JOBS:-6}
 cd "$(dirname "$0")/.."
 [ -f "fuzz/compiled/$package/harness.sg" ] || { echo "no fuzz/compiled/$package/harness.sg" >&2; exit 2; }
 podman volume exists sg-fuzz-data || podman volume create sg-fuzz-data >/dev/null
-exec podman run --rm --network none -v "$PWD":/src:ro -v sg-fuzz-data:/data \
+# `http` opens a connection on 127.0.0.1 for each input: the container's own network takes back the
+# ports of the connections that ended at once, and has more of them.
+exec podman run --rm --network none --sysctl net.ipv4.tcp_tw_reuse=1 --sysctl net.ipv4.ip_local_port_range="1024 65000" \
+  -v "$PWD":/src:ro -v sg-fuzz-data:/data \
   -e PACKAGE="$package" -e SECONDS_="$seconds" -e JOBS="$jobs" localhost/sg-fuzz bash -c '
 set -euo pipefail
 mkdir -p ~/work && cd /src

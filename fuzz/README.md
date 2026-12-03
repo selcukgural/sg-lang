@@ -70,11 +70,12 @@ above check the program again in the interpreter for each input.
 | `encoding` | the bytes written in hex, Base64 (both alphabets) and percent, each read back as the same bytes; as a text, each decoder, what it reads written and read again, and a `decodeInto` that fails leaving the list as it was |
 | `unicode` | each of the four normal forms: what is written is in that form and is written again as itself, a text in a form is written as itself, NFC of NFD is NFC and NFKC of NFKD is NFKC |
 | `commandline` | a command line, a word a line, read by a declaration with a flag, an option, a word in its place, the words left and `--version`, and the help |
+| `http` | through a real connection (choice 2680): a server listens on 127.0.0.1, a client sends it the input after its first byte, closes its sending and reads to the end, while the server reads each request, looks at its method, target, host, version and headers, reads its body and answers it, until the connection ends; the first byte chooses the default limits or limits small enough to be reached. `compiled.sh` gives the container's own network the ports of the connections that ended at once (`tcp_tw_reuse`) and more of them |
 
 What counts as a finding: a panic of the program (the packages give a `Result`, never a panic, for
 what they are given), a report of a sanitizer, a leak, more than 2 GB or more than 10 seconds.
 
-    fuzz/compiled.sh json 3600      # the package and how many seconds; JOBS=6 by default
+    fuzz/compiled.sh json 3600      # json, encoding, unicode, commandline or http, and how many seconds; JOBS=6 by default
 
 It runs in the image of `Containerfile`, which has Clang with libFuzzer, builds `sg` in the volume
 (`/data/target-sg`), and keeps the corpus and what is found in `/data/corpus/compiled-<package>`

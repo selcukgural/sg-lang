@@ -1,0 +1,79 @@
+// The package `http` fuzzed compiled, through a real connection (choice 2680): the package reads a
+// request only from a `TcpStream`, and keeps that one way in. For each input a server listens on
+// 127.0.0.1, a client sends it the input after its first byte, closes its sending and reads what
+// comes back to the end, while the server reads requests and answers each, looking at what each
+// says, until the connection ends. Each request ends read, refused or with an `IoError`, never with a
+// panic. The first byte chooses the limits: the defaults, or limits small enough to be reached.
+use http
+
+extern {
+    void sgFuzzInput(raw byte target)
+}
+
+void lookAt(read HttpRequest request) {
+    _ = request.method().length()
+    _ = request.target().length()
+    _ = request.host().length()
+    _ = request.minorVersion()
+    _ = request.header("content-type")
+    for i in 0..request.headerCount() {
+        _ = request.headerName(i).length()
+        _ = request.headerValue(i).length()
+    }
+}
+
+Result<void, IoError> serve(TcpListener listener, HttpOptions options) {
+    var stream = try listener.accept()
+    var conn = HttpConnection(stream, options)
+    while try conn.receiveHead() {
+        lookAt(read conn.request())
+        // A body not read whole ends the connection, as the page of the package says: the client went,
+        // or it was too large and answered 413.
+        if !try conn.receiveBody() {
+            break
+        }
+        var length = conn.request().body().length()
+        try conn.respond(200, "text/plain", $"{length}".toString().asBytes())
+    }
+    _ = conn.refused()
+    return Ok()
+}
+
+Result<void, IoError> exchange(read byte[] input, HttpOptions options) {
+    var listener = try TcpListener.bind("127.0.0.1:0")
+    var address = $"127.0.0.1:{listener.port()}".toString()
+    var server = Task.run(serve, listener, options)
+    var client = try TcpStream.connect(read address)
+    _ = client.send(input)
+    _ = client.closeSending()
+    var buffer = byte[4096](0)
+    while true {
+        match client.receive(ref buffer[..]) {
+            Ok(n) => {
+                if n == 0 {
+                    break
+                }
+            }
+            Error(_) => break
+        }
+    }
+    _ = server.wait()
+    return Ok()
+}
+
+export int sgFuzz(nint length) {
+    if length == 0 {
+        return 0
+    }
+    var bytes = List<byte>.repeat(0, length)
+    unsafe sgFuzzInput(bytes.pointer())
+    var options = HttpOptions {}
+    if bytes[0] % 2 == 1 {
+        options = HttpOptions { maxHeadBytes = 256, maxHeaders = 4, maxBodyBytes = 64, headTimeout = 2000, bodyTimeout = 2000, idleTimeout = 2000 }
+    }
+    match exchange(bytes[1..], options) {
+        Ok => {}
+        Error(e) => panic($"the connection on 127.0.0.1 failed: {e}")
+    }
+    return 0
+}
