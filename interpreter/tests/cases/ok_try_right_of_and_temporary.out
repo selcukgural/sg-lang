@@ -1,0 +1,46 @@
+there
+let go left of and
+both
+after and
+ok
+there
+let go left of and
+error no
+there
+let go left of or
+either
+after or
+ok
+there
+let go left of or
+error no
+later
+let go left of await
+waited
+after await
+ok
+later
+let go left of await
+error no
+later
+let go left of or await
+or waited
+ok
+later
+let go left of or await
+error no
+let go left of ??
+true
+ok
+there
+let go left of ??
+error no
+there
+true
+let go left inside
+let go left in sum
+2
+ok
+there
+let go left inside
+error no

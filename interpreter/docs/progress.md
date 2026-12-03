@@ -926,6 +926,8 @@ every run on `main` goes to its end, vcpkg is fetched at its pinned commit, Code
 images of the tests, the fuzzing and the server lane are named by digest and run as a user of their own.
 The names of an `is` on what a call gives, owned and holding no borrow, borrow that value alone, as those of a
 `match` do: after `conn.receive(ref buffer[..]) is Ok(n)` the buffer is free to be read and changed.
+A `try` or an `await` on the right of `&&`, `||` or `??` after a left side that made a value let go after the
+statement is compiled (issue 184), the value let go where the interpreter lets it go.
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site
