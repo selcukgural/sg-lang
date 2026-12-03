@@ -1,0 +1,109 @@
+// A `try` or an `await` on the right of `&&`, `||` or `??`, after a left side that made a value
+// let go after the statement (`Noisy.make(...)`, whose `dispose` prints): the value is let go
+// after the right side has run, or on the way out the `try` takes, and is kept over the wait of
+// the `await`, in both back ends (issue 184).
+struct Noisy : Disposable {
+    string name
+
+    Noisy make(read string name) {
+        return Noisy { name = name.clone() }
+    }
+
+    bool ok(read this) {
+        return true
+    }
+
+    void dispose(ref this) {
+        print($"let go {this.name}")
+    }
+}
+
+Result<bool, string> there(bool give) {
+    print("there")
+    if give {
+        return Ok(true)
+    }
+    return Error("no".clone())
+}
+
+Result<void, string> both(bool give) {
+    if Noisy.make("left of and").ok() && try there(give) {
+        print("both")
+    }
+    print("after and")
+    return Ok()
+}
+
+Result<void, string> either(bool give) {
+    if !Noisy.make("left of or").ok() || try there(give) {
+        print("either")
+    }
+    print("after or")
+    return Ok()
+}
+
+async Result<bool, string> later(bool give) {
+    await Task.delay(10)
+    print("later")
+    if give {
+        return Ok(true)
+    }
+    return Error("no".clone())
+}
+
+async Result<void, string> waited(bool give) {
+    if Noisy.make("left of await").ok() && try await later(give) {
+        print("waited")
+    }
+    print("after await")
+    return Ok()
+}
+
+async Result<void, string> orWaited(bool give) {
+    if !Noisy.make("left of or await").ok() || try await later(give) {
+        print("or waited")
+    }
+    return Ok()
+}
+
+Result<bool, string> maybe(read Noisy n, bool give) {
+    if give {
+        return Ok(n.ok())
+    }
+    return Error("none".clone())
+}
+
+Result<void, string> coalesce(bool give) {
+    var b = maybe(read Noisy.make("left of ??"), give) ?? try there(give)
+    print(b)
+    return Ok()
+}
+
+Result<void, string> inside(bool give) {
+    print(Noisy.make("left inside").ok() && try there(give))
+    var n = 1 + (Noisy.make("left in sum").ok() || try there(give) ? 1 : 0)
+    print(n)
+    return Ok()
+}
+
+void show(Result<void, string> r) {
+    match r {
+        Ok => print("ok")
+        Error(e) => print($"error {e}")
+    }
+}
+
+void main() {
+    show(both(true))
+    show(both(false))
+    show(either(true))
+    show(either(false))
+    show(waited(true).wait())
+    show(waited(false).wait())
+    show(orWaited(true).wait())
+    show(orWaited(false).wait())
+    show(coalesce(true))
+    show(coalesce(false))
+    show(inside(true))
+    show(inside(false))
+}

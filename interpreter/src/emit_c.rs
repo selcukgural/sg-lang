@@ -12303,12 +12303,7 @@ impl<'a> Emitter<'a> {
                     (_, false) if self.held_in(&left.ty, "").is_some() => None,
                     _ => return Err(not_yet(left.span, &format!("`??` on `{}`", left.ty))),
                 };
-                let post = self.post.len();
                 let value = self.first(left, head)?;
-                if self.post.len() != post {
-                    return Err(not_yet(right.span, "`try` or `await` on the right of `??` after a value that needs a temporary")
-                        .hint("give the left side a name first"));
-                }
                 let (ctype, temp) = (self.ctype(&left.ty, left.span)?, self.temp());
                 let (holds, held) = self.held_in(&left.ty, &temp).expect("tested above");
                 let (result_ctype, result) = (self.ctype(&expr.ty, expr.span)?, self.temp());
@@ -12588,12 +12583,7 @@ impl<'a> Emitter<'a> {
                 // A right side that can leave the function or wait runs in an `if` of its own
                 // before the statement, after the left side, which owns nothing then: the way out
                 // and the place to come back to are statements there.
-                let post = self.post.len();
                 let left = self.first(left, head)?;
-                if self.post.len() != post {
-                    return Err(not_yet(right.span, &format!("`try` or `await` on the right of `{}` after a value that needs a temporary", op.symbol()))
-                        .hint("give the left side a name first"));
-                }
                 let temp = self.temp();
                 self.pre.push(format!("bool {temp} = {left};"));
                 let before = (self.pre.len(), self.post.len());
