@@ -2,5 +2,5 @@
 // its code: the bytes of an escape sequence, a character of C1, a mark of direction, what has
 // no width. A tab is one space, and the marker stands under what it marks.
 void main() {
-	print("]0;mine[2J31m‮desrever​" + unheardOf)
+	print("]0;mine[2J31m‏desrever​" + unheardOf)
 }

@@ -1,0 +1,22 @@
+// A character that turns the direction of the text is written by its code: in a text, in a
+// character, in a text with values, and as a value in a raw text. The marks that turn nothing
+// around them are written as themselves, in a comment (‎ ‏ ؜) and in a text.
+void codes(string text) {
+    var line = ""
+    for c in text.chars() {
+        line.write($"{(int)c:X4} ")
+    }
+    print(line)
+}
+
+void main() {
+    var n = 3
+    codes("a\u{202e}b\u{202c}")
+    print((int)'\u{2066}')
+    codes($"{n}\u{2069}".toString())
+    codes($"""x{"\u{202d}"}y{n}""".toString())
+    codes("""
+        raw
+        """)
+    codes("‎‏؜")
+}

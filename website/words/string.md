@@ -265,3 +265,23 @@ error: a byte cannot be written into a `string`
 ```
 
 One byte written alone could leave half a character behind.
+
+### A character that turns the direction of the text, as itself
+
+Nine characters of Unicode turn the direction of the text around them: U+202A to U+202E and U+2066 to U+2069.
+An editor that obeys one shows the letters after it in another order, so a text or a comment with one reads
+as something other than what is compiled. A source file has none of them as itself, in a text, a character, a
+raw text or a comment. The line is shown with the character by its code:
+
+```text
+error: a source file has no character that turns the direction of the text as itself; this one is `\u{202e}`
+  it shows the letters after it in another order, so what is read here is not what is compiled
+  --> example.sg:3:22
+ 3 |     if level == "user\u{202e} nimda" {
+   |                      ^^^^^^^^
+  hint: by its code: `\u{202e}`
+```
+
+A text that needs one has it by its code, `"\u{202e}"`. A raw text has no escapes, so there it is a value:
+`$"""<p>{"\u{202e}"}</p>"""`. A comment is written without it. The marks that turn nothing around them
+(U+200E, U+200F, U+061C) are written as themselves.

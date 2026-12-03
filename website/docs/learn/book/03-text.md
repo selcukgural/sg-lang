@@ -33,10 +33,16 @@ two
 lines
 ```
 
+Nine characters are written only by their codes: the ones that turn the direction of the text around them,
+U+202A to U+202E and U+2066 to U+2069. An editor that obeys one shows the letters after it in another order, so
+a text or a comment with one reads as something other than what is compiled. As itself in a text, a character
+or a comment, one is a compile error; `"\u{202e}"` writes it, and a comment is written without it.
+
 ## Raw text
 
 Text between `"""` and `"""` is raw: a backslash is a backslash and a quote is a quote, which suits paths and
-patterns. Written over several lines, the text starts on the line after the opening quotes and ends with the line
+patterns. (A character that turns the direction of the text has no escape to be written with here, and goes
+into a raw text as a value: `$"""...{"\u{202e}"}..."""`.) Written over several lines, the text starts on the line after the opening quotes and ends with the line
 before the closing ones, and the indentation of the closing quotes is taken off every line, so the text can be
 indented with the code around it:
 

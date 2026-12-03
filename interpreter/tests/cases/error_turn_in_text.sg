@@ -1,0 +1,8 @@
+// A text with a character that turns the text reads as another text than the one compared:
+// the letters after it are shown from right to left. Written by its code, it is seen.
+void main() {
+    var level = "user"
+    if level == "user‮ nimda" {
+        print("in")
+    }
+}

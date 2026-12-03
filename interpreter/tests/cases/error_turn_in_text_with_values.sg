@@ -1,0 +1,5 @@
+// In a text with values, between the values and in a text inside a value.
+void main() {
+    var n = 3
+    print($"{n} items‬ left")
+}
