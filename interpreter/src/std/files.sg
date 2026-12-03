@@ -506,8 +506,9 @@ public struct Directory {
 
     // Opens the folder to be the root of paths that come from outside the program (choices 2066 to
     // 2071): what the `DirectoryRoot` it gives opens, lists, makes and removes lies inside the
-    // folder, whatever the path says and whatever links the folder holds. The path of the folder
-    // itself is found as any path is, a link followed. A file is `NotDirectory`.
+    // folder, whatever the path says and whatever symbolic links the folder holds. A hard link is
+    // the file itself under one more name, and is not told apart (choice 2663). The path of the
+    // folder itself is found as any path is, a link followed. A file is `NotDirectory`.
     public Result<DirectoryRoot, IoError> openRoot(read string path) {
         var handle = try System.rootOpen(-1, path)
         return Ok(DirectoryRoot { handle = handle })
@@ -531,6 +532,10 @@ public struct Directory {
 // The folder is held, not its path: when it is renamed or moved the root is still that folder,
 // and a folder put where it was is another. Other programs that change the folder while a path
 // is walked cannot lead the walk out. Several tasks may use one root at once.
+// A hard link is not a link to follow but one more name of a file (choice 2663): a name inside
+// that is a hard link of a file outside reads and writes that file, and nothing in the folder
+// tells it from a name made there. The root keeps out a name that comes from outside, not one
+// who can write into the folder: such a one can put a hard link there.
 public struct DirectoryRoot : Disposable {
     // The handle of the folder.
     long handle

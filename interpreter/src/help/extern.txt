@@ -77,6 +77,14 @@ DESCRIPTION
      Pair* or Pair*. A vector goes by value: the file writes it with the same
      items and count, uint8x16_t or a vector_size type of its own.
 
+     A C file is compiled as any C is, and trusted as much. The rule of its
+     path keeps it in the module's folder, not what it reads: an #include of a
+     path that starts at the root of the system, or an .incbin of the
+     assembler, takes any file the one who builds it may read into the
+     program. A package brings no C of its own, so the C files are the
+     project's; build a project from someone else as you would run its
+     makefile, after reading it.
+
      The compiler cannot check a declaration against the library: it trusts
      the types written. A function declared with the wrong types is called the
      wrong way, as in C, and gives whatever the machine leaves.

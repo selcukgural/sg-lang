@@ -915,6 +915,10 @@ as an array or read from a file take 21 MB where they took 1.4 GB at the most (2
 a static of sixteen million `int` 69 MB where it took 1.6 GB, and every program measured runs as fast or
 faster. What needs the cells asks for them by name; an item lent to change makes its list cells. Every
 program of the tests runs both ways, with bytes and with cells alone (`SG_ITEMS=cells`).
+Two promises say what is built (2663, 2664): a `DirectoryRoot` keeps paths and symbolic links inside its
+folder, and a hard link of a file outside is that file, so the root keeps out a name from outside, not someone
+who can write into the folder; a C file of the program is trusted as any C that is built is, since an
+`#include` or an `.incbin` takes any file the builder may read, and a package brings none.
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site
