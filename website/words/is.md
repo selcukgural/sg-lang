@@ -34,7 +34,8 @@ where the test failed, on the right of `||`, in `else`, and after an `if` whose 
 
 `is` only looks. It never moves `x`, and its names are `read` borrows of what `x` carries. They are `ref` borrows
 when `x` is a `ref` borrow, or when the test is written `ref x is ...`. To take the values out and own them,
-write a `match`.
+write a `match`. When `x` is what a call gives, and owns what it carries, the names borrow that value alone:
+after `conn.receive(ref buffer[..]) is Ok(n)` the buffer is free to be read and changed.
 
 On a `T?`, `x is not null` also narrows: where it holds, `x` is a `T`. Unlike a `match`, `is` tests one pattern
 and does not ask for every case. At its top it takes a variant or `null`, never a number or a range; inside the

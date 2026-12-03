@@ -922,6 +922,8 @@ who can write into the folder; a C file of the program is trusted as any C that 
 A pull request into `main` runs the tests of Linux and Windows, a merge not waiting for them (2665-2671):
 every run on `main` goes to its end, vcpkg is fetched at its pinned commit, CodeQL reads the repository, and the
 images of the tests, the fuzzing and the server lane are named by digest and run as a user of their own.
+The names of an `is` on what a call gives, owned and holding no borrow, borrow that value alone, as those of a
+`match` do: after `conn.receive(ref buffer[..]) is Ok(n)` the buffer is free to be read and changed.
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site
