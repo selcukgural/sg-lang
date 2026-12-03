@@ -5150,6 +5150,73 @@ fn what_stands_for_much_costs_what_is_written() {
     assert_eq!((code, out.as_str(), err.as_str()), (0, "0\n7\n", ""));
 }
 
+/// The most memory a program held while it ran, in the unit the system counts it in (bytes on
+/// macOS, kilobytes on Linux), and what it wrote. It is given `PROGRAM_LIMIT` to end with 0.
+#[cfg(all(unix, target_pointer_width = "64"))]
+fn most_memory(command: &mut Command) -> (i64, String) {
+    use std::io::Read;
+    /// `struct rusage` where a word is 64 bits: two times of two words each, then `ru_maxrss`.
+    #[repr(C)]
+    struct Usage {
+        times: [i64; 4],
+        most: i64,
+        rest: [i64; 13],
+    }
+    extern "C" {
+        fn wait4(pid: i32, status: *mut i32, options: i32, usage: *mut Usage) -> i32;
+    }
+    const NO_HANG: i32 = 1;
+    // The child is waited for below by `wait4`, which says what memory it took; `Child::wait`
+    // after it would wait for whatever process has its number by then.
+    #[allow(clippy::zombie_processes)]
+    let mut child = command.stdin(Stdio::null()).stdout(Stdio::piped()).spawn().unwrap();
+    let mut out = child.stdout.take().unwrap();
+    let said = std::thread::spawn(move || {
+        let mut text = String::new();
+        let _ = out.read_to_string(&mut text);
+        text
+    });
+    let (mut usage, mut status) = (Usage { times: [0; 4], most: 0, rest: [0; 13] }, 0);
+    let (pid, start) = (child.id() as i32, std::time::Instant::now());
+    loop {
+        // SAFETY: the child is this process's and no one else waits for it; the status and
+        // the usage are written into places of this function.
+        let ended = unsafe { wait4(pid, &mut status, NO_HANG, &mut usage) };
+        if ended == pid {
+            break;
+        }
+        assert_eq!(ended, 0, "{:?} could not be waited for", command.get_program());
+        if start.elapsed() > PROGRAM_LIMIT {
+            let _ = child.kill();
+            panic!("{:?} {:?} did not end within {} s", command.get_program(), command.get_args().collect::<Vec<_>>(), PROGRAM_LIMIT.as_secs());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    assert_eq!(status, 0, "{:?} {:?} ended with status {status}", command.get_program(), command.get_args().collect::<Vec<_>>());
+    let _ = usage.times[0] + usage.rest[0];
+    (usage.most, said.join().unwrap())
+}
+
+/// A list let go takes no more memory than it took while it was held: each item that is a
+/// number, a truth, a character or a text is let go as it is come to, where every item was
+/// first put on the list `let_go` works with, 46 bytes for each, so that two million texts
+/// took half as much again when they were let go. The other program hands its list to a `for`,
+/// which lets each item go with its turn and the list with nothing left in it.
+#[cfg(all(unix, target_pointer_width = "64"))]
+#[test]
+fn a_list_let_go_takes_no_more_than_it_took() {
+    let dir = work("a_list_let_go_takes_no_more_than_it_took");
+    let made = "    var words = List<string>()\n    for _ in 0..2097152 {\n        words.add(\"\")\n    }\n";
+    write(&dir, "let_go.sg", &format!("void main() {{\n{made}    print(words.length())\n}}\n"));
+    write(&dir, "handed.sg", &format!("void main() {{\n{made}    var count = 0\n    for word in words {{\n        if word.length() == 0 {{\n            count += 1\n        }}\n    }}\n    print(count)\n}}\n"));
+    let run = |name: &str| most_memory(Command::new(env!("CARGO_BIN_EXE_sg")).arg(name).current_dir(&dir));
+    let (let_go, said) = run("let_go.sg");
+    assert_eq!(said, "2097152\n");
+    let (handed, said) = run("handed.sg");
+    assert_eq!(said, "2097152\n");
+    assert!(let_go * 10 <= handed * 11, "a list let go took {let_go}, one handed to a `for` took {handed}");
+}
+
 /// What one call of the system is asked to read or to write has a limit, and a compiled program
 /// gives a buffer of 2 GiB and 16 bytes in parts (C4-F1: on macOS every such call was refused
 /// with "system error 22"): a file written whole, through a writer and as pieces, a read and a
