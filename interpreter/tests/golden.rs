@@ -340,8 +340,8 @@ fn sanitizer_flags(work: &Path) -> Vec<String> {
         .clone()
 }
 
-/// How long a compiled program may run in the tests before it is taken for hung: far more than
-/// any needs under the sanitizers.
+/// How long a compiled program, or one the interpreter runs in a process of its own, may run in
+/// the tests before it is taken for hung: far more than any needs under the sanitizers.
 const PROGRAM_SECONDS: u64 = 180;
 
 /// What a started program wrote and how it ended, as `wait_with_output` gives them, but a program
@@ -433,7 +433,9 @@ fn run_file(path: &Path) -> String {
             use std::io::Write;
             let _ = stdin.write_all(&input);
         });
-        let run = child.wait_with_output().unwrap();
+        // Killed after `PROGRAM_SECONDS`, as a compiled program is: one that waits for ever fails
+        // the test and says so, in place of holding up the run.
+        let run = wait_within(child, &name);
         feeding.join().unwrap();
         let text = format!("{}{}{}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr), exit_line(run.status.code()));
         return log_times(&with_slashes(&text.replace(&given.dir.display().to_string(), "{dir}")));

@@ -930,7 +930,8 @@ A `try` or an `await` on the right of `&&`, `||` or `??` after a left side that 
 statement is compiled (issue 184), the value let go where the interpreter lets it go.
 What a program at a terminal made for it wrote is kept until it is read, on macOS too, where it was lost when
 the program ended first (issue 185, 2675), and a new terminal refused with a code that is no code of the
-system is asked for again (2676).
+system is asked for again (2676). A program the tests run in the interpreter in a process of its own is killed
+after three minutes, as a compiled one is, and the test says which.
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site
