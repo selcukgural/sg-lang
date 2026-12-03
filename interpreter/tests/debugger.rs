@@ -44,9 +44,13 @@ const AREA: &str = "public int area(int width, int height) {
 /// `print` of the area. The
 /// width comes from the command line, so that an optimised build cannot work `area` out before
 /// it runs.
+#[cfg(not(windows))]
 const ADD_LINE: usize = 6;
+#[cfg(not(windows))]
 const CALL_LINE: usize = 15;
+#[cfg(not(windows))]
 const AREA_LINE: usize = 2;
+#[cfg(not(windows))]
 const PRINT_LINE: usize = 16;
 
 /// The longest a build or a debugger may take: far more than either does.
@@ -116,6 +120,7 @@ fn built(dir: &Path, stem: &str, words: &[&str]) -> PathBuf {
 
 /// The debugger of this system, run in the folder above the program's with these commands, each
 /// after a breakpoint is met; what it wrote.
+#[cfg(not(windows))]
 fn debugged(program: &Path, breaks: &[String], commands: &[&str]) -> String {
     session(program, false, true, breaks, commands)
 }
@@ -124,12 +129,14 @@ fn debugged(program: &Path, breaks: &[String], commands: &[&str]) -> String {
 /// this system's debugger is copied into the folder the debugger runs in, which has no space in
 /// its path, and loaded from there by its name. gdb writes letters that are not ASCII as they
 /// are only where the terminal is said to take them (`utf8`); lldb always does.
+#[cfg(not(windows))]
 fn session(program: &Path, formatted: bool, utf8: bool, breaks: &[String], commands: &[&str]) -> String {
     started(program, formatted, utf8, &[], breaks, commands)
 }
 
 /// The same, with the commands of `before` given once the formatters are loaded and before
 /// the program is started: the words the program is run with, a setting of the formatters.
+#[cfg(not(windows))]
 fn started(program: &Path, formatted: bool, utf8: bool, before: &[String], breaks: &[String], commands: &[&str]) -> String {
     let above = program.parent().and_then(Path::parent).unwrap();
     let file = if cfg!(target_os = "macos") { "sg_lldb.py" } else { "sg_gdb.py" };
@@ -178,6 +185,7 @@ fn started(program: &Path, formatted: bool, utf8: bool, before: &[String], break
 }
 
 /// lldb names a breakpoint's place by the file and the line; gdb by the same with a colon.
+#[cfg(not(windows))]
 fn place(file: &str, line: usize) -> String {
     if cfg!(target_os = "macos") {
         format!("{file} --line {line}")
@@ -187,15 +195,18 @@ fn place(file: &str, line: usize) -> String {
 }
 
 /// The commands that show the stack, the variables of the frame and the source of the frame.
+#[cfg(not(windows))]
 fn stack() -> &'static str {
     if cfg!(target_os = "macos") { "thread backtrace" } else { "bt" }
 }
 
 /// The first breakpoint is let go, so that the loop does not stop on it again.
+#[cfg(not(windows))]
 fn forget_first() -> &'static str {
     if cfg!(target_os = "macos") { "breakpoint delete --force 1" } else { "delete 1" }
 }
 
+#[cfg(not(windows))]
 fn locals() -> &'static str {
     if cfg!(target_os = "macos") { "frame variable" } else { "info locals" }
 }
