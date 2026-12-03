@@ -150,8 +150,9 @@ def build(languages):
 
 # nginx as it is run to serve files: a worker on each core of the server's four, each with room for
 # 4,096 connections (it lays out every one when it starts, so a room far past the cases' 1,000 would
-# be measured as its memory), its workers as the user of its master (so that the memory of each can
-# be read: a worker of another user's hides its `smaps_rollup`), sendfile and
+# be measured as its memory), its workers as the user of its master, which a master not run as root
+# gives them (so that the memory of each can be read: a worker of another user's hides its
+# `smaps_rollup`), its first messages, before it reads its file, to stderr, sendfile and
 # tcp_nopush on, no ETag (the four write none), the types of the four's table; `If-Modified-Since`
 # taken as the four take it (`before`: nginx's own default is `exact`, a date equal to the file's),
 # and a 404 whose body is the four's, which the load holds each answer's length to. Started as
@@ -159,7 +160,7 @@ def build(languages):
 NGINX_WRAPPER = r"""#!/bin/sh
 dir=$(mktemp -d)
 cat > "$dir/nginx.conf" <<EOF
-daemon off; master_process on; worker_processes 4; user root root; pid $dir/nginx.pid; error_log /dev/null crit;
+daemon off; master_process on; worker_processes 4; pid $dir/nginx.pid; error_log /dev/null crit;
 worker_rlimit_nofile 524288;
 events { worker_connections 4096; }
 http {
@@ -174,7 +175,7 @@ http {
     location @missing { default_type text/plain; return 404 "not found"; } }
 }
 EOF
-exec nginx -c "$dir/nginx.conf" -p "$dir"
+exec nginx -e stderr -c "$dir/nginx.conf" -p "$dir"
 """
 
 

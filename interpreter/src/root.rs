@@ -42,6 +42,11 @@ pub(crate) use unix::unlinked;
 #[cfg(windows)]
 pub(crate) use crate::sys::root::{close, list, make, open, reader, remove, status, writer};
 
+// The layouts of `struct stat`, `struct dirent` and the flags of `open` below are those of Linux and
+// macOS; another Unix would read past what the system writes, so it is refused when built.
+#[cfg(all(unix, not(any(target_os = "linux", target_os = "macos"))))]
+compile_error!("`DirectoryRoot` knows the layouts of Linux and macOS only (src/root.rs)");
+
 #[cfg(unix)]
 mod unix {
     use super::{code, parts, INVALID_INPUT, LINKS, NOT_A_FILE, OUTSIDE_ROOT};
@@ -64,8 +69,8 @@ mod unix {
         fn closedir(folder: *mut c_void) -> c_int;
         #[cfg(target_os = "linux")]
         fn syscall(number: std::ffi::c_long, ...) -> std::ffi::c_long;
-        #[cfg(not(target_os = "linux"))]
-        #[cfg_attr(all(target_os = "macos", target_arch = "x86_64"), link_name = "fstatat$INODE64")]
+        #[cfg(target_os = "macos")]
+        #[cfg_attr(target_arch = "x86_64", link_name = "fstatat$INODE64")]
         fn fstatat(dir: c_int, path: *const c_char, into: *mut u8, flags: c_int) -> c_int;
     }
 
@@ -346,12 +351,12 @@ mod unix {
         Ok(Raw { mode: u32::from(mode), size, seconds, nanos: i64::from(nanos), device, number })
     }
 
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "macos")]
     fn raw_at(dir: c_int, name: &CString) -> io::Result<Raw> {
         raw_with(dir, name, AT_SYMLINK_NOFOLLOW)
     }
 
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "macos")]
     fn raw_with(dir: c_int, name: &CString, flags: c_int) -> io::Result<Raw> {
         // `struct stat` of macOS with 64-bit file numbers: 144 bytes.
         let mut info = [0u64; 18];

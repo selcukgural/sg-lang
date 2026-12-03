@@ -7,9 +7,13 @@
 # (`editors/zed`, whose crate uses zed_extension_api to start `sg lsp`), the web site (`website/plain/`, marked), the Rust versions of the trials
 # (`trials/`: Rust's `regex`, `serde_json` and `indexmap` for `jq`, `crc32fast` for `kv`, `crossbeam-channel` and `sha2` for
 # `hashsum`, the crates the
-# library is measured against, `tokio` and hyper for the servers, with `tokio-util` for the file server; the Zig versions use only Zig's library and PCRE2 of the system), the Rust side of the
-# differential test of `Regex` (`packages/regex/tests/regex-suite/differ/rust`, `regex`), and the
-# interpreter, which has no dependencies today and is watched for the day it gets one.
+# library is measured against, `tokio` and hyper for the servers, with `tokio-util` for the file server, a server of
+# hyper that the conformance of HTTP is compared with, and `clap` and `lexopt` for the command line; the Zig versions
+# use only Zig's library and PCRE2 of the system), the Rust side of the
+# differential test of `Regex` (`packages/regex/tests/regex-suite/differ/rust`, `regex`), the
+# interpreter, which has no dependencies today and is watched for the day it gets one, and the images the tests on
+# Linux, the fuzzing and the server lane run in (`docker`: each `Containerfile` names its image by tag and digest, and
+# Dependabot moves both, choice 2671).
 version: 2
 updates:
   - package-ecosystem: cargo
@@ -48,8 +52,10 @@ updates:
       - /trials/kv/rust
       - /trials/server/files/rust
       - /trials/server/http/rust
+      - /trials/server/http/conformance/hyper
       - /trials/server/resp/rust
       - /trials/std/checksum/rust
+      - /trials/std/command_line/rust
       - /trials/std/compression/rust
       - /trials/std/encoding/rust
       - /trials/std/hash/rust
@@ -62,5 +68,12 @@ updates:
       - /trials/std/zip/rust
       - /trials/wc/rust
       - /packages/regex/tests/regex-suite/differ/rust
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directories:
+      - /fuzz
+      - /interpreter/tests
+      - /trials/server
     schedule:
       interval: weekly

@@ -31,8 +31,8 @@ take 1 000 000 steps instead of 100 000 000 (choice 1352); `sg` itself is built 
 
 ## Running
 
-It runs in a Linux container with Rust nightly and cargo-fuzz. The image is built once, with the
-network, and again when `Cargo.lock` changes:
+It runs in a Linux container with Rust nightly and cargo-fuzz, as a user of its own, not as root.
+The image is built once, with the network, and again when `Cargo.lock` changes:
 
     podman build -t sg-fuzz -f fuzz/Containerfile fuzz
 
@@ -40,6 +40,7 @@ Then, from the folder of the repository, without the network:
 
     fuzz/run.sh check 10800      # the target and how many seconds; JOBS=6 by default
 
+A volume made when the fuzzing ran as root is given to that user once, as `run.sh` says at its top.
 The corpus and what is found are kept in the podman volume `sg-fuzz-data`, not in the repository:
 `/data/corpus/<target>` and `/data/artifacts/<target>`. The first run starts the corpus from the
 programs of `interpreter/tests/cases` and `interpreter/examples` (for `inflate`, the small programs of

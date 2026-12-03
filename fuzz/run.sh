@@ -7,7 +7,9 @@
 # `interpreter/tests/cases` and `interpreter/examples`, or, for `regex`, from the patterns of
 # RE2's search tests, each with a line break after it, or, for `inflate`, from those programs
 # compressed by gzip, each after the byte that says gzip, or, for `zip`, from the archives of
-# `packages/compression/tests/zip-suite`. JOBS sets how many run at once (6).
+# `packages/compression/tests/zip-suite`. JOBS sets how many run at once (6). It runs as the user
+# `sg` of the image; a volume made when it ran as root is given to `sg` once:
+#   podman run --rm --user root -v sg-fuzz-data:/data localhost/sg-fuzz chown -R sg:sg /data
 set -euo pipefail
 target=${1:?the target: parse, check, examine, regex, inflate or zip}
 seconds=${2:-3600}
@@ -18,27 +20,29 @@ podman volume exists sg-fuzz-data || podman volume create sg-fuzz-data >/dev/nul
 exec podman run --rm --network none -v "$PWD":/src:ro -v sg-fuzz-data:/data \
   -e TARGET="$target" -e SECONDS_="$seconds" -e JOBS="$jobs" localhost/sg-fuzz bash -c '
 set -euo pipefail
-mkdir /work && cd /src
-tar --exclude=./interpreter/target --exclude=./fuzz/target --exclude=./graphify-out --exclude=./trials/target -cf - . | tar -xf - -C /work
+mkdir -p ~/work && cd /src
+# tar ends with 1 when a file changed while it was read (git and editors touch the repository
+# meanwhile), which is no reason to stop; 2 is.
+{ tar --exclude=./.git --exclude=./interpreter/target --exclude=./fuzz/target --exclude=./graphify-out --exclude=./trials/target -cf - . || [ $? -eq 1 ]; } | tar -xf - -C ~/work
 corpus=/data/corpus/$TARGET
 mkdir -p "$corpus" /data/artifacts/$TARGET
 if [ -z "$(ls -A "$corpus")" ] && [ "$TARGET" = regex ]; then
   i=0
   while IFS= read -r line; do i=$((i + 1)); printf "%s\nabc 123 aaa\n" "${line:1:${#line}-2}" > "$corpus/seed-$i"; done \
-    < <(grep "^\"" /work/packages/regex/tests/regex-suite/re2-search.txt)
+    < <(grep "^\"" ~/work/packages/regex/tests/regex-suite/re2-search.txt)
 elif [ -z "$(ls -A "$corpus")" ] && [ "$TARGET" = inflate ]; then
   i=0
   while IFS= read -r -d "" file; do i=$((i + 1)); { printf "\\002"; gzip -9c "$file"; } > "$corpus/seed-$i"; done \
-    < <(find /work/interpreter/tests/cases -name "ok_*.sg" -size -8k -print0)
+    < <(find ~/work/interpreter/tests/cases -name "ok_*.sg" -size -8k -print0)
 elif [ -z "$(ls -A "$corpus")" ] && [ "$TARGET" = zip ]; then
-  cp /work/packages/compression/tests/zip-suite/go/*.zip /work/packages/compression/tests/zip-suite/made/*.zip \
-    /work/packages/compression/tests/zip-suite/others/*.zip "$corpus/"
+  cp ~/work/packages/compression/tests/zip-suite/go/*.zip ~/work/packages/compression/tests/zip-suite/made/*.zip \
+    ~/work/packages/compression/tests/zip-suite/others/*.zip "$corpus/"
 elif [ -z "$(ls -A "$corpus")" ]; then
   i=0
   while IFS= read -r -d "" file; do i=$((i + 1)); cp "$file" "$corpus/seed-$i.sg"; done \
-    < <(find /work/interpreter/tests/cases /work/interpreter/examples -name "*.sg" -print0)
+    < <(find ~/work/interpreter/tests/cases ~/work/interpreter/examples -name "*.sg" -print0)
 fi
-cd /work/interpreter
+cd ~/work/interpreter
 CARGO_TARGET_DIR=/data/target cargo fuzz run --fuzz-dir ../fuzz --release --debug-assertions "$TARGET" "$corpus" -- \
   -dict=../fuzz/sg.dict -timeout=10 -rss_limit_mb=2048 -max_len=65536 -fork="$JOBS" \
   -ignore_crashes=1 -ignore_timeouts=1 -ignore_ooms=1 -max_total_time="$SECONDS_" \

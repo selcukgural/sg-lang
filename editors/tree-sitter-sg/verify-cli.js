@@ -27,6 +27,8 @@ const zlib = require('node:zlib');
 const here = __dirname;
 const checksumsPath = path.join(here, 'cli-checksums.json');
 const REQUEST_TIMEOUT_MS = 120_000;
+// The most the downloaded program may open into: it is some 22 MB.
+const UNPACKED_MOST = 200_000_000;
 
 function fail(message) {
   console.error(`verify-cli: ${message}`);
@@ -113,7 +115,16 @@ async function install() {
   if (!fs.existsSync(path.dirname(program))) {
     fail(`${path.dirname(program)} is not there; run \`npm ci --ignore-scripts\` first.`);
   }
-  const unpacked = zlib.gunzipSync(await download(`https://github.com/tree-sitter/tree-sitter/releases/download/v${version}/tree-sitter-${name}.gz`));
+  // The program is opened before its hash can be checked: no more than UNPACKED_MOST bytes of it,
+  // so that a download that opens into far more stops here and fills no memory.
+  let unpacked;
+  try {
+    unpacked = zlib.gunzipSync(await download(`https://github.com/tree-sitter/tree-sitter/releases/download/v${version}/tree-sitter-${name}.gz`),
+      { maxOutputLength: UNPACKED_MOST });
+  } catch (error) {
+    if (error.code !== 'ERR_BUFFER_TOO_LARGE') throw error;
+    fail(`the tree-sitter program downloaded for ${name} opens into more than ${UNPACKED_MOST / 1e6} MB, and is not kept.`);
+  }
   const found = sha256(unpacked);
   if (found !== checksums.sha256[name]) {
     fail(`the tree-sitter program downloaded for ${name} is not the pinned one, and is not kept.\n` +

@@ -3,8 +3,13 @@
 # the load of `load/load.c` against once, and nginx, measured beside the file servers (choice 1861).
 # Built once, with the network, from the repository's root:
 #   podman build -t sg-server -f trials/server/Containerfile trials/server
-# `measure.py` starts it and runs everything inside; see the top of that file.
-FROM docker.io/library/rust:1.99.1
+# `measure.py` starts it and runs everything inside; see the top of that file. Everything inside runs
+# as the user `sg`, not as root (choice 2671); volumes made when it ran as root are given to `sg`
+# once:
+#   podman run --rm --user root -v sg-linux-target:/a -v sg-server-cargo:/b -v sg-server-target:/c \
+#     -v sg-server-files:/d localhost/sg-server chown -R sg:sg /a /b /c /d
+# The image is named by its digest as well as its tag; Dependabot moves both.
+FROM docker.io/library/rust:1.99.1@sha256:8a4e90c7946b74626488b1446f712c0fe0ed1a596cbd3d871684bc9c5433ae07
 RUN apt-get update \
  && apt-get install -y --no-install-recommends clang procps redis-tools wrk xz-utils nginx-light util-linux \
  && rm -rf /var/lib/apt/lists/*
@@ -19,3 +24,11 @@ RUN set -e; arch="$(uname -m)"; \
     echo "$sum  /tmp/zig.tar.xz" | sha256sum -c -; \
     tar -xJf /tmp/zig.tar.xz -C /opt; rm /tmp/zig.tar.xz; \
     ln -s "/opt/zig-$arch-linux-$ZIG/zig" /usr/local/bin/zig
+# nginx keeps the bodies of requests in `/var/lib/nginx`, so `sg` is given its folders.
+RUN useradd --create-home --uid 1000 sg \
+ && mkdir -p /home/sg/work/interpreter/target /home/sg/work/trials/target/server-bin-linux \
+   /home/sg/.cargo/registry /files \
+ && chown -R sg:sg /home/sg /files /var/lib/nginx /var/log/nginx
+USER sg
+WORKDIR /home/sg
+ENV CARGO_HOME=/home/sg/.cargo

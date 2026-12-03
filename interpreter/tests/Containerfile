@@ -4,11 +4,23 @@
 # compiled program in the debugger (tests/debugger.rs).
 # Built once, with the network, from the folder of the repository:
 #   podman build -t sg-test -f interpreter/tests/Containerfile interpreter/tests
-# and then run without it, the repository given read-only and copied in:
+# and then run without it, the repository given read-only and copied in, what cargo builds kept in
+# the volume `sg-linux-target`:
 #   podman run --rm --network none --cap-add SYS_PTRACE --security-opt seccomp=unconfined \
-#     -v "$PWD":/src:ro localhost/sg-test bash -c 'mkdir /work && cd /src && tar --exclude=./interpreter/target -cf - . | tar -xf - -C /work && cd /work/interpreter && cargo test --release'
-# (`SYS_PTRACE` for the leak sanitizer, which reads the program it watches, and for gdb.)
-FROM docker.io/library/rust:1.99.1
+#     -v "$PWD":/src:ro -v sg-linux-target:/home/sg/work/interpreter/target localhost/sg-test bash -c 'cd /src && tar --exclude=./interpreter/target -cf - . | tar -xf - -C ~/work && cd ~/work/interpreter && cargo test --release; echo "cargo exit=$?"'
+# (`SYS_PTRACE` for the leak sanitizer, which reads the program it watches, and for gdb; the `echo`
+# keeps bash the first process, which gathers the processes a test leaves without a parent.)
+# The tests run as the user `sg`, not as root (choice 2671). A volume made when they ran as root is
+# given to `sg` once:
+#   podman run --rm --user root -v sg-linux-target:/t localhost/sg-test chown -R sg:sg /t
+# The image is named by its digest as well as its tag; Dependabot moves both.
+FROM docker.io/library/rust:1.99.1@sha256:8a4e90c7946b74626488b1446f712c0fe0ed1a596cbd3d871684bc9c5433ae07
 RUN apt-get update \
  && apt-get install -y --no-install-recommends clang lld qemu-system-misc musl-tools gdb \
  && rm -rf /var/lib/apt/lists/*
+# `/data` is where `fuzz/difference/run.sh` keeps what it finds.
+RUN useradd --create-home --uid 1000 sg \
+ && mkdir -p /home/sg/work/interpreter/target /data \
+ && chown -R sg:sg /home/sg/work /data
+USER sg
+WORKDIR /home/sg

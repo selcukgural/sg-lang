@@ -1,33 +1,19 @@
-# The tests on Windows (design/04, "Windows, the direction"): every push to `main` runs
-# `cargo test` on x86-64 and on 64-bit Arm. Nobody waits for them: what they find is noted and
-# made right. Linux has a workflow of its own (`linux.yml`); macOS is tested where the code is
-# written. The only actions are GitHub's
-# own checkout and cache, pinned to their commits; the token only reads.
+# The tests on Windows (design/04, "Windows, the direction"): every pull request into `main` and
+# every push to it runs `cargo test` on x86-64 and on 64-bit Arm, and a pull request is merged only
+# when they pass (choice 2666). Linux has a workflow of its own (`linux.yml`); macOS is tested where
+# the code is written. The only actions are GitHub's own checkout and cache, pinned to their
+# commits; the token only reads.
 name: windows
 
 on:
   push:
     branches: [main]
-    # A push that changes only what describes the language (the site, the design notes, the
-    # measurements, the brand) runs nothing: no test reads it. What tests read stays in:
-    # `benchmarks/library.md`, and the pages of `website/words/` and of the library, which
-    # `src/help/` must match (`tests/cli.rs`, `tests/members.rs`). A later pattern takes back what
-    # an earlier `!` left out.
-    paths:
-      - '**'
-      - '!design/**'
-      - '!website/**'
-      - 'website/words/**'
-      - 'website/docs/library/*.md'
-      - '!benchmarks/**'
-      - 'benchmarks/library.md'
-      - '!brand/**'
-      - '!topics/**'
-      - '!sources/**'
-      - '!README.md'
-      - '!SECURITY.md'
-      - '!LICENSE-*'
-      - '!funding.json'
+  # A pull request into `main` runs the same before it is merged (choice 2666), and `main` takes no
+  # change whose run failed: the ruleset requires the job `windows passed` at the end. Never
+  # `pull_request_target`: the run of a pull request has the token that only reads and no secret,
+  # whoever wrote it.
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -35,10 +21,43 @@ permissions:
 
 concurrency:
   group: windows-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push stops the run of an older one on a pull request; on `main` every merge is run to its
+  # end (choice 2667), so that no commit of `main` is left untested.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # What the change touches: a change of only what describes the language (the site, the design
+  # notes, the measurements, the brand) runs no test, as `.github/needs-tests.sh` says, the one list
+  # of both workflows. A pull request is run on its merge into `main`, whose first parent is that
+  # `main`; a push to `main` is compared with what `main` was before it, and tests when that cannot
+  # be fetched. A run started by hand tests.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      test: ${{ steps.what.outputs.test }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: what
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            test=$(git diff --name-only HEAD^1 HEAD | .github/needs-tests.sh)
+          elif [ "$EVENT" = push ] && [ -n "$BEFORE" ] && git fetch --quiet --depth 1 origin "$BEFORE" 2>/dev/null; then
+            test=$(git diff --name-only "$BEFORE" HEAD | .github/needs-tests.sh)
+          else
+            test=true
+          fi
+          echo "the tests run: $test"
+          echo "test=$test" >> "$GITHUB_OUTPUT"
   test:
+    needs: changes
+    if: needs.changes.outputs.test == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -61,9 +80,11 @@ jobs:
           if (-not $clang) { $clang = 'C:\Program Files\LLVM\bin\clang.exe' }
           & $clang --version
       # The libraries of the examples and tests (zlib, SQLite, curl) come from vcpkg as DLLs with
-      # their import libraries (design/04, "Windows, the direction"; choices 1053 and 1064). The
-      # vcpkg of GitHub's image is taken where it is there, else vcpkg at a fixed commit; what it
-      # builds is kept between runs by GitHub's cache, under the commit of vcpkg.
+      # their import libraries (design/04, "Windows, the direction"; choices 1053 and 1064). vcpkg
+      # is always the one of the fixed commit, fetched alone, never the one of GitHub's image, whose
+      # commit changes with the image (choice 2665): the recipes of the three libraries are the ones
+      # of that commit, and a vcpkg at another commit stops the run. What it builds is kept between
+      # runs by GitHub's cache, under the commit of vcpkg. A newer vcpkg is taken by changing PINNED.
       - name: vcpkg
         id: vcpkg
         env:
@@ -71,13 +92,15 @@ jobs:
           ARCHIVES: ${{ runner.temp }}\vcpkg-archives
           FRESH: ${{ runner.temp }}\vcpkg
         run: |
-          $root = $env:VCPKG_INSTALLATION_ROOT
-          if (-not $root -or -not (Test-Path "$root\vcpkg.exe")) {
-            git clone --quiet https://github.com/microsoft/vcpkg.git $env:FRESH
-            git -C $env:FRESH checkout --quiet $env:PINNED
-            & "$env:FRESH\bootstrap-vcpkg.bat" -disableMetrics
-            $root = $env:FRESH
-          }
+          $root = $env:FRESH
+          git init --quiet $root
+          git -C $root fetch --quiet --depth 1 https://github.com/microsoft/vcpkg.git $env:PINNED
+          if ($LASTEXITCODE -ne 0) { throw "vcpkg's commit $env:PINNED could not be fetched" }
+          git -C $root checkout --quiet FETCH_HEAD
+          $head = git -C $root rev-parse HEAD
+          if ($head -ne $env:PINNED) { throw "vcpkg is at $head, not at $env:PINNED" }
+          & "$root\bootstrap-vcpkg.bat" -disableMetrics
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           New-Item -ItemType Directory -Force $env:ARCHIVES | Out-Null
           "root=$root" >> $env:GITHUB_OUTPUT
           "commit=$(git -C $root rev-parse HEAD)" >> $env:GITHUB_OUTPUT
@@ -128,3 +151,19 @@ jobs:
           & 'C:\Program Files\qemu\qemu-system-riscv64.exe' --version
       - name: Tests
         run: cargo test --release
+  # The one check the ruleset of `main` requires of this workflow: it passes when the tests passed,
+  # or were not needed, and fails when a job failed or was stopped.
+  passed:
+    name: windows passed
+    if: always()
+    needs: [changes, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "the jobs ended: $RESULTS"
+          for result in $RESULTS; do
+            case "$result" in success|skipped) ;; *) exit 1 ;; esac
+          done
