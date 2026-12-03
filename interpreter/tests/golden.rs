@@ -795,17 +795,42 @@ fn golden() {
 /// and is compiled.
 const NOT_COMPILED: &[(&str, &str)] = &[("panic_array_no_memory.sg", "an array too big for the memory: no stack holds it, and `sg build` says so (choice 1346)")];
 
+/// What the back end says of an `extern` block none of whose libraries this machine has.
+const NO_LIBRARY: &str = "none of the libraries this `extern` block names was found";
+
 /// What became of a program the back end gave no C for (`told` is what it said): nothing to tell
 /// when the checker refuses it too (its `.out` is that error), `true` when it is written in
-/// `NOT_COMPILED`, and else what the test fails with.
+/// `NOT_COMPILED`, and else what the test fails with. A program that calls a library this
+/// machine does not have (zlib and curl on Windows) is not the back end's to compile here: it is
+/// passed over, and named.
 fn not_compiled(name: &str, sources: &sg::Sources, tests: bool, told: &sg::diag::Diags) -> Result<bool, String> {
     if !sg::is_checked(sources, tests) {
+        return Ok(false);
+    }
+    if told.first().msg.starts_with(NO_LIBRARY) {
+        eprintln!("{name}: not compiled on this machine: {}", told.first().msg);
         return Ok(false);
     }
     if NOT_COMPILED.iter().any(|(known, _)| *known == name) {
         return Ok(true);
     }
     Err(format!("--- {name}: the checker takes it and the back end gives no C for it, and it is not in `NOT_COMPILED`\n{}", told.first().msg))
+}
+
+/// A program that calls a library no machine has is given no C, and the test of compiled programs
+/// passes it over as it does the programs of zlib and curl where those are not installed, where
+/// one given no C for another reason, and not written in `NOT_COMPILED`, fails it.
+#[test]
+fn a_library_this_machine_lacks_is_passed_over() {
+    let name = "error_extern_none_found.sg";
+    let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cases").join(name)).unwrap();
+    let sources = sg::Sources::single(&text, name);
+    let told = sg::emit_c_sources(&sources, true).expect_err("no machine has the libraries it names");
+    assert!(told.first().msg.starts_with(NO_LIBRARY), "{}", told.first().msg);
+    assert_eq!(not_compiled(name, &sources, false, &told), Ok(false));
+    let other = sg::Sources::single(&std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cases/panic_array_no_memory.sg")).unwrap(), "other.sg");
+    let told = sg::emit_c_sources(&other, true).expect_err("an array no stack holds");
+    assert!(not_compiled("other.sg", &other, false, &told).is_err());
 }
 
 /// What a program that was compiled fails with when it is written in `NOT_COMPILED`.
