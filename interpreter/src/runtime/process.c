@@ -1059,11 +1059,99 @@ static void* sg_proc_open_fds(int64_t* count, int* room_bytes) {
     return fds;
 #endif
 }
+#if defined(__APPLE__)
+/* What a program at a terminal made for it wrote is kept until it is read (2675). macOS throws
+   away what is left unread in a terminal once no one holds the end the program got, and a program
+   that leads its session does not end before what it wrote has been read: so this program keeps a
+   copy of that end (`held`), and a thread of its own (`sg_pty_relay_main`) reads the end kept here
+   (`from`) as soon as there is something and writes it into a pipe, whose other end is the reader
+   the program is given. The thread waits on both the terminal and the end of the program, in one
+   kqueue. When the program has ended, what is left is read and the copy let go of; the terminal
+   then comes to its end once no other program holds it, and so does the pipe. Should the reader
+   be let go of first, what comes is read and dropped, so that the program is never held up. On
+   Linux the terminal keeps what was not read, and the reader is the end kept here. */
+typedef struct { int from, held, out, kq; bool ended; } sg_pty_relay;
+static void sg_pty_forward(sg_pty_relay* r, const uint8_t* bytes, ssize_t len) {
+    for (ssize_t done = 0; done < len && r->out >= 0;) {
+        ssize_t wrote = write(r->out, bytes + done, (size_t)(len - done));
+        if (wrote > 0) done += wrote;
+        else if (wrote < 0 && errno == EINTR) continue;
+        else { close(r->out); r->out = -1; }
+    }
+}
+static void* sg_pty_relay_main(void* arg) {
+    sg_pty_relay* r = arg;
+    uint8_t block[16384];
+    /* Once the program has ended, what is left is read without waiting, and when nothing is, the
+       copy is let go of. The kqueue says what is left: `FIONREAD` on this end says 0. */
+    const struct timespec now = { 0, 0 };
+    for (;;) {
+        bool leaving = r->ended && r->held >= 0;
+        struct kevent seen;
+        int n = kevent(r->kq, NULL, 0, &seen, 1, leaving ? &now : NULL);
+        if (n < 0 && errno == EINTR) continue;
+        if (n < 0) break;
+        if (n == 0) {
+            if (leaving) { close(r->held); r->held = -1; }
+            continue;
+        }
+        if (seen.filter == EVFILT_PROC) { r->ended = true; continue; }
+        ssize_t got = read(r->from, block, sizeof block);
+        if (got < 0 && errno == EINTR) continue;
+        /* The end, or EIO: no program holds the end it got any more. */
+        if (got <= 0) break;
+        sg_pty_forward(r, block, got);
+    }
+    if (r->held >= 0) close(r->held);
+    if (r->out >= 0) close(r->out);
+    close(r->from);
+    close(r->kq);
+    (free)(r);
+    return NULL;
+}
+/* The reader of the terminal of the program `child`: the end of a pipe its thread writes into,
+   which takes `from` and `held`; or, when the system refused a pipe, a kqueue or a thread, `from`
+   itself, `held` let go of, as before 2675. */
+static int sg_pty_relay_start(int from, int held, pid_t child) {
+    int ends[2] = { -1, -1 };
+    int kq = -1;
+    sg_pty_relay* r = NULL;
+    if (sg_proc_pipe(ends) == 0 && (kq = kqueue()) >= 0) {
+        fcntl(kq, F_SETFD, FD_CLOEXEC);
+        fcntl(ends[1], F_SETNOSIGPIPE, 1);
+        struct kevent change;
+        EV_SET(&change, from, EVFILT_READ, EV_ADD, 0, 0, NULL);
+        if (kevent(kq, &change, 1, NULL, 0, NULL) == 0) {
+            /* The thread may outlive the run, which counts only what the program took. */
+            r = (malloc)(sizeof *r);
+            if (!r) abort();
+            /* A program that has ended already cannot be watched (ESRCH): it is taken as ended. */
+            EV_SET(&change, child, EVFILT_PROC, EV_ADD | EV_ONESHOT, NOTE_EXIT, 0, NULL);
+            bool ended = kevent(kq, &change, 1, NULL, 0, NULL) != 0;
+            *r = (sg_pty_relay){ from, held, ends[1], kq, ended };
+            sg_thread thread;
+            if (sg_thread_start(&thread, sg_pty_relay_main, r, true) == 0) return ends[0];
+            (free)(r);
+        }
+    }
+    if (kq >= 0) close(kq);
+    if (ends[0] >= 0) { close(ends[0]); close(ends[1]); }
+    close(held);
+    return from;
+}
+#endif
 /* A pseudo terminal of `rows` and `columns` (2043): the end kept here (`master`) and the end a
    program gets (`slave`), both close-on-exec, neither the terminal of this program; `name` (128
    bytes) gets the path of the end a program gets. */
 static int sg_proc_pty(int64_t rows, int64_t columns, int* master, int* slave, char* name) {
-    int m = posix_openpt(O_RDWR | O_NOCTTY);
+    /* macOS under load has refused a new terminal with a code that is no code of the system
+       (-6, once in some two thousand starts): tried again, at most three times in all (2676). A
+       code of the system is the error at once. */
+    int m;
+    for (int tries = 1;; tries++) {
+        m = posix_openpt(O_RDWR | O_NOCTTY);
+        if (m >= 0 || errno > 0 || tries == 3) break;
+    }
     if (m < 0) return sg_os_error();
     fcntl(m, F_SETFD, FD_CLOEXEC);
     int code = 0;
@@ -1441,8 +1529,12 @@ static int sg_proc_spawn(sg_str path, const sg_string* words, int64_t count, sg_
     for (int i = 0; i < 6; i++) if (temps[i] >= 0) close(temps[i]);
     /* The end of the terminal it got is closed here, so that a reader of the end kept sees the
        end once no program holds it; the end kept here is read, written and resized through
-       descriptors of their own. */
+       descriptors of their own. On macOS a copy is kept while the program runs (2675). */
+#if defined(__APPLE__)
+    int held = slave;
+#else
     if (slave >= 0) close(slave);
+#endif
     if (tty) tty[0] = tty[1] = tty[2] = -1;
     if (master >= 0 && !code && tty) {
         int reader = fcntl(master, F_DUPFD_CLOEXEC, 3);
@@ -1456,6 +1548,10 @@ static int sg_proc_spawn(sg_str path, const sg_string* words, int64_t count, sg_
             int status;
             while (waitpid(*child, &status, 0) < 0 && errno == EINTR) {}
         } else {
+#if defined(__APPLE__)
+            reader = sg_pty_relay_start(reader, held, *child);
+            held = -1;
+#endif
             tty[0] = reader;
             tty[1] = writer;
             tty[2] = master;
@@ -1463,6 +1559,9 @@ static int sg_proc_spawn(sg_str path, const sg_string* words, int64_t count, sg_
     } else if (master >= 0) {
         close(master);
     }
+#if defined(__APPLE__)
+    if (held >= 0) close(held);
+#endif
     int kept_ends[3] = { pipes[0][1], pipes[1][0], pipes[2][0] };
     for (int i = 0; i < 3; i++) {
         if (code && kept_ends[i] >= 0) close(kept_ends[i]);

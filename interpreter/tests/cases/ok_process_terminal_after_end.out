@@ -1,0 +1,5 @@
+after the end: true (exited with code 0)
+200 lines after the end: true
+2000 bytes after the end: true
+1000 lines read as they come: true
+its own reader let go of: exited with code 0

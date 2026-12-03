@@ -132,8 +132,9 @@ terminal raw, as an editor does. Its input, output and standard error go there, 
 `"\n"` comes as `"\r\n"`, and what was typed comes back unless the program turned that off. `takeTerminalWriter`
 types into it: `"\r"` is Enter, the byte 3 is Ctrl-C (`Signal.Interrupt` to it, since it is in a session of its
 own whose terminal this is), the byte 4 Ctrl-D (the end of its input, at the start of a line). The reader ends once
-the program, and the programs it started that still hold the terminal, have ended. A terminal holds little: read
-what the program shows while it runs, or it waits for the reader. Only `start` starts such a program: `run`,
+the program, and the programs it started that still hold the terminal, have ended. What it showed is kept until it
+is read, even once it has ended, so the reader may be read after `wait`. A terminal holds little: read what the
+program shows while it runs, or it waits for the reader. Only `start` starts such a program: `run`,
 `output` and `status` are a panic, since no one would read its terminal, and so are `foreground` and a `Pipeline`
 with it. Rows or columns outside 1 to 65535 are `InvalidInput`.
 
