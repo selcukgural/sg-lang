@@ -14,36 +14,60 @@
 # interpreter, which has no dependencies today and is watched for the day it gets one, and the images the tests on
 # Linux, the fuzzing and the server lane run in (`docker`: each `Containerfile` names its image by tag and digest, and
 # Dependabot moves both, choice 2671).
+# Each entry gives one pull request for all its updates (`groups`), and the images one for an image moved in
+# all three folders; the trials, the editors and the fuzzing are looked at once a month (choice 2674), so
+# that a week brings a few pull requests, not one for each crate.
 version: 2
 updates:
   - package-ecosystem: cargo
     directory: /interpreter
     schedule:
       interval: weekly
+    groups:
+      all:
+        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    groups:
+      all:
+        patterns: ["*"]
   - package-ecosystem: cargo
     directory: /fuzz
     schedule:
-      interval: weekly
+      interval: monthly
+    groups:
+      all:
+        patterns: ["*"]
   - package-ecosystem: cargo
     directory: /editors/zed
     schedule:
-      interval: weekly
+      interval: monthly
+    groups:
+      all:
+        patterns: ["*"]
   - package-ecosystem: npm
     directory: /editors/vscode
     schedule:
-      interval: weekly
+      interval: monthly
+    groups:
+      all:
+        patterns: ["*"]
   - package-ecosystem: npm
     directory: /editors/tree-sitter-sg
     schedule:
-      interval: weekly
+      interval: monthly
+    groups:
+      all:
+        patterns: ["*"]
   - package-ecosystem: npm
     directory: /website/plain
     schedule:
       interval: weekly
+    groups:
+      all:
+        patterns: ["*"]
   - package-ecosystem: cargo
     directories:
       - /trials/grep/rust
@@ -69,7 +93,12 @@ updates:
       - /trials/wc/rust
       - /packages/regex/tests/regex-suite/differ/rust
     schedule:
-      interval: weekly
+      interval: monthly
+    # A pull request for each folder with something to update, at most five open at once.
+    open-pull-requests-limit: 5
+    groups:
+      all:
+        patterns: ["*"]
   - package-ecosystem: docker
     directories:
       - /fuzz
@@ -77,3 +106,7 @@ updates:
       - /trials/server
     schedule:
       interval: weekly
+    groups:
+      images:
+        group-by: dependency-name
+        patterns: ["*"]
