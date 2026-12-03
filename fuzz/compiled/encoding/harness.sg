@@ -1,0 +1,71 @@
+// The package `encoding` fuzzed compiled (choice 2679): the input, as bytes, is written in hex, Base64
+// (both alphabets) and percent, and each reads back as the same bytes; as a text, it is read by each
+// decoder, which ends with the bytes or a `DecodeError`, never a panic; what is read is written again
+// and reads back as the same bytes; and a text that cannot be read leaves the list of `decodeInto` as
+// it was.
+use encoding
+
+extern {
+    void sgFuzzInput(raw byte target)
+}
+
+void readsBack(read List<byte> data, read Result<List<byte>, DecodeError> back, read string how) {
+    match back {
+        Ok(bytes) => {
+            if bytes != data {
+                panic($"{how} reads back as other bytes")
+            }
+        }
+        Error(e) => panic($"{how} does not read back: {e}")
+    }
+}
+
+void readAsText(read string text) {
+    var kept = List<byte> { 1, 2, 3 }
+    match Hex.decode(read text) {
+        Ok(bytes) => readsBack(read bytes, read Hex.decode(read Hex.encode(read bytes)), "hex")
+        Error(e) => _ = $"{e}".toString()
+    }
+    match Hex.decodeInto(ref kept, read text) {
+        Ok => kept = List<byte> { 1, 2, 3 }
+        Error(_) => assert(kept == List<byte> { 1, 2, 3 })
+    }
+    match Base64.decode(read text) {
+        Ok(bytes) => readsBack(read bytes, read Base64.decode(read Base64.encode(read bytes)), "Base64")
+        Error(e) => _ = $"{e}".toString()
+    }
+    match Base64.decodeInto(ref kept, read text) {
+        Ok => kept = List<byte> { 1, 2, 3 }
+        Error(_) => assert(kept == List<byte> { 1, 2, 3 })
+    }
+    match Base64.decodeUrl(read text) {
+        Ok(bytes) => readsBack(read bytes, read Base64.decodeUrl(read Base64.encodeUrl(read bytes)), "Base64 for URLs")
+        Error(e) => _ = $"{e}".toString()
+    }
+    match Base64.decodeUrlInto(ref kept, read text) {
+        Ok => kept = List<byte> { 1, 2, 3 }
+        Error(_) => assert(kept == List<byte> { 1, 2, 3 })
+    }
+    match Percent.decode(read text) {
+        Ok(bytes) => readsBack(read bytes, read Percent.decode(read Percent.encode(read bytes)), "percent")
+        Error(e) => _ = $"{e}".toString()
+    }
+    match Percent.decodeInto(ref kept, read text) {
+        Ok => kept = List<byte> { 1, 2, 3 }
+        Error(_) => assert(kept == List<byte> { 1, 2, 3 })
+    }
+}
+
+export int sgFuzz(nint length) {
+    var bytes = List<byte>.repeat(0, length)
+    unsafe sgFuzzInput(bytes.pointer())
+    readsBack(read bytes, read Hex.decode(read Hex.encode(read bytes)), "hex")
+    readsBack(read bytes, read Base64.decode(read Base64.encode(read bytes)), "Base64")
+    readsBack(read bytes, read Base64.decodeUrl(read Base64.encodeUrl(read bytes)), "Base64 for URLs")
+    readsBack(read bytes, read Percent.decode(read Percent.encode(read bytes)), "percent")
+    match string.fromUtf8(read bytes) {
+        Ok(text) => readAsText(read text)
+        Error(_) => {}
+    }
+    return 0
+}

@@ -53,6 +53,36 @@ words and marks of the language.
 An input that fails is made smaller with `cargo fuzz tmin` and becomes a test in
 `interpreter/tests/cases` before it is fixed (choice 1321).
 
+## Fuzzing the packages compiled
+
+`compiled/` holds, for each official package fuzzed so (choice 2679), a program `harness.sg` that
+`export`s `sgFuzz(length)`, with the `sg.project` that takes the package from `packages/`, and a
+`seeds.sh` that writes its first corpus. `sg` builds it as a library (`sg build --library`), a debug
+build, whose overflow is a panic, with libFuzzer's counters and the address and undefined-behaviour
+sanitizers added to its C flags; `driver.c` is libFuzzer's way into it and gives it the input, which
+the program takes with a function of an `extern` block given `bytes.pointer()`. What guides the
+fuzzer is the branches of the package's own C, and an input takes microseconds, where the targets
+above check the program again in the interpreter for each input.
+
+| Package | What it runs on each input |
+|---------|----------------------------|
+| `json` | `Json.parse` with the default depth and a depth of 4, and a `JsonReader` to the end or its first error; a value read is written by `toJson`, on one line and indented, and each reads back as the same value |
+| `encoding` | the bytes written in hex, Base64 (both alphabets) and percent, each read back as the same bytes; as a text, each decoder, what it reads written and read again, and a `decodeInto` that fails leaving the list as it was |
+| `unicode` | each of the four normal forms: what is written is in that form and is written again as itself, a text in a form is written as itself, NFC of NFD is NFC and NFKC of NFKD is NFKC |
+| `commandline` | a command line, a word a line, read by a declaration with a flag, an option, a word in its place, the words left and `--version`, and the help |
+
+What counts as a finding: a panic of the program (the packages give a `Result`, never a panic, for
+what they are given), a report of a sanitizer, a leak, more than 2 GB or more than 10 seconds.
+
+    fuzz/compiled.sh json 3600      # the package and how many seconds; JOBS=6 by default
+
+It runs in the image of `Containerfile`, which has Clang with libFuzzer, builds `sg` in the volume
+(`/data/target-sg`), and keeps the corpus and what is found in `/data/corpus/compiled-<package>`
+and `/data/artifacts/compiled-<package>`. The program is linked with the built-ins of compiler-rt,
+which the check of a product of two `long`s calls, and `lsan.supp` keeps LeakSanitizer from telling
+of what the process that hands out the jobs keeps to its end, in libstdc++, which no program of SG
+uses.
+
 ## Fuzzing for differences
 
 `difference/` is a crate of its own, with no dependencies, on stable Rust (choices 1324 and

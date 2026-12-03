@@ -10,6 +10,11 @@ FROM docker.io/library/rust:1.100.0@sha256:e84068000361bf3d4a5ba2b7647f62893528b
 ENV RUSTUP_TOOLCHAIN=nightly-2026-11-01
 RUN rustup toolchain install nightly-2026-11-01 --profile minimal \
  && cargo install cargo-fuzz --version 0.13.2 --locked
+# Clang with libFuzzer and the sanitizers' run times, for the programs of SG fuzzed compiled
+# (`compiled.sh`, choice 2679).
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends clang libclang-rt-19-dev \
+ && rm -rf /var/lib/apt/lists/*
 RUN useradd --create-home --uid 1000 sg \
  && mkdir /data \
  && chown sg:sg /data

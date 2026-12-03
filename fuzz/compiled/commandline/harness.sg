@@ -1,0 +1,45 @@
+// The package `commandline` fuzzed compiled (choice 2679): the input, as a text, is a command line, a
+// word a line, read by a declaration that has a flag, an option, a word in its place, the words left
+// and `--version`; it ends with the arguments or a `CommandLineError`, never a panic, and the
+// arguments read are looked at as a program would.
+use commandline
+
+extern {
+    void sgFuzzInput(raw byte target)
+}
+
+export int sgFuzz(nint length) {
+    var bytes = List<byte>.repeat(0, length)
+    unsafe sgFuzzInput(bytes.pointer())
+    match string.fromUtf8(read bytes) {
+        Ok(text) => {
+            var cl = CommandLine("fuzzed", "A program whose command line is fuzzed.")
+            cl.flag("verbose", 'v', "says more")
+            cl.option("level", 'l', "N", "how far to go")
+            cl.positional("input", "the file read")
+            cl.rest("more", "the files after it")
+            cl.version("1.0")
+            // The empty text gives no word here: split, the text of no bytes points nowhere, and the run
+            // time adds 0 to that, which C11 leaves undefined (choice 2684, until it is fixed).
+            var words = List<string>()
+            if text.length() > 0 {
+                for word in text.split('\n') {
+                    words.add(word.clone())
+                }
+            }
+            match cl.parse(read words) {
+                Ok(a) => {
+                    _ = a.flag("verbose")
+                    _ = a.option("level")
+                    _ = a.options("level").length()
+                    _ = a.positional("input")
+                    _ = a.rest().length()
+                }
+                Error(e) => _ = $"{e}".toString()
+            }
+            _ = cl.help()
+        }
+        Error(_) => {}
+    }
+    return 0
+}

@@ -1,0 +1,45 @@
+// The package `unicode` fuzzed compiled (choice 2679): any text is put in each of the four normal forms,
+// never with a panic; what is written is in that form (`isNormalized` says so) and is written again as
+// itself; a text `isNormalized` says is in a form is written as itself; and NFC of NFD is NFC, NFKC of
+// NFKD is NFKC.
+use unicode
+
+extern {
+    void sgFuzzInput(raw byte target)
+}
+
+void inForm(read string text, NormalizationForm form, read string name) {
+    var written = Unicode.normalize(read text, form)
+    if !Unicode.isNormalized(read written, form) {
+        panic($"{name} of the text is not in {name}")
+    }
+    if Unicode.normalize(read written, form) != written {
+        panic($"{name} of {name} of the text is not {name} of it")
+    }
+    if Unicode.isNormalized(read text, form) && written != text {
+        panic($"a text in {name} is written otherwise in {name}")
+    }
+}
+
+export int sgFuzz(nint length) {
+    var bytes = List<byte>.repeat(0, length)
+    unsafe sgFuzzInput(bytes.pointer())
+    match string.fromUtf8(read bytes) {
+        Ok(text) => {
+            inForm(read text, NormalizationForm.C, "NFC")
+            inForm(read text, NormalizationForm.D, "NFD")
+            inForm(read text, NormalizationForm.KC, "NFKC")
+            inForm(read text, NormalizationForm.KD, "NFKD")
+            var nfd = Unicode.normalize(read text, NormalizationForm.D)
+            if Unicode.normalize(read nfd, NormalizationForm.C) != Unicode.normalize(read text, NormalizationForm.C) {
+                panic("NFC of NFD of the text is not NFC of it")
+            }
+            var nfkd = Unicode.normalize(read text, NormalizationForm.KD)
+            if Unicode.normalize(read nfkd, NormalizationForm.KC) != Unicode.normalize(read text, NormalizationForm.KC) {
+                panic("NFKC of NFKD of the text is not NFKC of it")
+            }
+        }
+        Error(_) => {}
+    }
+    return 0
+}
