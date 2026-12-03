@@ -1,0 +1,48 @@
+// A `static locked` array of zeros of a page or more has its lock set up where it is first
+// used, so its zeros are not in the file of the program; threads that reach it first at the
+// same time find one lock. A small one keeps its lock in the data, and one whose value is
+// found when the program runs sets its lock up as it is found.
+const int N = 1 << 20
+static locked long[N] counts = long[N]()
+static locked int[2][4096] rows = int[2][4096]()
+static locked byte[16] small = byte[16]()
+static locked List<int> seen = List<int>()
+
+int add(int which) {
+    for _ in 0..1000 {
+        lock counts as c {
+            c[which] += 1
+            c[N - 1] += 1
+        }
+    }
+    lock rows as r {
+        r[1][4095] += which
+    }
+    lock seen as s {
+        s.add(which)
+    }
+    return which
+}
+
+async void main() {
+    var first = Task.run(add, 1)
+    var second = Task.run(add, 2)
+    var third = Task.run(add, 3)
+    var fourth = Task.run(add, 4)
+    print(await first + await second + await third + await fourth)
+    lock counts as c {
+        print(c[0] + c[1] + c[2] + c[3] + c[4])
+        print(c[N - 1])
+        print(c[N / 2])
+    }
+    lock rows as r {
+        print(r[1][4095] + r[0][0])
+    }
+    lock small as s {
+        s[15] = 9
+        print(s)
+    }
+    lock seen as s {
+        print(s.length())
+    }
+}
