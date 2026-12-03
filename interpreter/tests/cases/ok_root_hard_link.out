@@ -1,0 +1,4 @@
+through the symbolic link: (soft.txt: outside the root)
+through the hard link: outside
+outside now: written in the root, and more
+inside: false, outside: true

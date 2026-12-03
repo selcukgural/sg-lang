@@ -846,6 +846,14 @@ folder put where it was is another. Several tasks may use one root at once. A ri
 in a row, is an error (`Other`). A path far longer than the system takes in one piece works under a root, since it
 is walked part by part.
 
+A **hard link** is not a link to follow: it is the file itself under one more name, and nothing in the folder
+tells it from a name made there. A name inside that is a hard link of a file outside is opened, emptied by
+`create` and written by `openWrite` and `openAppend` as that file; `delete` removes only the name. The root keeps
+out a name that comes from outside the program, not someone who can write into the folder, who can put a hard
+link there. Linux lets a user make a hard link only of a file they own or may read and write (when
+`fs.protected_hardlinks` is on, as it is by default); macOS has no such limit. A folder whose files others write
+is no safer under a root than they are.
+
 ```sg
 string shown(Result<StreamReader, IoError> opened) {
     match opened {

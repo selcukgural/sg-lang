@@ -1,0 +1,52 @@
+// A hard link under a root (choice 2663): a root keeps paths and symbolic links inside its folder,
+// but a hard link is one more name of the same file, and nothing in the folder tells it from a
+// name made there. A name inside that is a hard link of a file outside reads and writes that file.
+Result<string, IoError> textOf(read DirectoryRoot root, read string path) {
+    var reader = try root.open(path)
+    return reader.readText()
+}
+
+Result<void, IoError> put(read DirectoryRoot root, read string path, read string text) {
+    var out = try root.create(path)
+    try out.write(text)
+    return out.close()
+}
+
+Result<void, IoError> add(read DirectoryRoot root, read string path, read string text) {
+    var out = try root.openAppend(path)
+    try out.write(text)
+    return out.close()
+}
+
+void shown(read string what, Result<string, IoError> result) {
+    match result {
+        Ok(text) => print($"{what}: {text}")
+        Error(cause) => print($"{what}: ({cause})")
+    }
+}
+
+Result<void, IoError> main() {
+    var base = try Directory.createTemp()
+    var site = Path.join(read base, "site")
+    var outside = Path.join(read base, "outside.txt")
+    try Directory.create(read site)
+    try File.writeText(read outside, "outside")
+    try File.createHardLink(read outside, read Path.join(read site, "hard.txt"))
+    try File.createLink(read outside, read Path.join(read site, "soft.txt"))
+    var root = try Directory.openRoot(read site)
+
+    // The symbolic link leads out and is refused; the hard link is the file itself.
+    shown("through the symbolic link", textOf(read root, "soft.txt"))
+    shown("through the hard link", textOf(read root, "hard.txt"))
+
+    // `create` empties the file the name stands for and `openAppend` writes after it.
+    try put(read root, "hard.txt", "written in the root")
+    try add(read root, "hard.txt", ", and more")
+    print($"outside now: {try File.readText(read outside)}")
+
+    // Removing the name inside leaves the file outside.
+    try root.delete("hard.txt")
+    print($"inside: {root.exists("hard.txt")}, outside: {File.exists(read outside)}")
+    try Directory.deleteAll(read base)
+    return Ok()
+}
