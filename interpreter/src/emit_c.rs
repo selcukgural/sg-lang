@@ -4871,6 +4871,8 @@ impl<'a> Emitter<'a> {
                 let held = self.ctype(ty, span)?;
                 Ok(format!("(f_{}_compare(({held}*){l}, ({held}*){r}) {} 0)", cname(owner), op.symbol()))
             }
+            // Two `shared` values are put in order as what they point to is.
+            (_, Ty::Shared(inner, _)) => self.compared(op, inner, &format!("(*{l})"), &format!("(*{r})"), span),
             _ => Err(not_yet(span, &format!("`{}` on `{ty}`", op.symbol()))),
         }
     }

@@ -403,8 +403,10 @@ public struct Directory {
             match await System.createDirectoryAsync(read at, read token) {
                 Ok => break
                 Error(cause) => {
-                    if cause == IoError.AlreadyExists && await Directory.existsAsync(read at, read token) {
-                        break
+                    if cause == IoError.AlreadyExists {
+                        if await Directory.existsAsync(read at, read token) {
+                            break
+                        }
                     }
                     if cause != IoError.NotFound {
                         return Error(cause)
@@ -425,7 +427,10 @@ public struct Directory {
             match await System.createDirectoryAsync(read missing[i], read token) {
                 Ok => {}
                 Error(cause) => {
-                    if cause != IoError.AlreadyExists || !await Directory.existsAsync(read missing[i], read token) {
+                    if cause != IoError.AlreadyExists {
+                        return Error(cause)
+                    }
+                    if !await Directory.existsAsync(read missing[i], read token) {
                         return Error(cause)
                     }
                 }
