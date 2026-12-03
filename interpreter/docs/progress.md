@@ -906,6 +906,9 @@ interpreter, as in compiled code.
 A value takes at most 2^60 - 1 bytes (2656), what Clang takes for a struct of C, where 2^61 - 1 let through
 types the C compiler refused; a key is counted beside its value in a map, the lock and the counts with a value
 that is `shared` or `locked`, and what a pointer points at is measured.
+The lock of a `static locked` array of zeros of a page or more is set up where the static is first used (2657),
+so its zeros are not in the file of the program: sixteen million `long` behind a lock made a program of 135 MB
+and make one of 80 KB; a locked static found later sets its lock up as it is found.
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site

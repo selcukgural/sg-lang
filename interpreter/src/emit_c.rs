@@ -1753,6 +1753,10 @@ fn const_cname(full: &str) -> String {
 
 /// A const of a number, a `bool` or a `char` in C, as a constant expression. A fractional
 /// number is written with the fewest digits that give it back.
+/// The least bytes of zeros behind a lock that are set up where the static is first used
+/// (`Emitter::set_up_late`): a page.
+const LATE_BYTES: u64 = 4096;
+
 /// Whether a const or a static of this type and value is an array of zeros, which is written as
 /// no data: `{ 0 }` where a value is asked for, and on its own a variable C fills with zeros,
 /// which takes no room in the file of the program (choice 2655). An array of no items has
@@ -4160,6 +4164,10 @@ impl<'a> Emitter<'a> {
                 format!("(({ctype}*)&{cname})")
             }
             (Some(_), false) => format!("(&{cname})"),
+            (Some(value), true) if self.set_up_late(&self.written(&decl.ty)?, value) => {
+                self.made.insert("statics".to_string());
+                format!("{cname}_at({})", self.loc(span))
+            }
             (Some(_), true) => format!("(&{cname}.value)"),
             (None, _) => {
                 self.made.insert("statics".to_string());
@@ -4187,6 +4195,16 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// Whether a `static locked` value known when the program is compiled has its lock set up
+    /// where it is first used: an array of zeros of a page or more (choice 2657). The lock and
+    /// the counts in front of a locked value are not zeros, so written with them the whole
+    /// value lies in the file of the program, 128 MB for sixteen million `long`; set up by the
+    /// program, the lock, the counts and the zeros are memory the system gives when it starts.
+    /// A smaller value keeps its lock in the data, with nothing asked where it is locked.
+    fn set_up_late(&self, ty: &Ty, value: &ConstVal) -> bool {
+        zero_data(ty, value) && crate::check::value_layout(ty, self.layouts).is_none_or(|(size, _)| size >= LATE_BYTES)
+    }
+
     /// What defines a static the code reads: its value, in the data of the program, and for one
     /// found where it is first used, what finds it once; and what lets it go at the end of a
     /// build that counts its leaks, as `drops`.
@@ -4202,13 +4220,17 @@ impl<'a> Emitter<'a> {
             None => None,
         };
         // A `static locked` value lies after a lock and the counts of a `shared` value, so that
-        // `lock` finds its mutex in front of it, as for `new shared locked`.
+        // `lock` finds its mutex in front of it, as for `new shared locked`. One found where it
+        // is first used, and a large one of zeros, is written with no value at all, and what
+        // finds it sets the lock and the counts up first (`set_up_late`): nothing of it lies
+        // in the file of the program.
+        let late = decl.locked && decl.value.as_ref().is_some_and(|value| self.set_up_late(&ty, value));
         match (decl.locked, &init) {
-            (true, Some(init)) => {
+            (true, Some(init)) if !late => {
                 let _ = writeln!(out, "static struct {{ sg_mutex m; sg_rc rc; {ctype} value; }} {cname} = {{ .m = {{ .m = SG_MTX_INIT }}, .rc = {{ 1, 1 }}, .value = {init} }};");
             }
-            (true, None) => {
-                let _ = writeln!(out, "static struct {{ sg_mutex m; sg_rc rc; {ctype} value; }} {cname} = {{ .m = {{ .m = SG_MTX_INIT }}, .rc = {{ 1, 1 }} }};");
+            (true, _) => {
+                let _ = writeln!(out, "static struct {{ sg_mutex m; sg_rc rc; {ctype} value; }} {cname};");
             }
             // An array of zeros takes no room in the file, as a const of zeros (2655).
             (false, Some(_)) if decl.value.as_ref().is_some_and(|value| zero_data(&ty, value)) => {
@@ -4227,7 +4249,7 @@ impl<'a> Emitter<'a> {
         if decl.locked {
             let _ = writeln!(out, "_Static_assert(__builtin_offsetof(__typeof__({cname}), value) == sizeof(sg_mutex) + sizeof(sg_rc), \"a static locked value is aligned to at most 16 bytes\");");
         }
-        if init.is_none() {
+        if init.is_none() || late {
             let value = if decl.locked { format!("{cname}.value") } else { cname.clone() };
             let func = format!("f_{}", cname_of_init(&decl.init));
             // A function of the language's own module is told where it was called from: here,
@@ -4236,13 +4258,22 @@ impl<'a> Emitter<'a> {
                 true => format!("{func}(loc)"),
                 false => format!("{func}(); (void)loc"),
             };
+            let set_up = match decl.locked {
+                true => format!("{cname}.m = (sg_mutex){{ .m = SG_MTX_INIT }}; {cname}.rc = (sg_rc){{ 1, 1 }}; "),
+                false => String::new(),
+            };
+            // The zeros of a value known already are there: only the lock is set up.
+            let found = match late {
+                true => "(void)loc;".to_string(),
+                false => format!("{value} = {call};"),
+            };
             let _ = writeln!(out, "static sg_once {cname}_once = {{ 0, NULL, {shown} }};");
-            let _ = writeln!(out, "static void {cname}_find(const char* loc) {{ {value} = {call}; }}");
+            let _ = writeln!(out, "static void {cname}_find(const char* loc) {{ {set_up}{found} }}");
             let _ = writeln!(
                 out,
                 "static inline {ctype}* {cname}_at(const char* loc) {{\n    if (__builtin_expect(__atomic_load_n(&{cname}_once.state, __ATOMIC_ACQUIRE) != 2, 0)) sg_once_run(&{cname}_once, {cname}_find, loc);\n    return &{value};\n}}"
             );
-            if self.droppable(&ty) {
+            if !late && self.droppable(&ty) {
                 let drop = self.drop_of(&ty, &value);
                 let _ = writeln!(drops, "    if ({cname}_once.state == 2) {{ {drop} }}");
             }

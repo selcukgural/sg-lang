@@ -5068,9 +5068,10 @@ fn many_statics_arms_and_mistakes_cost_each_the_same() {
 /// compared, written, hashed, lent, kept in lists, maps, statics and channels, laid out
 /// packed and in a union and pointed at raw, each asked about once and not once for every way
 /// to reach it, where the answer took two to the power of the depth; a static and a const of
-/// sixteen million zeros are found without a value made for each and written into C as no
-/// data, so the program built is as small as without them; and a static of one value that
-/// takes more than 64 MB is not written into the program, but found where it is first used.
+/// sixteen million zeros, and one behind a lock, are found without a value made for each and
+/// written into C as no data, so the program built is as small as without them; and a static
+/// of one value that takes more than 64 MB is not written into the program, but found where it
+/// is first used.
 #[test]
 fn what_stands_for_much_costs_what_is_written() {
     let dir = work("what_stands_for_much_costs_what_is_written");
@@ -5113,10 +5114,9 @@ fn what_stands_for_much_costs_what_is_written() {
     assert!(code == 0 && err.is_empty() && out.contains("S_P56"), "{code} {err}");
     assert!(started.elapsed() < limit, "structs {structs} deep, written as C: {:?}", started.elapsed());
 
-    // Sixteen million zeros in a static and in a const, and some behind a lock: none of them
-    // in the C.
-    let zeros = "const int N = 1 << 24\nconst int M = 1 << 16\nconst int[N] Zeros = int[N]()\nstatic int[N] big = int[N]()\nstatic locked long[M] kept = long[M]()\n\
-                 void main() {\n    print(big[N - 1] + Zeros[N / 2])\n    lock kept as k {\n        k[M - 1] = 7\n        print(k[M - 1] + k[0])\n    }\n}\n";
+    // Sixteen million zeros in a static, in a const and behind a lock: none of them in the C.
+    let zeros = "const int N = 1 << 24\nconst int[N] Zeros = int[N]()\nstatic int[N] big = int[N]()\nstatic locked long[N] kept = long[N]()\n\
+                 void main() {\n    print(big[N - 1] + Zeros[N / 2])\n    lock kept as k {\n        k[N - 1] = 7\n        print(k[N - 1] + k[0])\n    }\n}\n";
     write(&dir, "zeros.sg", zeros);
     let started = std::time::Instant::now();
     let (code, out, err) = ran(&sg(&dir, &["emit-c", "zeros.sg"]));
@@ -5141,8 +5141,9 @@ fn what_stands_for_much_costs_what_is_written() {
     assert_eq!(ran(&sg(&dir, &["build", "zeros.sg"])), (0, String::new(), String::new()));
     assert!(started.elapsed() < limit * 3, "sixteen million zeros, built: {:?}", started.elapsed());
     let built = program(&dir, "zeros");
-    // The zeros of the static and of the const are not in the file of the program, 64 MB each;
-    // those behind the lock are, beside a lock that is not zeros.
+    // The zeros of the static and of the const are not in the file of the program, 64 MB each,
+    // nor are the 128 MB behind the lock, which is set up where the static is first used
+    // (choice 2657): written with a lock that is not zeros, they were.
     let size = std::fs::metadata(&built).expect("the program built").len();
     assert!(size < 8 << 20, "the program of zeros takes {size} bytes");
     let (code, out, err) = ran(&Command::new(&built).current_dir(&dir).stdin(Stdio::null()).finished());
