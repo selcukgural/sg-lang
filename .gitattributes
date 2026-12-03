@@ -5,6 +5,9 @@
 *.in -text
 # What `sg fmt` writes with `lineEnd crlf`, compared byte for byte.
 interpreter/tests/fmt/crlf.out -text
+# A file with \r\n and no line end at its end, and what `sg fmt` writes of it.
+interpreter/tests/fmt/no_final_line_end_crlf.sg -text
+interpreter/tests/fmt/no_final_line_end_crlf.out -text
 # The cases of JSONTestSuite are kept byte for byte: some hold \r, a byte order mark or bytes that are not UTF-8.
 packages/json/tests/json-suite/test_parsing/** -text
 # RE2's search tests are kept byte for byte: two texts hold a raw control byte.

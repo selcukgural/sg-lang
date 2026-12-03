@@ -1,0 +1,7 @@
+static int limit = 1
+
+int twice(int x) {
+    return x * 2
+}
+
+static int last = twice(limit) // the last line

@@ -936,6 +936,8 @@ On a busy macOS a test of the watcher took a mark for the end of the changes mad
 tells first there (issue 194, 2677); it waits for every name or a `Lost`, and the page says so.
 The language server's reading of what an editor sends, `sg.project` and `sg.lock`, and `sg fmt` with its
 `sg.format` are fuzzed (2678); the packages compiled under the sanitizers and a night run come next (2679-2682).
+`sg fmt` lays out a file without a line end at its end, which it refused as a mistake of its own (2683, the
+first finding of the target `fmt`).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site

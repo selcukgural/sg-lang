@@ -881,8 +881,9 @@ fn check_same(before: &str, after: &str, unused: &[Span]) -> Result<(), Diag> {
                 Tok::Interp(_) => Tok::Interp(Vec::new()),
                 other => other.clone(),
             };
-            // Two line ends in a row come from a line that went.
-            if tok == Tok::Newline && out.last().is_none_or(|((last, _, _), _)| *last == Tok::Newline) {
+            // Two line ends in a row come from a line that went; the line end at the end of the
+            // file is written whether the file had one or not (choice 2683).
+            if tok == Tok::Newline && (out.last().is_none_or(|((last, _, _), _)| *last == Tok::Newline) || tokens.get(at + 1).is_some_and(|next| next.tok == Tok::Eof)) {
                 continue;
             }
             out.push(((tok, text, touches), token.span));
