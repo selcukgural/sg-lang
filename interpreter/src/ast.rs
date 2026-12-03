@@ -302,10 +302,33 @@ pub enum ConstVal {
     Array(Vec<ConstVal>),
     /// A `byte[N]`: the bytes as they are, so that a file of `embed` stays small.
     Bytes(std::sync::Arc<[u8]>),
+    /// An array whose items are all one value, `int[N]()` and `byte[16](255)`: the value and how
+    /// many of it, so that an array of millions of one value is no longer than one item, and is
+    /// not found an item at a time (choice 2655).
+    Fill(Box<ConstVal>, usize),
     /// A struct and its fields, in the order they are declared.
     Struct(String, Vec<ConstVal>),
     /// An enum, the position of the variant and what it carries.
     Enum(String, usize, Vec<ConstVal>),
+}
+
+impl ConstVal {
+    /// Whether every bit of the value is zero as C lays it out, so that it is written as no
+    /// data at all (choice 2655). An enum and a text are not asked: the tag of a variant and
+    /// the pointer of a text are not theirs to say here.
+    pub fn is_zero(&self) -> bool {
+        match self {
+            ConstVal::Int(_, value) => *value == 0,
+            // `-0.0` has a bit.
+            ConstVal::Float(_, value) => value.to_bits() == 0,
+            ConstVal::Bool(value) => !*value,
+            ConstVal::Char(value) => *value == '\0',
+            ConstVal::Array(items) | ConstVal::Struct(_, items) => items.iter().all(ConstVal::is_zero),
+            ConstVal::Bytes(bytes) => bytes.iter().all(|byte| *byte == 0),
+            ConstVal::Fill(item, count) => *count == 0 || item.is_zero(),
+            ConstVal::Str(_) | ConstVal::Enum(..) => false,
+        }
+    }
 }
 
 /// `embed("logo.gif")`: a file beside the source file that names it, as written, and its bytes.

@@ -135,6 +135,12 @@
   run by the interpreter sees a pipe for its output and standard error (609), and what a started one
   writes there comes out when it is waited for (629). A `Process` named by `is Ok(process)` is lent, so
   the rule that it is waited for does not see it; it is stopped where the value it is lent from ends.
+- **Of what a list takes in the interpreter (2654, 2655)**: every item of a list and of an array is a cell of
+  its own there, about 130 bytes for a byte, so a file of 16 MB read with `File.readBytes` takes 2.2 GB and a
+  static of sixteen million `int` 1.6 GB once the program reads it; compiled code takes the bytes. Lists and
+  arrays of numbers kept as their bytes. An array of one value inside a struct a const or a static is given,
+  and a const whose items another const reads, are found an item at a time. The zeros of a `static locked`
+  array lie in the file of the program, beside its lock.
 - **Of raw memory**: in the interpreter, memory given back while a place in it is still lent (`var node =
   unsafe ref p[i]`, then `Memory.free(p)`), which a later use of the borrow does not stop; items that
   own memory (the design's `put`, `take` and `moveItems`); the address of a variable (85,

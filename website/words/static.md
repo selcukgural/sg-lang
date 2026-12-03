@@ -27,6 +27,12 @@ the static is used, once, whichever task comes first; a task that reads it meanw
 is one load and one branch. Nothing is found before `main`, so a function that gives a static its value never
 runs when the program does not read the static.
 
+What lies in the program from the start takes at most 64 MB, as a const does. A larger value made as a const
+is, `static byte[N] Ones = byte[N](1)` with 100 MB of them, is found the first time the static is used, like
+one a function finds, so a mistake in it is a panic there and not a compile error. An array of zeros,
+`static int[N] Counts = int[N]()`, is not written into the program at any size: the file of the program is no
+larger for it, and the system gives the zeros when the program starts. Behind a lock the zeros are in the file.
+
 A static of a number, a `bool`, a `char` or a function is read as a value; any other is lent as `read`, so it
 can be looked at but not changed. A `static atomic` value changes through its methods. A `static locked` value
 is reached only in a `lock` block, where one task at a time holds it; it is the one place `locked` is written

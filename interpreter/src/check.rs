@@ -78,6 +78,37 @@ struct StructInfo {
     /// How C lays it out: `union`, `packed`, `align(N)`, bit fields and the bits left empty.
     /// Its `fields` are filled in once the struct is found to hold plain data.
     shape: crate::raw::Plain,
+    asked: Asked,
+}
+
+/// What is asked of a struct or an enum and of all it holds by value, found once for each and
+/// kept: found again for every field each time it was asked, the answer for a struct of two
+/// structs of two structs took two to the power of the depth.
+#[derive(Default)]
+struct Asked {
+    /// The part that is not plain data (`not_plain`).
+    plain: std::sync::OnceLock<Option<Ty>>,
+    /// Whether a const can hold it (`const_able`).
+    constant: std::sync::OnceLock<bool>,
+    /// Why a const cannot hold it (`not_const_type`).
+    not_const: std::sync::OnceLock<Option<String>>,
+    /// The bytes of a const of it (`type_bytes`).
+    bytes: std::sync::OnceLock<u64>,
+    /// The part not every pattern of bits is a value of (`not_any_bits`).
+    not_bits: std::sync::OnceLock<Option<Ty>>,
+    /// Whether an atomic value lies in it (`holds_atomic`).
+    atomic: std::sync::OnceLock<bool>,
+}
+
+/// What `find` gives, found once and kept in `kept`. A type that holds itself, which is a
+/// mistake told elsewhere, is found as it was before: nothing waits for its own answer.
+fn once<T: Clone>(kept: &std::sync::OnceLock<T>, find: impl FnOnce() -> T) -> T {
+    if let Some(found) = kept.get() {
+        return found.clone();
+    }
+    let found = find();
+    let _ = kept.set(found.clone());
+    found
 }
 
 struct EnumInfo {
@@ -87,6 +118,7 @@ struct EnumInfo {
     methods: HashMap<String, FuncSig>,
     /// `enum Block : byte`: the integer type of the numbers of its variants.
     numbers: Option<IntTy>,
+    asked: Asked,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -1575,8 +1607,9 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
             pack: decl.layout.packed.map_or(0, |(pack, _)| pack as usize),
             aligns: decl.fields.iter().map(|field| field.align.map_or(0, |(align, _)| align as usize)).collect(),
             align: decl.layout.align.map_or(0, |(align, _)| align as usize),
+            kept: crate::raw::Kept::default(),
         };
-        structs.insert(decl.name.clone(), StructInfo { fields, open, readonly, defaults, methods, disposable, closable, opaque, shape });
+        structs.insert(decl.name.clone(), StructInfo { fields, open, readonly, defaults, methods, disposable, closable, opaque, shape, asked: Asked::default() });
     }
 
     // An enum with numbers that is `Comparable` and writes no `compare` is put in the order of
@@ -1621,7 +1654,7 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
         if let (Some(_), Some(func)) = (decl.numbers, decl.methods.iter().find(|func| func.name == "fromValue")) {
             return Err(Diag::error(func.name_span, format!("`{}` has numbers, and the language gives it `fromValue`", short_name(&decl.name))));
         }
-        enums.insert(decl.name.clone(), EnumInfo { variants, methods, numbers: decl.numbers.map(|(ty, _)| ty) });
+        enums.insert(decl.name.clone(), EnumInfo { variants, methods, numbers: decl.numbers.map(|(ty, _)| ty), asked: Asked::default() });
     }
 
     // What each type holds by value, to find a type that would have to contain itself.
@@ -2380,13 +2413,21 @@ fn statics_found(prog: &mut Program, src: &str, structs: &HashMap<String, Struct
         if !plain_constant(&value) || !const_able(&value.ty, structs, enums, &mut Vec::new()) {
             continue;
         }
+        // What is written into the program is at most 64 MB, for a static as for a const: a
+        // larger value is found when the program first uses it, as the value of a static that
+        // is not known here is (choice 2654). An array of one value is found at no cost, and is
+        // kept below when it is zeros, which are not written (choice 2655).
+        if type_bytes(&value.ty, structs, enums) > crate::EMBED_LIMIT && !one_value(&value) {
+            continue;
+        }
         constant.push((position, ConstDecl { public: false, name: decl.name.clone(), name_span: decl.name_span, ty: decl.ty.clone(), init: value, local: decl.local.clone(), visible: Vec::new(), assert: None }));
     }
     drop(inits);
     let decls: Vec<&ConstDecl> = constant.iter().map(|(_, decl)| decl).collect();
     let mut found = crate::interp::find_values(prog, src, &prog.const_values, &decls)?;
     for (position, decl) in &constant {
-        prog.statics[*position].value = found.remove(&decl.name);
+        let small = type_bytes(&decl.init.ty, structs, enums) <= crate::EMBED_LIMIT;
+        prog.statics[*position].value = found.remove(&decl.name).filter(|value| small || value.is_zero());
     }
     // What each static found when it is first used reads on the way, through the calls.
     let mut bodies: HashMap<String, &Func> = prog.funcs.iter().filter(|func| func.foreign.is_none()).map(|func| (func.name.clone(), func)).collect();
@@ -2431,6 +2472,16 @@ fn statics_found(prog: &mut Program, src: &str, structs: &HashMap<String, Struct
     Ok(())
 }
 
+/// Whether a value is an array of one number, `int[N]()` or `byte[16](255)`, which is found
+/// without an item made for each (`Interp::fill_const`).
+fn one_value(expr: &Expr) -> bool {
+    let mut item = &expr.ty;
+    while let Ty::Array(inner, _) = item {
+        item = inner;
+    }
+    matches!(&expr.kind, ExprKind::Array { items: None, .. }) && matches!(item, Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char)
+}
+
 /// What the value of a static is given is known when the program is compiled, by the rule of a
 /// const that calls no function: numbers, other consts, operators, casts, and arrays, structs,
 /// enums and atomic values of them.
@@ -2461,10 +2512,10 @@ fn holds_disposable(ty: &Ty, structs: &HashMap<String, StructInfo>, enums: &Hash
             if seen.contains(name) {
                 return false;
             }
+            // What was looked into holds none, or the answer is given already: it stays seen,
+            // and a type held twice is looked into once.
             seen.push(name.clone());
-            let found = structs.get(name).is_some_and(|info| info.disposable) || fields_of(name, structs, enums).any(|(_, field)| holds_disposable(field, structs, enums, seen));
-            seen.pop();
-            found
+            structs.get(name).is_some_and(|info| info.disposable) || fields_of(name, structs, enums).any(|(_, field)| holds_disposable(field, structs, enums, seen))
         }
         _ => false,
     }
@@ -2482,8 +2533,8 @@ fn const_able(ty: &Ty, structs: &HashMap<String, StructInfo>, enums: &HashMap<St
             }
             seen.push(name.clone());
             let able = match (structs.get(name), enums.get(name)) {
-                (Some(info), _) => !info.opaque && info.fields.iter().all(|(_, field)| const_able(field, structs, enums, seen)),
-                (_, Some(info)) => info.variants.iter().flat_map(|(_, fields)| fields).all(|(_, field)| const_able(field, structs, enums, seen)),
+                (Some(info), _) => once(&info.asked.constant, || !info.opaque && info.fields.iter().all(|(_, field)| const_able(field, structs, enums, seen))),
+                (_, Some(info)) => once(&info.asked.constant, || info.variants.iter().flat_map(|(_, fields)| fields).all(|(_, field)| const_able(field, structs, enums, seen))),
                 _ => false,
             };
             seen.pop();
@@ -2582,6 +2633,7 @@ fn const_text(value: &ConstVal, structs: &HashMap<String, StructInfo>) -> String
         ConstVal::Str(text) => format!("{text:?}"),
         ConstVal::Array(values) => format!("{{ {} }}", items(values)),
         ConstVal::Bytes(bytes) => format!("{{ {} }}", bytes.iter().map(|byte| byte.to_string()).collect::<Vec<_>>().join(", ")),
+        ConstVal::Fill(item, count) => format!("{{ {} }}", vec![const_text(item, structs); *count].join(", ")),
         ConstVal::Struct(name, values) => {
             let fields = structs.get(name).map(|info| info.fields.iter().zip(values).map(|((field, _), value)| format!("{field} = {}", const_text(value, structs))).collect::<Vec<_>>().join(", ")).unwrap_or_else(|| items(values));
             format!("{} {{ {fields} }}", short_name(name))
@@ -2754,8 +2806,10 @@ fn type_bytes(ty: &Ty, structs: &HashMap<String, StructInfo>, enums: &HashMap<St
         Ty::Float(_) => 8,
         Ty::Bool => 1,
         Ty::Array(item, count) | Ty::Vector(item, count) => type_bytes(item, structs, enums).saturating_mul(*count as u64),
-        Ty::Struct(name) => structs[name].fields.iter().map(|(_, field)| type_bytes(field, structs, enums)).fold(0, u64::saturating_add),
-        Ty::Enum(name) => 8 + enums[name].variants.iter().map(|(_, fields)| fields.iter().map(|(_, field)| type_bytes(field, structs, enums)).fold(0, u64::saturating_add)).max().unwrap_or(0),
+        Ty::Struct(name) => once(&structs[name].asked.bytes, || structs[name].fields.iter().map(|(_, field)| type_bytes(field, structs, enums)).fold(0, u64::saturating_add)),
+        Ty::Enum(name) => once(&enums[name].asked.bytes, || {
+            8u64.saturating_add(enums[name].variants.iter().map(|(_, fields)| fields.iter().map(|(_, field)| type_bytes(field, structs, enums)).fold(0, u64::saturating_add)).max().unwrap_or(0))
+        }),
         _ => 0,
     }
 }
@@ -3010,15 +3064,15 @@ fn kept_open(ty: &Ty, structs: &HashMap<String, StructInfo>, enums: &HashMap<Str
             if seen.contains(name) {
                 return None;
             }
+            // What was looked into keeps none open, or the answer is given already: it stays
+            // seen, and a type held twice is looked into once.
             seen.push(name.clone());
-            let found = fields_of(name, structs, enums).find_map(|(field, field_ty)| {
+            fields_of(name, structs, enums).find_map(|(field, field_ty)| {
                 inner(field_ty, seen).map(|(part, at)| match at.is_empty() {
                     true => (part, format!(" (the field `{field}` of `{}`)", short_name(name))),
                     false => (part, at),
                 })
-            });
-            seen.pop();
-            found
+            })
         }
         _ => None,
     }
@@ -3727,13 +3781,13 @@ fn not_const_type(ty: &Ty, top: bool, structs: &HashMap<String, StructInfo>, enu
             if !copyable.contains(name) {
                 return Some(format!("`{}` is not `Copyable`", short_name(name)));
             }
-            info.fields.iter().find_map(|(_, field)| not_const_type(field, false, structs, enums, copyable))
+            once(&info.asked.not_const, || info.fields.iter().find_map(|(_, field)| not_const_type(field, false, structs, enums, copyable)))
         }
         Ty::Enum(name) => {
             if !copyable.contains(name) {
                 return Some(format!("`{}` is not `Copyable`", short_name(name)));
             }
-            enums[name].variants.iter().flat_map(|(_, fields)| fields).find_map(|(_, field)| not_const_type(field, false, structs, enums, copyable))
+            once(&enums[name].asked.not_const, || enums[name].variants.iter().flat_map(|(_, fields)| fields).find_map(|(_, field)| not_const_type(field, false, structs, enums, copyable)))
         }
         other => Some(format!("a `{other}` is not known when the program is compiled")),
     }
@@ -4089,14 +4143,14 @@ fn when_all(ty: &Ty, text: &str, is_async: bool) -> String {
 /// The part of a type that cannot go to another task (the thread rule), and where it lies:
 /// `None` when all of it can. `seen`: the structs and enums being looked at, so that a type
 /// that holds itself through a pointer ends.
-fn stays(ty: &Ty, structs: &HashMap<String, StructInfo>, enums: &HashMap<String, EnumInfo>, names: &Names, seen: &mut Vec<String>) -> Option<(Ty, String)> {
+fn stays(ty: &Ty, structs: &HashMap<String, StructInfo>, enums: &HashMap<String, EnumInfo>, names: &Names, seen: &mut Vec<(String, bool)>) -> Option<(Ty, String)> {
     stays_in(ty, structs, enums, names, seen, false)
 }
 
 /// `stays`, inside a type written with `: unsafe Sendable` when `promised`: there a raw pointer
 /// goes to another task, as its writer has promised.
-fn stays_in(ty: &Ty, structs: &HashMap<String, StructInfo>, enums: &HashMap<String, EnumInfo>, names: &Names, seen: &mut Vec<String>, promised: bool) -> Option<(Ty, String)> {
-    let stays = |ty: &Ty, seen: &mut Vec<String>| stays_in(ty, structs, enums, names, seen, promised);
+fn stays_in(ty: &Ty, structs: &HashMap<String, StructInfo>, enums: &HashMap<String, EnumInfo>, names: &Names, seen: &mut Vec<(String, bool)>, promised: bool) -> Option<(Ty, String)> {
+    let stays = |ty: &Ty, seen: &mut Vec<(String, bool)>| stays_in(ty, structs, enums, names, seen, promised);
     match ty {
         Ty::Read(_) | Ty::Ref(_) | Ty::Slice(_) | Ty::TextIter(_) | Ty::Reader(true) | Ty::Entry(..) | Ty::Formatter | Ty::Task(_) | Ty::Group => Some((ty.clone(), String::new())),
         Ty::Raw(_) if promised => None,
@@ -4109,18 +4163,20 @@ fn stays_in(ty: &Ty, structs: &HashMap<String, StructInfo>, enums: &HashMap<Stri
             if names.carriers.contains_key(name) {
                 return Some((ty.clone(), String::new()));
             }
-            if seen.contains(name) {
+            // What was looked into has no such part, or the answer is given already: it stays
+            // seen, and a type held twice is looked into once. With the promise and without it
+            // are two questions, since the promise lets a raw pointer go.
+            let asked = (name.clone(), promised);
+            if seen.contains(&asked) {
                 return None;
             }
-            seen.push(name.clone());
-            let found = fields_of(name, structs, enums).find_map(|(field, field_ty)| {
+            seen.push(asked);
+            fields_of(name, structs, enums).find_map(|(field, field_ty)| {
                 stays_in(field_ty, structs, enums, names, seen, promised).map(|(part, at)| match at.is_empty() {
                     true => (part, format!(" (the field `{field}` of `{}`)", short_name(name))),
                     false => (part, at),
                 })
-            });
-            seen.pop();
-            found
+            })
         }
         _ => None,
     }
@@ -19372,7 +19428,10 @@ fn not_plain(ty: &Ty, structs: &HashMap<String, StructInfo>) -> Option<Ty> {
         Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char | Ty::Raw(_) | Ty::CFunc(..) | Ty::Vector(..) => None,
         Ty::Array(item, _) | Ty::Atomic(item) => not_plain(item, structs),
         Ty::Struct(name) if structs.get(name).is_some_and(|info| info.disposable || info.opaque) => Some(ty.clone()),
-        Ty::Struct(name) => structs.get(name).and_then(|info| info.fields.iter().find_map(|(_, field)| not_plain(field, structs))),
+        Ty::Struct(name) => {
+            let info = structs.get(name)?;
+            once(&info.asked.plain, || info.fields.iter().find_map(|(_, field)| not_plain(field, structs)))
+        }
         other => Some(other.clone()),
     }
 }
@@ -19513,6 +19572,7 @@ fn layout_rules(prog: &Program, structs: &HashMap<String, StructInfo>) -> Res<()
     // The alignment `align(N)` asks for is not below the one the fields ask for, and a `packed`
     // struct holds no type with an alignment of its own: Windows keeps it, the others do not.
     let plain = plain_types(structs);
+    let mut clear = HashSet::new();
     for decl in prog.structs.iter().filter(|decl| plain.contains_key(&decl.name)) {
         if let Some((align, span)) = decl.layout.align {
             let mut without = plain.clone();
@@ -19525,7 +19585,7 @@ fn layout_rules(prog: &Program, structs: &HashMap<String, StructInfo>) -> Res<()
         }
         if decl.layout.packed.is_some() {
             for (field, ty) in decl.fields.iter().zip(&plain[&decl.name].fields) {
-                if let Some(inner) = holds_aligned(ty, &plain) {
+                if let Some(inner) = holds_aligned(ty, &plain, &mut clear) {
                     return Err(Diag::error(field.ty.span, format!("a {} struct holds no `{inner}`", packed_word(plain[&decl.name].pack)))
                         .note("Windows keeps that alignment inside a packed struct, the other systems do not"));
                 }
@@ -19543,23 +19603,33 @@ fn not_any_bits(ty: &Ty, structs: &HashMap<String, StructInfo>) -> Option<Ty> {
         Ty::Array(item, _) => not_any_bits(item, structs),
         Ty::Struct(name) => {
             let info = &structs[name];
-            info.fields.iter().zip(&info.shape.bits).find_map(|((_, field), bits)| match (field, bits) {
-                (Ty::Bool, Some(_)) => None,
-                _ => not_any_bits(field, structs),
+            once(&info.asked.not_bits, || {
+                info.fields.iter().zip(&info.shape.bits).find_map(|((_, field), bits)| match (field, bits) {
+                    (Ty::Bool, Some(_)) => None,
+                    _ => not_any_bits(field, structs),
+                })
             })
         }
         other => Some(other.clone()),
     }
 }
 
-/// The first type in `ty` written with `align(N)`.
-fn holds_aligned(ty: &Ty, plain: &crate::raw::PlainTypes) -> Option<String> {
+/// The first type in `ty` written with `align(N)`. `clear`: the structs found to hold none,
+/// each looked into once.
+fn holds_aligned(ty: &Ty, plain: &crate::raw::PlainTypes, clear: &mut HashSet<String>) -> Option<String> {
     match ty {
-        Ty::Array(item, _) => holds_aligned(item, plain),
+        Ty::Array(item, _) => holds_aligned(item, plain, clear),
         Ty::Vector(..) => Some(format!("{ty}`, which is aligned to its size, as every `vector")),
         Ty::Struct(name) if plain[name].align > 0 => Some(format!("{}`, which is `align(N)", short_name(name))),
         Ty::Struct(name) if plain[name].aligns.iter().any(|align| *align > 0) => Some(format!("{}`, which has a field that is `align(N)", short_name(name))),
-        Ty::Struct(name) => plain[name].fields.iter().find_map(|field| holds_aligned(field, plain)),
+        Ty::Struct(name) if clear.contains(name) => None,
+        Ty::Struct(name) => {
+            let found = plain[name].fields.iter().find_map(|field| holds_aligned(field, plain, clear));
+            if found.is_none() {
+                clear.insert(name.clone());
+            }
+            found
+        }
         _ => None,
     }
 }
@@ -19626,7 +19696,7 @@ fn holds_atomic(ty: &Ty, structs: &HashMap<String, StructInfo>) -> bool {
     match ty {
         Ty::Atomic(_) => true,
         Ty::Array(item, _) => holds_atomic(item, structs),
-        Ty::Struct(name) => structs.get(name).is_some_and(|info| info.fields.iter().any(|(_, field)| holds_atomic(field, structs))),
+        Ty::Struct(name) => structs.get(name).is_some_and(|info| once(&info.asked.atomic, || info.fields.iter().any(|(_, field)| holds_atomic(field, structs)))),
         _ => false,
     }
 }

@@ -31,6 +31,10 @@ may name each other in any order, but not in a circle. A const calls no function
 the program's code; a value a function finds is a [`static`](static.md). An overflow, a division by zero or an
 index outside the array is a compile error, not a panic.
 
+A const takes at most 64 MB, since it is written into the program; a larger value is a
+[`static`](static.md). An array of zeros, `const int[N] Zeros = int[N]()`, adds nothing to the file of the
+program.
+
 Every use reads the one value. `var copy = Table` copies it, and `Table[i]` reads it where it lies. Nothing can
 write into a const. A local cannot take the name of a const it sees, so the name means the const everywhere,
 in a `match` too. The name is in PascalCase, as the naming rule writes it, and `sg fmt` tells of one that is not.

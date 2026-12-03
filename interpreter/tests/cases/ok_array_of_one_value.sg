@@ -1,0 +1,88 @@
+// A const or a static given an array of one value, `int[N]()` or `byte[16](255)`, is kept as
+// that value and how many of it: it reads, prints, compares and is changed behind a lock as an
+// array written item by item does, in rows too, and a const read by another const is the same.
+// Zeros inside a struct, in rows behind a lock and written out one by one are zeros as well.
+struct Grid : Copyable {
+    int id
+    int[2][3] cells
+    byte[4] marks
+}
+
+const Grid Empty = Grid { id = 0, cells = int[2][3](), marks = byte[4]() }
+const Grid Third = Grid { id = 3, cells = int[2][3](), marks = byte[4](1) }
+const int[2] Pair = int[2] { 0, 0 }
+const Grid[2] Grids = Grid[2] { Grid { id = 0, cells = int[2][3](), marks = byte[4]() }, Grid { id = 0, cells = int[2][3](), marks = byte[4]() } }
+static locked int[2][4] table = int[2][4]()
+static locked Grid grid = Grid { id = 0, cells = int[2][3](), marks = byte[4]() }
+const int N = 1 << 16
+const int[N] Zeros = int[N]()
+const byte[N] Marks = byte[N](255)
+const byte[N] Blank = byte[N]()
+const int[4][3] Rows = int[4][3](7)
+const int[2][N] Wide = int[2][N]()
+const double[5] Halves = double[5](0.5)
+const bool[3] Flags = bool[3](true)
+const char[2] Dots = char[2]('.')
+const int[3] Threes = int[3](1 + 2)
+const int Last = Rows[3][2] + Zeros[N - 1] + Threes[^1]
+const int[3] Written = int[3] { 3, 3, 3 }
+static long[N] counts = long[N](-1)
+static int[2][N] wide = int[2][N]()
+static locked int[8] kept = int[8](3)
+static locked byte[N] buffer = byte[N]()
+static double[4] negative = double[4](-0.0)
+static bool[N] none = bool[N]()
+
+int sum(read int[] items) {
+    var total = 0
+    for item in items {
+        total += item
+    }
+    return total
+}
+
+void main() {
+    print(Zeros[5])
+    print(Marks[N - 1])
+    print(Blank[0] + Blank[N - 1])
+    print(Rows)
+    print(Wide[1][N - 1])
+    print(Halves)
+    print(Flags)
+    print(Dots)
+    print(Last)
+    print(Threes == Written)
+    print(sum(read Threes))
+    print(sum(read Zeros))
+    print(counts[N / 2])
+    print(wide[1][N - 1])
+    lock kept as k {
+        k[1] = 9
+        print(k)
+    }
+    lock buffer as b {
+        b[N - 1] = 200
+        b[0] = 1
+        print(b[0] + b[1] + b[N - 1])
+    }
+    print(negative)
+    print(none[N - 1])
+    print(Zeros.length() + Marks.length())
+    print(Empty.cells[1][2] + Empty.marks[3] + Third.id + Third.cells[0][0] + Third.marks[0])
+    print(Pair)
+    print(Grids[1].cells)
+    lock table as t {
+        t[1][3] = 5
+        print(t)
+    }
+    lock grid as g {
+        g.cells[1][1] = 8
+        g.marks[2] = 2
+        print(g.cells)
+        print(g.marks)
+    }
+    var copy = Rows
+    copy[0][0] = 1
+    print(copy[0])
+    print(Rows[0])
+}
