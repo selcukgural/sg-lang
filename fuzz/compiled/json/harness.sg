@@ -1,0 +1,59 @@
+// The package `json` fuzzed compiled (choice 2679): any text is read by `Json.parse`, with the
+// default depth and with a depth of 4, and by a `JsonReader` to its end or its first error; each
+// ends with a value, the tokens or a `JsonError`, never a panic. A value read is written by `toJson`,
+// on one line and indented, and each reads back as the same value.
+use json
+
+extern {
+    void sgFuzzInput(raw byte target)
+}
+
+void readsBack(read JsonValue value, read string written, read string how) {
+    match Json.parse(read written) {
+        Ok(again) => {
+            if again != value {
+                panic($"what {how} wrote reads back as another value: {written}")
+            }
+        }
+        Error(e) => panic($"what {how} wrote does not read back ({e}): {written}")
+    }
+}
+
+void readAll(read string text) {
+    match Json.parse(read text) {
+        Ok(value) => {
+            readsBack(read value, read value.toJson(), "toJson")
+            readsBack(read value, read value.toJson(JsonOptions { indent = 2 }), "toJson with an indent")
+        }
+        Error(e) => _ = $"{e}".toString()
+    }
+    match Json.parse(read text, JsonOptions { maxDepth = 4 }) {
+        Ok(value) => _ = value.toJson(JsonOptions { maxDepth = 4 })
+        Error(e) => _ = $"{e}".toString()
+    }
+    var reader = JsonReader()
+    while true {
+        match reader.next(read text) {
+            Ok(token) => {
+                if token == JsonToken.End {
+                    break
+                }
+                _ = $"{token}".toString()
+            }
+            Error(e) => {
+                _ = $"{e}".toString()
+                break
+            }
+        }
+    }
+}
+
+export int sgFuzz(nint length) {
+    var bytes = List<byte>.repeat(0, length)
+    unsafe sgFuzzInput(bytes.pointer())
+    match string.fromUtf8(read bytes) {
+        Ok(text) => readAll(read text)
+        Error(_) => {}
+    }
+    return 0
+}

@@ -53,6 +53,48 @@ words and marks of the language.
 An input that fails is made smaller with `cargo fuzz tmin` and becomes a test in
 `interpreter/tests/cases` before it is fixed (choice 1321).
 
+Every target, those of `compiled.sh` below too, runs in turn at night, started by hand (choice 2682):
+
+    fuzz/night.sh 28800              # the seconds for all of them, shared out evenly
+    fuzz/night.sh 3600 fmt json      # only the targets named
+
+Each run is stopped, with a line that says so, half an hour past its share, and the end says how many
+inputs that fail each target holds and how many are new. It is not a scheduled workflow of GitHub:
+the repository is public, and so would be the inputs that crash, before they are fixed. libFuzzer's
+`slow-unit-` files are not counted: a machine that stalls a while writes them for inputs that are not
+slow.
+
+## Fuzzing the packages compiled
+
+`compiled/` holds, for each official package fuzzed so (choice 2679), a program `harness.sg` that
+`export`s `sgFuzz(length)`, with the `sg.project` that takes the package from `packages/`, and a
+`seeds.sh` that writes its first corpus. `sg` builds it as a library (`sg build --library`), a debug
+build, whose overflow is a panic, with libFuzzer's counters and the address and undefined-behaviour
+sanitizers added to its C flags; `driver.c` is libFuzzer's way into it and gives it the input, which
+the program takes with a function of an `extern` block given `bytes.pointer()`. What guides the
+fuzzer is the branches of the package's own C, and an input takes microseconds, where the targets
+above check the program again in the interpreter for each input.
+
+| Package | What it runs on each input |
+|---------|----------------------------|
+| `json` | `Json.parse` with the default depth and a depth of 4, and a `JsonReader` to the end or its first error; a value read is written by `toJson`, on one line and indented, and each reads back as the same value |
+| `encoding` | the bytes written in hex, Base64 (both alphabets) and percent, each read back as the same bytes; as a text, each decoder, what it reads written and read again, and a `decodeInto` that fails leaving the list as it was |
+| `unicode` | each of the four normal forms: what is written is in that form and is written again as itself, a text in a form is written as itself, NFC of NFD is NFC and NFKC of NFKD is NFKC |
+| `commandline` | a command line, a word a line, read by a declaration with a flag, an option, a word in its place, the words left and `--version`, and the help |
+| `http` | through a real connection (choice 2680): a server listens on 127.0.0.1, a client sends it the input after its first byte, closes its sending and reads to the end, while the server reads each request, looks at its method, target, host, version and headers, reads its body and answers it, until the connection ends; the first byte chooses the default limits or limits small enough to be reached. `compiled.sh` gives the container's own network the ports of the connections that ended at once (`tcp_tw_reuse`) and more of them |
+
+What counts as a finding: a panic of the program (the packages give a `Result`, never a panic, for
+what they are given), a report of a sanitizer, a leak, more than 2 GB or more than 10 seconds.
+
+    fuzz/compiled.sh json 3600      # json, encoding, unicode, commandline or http, and how many seconds; JOBS=6 by default
+
+It runs in the image of `Containerfile`, which has Clang with libFuzzer, builds `sg` in the volume
+(`/data/target-sg`), and keeps the corpus and what is found in `/data/corpus/compiled-<package>`
+and `/data/artifacts/compiled-<package>`. The program is linked with the built-ins of compiler-rt,
+which the check of a product of two `long`s calls, and `lsan.supp` keeps LeakSanitizer from telling
+of what the process that hands out the jobs keeps to its end, in libstdc++, which no program of SG
+uses.
+
 ## Fuzzing for differences
 
 `difference/` is a crate of its own, with no dependencies, on stable Rust (choices 1324 and

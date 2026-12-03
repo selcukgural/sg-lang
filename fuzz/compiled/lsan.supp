@@ -1,0 +1,4 @@
+# What LeakSanitizer does not tell (choice 2679): the process of libFuzzer that hands out the jobs of
+# `-fork` keeps an allocation of its own, made in libstdc++, to its end. No program of SG uses libstdc++,
+# so a leak of the program fuzzed is still told, input by input.
+leak:libstdc++.so
