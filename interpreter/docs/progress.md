@@ -934,6 +934,8 @@ system is asked for again (2676). A program the tests run in the interpreter in 
 after three minutes, as a compiled one is, and the test says which.
 On a busy macOS a test of the watcher took a mark for the end of the changes made before it, which FSEvents
 tells first there (issue 194, 2677); it waits for every name or a `Lost`, and the page says so.
+The language server's reading of what an editor sends, `sg.project` and `sg.lock`, and `sg fmt` with its
+`sg.format` are fuzzed (2678); the packages compiled under the sanitizers and a night run come next (2679-2682).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site
