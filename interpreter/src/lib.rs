@@ -459,6 +459,19 @@ pub struct Examined<T> {
 /// the checked tree and at what its declarations say while they are still there, on the thread
 /// that has the stack for them. The commands do not come this way and pay nothing for it.
 pub fn examine<T: Send>(sources: &Sources, then: impl FnOnce(&ast::Program, &check::Decls) -> T + Send) -> Examined<T> {
+    examine_as(sources, true, then)
+}
+
+/// The same for a request that reads only what `then` saw, as the completion does of a program
+/// with a hole where the name is being written: the mistakes are left as the checker gave them,
+/// without the hints that read the other files of the folder and the modules no file names,
+/// which a program with a hole would ask for at every request (choice 2645).
+pub(crate) fn examine_names<T: Send>(sources: &Sources, then: impl FnOnce(&ast::Program, &check::Decls) -> T + Send) -> Examined<T> {
+    examine_as(sources, false, then)
+}
+
+fn examine_as<T: Send>(sources: &Sources, hints: bool, then: impl FnOnce(&ast::Program, &check::Decls) -> T + Send) -> Examined<T> {
+    let told = |found: Diags| if hints { told(found, sources, true).0 } else { found.0 };
     on_large_stack(|| {
         let (prog, wrong) = parse_all(sources, true);
         // With a mistake in the syntax, only those mistakes are told (choice 2520): what the
@@ -473,12 +486,12 @@ pub fn examine<T: Send>(sources: &Sources, then: impl FnOnce(&ast::Program, &che
         match check::check_or_back(&mut prog, &sources.text, true, true, then) {
             Ok((_, seen)) if syntax => Examined { wrong, unused_uses: Vec::new(), seen: Some(seen) },
             Ok((Ok(()), seen)) => Examined { wrong: Vec::new(), unused_uses: check::unused_uses(&prog).into_iter().filter(|span| sources.file_at(span.start).tested).collect(), seen: Some(seen) },
-            Ok((Err(found), seen)) => Examined { wrong: told(found, sources, true).0, unused_uses: Vec::new(), seen: Some(seen) },
+            Ok((Err(found), seen)) => Examined { wrong: told(found), unused_uses: Vec::new(), seen: Some(seen) },
             // A declaration is wrong: that one mistake is told (choice 2524), and what the editor
             // shows of the names comes from the program without it (choice 2523).
             Err((declared, then)) => {
                 let seen = without_wrong(sources, declared.span.start, then);
-                let wrong = if syntax { wrong } else { told(declared.into(), sources, true).0 };
+                let wrong = if syntax { wrong } else { told(declared.into()) };
                 Examined { wrong, unused_uses: Vec::new(), seen }
             }
         }

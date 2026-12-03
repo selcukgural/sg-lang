@@ -859,6 +859,9 @@ characters of a text longer than 2 GiB in 64 bits; a receive of a datagram into 
 On macOS a program started by the interpreter costs the same whatever the limit of open files is (2644): the child
 asks the system what is open and marks those, where it marked every number up to the limit, a tenth of a second for
 each program under a limit of a million.
+What an editor is offered, and the parameters of a call, cost the same whatever else the folder of the file holds
+(2645): the check behind them tells no hints, which read every other file of the folder, and a name with a dot is
+asked for as a folder before the folder above it is listed.
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site

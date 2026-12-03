@@ -154,3 +154,37 @@ fn a_name_written_is_offered_where_it_is_written() {
     }
     assert!(missed.len() <= KNOWN, "{} names were not offered where they are written, {KNOWN} known", missed.len());
 }
+
+/// What is offered in a program that is one file of a folder costs the same whatever else the
+/// folder holds (choice 2645): the check behind a request has a hole where the name is written,
+/// and for the mistake of that hole it read every other file of the folder, to say which of them
+/// declares the name, a hint no request shows. With 2,000 files beside, the request takes no more
+/// than a few times what it takes alone (0.4 ms alone and 74 ms among them, before).
+#[test]
+fn what_is_offered_costs_the_same_among_many_files() {
+    sg::fetch::fetch_nothing();
+    let text = "int twice(int value) {\n    return value * 2\n}\n\nvoid main() {\n    print(twice(21))\n}\n";
+    let at = text.rfind("twice").unwrap();
+    let asked = |name: &str, beside: usize| {
+        let dir = std::env::temp_dir().join(format!("sg-complete-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("main.sg");
+        std::fs::write(&path, text).unwrap();
+        for each in 0..beside {
+            std::fs::write(dir.join(format!("other{each}.sg")), format!("int other{each}() {{\n    return {each}\n}}\n")).unwrap();
+        }
+        // The shortest of a few, so that a busy machine is not what is measured.
+        let mut shortest = std::time::Duration::MAX;
+        for _ in 0..7 {
+            let started = std::time::Instant::now();
+            let found = sg::complete::offered(&path, false, HashMap::from([(path.clone(), text.to_string())]), &path, &path, at, &[]);
+            shortest = shortest.min(started.elapsed());
+            assert!(found.is_some_and(|(_, items)| items.iter().any(|item| item.label == "twice")), "`twice` is offered in {name}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+        shortest
+    };
+    let (alone, among) = (asked("alone", 0), asked("among", 2000));
+    assert!(among < alone * 5 + std::time::Duration::from_millis(5), "alone {alone:?}, among 2,000 files {among:?}");
+}
