@@ -903,6 +903,9 @@ a const, and is found at its first use above; a const or a static given an array
 and how many, and an array of zeros is written into neither the C nor the file of the program (sixteen million
 zeros took 5 GB to check and are built in 0.09 s); and an empty text repeated is the empty text at once in the
 interpreter, as in compiled code.
+A value takes at most 2^60 - 1 bytes (2656), what Clang takes for a struct of C, where 2^61 - 1 let through
+types the C compiler refused; a key is counted beside its value in a map, the lock and the counts with a value
+that is `shared` or `locked`, and what a pointer points at is measured.
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site

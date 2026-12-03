@@ -1,0 +1,6 @@
+error: an entry of a `HashMap<long, byte[1152921504606846968]>` is too big: a value takes at most 1 152 921 504 606 846 975 bytes
+  a map keeps each key beside its value, and the two are one value
+  --> error_entry_too_big.sg:4:15
+ 4 |     var all = HashMap<long, byte[1152921504606846968]>()
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  hint: keep the large part on the heap, in a `List<T>`

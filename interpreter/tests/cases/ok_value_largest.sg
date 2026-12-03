@@ -1,0 +1,29 @@
+// The largest value there is, 2^60 - 1 bytes, is a type the program may name, alone, beside a
+// key, behind the counts of its owners, pointed at and lent: no value of it is made, and the C
+// written for it is compiled.
+struct Half {
+    byte[576460752303423487] data
+}
+
+struct Two {
+    Half first
+    Half second
+    byte last
+}
+
+nint named(read byte[1152921504606846975] all) {
+    return all.length()
+}
+
+void main() {
+    var whole = List<byte[1152921504606846975]>()
+    var missing = List<byte[1152921504606846967]?>()
+    var keyed = HashMap<long, byte[1152921504606846959]>()
+    var owned = List<shared byte[1152921504606846847]>()
+    var pointed = List<byte[1152921504606846975]*>()
+    var two = List<Two>()
+    for each in read whole {
+        print(named(read each))
+    }
+    print(whole.length() + missing.length() + keyed.length() + owned.length() + pointed.length() + two.length())
+}

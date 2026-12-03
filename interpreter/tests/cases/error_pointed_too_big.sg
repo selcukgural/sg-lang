@@ -1,0 +1,5 @@
+// What a pointer points at is measured as a type written alone is.
+void main() {
+    var all = List<byte[1152921504606846976]*>()
+    print(all.length())
+}

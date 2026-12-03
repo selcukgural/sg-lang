@@ -1,0 +1,10 @@
+// A `static locked` value lies behind its lock, and the two together take no more than a
+// value.
+static locked List<int> few = List<int>()
+static locked byte[1152921504606846975] big = byte[1152921504606846975]()
+
+void main() {
+    lock few as f {
+        print(f.length())
+    }
+}
