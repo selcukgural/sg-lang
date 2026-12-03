@@ -14,6 +14,9 @@ not part of `cargo test`.
 | `regex` | `Regex` of the language's own module (choice 1468): the input up to its first line break is a pattern compiled when the program runs, the rest a text it is matched against every way (`isMatch`, `find`, `findAll`, `captures`, `replaceAll`, `split`), in the interpreter |
 | `inflate` | the decompressors of the language's own module (choice 1492): the first byte chooses DEFLATE, zlib or gzip, the rest is opened with a limit of a megabyte; an input of up to 2 KB is also compressed at the level its second byte chooses and must open into itself, in the interpreter |
 | `zip` | the reader of zip archives of the language's own module (choice 1512): the input is written to a file and opened by `ZipReader`, each entry read with a limit of a megabyte; an input of up to 2 KB is also written by `ZipWriter` as an entry stored and one deflated, and must read back as itself, in the interpreter |
+| `lsp` | the language server (`sg::lsp::serve`, choice 2678) on what an editor could send: the headers of each message, its `Content-Length`, the JSON of its body and the request it makes; an input whose first byte is odd is a message a line, each given its `Content-Length`. It ends with 0 or 1, never a panic on any of its threads |
+| `project` | `sg.project` and `sg.lock` (`sg::project::parse`, `sg::fetch::parse_lock`, choice 2678): a lock read is written again as `sg lock` writes it, and must read back as the same lines |
+| `fmt` | `sg fmt` (`sg::fmt::format`, choice 2678): the input up to its first NUL byte is an `sg.format`, the rest the file; what is laid out keeps its tokens and lays out again as itself, and the names against the naming rule are found |
 
 An input that is not UTF-8 is passed over: `sg` does not read such a file. An input of even
 length is built as a debug build, one of odd length as a release build. A program is given a path
@@ -23,7 +26,7 @@ the same on every run.
 What counts as a finding: a panic of Rust (the targets are built with debug assertions, so an
 overflow that a release build of `sg` would wrap is one), a stack run out, more than 2 GB of
 memory, or an input that takes more than 10 seconds. A message of `sg` about the program is the
-answer expected. For `regex` a panic of the SG program is a finding as well: a pattern and a text
+answer expected. For `fmt` a file laid out that changes when laid out again, or a message that `sg fmt` made a mistake, is a finding too, and for `project` a lock that does not read back as it was. For `regex` a panic of the SG program is a finding as well: a pattern and a text
 end with a match or a `RegexError`; for `inflate` too: any bytes end with what they open into or a
 `CompressError`; and for `zip`: any bytes end with the entries or a `ZipError`. While the targets are built (`cfg(fuzzing)`), the check of a pattern of `Regex` when
 the program is compiled, the one place the compiler runs code (the `std` module's own, choice 1607), may
@@ -44,7 +47,7 @@ A volume made when the fuzzing ran as root is given to that user once, as `run.s
 The corpus and what is found are kept in the podman volume `sg-fuzz-data`, not in the repository:
 `/data/corpus/<target>` and `/data/artifacts/<target>`. The first run starts the corpus from the
 programs of `interpreter/tests/cases` and `interpreter/examples` (for `inflate`, the small programs of
-`tests/cases` compressed by gzip; for `zip`, the archives of `packages/compression/tests/zip-suite`); `sg.dict` gives the fuzzer the
+`tests/cases` compressed by gzip; for `zip`, the archives of `packages/compression/tests/zip-suite`; for `lsp`, those programs each opened in a session of an editor, written by `lsp-seeds.pl`; for `project`, the `sg.project` files of the repository and a lock; for `fmt`, the cases of `interpreter/tests/fmt` after their `sg.format` and a NUL byte, and the programs); `sg.dict` gives the fuzzer the
 words and marks of the language.
 
 An input that fails is made smaller with `cargo fuzz tmin` and becomes a test in
