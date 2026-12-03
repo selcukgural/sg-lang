@@ -748,7 +748,10 @@ it was given joined with the name. The same on Linux, macOS and Windows:
 - A rename is the old name deleted and the new one made: not every system can tell which two go together.
 - `Changed` is a file written or its attributes changed; a folder is never changed.
 - Under `watchAll`, what is in a folder that comes in is told as made, name by name; a link is a name, and what it
-  points at is not watched.
+  points at is not watched. A folder that becomes a link while it is read is not read through it, so nothing
+  outside the watched folder is told.
+- Under `watchAll`, a folder that cannot be opened or watched (no right to read it, too many files open) is a
+  `Lost` of it, told first when it was there at the start; what changes in it is not told.
 - A file made and written may come as made and changed, or only as made (macOS gathers what happens to a file).
 - The same change twice in a row before it is taken is one, and at most 16,384 wait: beyond that they are dropped,
   and one `Lost` of the folder says so. `Lost` is also the system keeping no more; list that folder again. What changes after the `Lost` was taken
@@ -756,7 +759,9 @@ it was given joined with the name. The same on Linux, macOS and Windows:
 - Once the folder itself is deleted or moved away, `next` gives what came before, then `NotFound`.
 
 `watchAsync` and `watchAllAsync` start a watcher from an async function. Under it are inotify on Linux, FSEvents on
-macOS and `ReadDirectoryChangesExW` on Windows; a watcher ends, and stops watching, where its owner ends.
+macOS and `ReadDirectoryChangesExW` on Windows; a watcher ends, and stops watching, where its owner ends. On Linux
+`watchAll` needs `/proc`, through which it watches each folder it has open, and is an error where there is none;
+`watch` does not.
 
 ```sg
 void show(read FileChange change) {

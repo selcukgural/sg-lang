@@ -102,6 +102,7 @@ fn join(dir: &[u8], name: &[u8]) -> Vec<u8> {
 }
 
 /// The path of a name under the folder, for the system.
+#[cfg(windows)]
 fn full(root: &std::path::Path, rel: &[u8]) -> std::path::PathBuf {
     if rel.is_empty() {
         return root.to_path_buf();
@@ -111,49 +112,193 @@ fn full(root: &std::path::Path, rel: &[u8]) -> std::path::PathBuf {
     root.join(unsafe { std::ffi::OsStr::from_encoded_bytes_unchecked(rel) })
 }
 
-/// The node of an entry of a folder, which tells one file from another at the same name (0 on
-/// Windows, where nothing asks for it: see `listed`).
-#[cfg(unix)]
-fn node(entry: &std::fs::DirEntry) -> u64 {
-    std::os::unix::fs::DirEntryExt::ino(entry)
-}
-
-
-/// What is in the folder `rel` and in every folder in it, each name with its node and whether it
-/// is a folder handed to `on_item`, in the order of the bytes of the names in each folder;
-/// `on_folder` is called for each folder found before what is in it is read (Linux adds its watch
-/// there), and a folder it refuses is not gone into. A link is not followed. An error of
-/// `on_folder` that is not to be passed over ends it.
-fn scan(root: &std::path::Path, rel: &[u8], on_item: &mut dyn FnMut(&[u8], u64, bool), on_folder: &mut dyn FnMut(&[u8]) -> std::io::Result<bool>) -> std::io::Result<()> {
+/// What is in the folder `rel` and in every folder in it, each name with whether it is a folder
+/// handed to `on_item`, in the order of the bytes of the names in each folder. A link is not
+/// followed.
+#[cfg(windows)]
+fn scan(root: &std::path::Path, rel: &[u8], on_item: &mut dyn FnMut(&[u8], u64, bool)) {
     let mut folders = vec![rel.to_vec()];
     while let Some(dir) = folders.pop() {
-        let Some(mut found) = listed(&full(root, &dir)) else { continue };
+        let Some(mut found) = system::listed(&full(root, &dir)) else { continue };
         found.sort();
         for (name, node, folder) in found {
             let child = join(&dir, &name);
             on_item(&child, node, folder);
-            if folder && on_folder(&child)? {
+            if folder {
                 folders.push(child);
             }
         }
     }
-    Ok(())
 }
 
-/// The names in the folder at `path`, each with its node and whether it is a folder and no link.
-#[cfg(not(windows))]
-fn listed(path: &std::path::Path) -> Option<Vec<(Vec<u8>, u64, bool)>> {
-    let entries = std::fs::read_dir(path).ok()?;
-    Some(entries.filter_map(Result::ok).map(|entry| (entry.file_name().as_encoded_bytes().to_vec(), node(&entry), entry.file_type().is_ok_and(|kind| kind.is_dir()))).collect())
-}
+#[cfg(unix)]
+use walk::{scan, Root};
 
-/// The same on Windows, where a link to a folder is made as a folder that becomes a link after,
-/// and its change may be told between the two: the folder is opened without following a link,
-/// looked at through that handle and listed through it, so one that became a link is not read
-/// through it, whenever it became one; `None` for a link or what is not a folder.
-#[cfg(windows)]
-fn listed(path: &std::path::Path) -> Option<Vec<(Vec<u8>, u64, bool)>> {
-    system::listed(path)
+/// The folders under a watched one, found on Linux and macOS each by its name in the folder that
+/// holds it and never by its path, so that what is read lies under the watched folder whatever is
+/// made of the names meanwhile: a folder that became a link is not read through it.
+#[cfg(unix)]
+mod walk {
+    use super::{join, Shared, LOST};
+    use crate::root::Opened;
+    use std::io;
+
+    /// The most folders a scan keeps open at once: those it came through last.
+    const OPEN: usize = 32;
+    const ENOENT: i32 = 2;
+    const ENOTDIR: i32 = 20;
+    const ELOOP: i32 = if cfg!(target_os = "linux") { 40 } else { 62 };
+
+    /// What the system says of a folder that is not there, or of a name that is no folder (a
+    /// link is none): nothing under it is lost.
+    fn gone(error: &io::Error) -> bool {
+        matches!(error.raw_os_error(), Some(ENOENT | ENOTDIR)) || error.raw_os_error() == Some(ELOOP)
+    }
+
+    /// The name under the watched folder of the folder that holds `rel`, and the name of `rel`
+    /// in it.
+    pub(super) fn split(rel: &[u8]) -> (&[u8], &[u8]) {
+        match rel.iter().rposition(|&byte| byte == b'/') {
+            Some(at) => (&rel[..at], &rel[at + 1..]),
+            None => (&[], rel),
+        }
+    }
+
+    /// The watched folder: its path as it was given, and which folder of the system it was when
+    /// the watch began.
+    #[derive(Clone)]
+    pub(super) struct Root {
+        path: std::path::PathBuf,
+        id: (u64, u64),
+    }
+
+    impl Root {
+        pub(super) fn of(path: &std::path::Path) -> io::Result<Root> {
+            let id = Opened::at(path)?.identity().ok_or_else(io::Error::last_os_error)?;
+            Ok(Root { path: path.to_path_buf(), id })
+        }
+
+        /// The folder `rel` under the watched one, open: the watched folder is opened by its
+        /// path, and is the folder the watch began with, and each part after it is opened by its
+        /// name in the folder before it, so no link on the way is followed, whenever it became
+        /// one.
+        pub(super) fn reach(&self, rel: &[u8]) -> io::Result<Opened> {
+            let mut at = Opened::at(&self.path)?;
+            if at.identity() != Some(self.id) {
+                return Err(io::Error::from_raw_os_error(ENOENT));
+            }
+            for part in rel.split(|&byte| byte == b'/').filter(|part| !part.is_empty()) {
+                at = at.inside(part)?;
+            }
+            Ok(at)
+        }
+    }
+
+    /// A folder a scan came through: open while it is one of the last `OPEN`. One closed with
+    /// folders in it still to be read keeps which folder of the system it was.
+    struct Level {
+        folder: Option<Opened>,
+        id: Option<(u64, u64)>,
+    }
+
+    /// The folder at `up` of those the scan came through, open again after it was closed: back
+    /// up from the nearest folder under it that is open still, through those the scan came down
+    /// by, each the very folder it was; and when one was moved meanwhile, found from the watched
+    /// folder, if it is where it was. `holds` is its name under the watched folder.
+    fn back_in(root: &Root, levels: &mut Vec<Level>, up: usize, holds: &[u8]) -> io::Result<()> {
+        let mut at = up + 1;
+        while at < levels.len() && levels[at].folder.is_none() {
+            at += 1;
+        }
+        levels.truncate((at + 1).min(levels.len()));
+        while at < levels.len() && at > up {
+            let above = levels[at].folder.as_ref().and_then(|folder| folder.inside(b"..").ok());
+            let Some(above) = above.filter(|above| above.identity().is_some_and(|id| Some(id) == levels[at - 1].id)) else { break };
+            levels[at].folder = None;
+            at -= 1;
+            levels[at].folder = Some(above);
+        }
+        if levels[up].folder.is_none() {
+            let found = root.reach(holds)?;
+            if !found.identity().is_some_and(|id| Some(id) == levels[up].id) {
+                return Err(io::Error::from_raw_os_error(ENOENT));
+            }
+            levels[up].folder = Some(found);
+        }
+        Ok(())
+    }
+
+    /// What is in the folder `rel` and, with `deep`, in every folder in it, each name with its
+    /// node and whether it is a folder handed to `on_item`, in the order of the bytes of the
+    /// names in each folder.
+    ///
+    /// No folder is opened by its path: each is opened by its name in the folder that holds it,
+    /// which the scan has open, and a link is not followed. The scan keeps open the last `OPEN`
+    /// folders it came through; back in one it closed, it takes what the system says is above
+    /// the folder under it, when that is the very folder it came through (the same device and
+    /// node), and otherwise walks to it from the watched folder again.
+    ///
+    /// `on_open` is called for each folder once it is open and before what is in it is read
+    /// (Linux adds its watch there, on the descriptor); a folder it refuses is not read, and its
+    /// error ends the scan. A folder that cannot be opened, for another reason than being gone
+    /// or being no folder, is a `Lost` of it.
+    pub(super) fn scan(
+        root: &Root,
+        rel: &[u8],
+        deep: bool,
+        shared: &Shared,
+        on_item: &mut dyn FnMut(&[u8], u64, bool),
+        on_open: &mut dyn FnMut(&Opened, &[u8]) -> io::Result<bool>,
+    ) -> io::Result<()> {
+        let mut levels: Vec<Level> = Vec::new();
+        // Each folder to read, with where the folder that holds it is in `levels`.
+        let mut folders: Vec<(Vec<u8>, Option<usize>)> = vec![(rel.to_vec(), None)];
+        while let Some((dir, up)) = folders.pop() {
+            let opened = match up {
+                None => root.reach(&dir),
+                Some(up) => {
+                    let (holds, name) = split(&dir);
+                    let back = if levels[up].folder.is_none() { back_in(root, &mut levels, up, holds) } else { Ok(()) };
+                    // The folders under it are done with.
+                    levels.truncate(up + 1);
+                    back.and_then(|()| levels[up].folder.as_ref().expect("open again").inside(name))
+                }
+            };
+            let mut folder = match opened {
+                Ok(folder) => folder,
+                Err(error) => {
+                    if !gone(&error) {
+                        shared.push(LOST, &dir);
+                    }
+                    continue;
+                }
+            };
+            if !on_open(&folder, &dir)? {
+                continue;
+            }
+            let Ok(mut found) = folder.names() else {
+                shared.push(LOST, &dir);
+                continue;
+            };
+            let here = levels.len();
+            levels.push(Level { folder: Some(folder), id: None });
+            if here >= OPEN {
+                let far = &mut levels[here - OPEN];
+                if let Some(closed) = far.folder.take() {
+                    far.id = closed.identity();
+                }
+            }
+            found.sort();
+            for (name, node, is_folder) in found {
+                let child = join(&dir, &name);
+                on_item(&child, node, is_folder);
+                if is_folder && deep {
+                    folders.push((child, Some(here)));
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 /// A watcher: what it shares, and the side of the system, which stops when it is dropped.
@@ -240,7 +385,8 @@ pub fn take(id: u64) -> Option<Vec<(u8, Vec<u8>)>> {
 #[cfg(target_os = "linux")]
 mod system {
     //! inotify: a watch of each folder, a thread that reads what it tells.
-    use super::{join, scan, Shared, CHANGED, CREATED, DELETED, LOST};
+    use super::{join, scan, Root, Shared, CHANGED, CREATED, DELETED, LOST};
+    use crate::root::Opened;
     use std::collections::HashMap;
     use std::ffi::{c_char, c_int, c_void, CString};
     use std::os::unix::ffi::OsStrExt;
@@ -270,28 +416,32 @@ mod system {
     const IN_Q_OVERFLOW: u32 = 0x4000;
     const IN_IGNORED: u32 = 0x8000;
     const IN_ONLYDIR: u32 = 0x0100_0000;
-    const IN_DONT_FOLLOW: u32 = 0x0200_0000;
     const IN_EXCL_UNLINK: u32 = 0x0400_0000;
     const IN_ISDIR: u32 = 0x4000_0000;
     /// What each folder is watched for.
     const MASK: u32 = IN_MODIFY | IN_ATTRIB | IN_MOVED_FROM | IN_MOVED_TO | IN_CREATE | IN_DELETE | IN_DELETE_SELF | IN_MOVE_SELF | IN_ONLYDIR | IN_EXCL_UNLINK;
+    const ENOENT: i32 = 2;
+    const ENOTDIR: i32 = 20;
     const ENOSPC: i32 = 28;
+    const ENOTSUP: i32 = 95;
 
     /// The watches: the folder under the watched one each is of.
     struct Watches {
         fd: c_int,
-        root: std::path::PathBuf,
+        root: Root,
         root_wd: c_int,
         all: bool,
         folders: HashMap<c_int, Vec<u8>>,
     }
 
     impl Watches {
-        /// A watch of the folder under the watched one; a link is not followed.
-        fn add(&mut self, rel: &[u8]) -> std::io::Result<()> {
-            let path = CString::new(super::full(&self.root, rel).as_os_str().as_bytes()).map_err(|_| std::io::Error::from_raw_os_error(22))?;
+        /// A watch of the folder open as `folder`, which is `rel` under the watched one: of that
+        /// very folder, whatever its name leads to by now, since the system is given the
+        /// descriptor (its name in `/proc/self/fd`) and no path to walk.
+        fn add(&mut self, folder: &Opened, rel: &[u8]) -> std::io::Result<()> {
+            let name = CString::new(format!("/proc/self/fd/{}", folder.descriptor())).expect("no zero byte");
             // SAFETY: a path ended by a zero.
-            let wd = unsafe { inotify_add_watch(self.fd, path.as_ptr(), MASK | IN_DONT_FOLLOW) };
+            let wd = unsafe { inotify_add_watch(self.fd, name.as_ptr(), MASK) };
             if wd < 0 {
                 return Err(std::io::Error::last_os_error());
             }
@@ -314,25 +464,14 @@ mod system {
             }
         }
 
-        /// A folder came in: watched, and what is in it told as made. A watch the system has no
-        /// room for is a `Lost` of the folder.
+        /// A folder came in: watched, and what is in it told as made. A folder not watched is a
+        /// `Lost` of it.
         fn came_in(&mut self, rel: &[u8], shared: &Shared) {
-            match self.add(rel) {
-                Ok(()) => {}
-                Err(error) => {
-                    if error.raw_os_error() == Some(ENOSPC) {
-                        shared.push(LOST, rel);
-                    }
-                    return;
-                }
-            }
             let root = self.root.clone();
-            let _ = scan(&root, rel, &mut |child, _, _| shared.push(CREATED, child), &mut |child| match self.add(child) {
+            let _ = scan(&root, rel, true, shared, &mut |child, _, _| shared.push(CREATED, child), &mut |folder, child| match self.add(folder, child) {
                 Ok(()) => Ok(true),
-                Err(error) => {
-                    if error.raw_os_error() == Some(ENOSPC) {
-                        shared.push(LOST, child);
-                    }
+                Err(_) => {
+                    shared.push(LOST, child);
                     Ok(false)
                 }
             });
@@ -387,7 +526,15 @@ mod system {
             if fd < 0 {
                 return Err(std::io::Error::last_os_error());
             }
-            let mut watches = Watches { fd, root: path.to_path_buf(), root_wd: -1, all, folders: HashMap::new() };
+            let root = match Root::of(path) {
+                Ok(root) => root,
+                Err(error) => {
+                    // SAFETY: the inotify made here.
+                    unsafe { close(fd) };
+                    return Err(error);
+                }
+            };
+            let mut watches = Watches { fd, root, root_wd: -1, all, folders: HashMap::new() };
             let started = (|| {
                 let root = CString::new(path.as_os_str().as_bytes()).map_err(|_| std::io::Error::from_raw_os_error(22))?;
                 // SAFETY: a path ended by a zero. The folder itself is followed if it is a link.
@@ -398,13 +545,29 @@ mod system {
                 watches.root_wd = wd;
                 watches.folders.insert(wd, Vec::new());
                 if all {
-                    // Every folder under it watched before the call returns; one the system has
-                    // no room for is an error of the call.
+                    // The folders under it are watched by their descriptors, which the system
+                    // takes by their names in `/proc`: without it they cannot be, and the call
+                    // says so.
                     let root = watches.root.clone();
-                    scan(&root, b"", &mut |_, _, _| {}, &mut |child| match watches.add(child) {
-                        Ok(()) => Ok(true),
-                        Err(error) if error.raw_os_error() == Some(ENOSPC) => Err(error),
-                        Err(_) => Ok(false),
+                    watches.add(&root.reach(b"")?, b"").map_err(|error| match error.raw_os_error() {
+                        Some(ENOENT | ENOTDIR) => std::io::Error::from_raw_os_error(ENOTSUP),
+                        _ => error,
+                    })?;
+                    // Every folder under it watched before the call returns; one the system has
+                    // no room for is an error of the call, and one not watched for another
+                    // reason a `Lost` of it.
+                    scan(&root, b"", true, &shared, &mut |_, _, _| {}, &mut |folder, child| {
+                        if child.is_empty() {
+                            return Ok(true);
+                        }
+                        match watches.add(folder, child) {
+                            Ok(()) => Ok(true),
+                            Err(error) if error.raw_os_error() == Some(ENOSPC) => Err(error),
+                            Err(_) => {
+                                shared.push(LOST, child);
+                                Ok(false)
+                            }
+                        }
                     })?;
                 }
                 let mut ends = [0 as c_int; 2];
@@ -494,7 +657,7 @@ mod system {
     //! FSEvents: a stream of the events of the files under the folder, told on a dispatch queue
     //! of its own. Its functions are taken by name from CoreServices the first time, so a
     //! program that watches nothing loads nothing more.
-    use super::{scan, Shared, CHANGED, CREATED, DELETED, LOST};
+    use super::{scan, Root, Shared, CHANGED, CREATED, DELETED, LOST};
     use std::collections::HashMap;
     use std::ffi::{c_char, c_int, c_void, CStr, CString};
     use std::os::unix::ffi::OsStrExt;
@@ -605,6 +768,8 @@ mod system {
         /// The folder as it was given, and its device and node, to tell when it is gone.
         root: std::path::PathBuf,
         node: (u64, u64),
+        /// The same folder, for the scans to walk from.
+        walk: Root,
         all: bool,
         /// Set before the stream stops: nothing more is kept.
         stopped: Mutex<bool>,
@@ -630,10 +795,26 @@ mod system {
 
     impl Watch {
         fn learn(&self, known: &mut HashMap<Vec<u8>, (u64, bool)>, rel: &[u8]) {
-            let all = self.all;
-            let _ = scan(&self.root, rel, &mut |child, node, folder| {
+            let _ = scan(&self.walk, rel, self.all, &self.shared, &mut |child, node, folder| {
                 known.insert(child.to_vec(), (node, folder));
-            }, &mut |_| Ok(all));
+            }, &mut |_, _| Ok(true));
+        }
+
+        /// The node of the name of an event, `rel` under the watched folder, at the path
+        /// FSEvents gave, and whether it is a folder: a link at its end is told as itself, and
+        /// none on the way is followed, so a name whose folder became a link is not there. A
+        /// system that does not know the flag, and a path longer than it takes in one piece,
+        /// have the folder that holds the name walked to.
+        fn look(&self, path: &[u8], rel: &[u8]) -> Option<(u64, bool)> {
+            const EINVAL: i32 = 22;
+            const ENAMETOOLONG: i32 = 63;
+            match crate::root::unlinked(path) {
+                Ok(found) => return Some(found),
+                Err(error) if !matches!(error.raw_os_error(), Some(EINVAL | ENAMETOOLONG)) => return None,
+                Err(_) => {}
+            }
+            let (holds, name) = super::walk::split(rel);
+            self.walk.reach(holds).ok()?.named(name).ok()
         }
 
         fn event(&self, path: &[u8], flags: u32) {
@@ -669,17 +850,14 @@ mod system {
                 return;
             }
             let was = known.get(rel).copied();
-            let here = std::path::Path::new(std::ffi::OsStr::from_bytes(path));
-            let Ok(info) = std::fs::symlink_metadata(here) else {
+            let Some((number, folder)) = self.look(path, rel) else {
                 if let Some((_, folder)) = was {
                     self.shared.push(DELETED, rel);
                     forget(&mut known, rel, folder);
                 }
                 return;
             };
-            use std::os::unix::fs::MetadataExt;
-            let folder = info.is_dir();
-            if was.is_some_and(|(node, _)| node == info.ino()) {
+            if was.is_some_and(|(node, _)| node == number) {
                 if !folder && flags & (MODIFIED | INODE_META | FINDER_INFO | OWNER | XATTR) != 0 {
                     self.shared.push(CHANGED, rel);
                 }
@@ -691,16 +869,16 @@ mod system {
                 forget(&mut known, rel, before);
             }
             self.shared.push(CREATED, rel);
-            known.insert(rel.to_vec(), (info.ino(), folder));
+            known.insert(rel.to_vec(), (number, folder));
             if folder && self.all {
                 let shared = &self.shared;
-                let _ = scan(&self.root, rel, &mut |child, node, folder| {
+                let _ = scan(&self.walk, rel, true, shared, &mut |child, node, folder| {
                     if known.get(child).is_some_and(|(n, _)| *n == node) {
                         return;
                     }
                     shared.push(CREATED, child);
                     known.insert(child.to_vec(), (node, folder));
-                }, &mut |_| Ok(true));
+                }, &mut |_, _| Ok(true));
             }
         }
     }
@@ -748,7 +926,8 @@ mod system {
                 bytes
             };
             let node = node_of(path).ok_or_else(std::io::Error::last_os_error)?;
-            let watch = Watch { shared, real: real.clone(), root: path.to_path_buf(), node, all, stopped: Mutex::new(false), known: Mutex::new(HashMap::new()) };
+            let walk = Root::of(path)?;
+            let watch = Watch { shared, real: real.clone(), root: path.to_path_buf(), node, walk, all, stopped: Mutex::new(false), known: Mutex::new(HashMap::new()) };
             // What is there now is known before the stream starts: an event of it is no change.
             {
                 let mut known = HashMap::new();
@@ -1055,7 +1234,7 @@ mod system {
                         // A link made as a folder is told before it is a link: what it is now
                         // decides.
                         if folder && all && plain_folder(&full(root, &rel)) {
-                            let _ = scan(root, &rel, &mut |child, _, _| shared.push(CREATED, child), &mut |_| Ok(true));
+                            scan(root, &rel, &mut |child, _, _| shared.push(CREATED, child));
                         }
                     }
                     REMOVED | OLD_NAME => shared.push(DELETED, &rel),

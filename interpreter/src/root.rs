@@ -36,7 +36,9 @@ fn parts(path: &[u8], separators: &[u8]) -> Vec<Vec<u8>> {
 }
 
 #[cfg(unix)]
-pub(crate) use unix::{close, list, make, open, reader, remove, status, writer};
+pub(crate) use unix::{close, list, make, open, reader, remove, status, writer, Opened};
+#[cfg(target_os = "macos")]
+pub(crate) use unix::unlinked;
 #[cfg(windows)]
 pub(crate) use crate::sys::root::{close, list, make, open, reader, remove, status, writer};
 
@@ -346,10 +348,15 @@ mod unix {
 
     #[cfg(not(target_os = "linux"))]
     fn raw_at(dir: c_int, name: &CString) -> io::Result<Raw> {
+        raw_with(dir, name, AT_SYMLINK_NOFOLLOW)
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn raw_with(dir: c_int, name: &CString, flags: c_int) -> io::Result<Raw> {
         // `struct stat` of macOS with 64-bit file numbers: 144 bytes.
         let mut info = [0u64; 18];
         // SAFETY: the buffer is as large as the struct.
-        let done = unsafe { fstatat(dir, name.as_ptr(), info.as_mut_ptr().cast(), AT_SYMLINK_NOFOLLOW) };
+        let done = unsafe { fstatat(dir, name.as_ptr(), info.as_mut_ptr().cast(), flags) };
         if done != 0 {
             return Err(last());
         }
@@ -548,5 +555,106 @@ mod unix {
     pub(crate) fn close(root: i64) {
         // SAFETY: the handle is the root's own.
         unsafe { close_fd(root as c_int) };
+    }
+
+    /// A folder open to be read, for `watch.rs`, which finds the folders under a watched one each
+    /// by its name in the folder that holds it, as a path is walked here. Its descriptor is
+    /// closed where the value ends, by its listing once it has one.
+    pub(crate) struct Opened {
+        fd: c_int,
+        listing: *mut c_void,
+    }
+
+    impl Opened {
+        /// The folder at the path, a link followed.
+        pub(crate) fn at(path: &std::path::Path) -> io::Result<Opened> {
+            use std::os::unix::ffi::OsStrExt;
+            let fd = open_at(AT_FDCWD, &name_of(path.as_os_str().as_bytes())?, O_DIRECTORY)?;
+            Ok(Opened { fd, listing: std::ptr::null_mut() })
+        }
+
+        /// The folder of that name in this one, `..` the one above it; a link is not followed.
+        pub(crate) fn inside(&self, name: &[u8]) -> io::Result<Opened> {
+            let fd = open_at(self.fd, &name_of(name)?, O_DIRECTORY | O_NOFOLLOW)?;
+            Ok(Opened { fd, listing: std::ptr::null_mut() })
+        }
+
+        #[cfg(target_os = "linux")]
+        pub(crate) fn descriptor(&self) -> c_int {
+            self.fd
+        }
+
+        /// Which folder of the system it is: its device and its file number.
+        pub(crate) fn identity(&self) -> Option<(u64, u64)> {
+            identity(self.fd)
+        }
+
+        /// The file number of that name in it and whether it is a folder; a link is told as
+        /// itself.
+        pub(crate) fn named(&self, name: &[u8]) -> io::Result<(u64, bool)> {
+            let raw = raw_at(self.fd, &name_of(name)?)?;
+            Ok((raw.number, raw.mode & 0o170000 == 0o040000))
+        }
+
+        /// The names in it, each with its file number and whether it is a folder and no link.
+        /// Read once.
+        pub(crate) fn names(&mut self) -> io::Result<Vec<(Vec<u8>, u64, bool)>> {
+            // SAFETY: the descriptor is a folder's, and becomes the listing's.
+            let folder = unsafe { fdopendir(self.fd) };
+            if folder.is_null() {
+                return Err(last());
+            }
+            self.listing = folder;
+            // Where the name and the kind lie in a `struct dirent`; the file number is first.
+            let (kind_at, name_at) = if LINUX { (18, 19) } else { (20, 21) };
+            let mut found = Vec::new();
+            loop {
+                // SAFETY: the listing is open; the entry lives until the next call.
+                let entry = unsafe { readdir(folder) };
+                if entry.is_null() {
+                    break;
+                }
+                // SAFETY: the name ends with a zero byte inside the entry.
+                let name = unsafe { std::ffi::CStr::from_ptr(entry.add(name_at).cast()) }.to_bytes().to_vec();
+                if name == b"." || name == b".." {
+                    continue;
+                }
+                // SAFETY: the eight bytes of the number and the byte of the kind lie inside the
+                // entry.
+                let (number, kind) = unsafe { (entry.cast::<u64>().read_unaligned(), *entry.add(kind_at)) };
+                let folder = match kind {
+                    4 => true,
+                    // A file system that does not say: the name is asked.
+                    0 => self.named(&name).is_ok_and(|(_, folder)| folder),
+                    _ => false,
+                };
+                found.push((name, number, folder));
+            }
+            Ok(found)
+        }
+    }
+
+    impl Drop for Opened {
+        fn drop(&mut self) {
+            // SAFETY: the listing and the descriptor are this value's own, and the listing closes
+            // the descriptor it was made of.
+            unsafe {
+                if self.listing.is_null() {
+                    close_fd(self.fd);
+                } else {
+                    closedir(self.listing);
+                }
+            }
+        }
+    }
+
+    /// The file number of what is at the path and whether it is a folder, when no part of the
+    /// path is a link but its last, which is told as itself (`AT_SYMLINK_NOFOLLOW_ANY`). A link
+    /// on the way is `ELOOP`; a macOS that does not know the flag says `EINVAL`.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn unlinked(path: &[u8]) -> io::Result<(u64, bool)> {
+        const AT_SYMLINK_NOFOLLOW_ANY: c_int = 0x800;
+        let raw = raw_with(AT_FDCWD, &name_of(path)?, AT_SYMLINK_NOFOLLOW_ANY)?;
+        Ok((raw.number, raw.mode & 0o170000 == 0o040000))
     }
 }

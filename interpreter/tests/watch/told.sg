@@ -1,0 +1,23 @@
+// Watches the folder `WATCHED` names with every folder in it, and writes each change it is told
+// as a line, at once, until the name `end` is made in the folder.
+Result<void, IoError> main() {
+    var folder = Environment.get("WATCHED") ?? "."
+    var watcher = try Directory.watchAll(read folder)
+    var end = Path.join(read folder, "end")
+    print("watching")
+    _ = Stdout.flush()
+    while true {
+        match try watcher.next() {
+            Created(path) => {
+                print($"C {path}")
+                if path == end {
+                    return Ok()
+                }
+            }
+            Deleted(path) => print($"D {path}")
+            Changed(path) => print($"M {path}")
+            Lost(path) => print($"L {path}")
+        }
+        _ = Stdout.flush()
+    }
+}

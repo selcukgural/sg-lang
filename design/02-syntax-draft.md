@@ -2235,7 +2235,7 @@ match try watcher.next() {                     // await watcher.nextAsync(read t
     Created(path) => print($"new {path}")      // made, or a rename's new name
     Deleted(path) => print($"gone {path}")     // deleted, or a rename's old name
     Changed(path) => print($"written {path}")  // a file; a folder is never changed
-    Lost(path) => print($"list {path} again")  // more changes than were kept
+    Lost(path) => print($"list {path} again")  // more changes than were kept, or a folder not watched
 }
 
 var site = try Directory.openRoot("/srv/site") // the folder held open: its paths stay inside it
