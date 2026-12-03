@@ -932,6 +932,8 @@ What a program at a terminal made for it wrote is kept until it is read, on macO
 the program ended first (issue 185, 2675), and a new terminal refused with a code that is no code of the
 system is asked for again (2676). A program the tests run in the interpreter in a process of its own is killed
 after three minutes, as a compiled one is, and the test says which.
+On a busy macOS a test of the watcher took a mark for the end of the changes made before it, which FSEvents
+tells first there (issue 194, 2677); it waits for every name or a `Lost`, and the page says so.
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site

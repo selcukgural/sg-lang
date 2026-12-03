@@ -753,6 +753,11 @@ it was given joined with the name. The same on Linux, macOS and Windows:
 - Under `watchAll`, a folder that cannot be opened or watched (no right to read it, too many files open) is a
   `Lost` of it, told first when it was there at the start; what changes in it is not told.
 - A file made and written may come as made and changed, or only as made (macOS gathers what happens to a file).
+- Changes of different names come in the order the system tells them, which on a busy macOS is not the order
+  they were made: a folder made after thousands of others may come before most of them, a file made before a
+  folder after it (with what was written to the file gathered into its making), and the `Lost` that says some
+  were dropped after all of these, a minute later or more. Wait for every name you need, or a `Lost`; one name
+  coming does not say that those made before it came.
 - The same change twice in a row before it is taken is one, and at most 16,384 wait: beyond that they are dropped,
   and one `Lost` of the folder says so. `Lost` is also the system keeping no more; list that folder again. What changes after the `Lost` was taken
   is told.
