@@ -1,0 +1,5 @@
+// The separator of lines (U+2028) ends a line where a terminal knows it: a space in the name
+// offered, as for `\n`; the joiner inside an emoji is left out of it.
+test "one line 👩‍👩 of two" {
+    assert(true)
+}

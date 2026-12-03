@@ -1,0 +1,5 @@
+// A mark that turns the text shows the letters after it in another order, in the report too;
+// written by its code it is refused the same, and the name offered is the one without it.
+test "sum of \u{202e}owt dna eno\u{202c} is three" {
+    assert(1 + 2 == 3)
+}

@@ -94,11 +94,12 @@ pub fn is_name(name: &str) -> bool {
 
 /// A character a terminal does not show as itself: a control character, one that changes the
 /// direction of the text or has no width, or a space other than the space (choice 1591). Text
-/// a package gives is not printed with one in it.
+/// a package gives is not printed with one in it. They are the characters `sg` writes by their
+/// code wherever it writes a text it did not make (`plain::hides`, one list, choice 2652), the
+/// tab apart, and two kinds more that a name of a package's file or a line of `sg.project`
+/// has no use for: the spaces other than the space, and the selectors of a character's look.
 pub fn is_unseen(c: char) -> bool {
-    (c.is_control() && c != '\t')
-        || (c.is_whitespace() && c != ' ' && c != '\t')
-        || matches!(c, '\u{AD}' | '\u{34F}' | '\u{61C}' | '\u{115F}' | '\u{1160}' | '\u{17B4}' | '\u{17B5}' | '\u{180B}'..='\u{180F}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{3164}' | '\u{FE00}'..='\u{FE0F}' | '\u{FEFF}' | '\u{FFA0}' | '\u{FFF0}'..='\u{FFFB}' | '\u{1D173}'..='\u{1D17A}' | '\u{E0000}'..='\u{E0FFF}')
+    (crate::plain::hides(c) && c != '\t') || (c.is_whitespace() && c != ' ' && c != '\t') || matches!(c, '\u{FE00}'..='\u{FE0F}')
 }
 
 /// `text` with each character a terminal does not show as itself written as its number,
@@ -388,10 +389,38 @@ mod tests {
         assert!(error("require github.com/ada/Duration 1.0.0").contains("`Duration` is a type of the language, and a package cannot have its name; give the package a name in front of its address: `require duration github.com/ada/Duration 1.0.0`"));
         assert!(error("require string github.com/ada/x 1.0.0").contains("`require pstring github.com/ada/x 1.0.0`"));
         // A line with a character that is not seen as itself is not printed back.
-        for line in ["require xml github.com/ada/xml 1.4.0 \u{202e}", "requir\u{1b}[2Ke xml", "local xml ../x\u{200b}ml"] {
+        // A mark of Arabic that stands before a number, one of the signs of Egypt that place
+        // the next, and one of shorthand are of them too (choice 2652).
+        for line in [
+            "require xml github.com/ada/xml 1.4.0 \u{202e}",
+            "requir\u{1b}[2Ke xml",
+            "local xml ../x\u{200b}ml",
+            "// \u{600}",
+            "local xml ../x\u{6dd}ml",
+            "local xml ../x\u{13430}ml",
+            "local xml ../x\u{1bca0}ml",
+        ] {
             let said = error(line);
             assert!(said.contains("a character that is not seen as itself") && !said.contains(line), "{said}");
         }
         assert!(error(&"// x\n".repeat(300_000)).contains("more than the 1 MB"));
+    }
+
+    /// What `sg` writes by its code in a text it did not make is not seen here either: one
+    /// list. Past it this one has the spaces other than the space and the selectors of a
+    /// character's look, and the tab is the only one of the list that a line may hold.
+    #[test]
+    fn what_is_written_by_its_code_is_not_seen() {
+        let more: Vec<u32> = (0..=0x10FFFFu32).filter_map(char::from_u32).filter(|c| is_unseen(*c) != crate::plain::hides(*c)).map(|c| c as u32).collect();
+        let mut expected = vec![0x09, 0xA0, 0x1680];
+        expected.extend(0x2000..=0x200A);
+        expected.extend([0x202F, 0x205F, 0x3000]);
+        expected.extend(0xFE00..=0xFE0F);
+        assert_eq!(more, expected, "{more:x?}");
+        assert!(!is_unseen('\t') && crate::plain::hides('\t'));
+        // Written back, a text has none of them left, the tab neither.
+        let all: String = (0..=0x10FFFFu32).filter_map(char::from_u32).filter(|c| is_unseen(*c) || *c == '\t').collect();
+        assert!(!printable(&all).chars().any(|c| is_unseen(c) || c == '\t'));
+        assert_eq!(printable("a\u{202e}\tb\u{a0}c\u{110bd}"), "a\\u{202e}\\u{9}b\\u{a0}c\\u{110bd}");
     }
 }

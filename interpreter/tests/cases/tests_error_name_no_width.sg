@@ -1,0 +1,8 @@
+test "adds" {
+    assert(1 + 1 == 2)
+}
+
+// Read in the report this name is "adds" again: a character of no width is no part of a name.
+test "ad​ds" {
+    assert(2 + 2 == 4)
+}

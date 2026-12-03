@@ -1213,7 +1213,7 @@ mod tests {
 
     #[test]
     fn refuses_names_not_every_system_has() {
-        for bad in ["con .sg", "lib/aux  .txt", "a/../b", "a//b", "con.sg", "lib/LPT1", "x:y", "a\\b", "name.", "name ", "GIT~1/x", ".git/config", "a\u{1}", "CONIN$", "conout$.sg", "COM\u{b9}.sg", "lpt\u{b2}", "a\u{202e}gs.exe", "zero\u{200b}width.sg", "tab\tbed.sg", "nb\u{a0}sp.sg", "tag\u{e0041}.sg"] {
+        for bad in ["con .sg", "lib/aux  .txt", "a/../b", "a//b", "con.sg", "lib/LPT1", "x:y", "a\\b", "name.", "name ", "GIT~1/x", ".git/config", "a\u{1}", "CONIN$", "conout$.sg", "COM\u{b9}.sg", "lpt\u{b2}", "a\u{202e}gs.exe", "zero\u{200b}width.sg", "tab\tbed.sg", "nb\u{a0}sp.sg", "tag\u{e0041}.sg", "look\u{fe0f}.sg", "number\u{600}.sg", "sign\u{13430}.sg", "short\u{1bca0}.sg", "kaithi\u{110bd}.sg"] {
             assert!(path_problem(bad).is_some(), "{bad}");
         }
         for good in ["xml/reader.sg", "console.sg", "com10.sg", "a~b.sg", ".gitignore", "README.md", "été.sg"] {

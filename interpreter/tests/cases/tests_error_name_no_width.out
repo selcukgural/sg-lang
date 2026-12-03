@@ -1,0 +1,5 @@
+error: the name of a test is one line of the report, with no control character and none that is not seen; this one has `\u{200b}`
+  --> tests_error_name_no_width.sg:6:6
+ 6 | test "ad\u{200b}ds" {
+   |      ^^^^^^^^^^^^^^
+  hint: without it: `test "adds"`
