@@ -1,0 +1,7 @@
+int? find() {
+    return null
+}
+
+test "find" {
+    assert(find() == null)
+} 
