@@ -4,7 +4,9 @@
 //
 // What is dropped may be any change, a mark the program waits for too, so after a `Lost` the
 // program makes a new mark and waits for that. No wait counts on how soon the system tells a
-// change (FSEvents on a busy machine tells them seconds late); every wait has a limit of a minute
+// change (FSEvents on a busy machine tells them seconds late), nor on the order in which it tells
+// changes of different names (FSEvents on a busy machine does not keep it, and may say it dropped
+// some after it told what came later); every wait has a limit of a minute
 // against a hang, so a change that never comes is a line of the output, not a program that waits
 // for ever.
 
@@ -30,34 +32,40 @@ async Result<bool, IoError> waitFor(ref DirectoryWatcher watcher, read string pa
     }
 }
 
-// Reads every change made before it: it makes a folder `mark0` and reads until that is told as
-// made. A `Lost` may have dropped the mark, so after each one it makes the next mark and waits for
-// that instead (a system that tells changes late, as macOS under load does, still tells them in
-// order). Gives how many came, how many were `Lost`, and how many marks it made; within a minute.
-async Result<int[3], IoError> drain(ref DirectoryWatcher watcher, read string root) {
-    var counts = int[3]
-    var mark = Path.join(read root, "mark0")
-    try await Directory.createAsync(read mark)
-    counts[2] = 1
+// Reads until every one of the `names` folders `d0`, `d1`, ... was told as made, or a `Lost` came
+// and the mark made after the last `Lost` was told: the mark alone does not say that what was
+// made before it came, since macOS under load tells a folder made after thousands of others
+// before most of them, and says it dropped some after that too. Gives how many changes came, how many were `Lost`, how many
+// of the names were told, and whether the end came within a minute (a limit against a hang).
+async Result<int[4], IoError> drain(ref DirectoryWatcher watcher, read string root, int names) {
+    var counts = int[4]
+    var marks = 0
+    var mark = ""
+    var marked = false
     var soon = CancellationSource.after(60000)
     while true {
         match await watcher.nextAsync(read soon.token()) {
             Ok(change) => {
-                if change == FileChange.Created(mark.clone()) {
+                if marks > 0 && change == FileChange.Created(mark.clone()) {
+                    marked = true
+                } else {
+                    counts[0] += 1
+                    if change is Lost(_) {
+                        counts[1] += 1
+                        marked = false
+                        mark = Path.join(read root, read $"mark{marks}".toString())
+                        try await Directory.createAsync(read mark)
+                        marks += 1
+                    } else if change is Created(_) {
+                        counts[2] += 1
+                    }
+                }
+                if counts[2] >= names || (counts[1] > 0 && marked) {
+                    counts[3] = 1
                     return Ok(counts)
                 }
-                counts[0] += 1
-                if change is Lost(_) {
-                    counts[1] += 1
-                    mark = Path.join(read root, read $"mark{counts[2]}".toString())
-                    try await Directory.createAsync(read mark)
-                    counts[2] += 1
-                }
             }
-            Error(Cancelled(_)) => {
-                print("drain: no mark within a minute")
-                return Ok(counts)
-            }
+            Error(Cancelled(_)) => return Ok(counts)
             Error(cause) => return Error(cause)
         }
     }
@@ -71,18 +79,20 @@ async Result<void, IoError> main() {
         try await Directory.createAsync(read Path.join(read root, read $"d{i}".toString()))
     }
     await Task.delay(1000)
-    var counts = try await drain(ref watcher, read root)
-    // What came is not more than every name, every mark and every `Lost`, and more than the
-    // `Lost` alone. How many of the names came is the system's: on a quiet machine the 16384 kept,
-    // on a busy one macOS drops most of them itself, and says so with a `Lost`.
-    var taken = counts[0] <= 20000 + 2 * counts[2] && counts[0] > counts[1]
-    print($"taken {taken}, lost {counts[1] >= 1}")
-    if !taken || counts[1] < 1 {
+    var counts = try await drain(ref watcher, read root, 20000)
+    // Every name was told, or a `Lost` said some were not: none is dropped unsaid. Which of the two
+    // is the system's: on a quiet machine the 16384 kept and a `Lost`, on a busy one macOS tells
+    // them slowly, every one or with a `Lost` of its own. What came is not more than every name,
+    // every mark and every `Lost`.
+    var told = counts[3] == 1 && counts[0] <= 20000 + 2 * counts[1]
+    print($"every name told or a Lost: {told}")
+    if !told {
         // What the system did, for whoever reads a run that failed.
-        print($"  came {counts[0]}, of them Lost {counts[1]}, marks made {counts[2]}")
+        print($"  came {counts[0]}, of them Lost {counts[1]}, names {counts[2]}, the end {counts[3] == 1}")
     }
     var listed = try await Directory.listAsync(read root)
-    print($"listed again: {listed.length() - counts[2]}")
+    // A mark was made after each `Lost`.
+    print($"listed again: {listed.length() - counts[1]}")
 
     // After it, changes come again.
     try await Directory.createAsync(read Path.join(read root, "later"))
@@ -90,7 +100,8 @@ async Result<void, IoError> main() {
     print($"later: {later}")
 
     // Written many times before it is taken: one change, or a few as the system gathers them (or
-    // none but a `Lost`, where the system dropped them).
+    // none but a `Lost`, where the system dropped them; or none but the file made, where macOS
+    // told its making after `w-made` and gathered the writes into it).
     try await File.writeTextAsync(read Path.join(read root, "w.txt"), "")
     try await Directory.createAsync(read Path.join(read root, "w-made"))
     var made = try await waitFor(ref watcher, read Path.join(read root, "w-made"))
@@ -107,12 +118,17 @@ async Result<void, IoError> main() {
     var changes = 0
     var ended = false
     var lostWrites = false
+    var madeLate = false
+    var fileMade = FileChange.Created(Path.join(read root, "w.txt"))
     var soon = CancellationSource.after(60000)
     while !ended {
         match await watcher.nextAsync(read soon.token()) {
             Ok(change) => {
                 if change is Lost(_) {
                     lostWrites = true
+                }
+                if change == fileMade {
+                    madeLate = true
                 }
                 if change == end || (change is Lost(_) && await Directory.existsAsync(read Path.join(read root, "w-end"))) {
                     ended = true
@@ -124,10 +140,10 @@ async Result<void, IoError> main() {
             Error(cause) => return Error(cause)
         }
     }
-    var gathered = ended && changes < 200 && (changes >= 1 || lostWrites)
+    var gathered = ended && changes < 200 && (changes >= 1 || lostWrites || madeLate)
     print($"200 writes: {gathered}")
     if !gathered {
-        print($"  the end came {ended}, changes of the file {changes}, a Lost {lostWrites}")
+        print($"  the end came {ended}, changes of the file {changes}, a Lost {lostWrites}, made after w-made {madeLate}")
     }
     try await Directory.deleteAllAsync(read root)
     return Ok()
