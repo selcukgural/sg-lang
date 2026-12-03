@@ -1,0 +1,6 @@
+// The error `main` ends with is written with what is not seen, or drives the terminal, by its
+// code; its lines stay, each after the first four spaces in, so none of them reads as a line of
+// the run time's own.
+Result<void, string> main() {
+    return Error("no room\u{1b}[2J\r\u{9b}31m\u{202e}\nand a second line\nerror: a third\n\npanic: a fifth")
+}

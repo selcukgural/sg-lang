@@ -94,7 +94,8 @@ at Point { x = 3, y = -4 }
 4 years
 ```
 
-A list writes its texts in quotes, and a struct its fields. `toys.contains("ball")` has quotes of its own
+A list writes its texts in quotes, and a struct its fields; inside the quotes a character that is not seen, or
+that drives the terminal, is written by its code (`"\u{1b}[2J"`). `toys.contains("ball")` has quotes of its own
 inside the braces.
 
 ### Letters

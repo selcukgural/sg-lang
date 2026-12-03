@@ -22,6 +22,7 @@ pub mod lexer;
 pub mod link;
 pub mod net;
 pub mod parser;
+pub mod plain;
 pub mod quiet;
 pub mod raw;
 pub mod reading;
@@ -370,6 +371,13 @@ pub fn colour_console() -> bool {
     sys::colour_console()
 }
 
+/// The line that tells the error `main` ended with, or the one a `try` in a test met, as
+/// compiled code writes it: what the text holds that is not seen, or drives the terminal, by
+/// its code; its lines stay, each after the first deeper in (choice 2649).
+pub fn failed_line(text: &str) -> String {
+    format!("error: {}\n", plain::message(text))
+}
+
 /// What the tool or a program tells on the standard error as it ends: a check's error, a panic,
 /// `main`'s error, as compiled code tells them (1596). Nothing can be told when the standard
 /// error cannot be written, so the code is the same; but a pipe whose reader is gone ends the
@@ -381,7 +389,7 @@ pub fn tell_at_end(stop: &Stop, sources: &Sources) {
     let into_a_pipe_no_one_reads = match stop {
         Stop::Diag(diag) => broken(err.write_all(diag.render_in(sources).as_bytes())) && diag.kind == diag::Kind::Error,
         Stop::Errors(found) => broken(err.write_all(found.render_in(sources).as_bytes())),
-        Stop::Failed(text) => broken(writeln!(err, "error: {text}")),
+        Stop::Failed(text) => broken(err.write_all(failed_line(text).as_bytes())),
         Stop::OutputFailed(error) => {
             let _ = writeln!(err, "error: cannot write output: {error}");
             false

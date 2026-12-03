@@ -1,0 +1,8 @@
+["a\u{1b}[2J\u{9b}31m\u{202e}\u{200b}b", "plain ç 日本 😀"]
+Visit { who = "x\u{1b}[2J\u{9b}31m\u{202e}\u{200b}", mark = '\u{9b}', note = "y\u{feff}" }
+Visit { who = "ada", mark = 'é', note = null }
+Name("n\u{1b}[2J\u{9b}31m\u{202e}\u{200b}")
+{"k\u{1b}[2J\u{9b}31m\u{202e}\u{200b}": 36}
+[['\u{202e}', '\u{7f}', 'a']]
+in a line: ["a\u{1b}[2J\u{9b}31m\u{202e}\u{200b}b", "plain ç 日本 😀"]
+by itself: plain ç 日本 😀

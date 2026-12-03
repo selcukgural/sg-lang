@@ -1,0 +1,5 @@
+error: no room\u{1b}[2J\r\u{9b}31m\u{202e}
+    and a second line
+    error: a third
+
+    panic: a fifth

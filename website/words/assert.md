@@ -21,7 +21,8 @@ learn: ../docs/learn/book/13-testing.md#when-a-test-fails
 program stops with exit code 1; in a test, that test fails and the other tests still run. The message is
 `assert failed:` and the condition as it is written in the source. When the condition is one comparison, the
 value of each side follows, as `left:` and `right:`; a list, a struct or an enum is written whole, field by
-field. A condition joined with `&&` or `||` is written with no values.
+field, a text in double quotes and a character in single quotes, with a character that is not seen written by
+its code (`"\u{1b}[2J"`). A condition joined with `&&` or `||` is written with no values.
 
 `assert` is on in every build, a release build too; there is no switch that leaves it out. It has one form:
 there is no `assertEqual`, and no message, since the condition written is the message. A check that needs a

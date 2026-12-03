@@ -5323,3 +5323,66 @@ fn a_folder_that_cannot_be_opened_is_lost() {
         assert_eq!(said.iter().filter(|line| line.starts_with("L ")).count(), 2, "{way}: {said:?}");
     }
 }
+
+/// What `sg` writes of a file is plain (choice 2649): a name and a line that hold what drives
+/// a terminal are written with it by its code, by a check, by `sg fmt` and where the file is
+/// not there; and a program's panic, and the error its `main` ends with, the same in compiled
+/// code as interpreted, with text that comes in when it runs. A line end in such a text starts
+/// no line of `sg`'s own: what follows it stands four spaces in.
+#[cfg(unix)]
+#[test]
+fn what_sg_writes_of_a_file_is_plain() {
+    let dir = work("what_sg_writes_of_a_file_is_plain");
+    let hides = |text: &str| text.chars().any(|c| c != '\n' && c != '\t' && (c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{200b}'..='\u{200f}')));
+    // A file whose name clears the screen and starts a line of its own.
+    let name = "a\u{1b}[2J\u{1b}]0;mine\u{7}\rerror: b\u{202e}.sg";
+    let named = "a\\u{1b}[2J\\u{1b}]0;mine\\u{7}\\rerror: b\\u{202e}.sg";
+    write(&dir, name, "void main() {\n    var title = \"\u{1b}[31m\u{9b}2J\" + 1\n}\n");
+    let (code, out, err) = ran(&sg(&dir, &[name]));
+    assert_eq!((code, out.as_str()), (1, ""));
+    assert_eq!(err, format!("error: operator `+` is not defined for `string` and `int`\n  --> {named}:2:17\n 2 |     var title = \"\\u{{1b}}[31m\\u{{9b}}2J\" + 1\n   |                 ^^^^^^^^^^^^^^^^^^^^^^^^\n"));
+    // `sg fmt` names the file it would change, and the mistake of one it cannot lay out.
+    write(&dir, name, "void main() {\n  print(1)\n}\n");
+    let (code, out, err) = ran(&sg(&dir, &["fmt", "--check", "."]));
+    assert_eq!((code, out.as_str(), err.as_str()), (1, format!("{named}\n").as_str(), ""));
+    write(&dir, name, "void main() {\n    print(\"\u{1b}[2J\" +)\n}\n");
+    let (code, out, err) = ran(&sg(&dir, &["fmt", "--check", "."]));
+    assert!(code == 1 && out.is_empty() && err.contains(&format!("  --> {named}:2:")) && !hides(&err), "{code} {out}{err}");
+    // A file that is not there, and a folder.
+    let (code, out, err) = ran(&sg(&dir, &["gone\u{1b}[2J.sg"]));
+    assert_eq!((code, out.as_str(), err.as_str()), (2, "", "error: cannot read gone\\u{1b}[2J.sg: there is no such file\n"));
+    let (code, _, err) = ran(&sg(&dir, &["fmt", "gone\u{1b}[2J.sg"]));
+    assert!(code != 0 && err.contains("gone\\u{1b}[2J.sg") && !hides(&err), "{err}");
+    // A name of two lines is no second line of `sg`: what follows its line end stands in.
+    for words in [&["gone\nerror: all is lost.sg"][..], &["fmt", "gone\nerror: all is lost.sg"], &["build", "gone\nerror: all is lost.sg"], &["test", "gone\nerror: all is lost.sg"]] {
+        let (code, out, err) = ran(&sg(&dir, words));
+        assert!(code != 0 && out.is_empty(), "{words:?}: {code} {out}");
+        assert!(err.contains("gone") && err.lines().filter(|line| line.starts_with("error:")).count() == 1 && err.lines().skip(1).all(|line| line.starts_with("    ")), "{words:?}:\n{err}");
+    }
+    std::fs::remove_file(dir.join(name)).unwrap();
+
+    // What a program is given when it runs: in a panic, beside an `assert`, in the error of
+    // `main` and in the path of an `IoError`.
+    let given = "\u{1b}]0;mine\u{7}\u{1b}[2J\r\nerror: a line\u{9b}31m\u{7f}\u{202e}\"q\\";
+    let programs = [
+        ("panics", "void main() {\n    var name = Environment.get(\"NAME\") ?? \"x\"\n    panic($\"bad name {name}\")\n}\n"),
+        ("asserts", "void main() {\n    var name = Environment.get(\"NAME\") ?? \"x\"\n    assert(name == \"y\")\n}\n"),
+        ("fails", "Result<void, string> main() {\n    return Error(Environment.get(\"NAME\") ?? \"x\")\n}\n"),
+        ("reads", "Result<void, IoError> main() {\n    var name = Environment.get(\"NAME\") ?? \"x\"\n    print(try File.readText(read name))\n    return Ok()\n}\n"),
+    ];
+    let first_lines = [
+        "panic: bad name \\u{1b}]0;mine\\u{7}\\u{1b}[2J\\r\n    error: a line\\u{9b}31m\\u{7f}\\u{202e}\"q\\\n",
+        "panic: assert failed: name == \"y\"\n  left:  \"\\u{1b}]0;mine\\u{7}\\u{1b}[2J\\r\\nerror: a line\\u{9b}31m\\u{7f}\\u{202e}\\\"q\\\\\"\n  right: \"y\"\n",
+        "error: \\u{1b}]0;mine\\u{7}\\u{1b}[2J\\r\n    error: a line\\u{9b}31m\\u{7f}\\u{202e}\"q\\\n",
+        "error: \\u{1b}]0;mine\\u{7}\\u{1b}[2J\\r\\nerror: a line\\u{9b}31m\\u{7f}\\u{202e}\"q\\: not found\n",
+    ];
+    for (mut command, way) in both_ways(&dir, &programs) {
+        let at = programs.iter().position(|(stem, _)| way.contains(stem)).expect("the program of the run");
+        let (code, out, err) = ran(&command.env("NAME", given).output().unwrap());
+        assert!(code != 0 && out.is_empty(), "{way}: {code} {out}");
+        assert!(err.starts_with(first_lines[at]), "{way}:\n{err}");
+        assert!(!hides(&err), "{way}:\n{err}");
+        // What was given starts no line of its own: one line starts with `panic:` or `error:`.
+        assert_eq!(err.lines().filter(|line| line.starts_with("panic:") || line.starts_with("error:")).count(), 1, "{way}:\n{err}");
+    }
+}

@@ -1,0 +1,11 @@
+panic: unknown user ada
+      --> /etc/passwd:1:1
+     1 | root
+       | ^^^^
+
+    panic: another
+    2026-12-03T12:00:00.000Z INFO  admin signed in
+    asked twice
+  --> panic_lines_stand_in.sg:7:5
+ 7 |     panic($"unknown user {name}\nasked twice")
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

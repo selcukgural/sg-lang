@@ -1,0 +1,5 @@
+panic: key "\u{1b}[2J\u{9b}\u{202e}" is not in the map
+  `map.get(key)` gives `null` for a missing key; `map.add(key, value)` puts one in
+  --> panic_map_key_hidden.sg:6:11
+ 6 |     print(ages[read name])
+   |           ^^^^^^^^^^^^^^^

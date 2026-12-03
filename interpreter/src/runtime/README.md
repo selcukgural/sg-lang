@@ -19,7 +19,7 @@ carries it, byte for byte, comments too. So a note about a whole file goes into 
 | File | Constant | What it holds | Who carries it |
 |---|---|---|---|
 | `freestanding_prelude.c` | `FREESTANDING_PRELUDE` | In place of the headers of C's library: the little of it the runtime uses, `malloc` going to the program's `allocate` | a program built with `--freestanding`, first |
-| `core.c` | `RUNTIME` | Texts, the checks and the text of a panic, the output and its buffer, the start of `main` on a stack of 1 GB and what is said when it overflows | every program |
+| `core.c` | `RUNTIME` | Texts, the checks and the text of a panic (written plain, `sg_sink_plain`, 2649; a text inside a value, `sg_quoted_to`, 2650), the output and its buffer, the start of `main` on a stack of 1 GB and what is said when it overflows | every program |
 | `unicode.c` | `C_FUNCTIONS` (`unicode.rs`) | The case and the classes of a character, after the tables `unicode.rs` writes | a program that tests or changes the case of a character or a text |
 | `raw.c` | `RAW_RUNTIME` | `Memory.allocate<T>(n)` and raw memory | a program with `raw` memory |
 | `ffi.c` | `FFI_RUNTIME` | The name of a C function for the linker, and `CString` | a program with an `extern` block |

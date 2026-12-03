@@ -5,21 +5,21 @@ use std::path::{Path, PathBuf};
 
 use sg::Stop;
 
-/// A line of the tool's own on the standard error: its usage, a check's error, what it could not
-/// do. A pipe whose reader is gone ends the tool by `SIGPIPE` on Linux and macOS, as its output
-/// does (1330, 1604); any other failure loses the line, and the tool ends with the code it would
-/// have, 1 or 2.
+/// A line of the tool's own on the standard error: a check's error, what it could not do. What
+/// it holds of a name or a path is written plain (`plain::message`): nothing of it drives the
+/// terminal, and a line after the first stands in. A pipe whose reader is gone ends the tool by
+/// `SIGPIPE` on Linux and macOS, as its output does (1330, 1604); any other failure loses the
+/// line, and the tool ends with the code it would have, 1 or 2.
 macro_rules! tell {
     ($($arg:tt)*) => {
-        told(writeln!(std::io::stderr(), $($arg)*))
+        told(writeln!(std::io::stderr(), "{}", sg::plain::message(&format!($($arg)*))))
     };
 }
 
-/// The same without the end of the line.
-macro_rules! tell_part {
-    ($($arg:tt)*) => {
-        told(write!(std::io::stderr(), $($arg)*))
-    };
+/// A text that is written already as it is to be read: the mistakes of a check as they are
+/// rendered, the usage.
+fn tell_whole(text: &str) {
+    told(std::io::stderr().write_all(text.as_bytes()));
 }
 
 fn told(written: std::io::Result<()>) {
@@ -122,7 +122,7 @@ fn build(path: &str, out: Option<String>, release: bool, made: Made, machine: &M
                     }
                 }
             }
-            tell_part!("{}", found.render_in(&sources));
+            tell_whole(&found.render_in(&sources));
             return ExitCode::FAILURE;
         }
     };
@@ -298,7 +298,7 @@ fn build(path: &str, out: Option<String>, release: bool, made: Made, machine: &M
                 true => String::new(),
                 false => format!(", with {}", with_folders.join(" ")),
             };
-            say(&format!("built {out} for a machine without an operating system; link it with the code that starts the machine{links}; it takes nothing of C's library, and of the C compiler's own only what that compiler calls on its own (GCC's atomics on 64-bit Arm, `-lgcc`)\n"))
+            say(&sg::plain::message(&format!("built {out} for a machine without an operating system; link it with the code that starts the machine{links}; it takes nothing of C's library, and of the C compiler's own only what that compiler calls on its own (GCC's atomics on 64-bit Arm, `-lgcc`)\n")))
         }
         Ok(status) if status.success() => {
             // Windows has no `rpath`: the DLLs of the libraries of `-L` go beside the program.
@@ -331,12 +331,12 @@ fn build(path: &str, out: Option<String>, release: bool, made: Made, machine: &M
             };
             match made {
                 // A program finds a DLL in its own folder or in the system's.
-                Made::Shared if cfg!(windows) => say(&format!("built {out}, {out}.lib and {}; a program links it with `{linked}`, and finds {out} beside itself\n", header_path.display())),
+                Made::Shared if cfg!(windows) => say(&sg::plain::message(&format!("built {out}, {out}.lib and {}; a program links it with `{linked}`, and finds {out} beside itself\n", header_path.display()))),
                 Made::Shared if shared_link_name(&out).is_none() => {
                     let ending = if cfg!(target_os = "macos") { "dylib" } else { "so" };
-                    say(&format!("built {out} and {}; a program links it with `{linked}`, its path, since `-l` finds only a name like `libname.{ending}`\n", header_path.display()))
+                    say(&sg::plain::message(&format!("built {out} and {}; a program links it with `{linked}`, its path, since `-l` finds only a name like `libname.{ending}`\n", header_path.display())))
                 }
-                _ => say(&format!("built {out} and {}; a program links it with `{linked}`\n", header_path.display())),
+                _ => say(&sg::plain::message(&format!("built {out} and {}; a program links it with `{linked}`\n", header_path.display()))),
             }
         }
         // A C file of the program's own that the C compiler refused (choice 2230): the mistake is
@@ -361,7 +361,7 @@ fn build(path: &str, out: Option<String>, release: bool, made: Made, machine: &M
         }
         Ok(_) if !libs.is_empty() => {
             if let Some(diag) = sg::missing_library(&sources, made == Made::Tests, matches!(made, Made::Static | Made::Shared)) {
-                tell_part!("{}", diag.render_in(&sources));
+                tell_whole(&diag.render_in(&sources));
                 return ExitCode::FAILURE;
             }
             tell!("error: the C compiler could not build the program; is every library it links ({}) installed where the C compiler looks?", libs.join(" "));
@@ -659,7 +659,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = words.iter().map(|word| sg::names::text_of_os(word)).collect();
     const USAGE: &str = "usage: sg [-L folder]... <file.sg | folder> [args...]              runs the program; the words after it are its command line\n       sg test <file.sg | folder> [--compiled] [-L folder]...     runs its tests; with a folder, those of every module in it\n       sg test ... --only \"name\"                                  runs only the tests of that name\n       sg build <file.sg | folder> [--release] [--test] [-o out]  compiles it through C; with --test, the program that runs its tests\n       sg build ... --test --only \"name\"                          only the tests of that name, test 0 for a debugger\n       sg build ... -L folder                                     looks for the libraries of `extern` blocks there too\n       sg build ... -- C flags...                                 gives the C compiler these flags too, after sg's own\n       sg build <file.sg | folder> --library|--shared [--release] [-o out]\n                                                                  a library C calls, static (.a, .lib) or shared (.so, .dylib, .dll), and its header\n       sg build <file.sg | folder> --freestanding [--target triple] [--release] [-o out.o] [-- C flags...]\n                                                                  an object for a machine without an operating system\n       sg emit-c <file.sg | folder> [--release] [--test | --library | --shared | --freestanding] [-L folder]...\n                                                                  prints the C (--shared: the same as --library)\n       sg lsp [--stdio]                                           the language server an editor starts\n       sg fmt [--check] [file.sg | folder]...                     lays the files out as the `sg.format` above them says\n       sg help [name | index]                                     the page of a word of SG, with no network\n       sg <command> --help                                        the page of the command (sg --help: of sg)\n       sg add <address>[@1.4] | sg update [name] | sg remove <name>\n                                                                  the packages of the `sg.project` here, and its `sg.lock`\n       sg lock                                                    writes `sg.lock` for what `sg.project` says, raising no version";
     let usage = || {
-        tell!("{USAGE}");
+        tell_whole(&format!("{USAGE}\n"));
         ExitCode::from(2)
     };
     // The folders `-L` names before the program, whose own words come after it.

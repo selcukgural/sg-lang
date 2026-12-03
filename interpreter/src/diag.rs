@@ -1,5 +1,7 @@
 //! Error and panic messages. Each carries a source location, optional notes and a hint.
 
+use crate::plain;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Span {
     pub start: usize,
@@ -175,17 +177,20 @@ impl Diag {
             Kind::Panic => "panic",
             Kind::Leak => "leak",
         };
-        let mut text = format!("{label}: {}\n", self.shown_msg());
+        // What a message holds of the program or of the disk (a name, a path, the text of a
+        // panic) is written as `plain` writes it: nothing of it drives the terminal, and a line
+        // of it after the first stands deeper in than a note, a place or a hint.
+        let mut text = format!("{label}: {}\n", plain::message(&self.shown_msg()));
         for note in &self.notes {
-            text.push_str(&format!("  {}\n", self.shown(note)));
+            text.push_str(&format!("  {}\n", plain::message(&self.shown(note))));
         }
         text.push_str(&sources.snippet(self.span));
         if let Some((span, note)) = self.related.as_deref() {
-            text.push_str(&format!("  {}:\n", worded(note)));
+            text.push_str(&format!("  {}:\n", plain::message(&worded(note))));
             text.push_str(&sources.snippet(*span));
         }
         if let Some(hint) = &self.hint {
-            text.push_str(&format!("  hint: {}\n", worded(hint)));
+            text.push_str(&format!("  hint: {}\n", plain::message(&worded(hint))));
         }
         text
     }
@@ -304,24 +309,28 @@ pub fn snippet(span: Span, src: &str, path: &str) -> String {
 }
 
 /// The same, where each line starts in `src` known: a place is found without reading the
-/// file from its start each time.
+/// file from its start each time. The line and the name of the file are written as `plain`
+/// writes them, a character that is not seen or that drives the terminal by its code; the
+/// column is the one of the file, and the marker stands under the line as it is written.
 pub fn snippet_in(span: Span, src: &str, path: &str, lines: &crate::text::Lines) -> String {
     // A span from a byte count may end inside a character: the marker takes the whole character.
     let start = src.floor_char_boundary(span.start.min(src.len()));
     let (line, line_start, line_end) = lines.line_at(src.len(), start);
     let line_no = line + 1;
-    let line = &src[line_start..line_end];
+    // A `\r` before the end of a line belongs to the end, not to the line (`text.rs`).
+    let line_end = line_end - usize::from(src[line_start..line_end].ends_with('\r'));
+    let start = start.min(line_end);
     let col = src[line_start..start].chars().count();
     let span_end = src.ceil_char_boundary(span.end).clamp(start, line_end);
-    let width = src[start..span_end].chars().count().max(1);
+    let (before, marked, after) = (plain::source(&src[line_start..start]), plain::source(&src[start..span_end]), plain::source(&src[span_end..line_end]));
     let num = line_no.to_string();
     let pad = " ".repeat(num.len());
     format!(
-        "  --> {path}:{line_no}:{}\n {num} | {}\n {pad} | {}{}\n",
+        "  --> {}:{line_no}:{}\n {num} | {before}{marked}{after}\n {pad} | {}{}\n",
+        plain::line(path),
         col + 1,
-        line.replace('\t', " "),
-        " ".repeat(col),
-        "^".repeat(width)
+        " ".repeat(before.chars().count()),
+        "^".repeat(marked.chars().count().max(1))
     )
 }
 
@@ -364,7 +373,47 @@ fn distance(a: &str, b: &str) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::{language_type, worded};
+    use super::{language_type, snippet, worded, Diag, Span};
+
+    /// What a line and the name of its file hold that is not seen, or drives the terminal,
+    /// is written by its code, and the marker stands under what it marks (choice 2649).
+    #[test]
+    fn a_place_is_shown_plain() {
+        // An escape sequence before the place, one in it, one after it; a tab is one space.
+        let src = "\tvar a = \"\u{1b}[2J\" + b\u{202e}c + \"\u{9b}\"\n";
+        let start = src.find("b\u{202e}c").unwrap();
+        let shown = snippet(Span::new(start, start + "b\u{202e}c".len()), src, "dir/x\u{1b}]0;t\u{7}\ny.sg");
+        let expected = concat!(
+            "  --> dir/x\\u{1b}]0;t\\u{7}\\ny.sg:1:19\n",
+            " 1 |  var a = \"\\u{1b}[2J\" + b\\u{202e}c + \"\\u{9b}\"\n",
+            "   |                        ^^^^^^^^^^\n"
+        );
+        assert_eq!(shown, expected);
+        assert!(!shown.chars().any(|c| c != '\n' && crate::plain::hides(c)));
+        // The column is the one of the file: an editor goes there.
+        assert_eq!(src[..start].chars().count() + 1, 19);
+        // The `\r` of a line that ends in `\r\n` is of its end: not shown, and no column.
+        let src = "var a = 1 +\r\nvar b = 2\r\n";
+        assert_eq!(snippet(Span::new(11, 12), src, "x.sg"), "  --> x.sg:1:12\n 1 | var a = 1 +\n   |            ^\n");
+        assert_eq!(snippet(Span::new(12, 13), src, "x.sg"), "  --> x.sg:1:12\n 1 | var a = 1 +\n   |            ^\n");
+        assert_eq!(snippet(Span::new(17, 18), src, "x.sg"), "  --> x.sg:2:5\n 2 | var b = 2\n   |     ^\n");
+        // A `\r` inside a line is a character of it, written by its letter.
+        assert_eq!(snippet(Span::new(2, 3), "a\rb", "x.sg"), "  --> x.sg:1:3\n 1 | a\\rb\n   |    ^\n");
+        // A line as it was, where it holds nothing of the kind.
+        assert_eq!(snippet(Span::new(4, 10), "var değer = 😀\n", "ç.sg"), "  --> ç.sg:1:5\n 1 | var değer = 😀\n   |     ^^^^^\n");
+    }
+
+    /// The message, the notes and the hint of a mistake are written plain; a message of
+    /// several lines keeps them, each after the first deeper in than what `sg` writes itself.
+    #[test]
+    fn a_message_is_shown_plain() {
+        let diag = Diag::panic(Span::new(0, 1), "bad \u{1b}[31mname\rfake\nsecond\tline").as_written().note("left:  \u{9b}2J").hint("try \u{202e}this");
+        let shown = diag.render("x\n", "x.sg");
+        assert_eq!(shown, "panic: bad \\u{1b}[31mname\\rfake\n    second\tline\n  left:  \\u{9b}2J\n  --> x.sg:1:1\n 1 | x\n   | ^\n  hint: try \\u{202e}this\n");
+        // A text put in a message cannot stand as a place of `sg`'s own, nor a note of two lines.
+        let diag = Diag::panic(Span::new(0, 1), "user ada\n  --> /etc/passwd:1:1\npanic: again").as_written().note("left:  a\nright: b");
+        assert_eq!(diag.render("x\n", "x.sg"), "panic: user ada\n      --> /etc/passwd:1:1\n    panic: again\n  left:  a\n    right: b\n  --> x.sg:1:1\n 1 | x\n   | ^\n");
+    }
 
     #[test]
     fn an_article_follows_the_code() {

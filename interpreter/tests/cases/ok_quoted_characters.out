@@ -1,0 +1,3 @@
+202806 characters, 4253 by their code, 3764432 bytes, crc32 640baa7e
+["tab\there, a line\nand a return\r", "a quote \" a backslash \\ and a zero \0", "escape \u{1b}[2J, delete \u{7f}, C1 \u{9b}31m", "a mark of direction \u{202e}, no width \u{200b}, a soft hyphen \u{ad}, a filler \u{3164}", "a tag \u{e0041}, the byte order mark \u{feff}", "as they are: ç ğ é 日本語 한국어 😀 é  | a️"]
+['\u{9b}', '\u{202e}', '\u{e0041}', '\'', 'é']

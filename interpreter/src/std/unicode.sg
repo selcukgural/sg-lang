@@ -177,7 +177,9 @@ public enum UnicodeCategory : Copyable, Equatable, Hashable, Formattable {
 // hyphen, the marks of direction and of no width, the tags), the separators of lines and
 // paragraphs, and the fillers that show nothing. The selectors of variation of emoji (U+FE00 to
 // U+FE0F) are left as they are. A text from outside shown to a person (a line of `Log`, the name of
-// an entry of a zip archive, a key of JSON in an error) has them escaped.
+// an entry of a zip archive, a key of JSON in an error) has them escaped. `sg` and the run time of a
+// program write them by their code too (a line under a mistake, the message of a panic, the path of
+// an `IoError`), from the same numbers: `HIDDEN` of `plain.rs`, where a test holds the lists together.
 const int[52] UnicodeHiddenRanges = {
     0x0000, 0x001F, 0x007F, 0x009F, 0x00AD, 0x00AD, 0x034F, 0x034F, 0x0600, 0x0605,
     0x061C, 0x061C, 0x06DD, 0x06DD, 0x070F, 0x070F, 0x0890, 0x0891, 0x08E2, 0x08E2,
