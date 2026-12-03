@@ -2663,7 +2663,8 @@ fn library_folders() {
     let run = sg(&["build", "t.sg", "--test", "-L", "lib", "-o", "bin/tests-of-folders"]);
     assert!(run.status.success(), "{}", said(&run));
     let run = std::process::Command::new("tests-of-folders").current_dir(&elsewhere).env("PATH", &bin).output().unwrap();
-    assert!(run.status.success() && said(&run).contains("ok    twice"), "{}", said(&run));
+    // How it ended is told too: once, on a loaded macOS, it failed and had said nothing.
+    assert!(run.status.success() && said(&run).contains("ok    twice"), "{:?}: {}", run.status, said(&run));
 
     // Without the folder neither name is found, and the error says so at the block.
     let run = sg(&["p.sg"]);

@@ -368,6 +368,11 @@ impl Sources {
 fn spelled_as(base: &Path, module: &str) -> bool {
     let mut dir = base.to_path_buf();
     for part in module.split('.') {
+        // Most names asked for are of no folder at all (`File.read`), which one question tells:
+        // the folder is listed, for how its name is written, only when there is one (choice 2645).
+        if !dir.join(part).is_dir() {
+            return false;
+        }
         let listed = if dir.as_os_str().is_empty() { Path::new(".") } else { dir.as_path() };
         let found = match std::fs::read_dir(listed) {
             Ok(entries) => entries.flatten().any(|entry| entry.file_name() == part && entry.path().is_dir()),

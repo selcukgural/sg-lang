@@ -403,7 +403,7 @@ pub(crate) fn holed(root: &Path, every: bool, mut texts: HashMap<PathBuf, String
         modules.sort_unstable();
         (index, visible, modules)
     };
-    let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::examine(&sources, seen))).ok()?;
+    let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::examine_names(&sources, seen))).ok()?;
     let (index, visible, modules) = found.seen?;
     let text = sources.text[sources.files[file].start..sources.files[file].end].to_string();
     Some(Holed { index, file, text, visible, modules, sources })
