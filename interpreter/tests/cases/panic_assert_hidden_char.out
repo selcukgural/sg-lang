@@ -1,0 +1,6 @@
+panic: assert failed: c == '\u{202e}'
+  left:  '\u{9b}'
+  right: '\u{202e}'
+  --> panic_assert_hidden_char.sg:4:5
+ 4 |     assert(c == '\u{202e}')
+   |     ^^^^^^^^^^^^^^^^^^^^^^^

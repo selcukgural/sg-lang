@@ -1021,7 +1021,9 @@ Printed, an `IoError` is a sentence in lower case, as Go's errors are: `not foun
 that takes two writes both: `nope.txt: not found`, `a.txt -> b.txt: already exists`. So
 `printError($"wc: {cause}")` reads as a tool's message, and `error: nope.txt: not found` is what `main` ends
 with. `match` and `==` see the variants and not the path: `cause == IoError.NotFound` is `true` whatever was
-not found.
+not found. A path is a name from outside, so in this text a character of it that is not seen, or that drives
+the terminal, is written by its code: a file named with the bytes that clear a screen prints as
+`a\u{1b}[2Jb: not found`. `path()` gives the path as it is.
 
 | Signature | What it gives |
 |---|---|

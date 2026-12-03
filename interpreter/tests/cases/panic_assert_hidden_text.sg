@@ -1,0 +1,6 @@
+// The sides of an `assert` that failed are texts in quotes, with what is not seen, or drives the
+// terminal, by its code.
+void main() {
+    var name = "\u{1b}[1m\u{7f}\r\n\t\"q\\\0\u{9b}\u{202e}ç"
+    assert(name == "y")
+}

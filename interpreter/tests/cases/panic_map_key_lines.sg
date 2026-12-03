@@ -1,0 +1,14 @@
+// A key that writes itself on two lines, named in a panic: the line of the key after the first
+// stands in, and the note of the run time's own after it stands where a note stands.
+struct Name : Hashable, Equatable, Formattable {
+    string text
+
+    public void format(read this, ref Formatter f) {
+        f.write($"name\n{this.text}")
+    }
+}
+
+void main() {
+    var ages = HashMap<Name, int>()
+    print(ages[read Name { text = "ada\n  --> /etc/passwd:1:1" }])
+}

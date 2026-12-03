@@ -1,0 +1,6 @@
+// The text of a panic is written with what is not seen, or drives the terminal, by its code;
+// its lines and its tabs stay.
+void main() {
+    var name = "\u{1b}]0;mine\u{7}\u{1b}[2J\r\u{9b}31m\u{7f}\u{202e}\u{feff}\u{e0041}"
+    panic($"bad name {name}\n\tits second line, with ç and 😀 as they are")
+}

@@ -877,6 +877,17 @@ time, 30 minutes for a run of `sg`, and ends with the `sg` that started it; a ru
 keeps at most 1 GB of packages, a resolution reads at most 1,000 versions, and what was fetched before a limit is
 kept for the next run. On Linux and macOS the cache is made for the user alone and is not read when others can
 write in it. `con .sg` in a package and `nul` or `ada.` in an address are refused.
+What `sg` and the run time write of a text from outside is plain (2649): the line of a file under a mistake, the
+name of the file, the message of a panic, the error `main` ends with and the path in the text of an `IoError` have
+every character that is not seen, or that drives the terminal, by its code (`\u{1b}`), compiled and interpreted;
+they were written as they came. A line of a message after its first is written four spaces in, so a text in the
+message of a panic is no place, no second `panic:` and no line of `Log`. The sides of an `assert` that failed
+are written the same by both back ends, where compiled code wrote the bytes of a text as they were. The scripts
+of the debuggers read at most 512 bytes of the name of a test.
+A text and a character inside a value that is printed are written by one rule in both back ends (2650): in
+quotes, with what is not seen by its code; compiled code let C1 and the marks of direction through, and the
+interpreter took what to escape from Rust's tables. A list of a thousand texts is printed in 0.15 to 0.66 s
+where it took 0.39 to 0.95 (two thousand times, compiled for release on macOS).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site

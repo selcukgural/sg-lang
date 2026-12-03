@@ -1,0 +1,6 @@
+panic: assert failed: name == "y"
+  left:  "\u{1b}[1m\u{7f}\r\n\t\"q\\\0\u{9b}\u{202e}ç"
+  right: "y"
+  --> panic_assert_hidden_text.sg:5:5
+ 5 |     assert(name == "y")
+   |     ^^^^^^^^^^^^^^^^^^^

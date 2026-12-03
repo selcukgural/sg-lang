@@ -1,0 +1,4 @@
+error: there is no variable named `unheardOf`
+  --> error_hidden_in_line.sg:5:40
+ 5 |  print("\u{1b}]0;mine\u{7}\u{1b}[2J\u{9b}31m\u{202e}desrever\u{200b}" + unheardOf)
+   |                                                                         ^^^^^^^^^

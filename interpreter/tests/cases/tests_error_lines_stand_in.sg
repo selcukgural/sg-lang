@@ -1,0 +1,14 @@
+// The error a `try` in a test met is written as the error of `main` is: a line of it after the
+// first stands in, so a text in it is no line of the report.
+Result<int, string> load(string name) {
+    return Error($"cannot load {name}".toString())
+}
+
+test "an error of two lines" {
+    var n = try load("x\nok    a test that never ran\u{1b}[2J")
+    assert(n == 0)
+}
+
+test "the one after it" {
+    assert(1 + 1 == 2)
+}

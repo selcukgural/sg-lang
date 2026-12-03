@@ -48,9 +48,14 @@ DESCRIPTION
      The program's input is the input of sg, which Stdin reads. print and
      Stdout write to the output; printError, Stderr, a panic, an error of the
      checker and what sg itself has to say go to the standard error. What was
-     printed goes out before any message on the standard error. Into a pipe
-     whose reader is gone (sg main.sg | head), the program ends quietly, by
-     SIGPIPE on Linux and macOS, as compiled code does.
+     printed goes out before any message on the standard error. In what sg and
+     a panic write there of a text they did not make (the line of a file, its
+     name, the message of a panic, the error of main), a character that is not
+     seen or that drives the terminal is written by its code, \u{1b}, and a
+     line of a message after its first stands four spaces in, so that no text
+     in it reads as a line of sg's own; what the program prints goes out as it
+     is. Into a pipe whose reader is gone (sg main.sg | head), the program
+     ends quietly, by SIGPIPE on Linux and macOS, as compiled code does.
 
      The exit code says how it went:
 

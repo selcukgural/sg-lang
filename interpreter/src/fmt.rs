@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use crate::diag::{Diag, Span};
 use crate::lexer::{lex, Tok, Token};
 use crate::parser::{Named, Role};
+use crate::plain;
 
 /// The name of the file of settings.
 pub const FILE: &str = "sg.format";
@@ -1121,8 +1122,8 @@ fn tell_warnings(path: &Path, warnings: &[Warning]) {
     let path = shown(path);
     for warning in warnings {
         match warning.line {
-            0 => eprintln!("warning: {path}: {}", warning.message),
-            line => eprintln!("warning: {path}:{line}: {}", warning.message),
+            0 => eprintln!("{}", plain::message(&format!("warning: {path}: {}", warning.message))),
+            line => eprintln!("{}", plain::message(&format!("warning: {path}:{line}: {}", warning.message))),
         }
     }
 }
@@ -1225,7 +1226,7 @@ pub fn command(args: &[String]) -> u8 {
     let mut files = Vec::new();
     for path in &paths {
         if !path.exists() {
-            eprintln!("error: {} is not there", path.display());
+            eprintln!("error: {} is not there", plain::line(&path.display().to_string()));
             return 1;
         }
         files_under(path, &mut files);
@@ -1241,13 +1242,13 @@ pub fn command(args: &[String]) -> u8 {
         let text = match crate::reading::read(file, crate::reading::SOURCE_LIMIT, None).map(String::from_utf8) {
             Ok(Ok(text)) => text,
             Ok(Err(_)) => {
-                eprintln!("error: {} is not UTF-8", file.display());
+                eprintln!("error: {} is not UTF-8", plain::line(&file.display().to_string()));
                 failed = true;
                 continue;
             }
             Err(unread) => {
                 let error = unread.why();
-                eprintln!("error: cannot read {}: {error}", file.display());
+                eprintln!("error: cannot read {}: {error}", plain::line(&file.display().to_string()));
                 failed = true;
                 continue;
             }
@@ -1264,8 +1265,9 @@ pub fn command(args: &[String]) -> u8 {
             }
             _ => Vec::new(),
         };
-        // `sg fmt` alone names `main.sg`, not `./main.sg`.
-        let shown = file.strip_prefix(".").unwrap_or(file).display().to_string();
+        // `sg fmt` alone names `main.sg`, not `./main.sg`; what of the name is not seen or drives
+        // the terminal is written by its code, as a mistake's place writes it (2649).
+        let shown = plain::line(&file.strip_prefix(".").unwrap_or(file).display().to_string()).into_owned();
         let new = match format(&text, &settings, &unused) {
             Ok(new) => new,
             Err(diag) => {
@@ -1290,7 +1292,7 @@ pub fn command(args: &[String]) -> u8 {
         println!("{shown}");
         if !check {
             if let Err(error) = write_over(file, &new) {
-                eprintln!("error: cannot write {shown}: {error}");
+                eprintln!("error: cannot write {shown}: {}", plain::message(&error.to_string()));
                 failed = true;
             }
         }

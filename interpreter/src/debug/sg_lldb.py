@@ -124,8 +124,26 @@ def _read(valobj, address, count):
     return data
 
 
+# The characters a reader does not see, or that drive the terminal or turn the text around them,
+# as ranges (first, last): the same as `HIDDEN` of `plain.rs`, where a test holds the lists
+# together. A text and a character of the program are shown with them written by their code.
+_HIDDEN = (
+    (0x0000, 0x001F), (0x007F, 0x009F), (0x00AD, 0x00AD), (0x034F, 0x034F), (0x0600, 0x0605),
+    (0x061C, 0x061C), (0x06DD, 0x06DD), (0x070F, 0x070F), (0x0890, 0x0891), (0x08E2, 0x08E2),
+    (0x115F, 0x1160), (0x17B4, 0x17B5), (0x180B, 0x180F), (0x200B, 0x200F), (0x2028, 0x202E),
+    (0x2060, 0x206F), (0x3164, 0x3164), (0xFEFF, 0xFEFF), (0xFFA0, 0xFFA0), (0xFFF0, 0xFFFB),
+    (0x110BD, 0x110BD), (0x110CD, 0x110CD), (0x13430, 0x1343F), (0x1BCA0, 0x1BCA3), (0x1D173, 0x1D17A),
+    (0xE0000, 0xE0FFF),
+)
+
+
+def _hides(code):
+    return any(first <= code <= last for first, last in _HIDDEN)
+
+
 def _quoted(data, cut):
-    """Bytes of UTF-8 as sg writes a text inside a value: in quotes, with its escapes."""
+    """Bytes of UTF-8 as sg writes a text inside a value: in quotes, with its escapes, and
+    what is not seen or drives the terminal by its code."""
     if cut:
         # A character cut in the middle is left out, not shown as a wrong one.
         at, back = len(data) - 1, 0
@@ -149,7 +167,7 @@ def _quoted(data, cut):
             out.append("\\r")
         elif code == 0:
             out.append("\\0")
-        elif code < 32 or code == 127:
+        elif _hides(code):
             out.append("\\u{%x}" % code)
         else:
             out.append(letter)
@@ -414,7 +432,7 @@ def _char(code):
         return "'\\r'"
     if code == 0:
         return "'\\0'"
-    if code < 32 or code == 127:
+    if _hides(code):
         return "'\\u{%x}'" % code
     return "'%s'" % letter
 
@@ -920,6 +938,10 @@ def _owner_of(frame):
     return name[2:] if name.startswith(("S_", "E_")) and len(name) > 2 else None
 
 
+# The bytes of the name of a test that are read, its end counted.
+_MOST_NAME = 512
+
+
 def _test_name(frame, number):
     """The name of the test `number`, from the table of tests the program has."""
     found = frame.GetThread().GetProcess().GetTarget().FindGlobalVariables("sg_tests", 1)
@@ -931,8 +953,15 @@ def _test_name(frame, number):
     address = name.GetValueAsUnsigned(error)
     if error.Fail() or address == 0:
         return None
-    text = frame.GetThread().GetProcess().ReadCStringFromMemory(address, 512, error)
-    return None if error.Fail() else text
+    # In quotes as a text is shown: what the program holds there is not written as it is.
+    try:
+        text = frame.GetThread().GetProcess().ReadCStringFromMemory(address, _MOST_NAME, error)
+    except Exception:  # noqa: BLE001
+        return None
+    if error.Fail() or text is None:
+        return None
+    data = text.encode("utf-8", "replace")
+    return _quoted(data, len(data) >= _MOST_NAME - 1)
 
 
 def sg_function(name, frame):
@@ -948,7 +977,7 @@ def sg_function(name, frame):
         rest = name[7:]
     elif re.match(r"^t_\d+$", name):
         test = _test_name(frame, int(name[2:]))
-        return 'test "%s"' % test if test is not None else None
+        return "test %s" % test if test is not None else None
     else:
         return None
     owner = _owner_of(frame)

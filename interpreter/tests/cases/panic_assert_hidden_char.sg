@@ -1,0 +1,5 @@
+// A character beside an `assert` that failed, when it is one that is not seen.
+void main() {
+    char c = '\u{9b}'
+    assert(c == '\u{202e}')
+}

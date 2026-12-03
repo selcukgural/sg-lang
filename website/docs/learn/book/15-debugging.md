@@ -271,6 +271,8 @@ And in both:
   `script sg_lldb.MAX_TEXT = 4096` and `script sg_lldb.MAX_CHILDREN = 100000`. The debugger's own limit
   comes first (`set print elements` in gdb, `settings set target.max-children-count` in lldb). An item
   beyond them is read through the pointer: `print v_xs_3.ptr[5000]`.
+- **A character that is not seen**, or that drives the terminal, is shown by its code in a text and in a
+  character (`"\u{1b}[2J"`), and in the name of a test in a frame, of which 512 bytes are read.
 - **As the C has it**: `print /r v_xs_3` in gdb, `frame variable --raw v_xs_3` in lldb.
 
 `sg.natvis` has not been tried in a debugger yet, and covers only the language's own item types. natvis finds a

@@ -1,0 +1,5 @@
+panic: bad name \u{1b}]0;mine\u{7}\u{1b}[2J\r\u{9b}31m\u{7f}\u{202e}\u{feff}\u{e0041}
+    	its second line, with ç and 😀 as they are
+  --> panic_hidden_text.sg:5:5
+ 5 |     panic($"bad name {name}\n\tits second line, with ç and 😀 as they are")
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

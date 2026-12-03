@@ -447,7 +447,7 @@ fn run_file(path: &Path) -> String {
             Ok(()) => {}
             Err(sg::Stop::Diag(diag)) => text.push_str(&diag.render_in(&sources)),
             Err(sg::Stop::Errors(found)) => text.push_str(&found.render_in(&sources)),
-            Err(sg::Stop::Failed(error)) => text.push_str(&format!("error: {error}\n")),
+            Err(sg::Stop::Failed(error)) => text.push_str(&sg::failed_line(&error)),
             Err(sg::Stop::Exit(code)) => text.push_str(&exit_line(Some(code as i32))),
             Err(other) => text.push_str(&format!("{other:?}\n")),
         }
@@ -478,7 +478,7 @@ fn run_file(path: &Path) -> String {
         Ok(()) => {}
         Err(sg::Stop::Diag(diag)) => text.push_str(&diag.render(&src, &name)),
         Err(sg::Stop::Errors(found)) => text.push_str(&found.render(&src, &name)),
-        Err(sg::Stop::Failed(error)) => text.push_str(&format!("error: {error}\n")),
+        Err(sg::Stop::Failed(error)) => text.push_str(&sg::failed_line(&error)),
         Err(sg::Stop::Exit(code)) => text.push_str(&exit_line(Some(code as i32))),
         Err(other) => text.push_str(&format!("{other:?}\n")),
     }
@@ -514,7 +514,7 @@ fn run_program(path: &Path, tests: bool, within: &Path) -> String {
         Ok(()) => {}
         Err(sg::Stop::Diag(diag)) => text.push_str(&diag.render_in(&sources)),
         Err(sg::Stop::Errors(found)) => text.push_str(&found.render_in(&sources)),
-        Err(sg::Stop::Failed(error)) => text.push_str(&format!("error: {error}\n")),
+        Err(sg::Stop::Failed(error)) => text.push_str(&sg::failed_line(&error)),
         Err(sg::Stop::Exit(code)) => text.push_str(&exit_line(Some(code as i32))),
         Err(other) => text.push_str(&format!("{other:?}\n")),
     }

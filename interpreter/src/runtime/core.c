@@ -2189,6 +2189,7 @@ SG_COLD static _Noreturn void sg_index_fail(long long at, long long len, const c
     fprintf(stderr, "panic: index %lld is out of range: the length is %lld\n", at, len);
     sg_die(loc);
 }
+static void sg_etold(const char* format, ...);
 SG_COLD static _Noreturn void sg_range_fail(sg_str s, long long from, long long to, const char* loc) {
     SG_PANIC_START();
     if (from < 0 || from > s.len || to < 0 || to > s.len) {
@@ -2202,8 +2203,8 @@ SG_COLD static _Noreturn void sg_range_fail(sg_str s, long long from, long long 
         while (first > 0 && (s.ptr[first] & 0xC0) == 0x80) first--;
         long long last = first + 1;
         while (last < s.len && (s.ptr[last] & 0xC0) == 0x80) last++;
-        fprintf(stderr, "panic: range %lld..%lld cuts a character in half\n  `%.*s` takes bytes %lld..%lld; a `string` is always valid UTF-8\n",
-                from, to, (int)(last - first), (const char*)s.ptr + first, first, last);
+        sg_etold("panic: range %lld..%lld cuts a character in half\n  `%.*s` takes bytes %lld..%lld; a `string` is always valid UTF-8\n",
+                 from, to, (int64_t)(last - first), (const char*)s.ptr + first, first, last);
     }
     sg_die(loc);
 }
@@ -3023,6 +3024,137 @@ static void sg_sink_end(sg_file_sink* s) {
     if (s->n) fwrite(s->p, 1, (size_t)s->n, s->f);
     if (s->p != s->b) free(s->p);
 }
+/* The characters a reader does not see, or that drive the terminal or turn the text around
+   them, as ranges (first, last): C0, DEL and C1, the characters of format, the separators of
+   lines and paragraphs, the fillers that show nothing. The same numbers as
+   `UnicodeHiddenRanges` of `std/unicode.sg` and `HIDDEN` of `plain.rs`, where a test holds the
+   lists together. */
+static const uint32_t sg_hidden[] = {
+    0x0000, 0x001F, 0x007F, 0x009F, 0x00AD, 0x00AD, 0x034F, 0x034F, 0x0600, 0x0605,
+    0x061C, 0x061C, 0x06DD, 0x06DD, 0x070F, 0x070F, 0x0890, 0x0891, 0x08E2, 0x08E2,
+    0x115F, 0x1160, 0x17B4, 0x17B5, 0x180B, 0x180F, 0x200B, 0x200F, 0x2028, 0x202E,
+    0x2060, 0x206F, 0x3164, 0x3164, 0xFEFF, 0xFEFF, 0xFFA0, 0xFFA0, 0xFFF0, 0xFFFB,
+    0x110BD, 0x110BD, 0x110CD, 0x110CD, 0x13430, 0x1343F, 0x1BCA0, 0x1BCA3, 0x1D173, 0x1D17A,
+    0xE0000, 0xE0FFF
+};
+static bool sg_hides(uint32_t code) {
+    if (code < 0x80) return code < 32 || code == 127;
+    size_t low = 0, high = sizeof sg_hidden / sizeof sg_hidden[0] / 2;
+    /* Under U+0800, where most alphabets of two bytes lie, the few ranges are gone through in
+       order. */
+    if (code < 0x800) {
+        for (size_t i = 0; i < high; i++) {
+            if (code < sg_hidden[2 * i]) return false;
+            if (code <= sg_hidden[2 * i + 1]) return true;
+        }
+        return false;
+    }
+    /* The ranges are in order and apart: the last that starts at or before `code` is found by
+       halving, and holds it or none does. */
+    while (high - low > 1) {
+        size_t middle = (low + high) / 2;
+        if (code < sg_hidden[2 * middle]) high = middle;
+        else low = middle;
+    }
+    return code >= sg_hidden[2 * low] && code <= sg_hidden[2 * low + 1];
+}
+/* Text of the program's or from outside as the run time writes it for a person (the message of a
+   panic, the error `main` ended with, a path an `IoError` names): what `sg_hides` says of is
+   written by its code as a text of the language writes it (`\u{1b}`; `\n`, `\r` and `\t` by
+   their letter), so that nothing of it clears the screen, names the window or moves back over a
+   line already written, as `plain.rs` does it for the interpreter. With `lines`, the ends of
+   lines and the tabs stay, since a message may have several lines, and what follows the end of
+   a line that a value held is written four spaces in (`plain::DEEP`): deeper than a note or a
+   place of the run time's own, so no text put in a message reads as one, or as a line that
+   starts where `panic:` and the lines of `Log` start. What is written from the format itself
+   (`lit` to `lit_end`; none for a message that is the program's whole) is the run time's own,
+   and the end of a line there ends the message. A byte that is not UTF-8, which only unsafe
+   code can put in a text, is written `\x9b`. What comes in one call is whole characters. */
+typedef struct { sg_sink put; void* to; bool lines; const char* lit; const char* lit_end; bool after_end; } sg_plain_sink;
+static void sg_sink_plain(void* to, const char* bytes, int64_t n) {
+    sg_plain_sink* s = (sg_plain_sink*)to;
+    const uint8_t* b = (const uint8_t*)bytes;
+    bool own = s->lit && bytes >= s->lit && bytes < s->lit_end;
+    int64_t from = 0, i = 0;
+    while (i < n) {
+        if (s->after_end && b[i] != '\n') {
+            if (i > from) s->put(s->to, bytes + from, i - from);
+            s->put(s->to, "    ", 4);
+            s->after_end = false;
+            from = i;
+        }
+        if (b[i] >= 0x20 && b[i] < 0x7F) { i++; continue; }
+        /* Most of what is written in other alphabets starts with a byte under which no such
+           character lies (the ranges of `sg_hidden`): U+00C0 to U+033F and U+0380 to U+05FF,
+           U+4000 to U+CFFF and U+E000 to U+EFFF, U+1F000 to U+1FFFF, and U+3000 to U+3FFF but
+           for its one filler. Those are passed over
+           whole, once the bytes that follow are seen to be of the character. */
+        if (((b[i] >= 0xC3 && b[i] <= 0xCC) || (b[i] >= 0xCE && b[i] <= 0xD7)) && i + 1 < n && (b[i + 1] & 0xC0) == 0x80) { i += 2; continue; }
+        if (((b[i] >= 0xE4 && b[i] <= 0xEC) || b[i] == 0xEE) && i + 2 < n && (b[i + 1] & 0xC0) == 0x80 && (b[i + 2] & 0xC0) == 0x80) { i += 3; continue; }
+        /* U+3000 to U+3FFF holds one, the filler U+3164 (E3 85 A4). */
+        if (b[i] == 0xE3 && i + 2 < n && (b[i + 1] & 0xC0) == 0x80 && (b[i + 2] & 0xC0) == 0x80 && !(b[i + 1] == 0x85 && b[i + 2] == 0xA4)) { i += 3; continue; }
+        if (b[i] == 0xF0 && i + 3 < n && b[i + 1] == 0x9F && (b[i + 2] & 0xC0) == 0x80 && (b[i + 3] & 0xC0) == 0x80) { i += 4; continue; }
+        /* Any other character of two bytes or of three, well formed and not one of them. */
+        if (b[i] >= 0xC2 && b[i] <= 0xDF && i + 1 < n && (b[i + 1] & 0xC0) == 0x80) {
+            if (!sg_hides(((uint32_t)(b[i] & 0x1F) << 6) | (b[i + 1] & 0x3F))) { i += 2; continue; }
+        } else if ((b[i] & 0xF0) == 0xE0 && i + 2 < n && (b[i + 1] & 0xC0) == 0x80 && (b[i + 2] & 0xC0) == 0x80) {
+            uint32_t c = ((uint32_t)(b[i] & 0x0F) << 12) | ((uint32_t)(b[i + 1] & 0x3F) << 6) | (b[i + 2] & 0x3F);
+            if (c >= 0x800 && !(c >= 0xD800 && c <= 0xDFFF) && !sg_hides(c)) { i += 3; continue; }
+        }
+        uint32_t code = b[i];
+        int len = 1;
+        bool whole = code < 0x80;
+        if (!whole) {
+            int more = code >= 0xF0 && code <= 0xF4 ? 3 : code >= 0xE0 && code < 0xF0 ? 2 : code >= 0xC2 && code < 0xE0 ? 1 : 0;
+            uint32_t least = more == 3 ? 0x10000 : more == 2 ? 0x800 : 0x80;
+            if (more && i + more < n) {
+                uint32_t c = code & (0x3Fu >> more);
+                int k = 1;
+                while (k <= more && (b[i + k] & 0xC0) == 0x80) { c = (c << 6) | (b[i + k] & 0x3F); k++; }
+                if (k > more && c >= least && c <= 0x10FFFF && !(c >= 0xD800 && c <= 0xDFFF)) { code = c; len = more + 1; whole = true; }
+            }
+        }
+        if (s->lines && code == '\n') { s->after_end = !own; i++; continue; }
+        if (whole && (!sg_hides(code) || (s->lines && code == '\t'))) { i += len; continue; }
+        if (i > from) s->put(s->to, bytes + from, i - from);
+        char text[16];
+        int k = 2;
+        text[0] = '\\';
+        if (!whole) k = snprintf(text, sizeof text, "\\x%02x", (unsigned)code);
+        else if (code == '\n') text[1] = 'n';
+        else if (code == '\r') text[1] = 'r';
+        else if (code == '\t') text[1] = 't';
+        else k = snprintf(text, sizeof text, "\\u{%x}", (unsigned)code);
+        s->put(s->to, text, k);
+        i += len;
+        from = i;
+    }
+    if (n > from) s->put(s->to, bytes + from, n - from);
+}
+/* A text in double quotes as a value shown beside others is written (`print` of a list, the
+   sides of an `assert` that failed): a quote and a backslash behind a backslash, `\0`, and what
+   `sg_hides` says of by its code. The interpreter writes it the same way (`plain::quoted`). */
+static void sg_quoted_to(sg_sink put, void* to, sg_str s) {
+    sg_plain_sink shown = { put, to, false, NULL, NULL, false };
+    put(to, "\"", 1);
+    int64_t from = 0;
+    for (int64_t i = 0; i < s.len; i++) {
+        uint8_t c = s.ptr[i];
+        if (c != '"' && c != '\\' && c != 0) continue;
+        if (i > from) sg_sink_plain(&shown, (const char*)s.ptr + from, i - from);
+        char text[2] = { '\\', c ? (char)c : '0' };
+        put(to, text, 2);
+        from = i + 1;
+    }
+    if (s.len > from) sg_sink_plain(&shown, (const char*)s.ptr + from, s.len - from);
+    put(to, "\"", 1);
+}
+/* `text.write` of a name from outside inside a sentence (the path of an `IoError` as text):
+   every such character by its code, the end of a line too. */
+static void sg_put_plain(sg_string* out, const char* bytes, int64_t n) {
+    sg_plain_sink plain = { sg_sink_text, out, false, NULL, NULL, false };
+    sg_sink_plain(&plain, bytes, n);
+}
 /* A line of `printError`. On Linux and macOS a standard error whose reader is gone ends the
    program by `SIGPIPE`, as `print` does (choice 1601), also where the signal was ignored when the
    program started; on Windows the line is lost and the program goes on. A panic, which has left
@@ -3034,8 +3166,9 @@ static void sg_sink_end(sg_file_sink* s) {
 #include <os/lock.h>
 static os_unfair_lock sg_err_mx = OS_UNFAIR_LOCK_INIT;
 #endif
-static void sg_vprint(FILE* f, const char* format, va_list args) {
+static void sg_vprint(FILE* f, bool plain, const char* format, va_list args) {
     sg_file_sink s;
+    sg_plain_sink shown = { sg_sink_file, &s, true, format, format + strlen(format), false };
     sg_sink_start(&s, f);
 #if SG_THREADS && defined(_WIN32)
     _lock_file(f);
@@ -3044,7 +3177,8 @@ static void sg_vprint(FILE* f, const char* format, va_list args) {
 #elif SG_THREADS
     flockfile(f);
 #endif
-    sg_vlines(sg_sink_file, &s, format, args);
+    if (plain) sg_vlines(sg_sink_plain, &shown, format, args);
+    else sg_vlines(sg_sink_file, &s, format, args);
 #if !SG_FREESTANDING && !defined(_WIN32)
     int kept = errno;
     errno = 0;
@@ -3081,18 +3215,44 @@ static void sg_print(const char* format, ...) {
 static void sg_eprint(const char* format, ...) {
     va_list args;
     va_start(args, format);
-    sg_vprint(stderr, format, args);
+    sg_vprint(stderr, false, format, args);
     va_end(args);
 }
-/* `panic(...)`. */
+/* A line of the run time's own that holds text of the program or from outside: the error `main`
+   ended with, a text beside a panic. Written as `sg_sink_plain` writes it. */
+static void sg_etold(const char* format, ...) {
+    va_list args;
+    va_start(args, format);
+    sg_vprint(stderr, true, format, args);
+    va_end(args);
+}
+/* A panic of the run time's own, whose format is its words: the values in it as
+   `sg_sink_plain` writes them. */
 SG_COLD static _Noreturn void sg_panic_line(const char* loc, const char* format, ...) {
     va_list args;
     va_start(args, format);
     SG_PANIC_START();
     sg_file_sink s;
+    sg_plain_sink shown = { sg_sink_file, &s, true, format, format + strlen(format), false };
     sg_sink_start(&s, stderr);
     sg_sink_file(&s, "panic: ", 7);
-    sg_vlines(sg_sink_file, &s, format, args);
+    sg_vlines(sg_sink_plain, &shown, format, args);
+    va_end(args);
+    sg_sink_file(&s, "\n", 1);
+    sg_sink_end(&s);
+    sg_die(loc);
+}
+/* `panic(...)`: the message is the program's whole, what it wrote and what it was given, so
+   every line of it after the first stands in. */
+SG_COLD static _Noreturn void sg_panic_said(const char* loc, const char* format, ...) {
+    va_list args;
+    va_start(args, format);
+    SG_PANIC_START();
+    sg_file_sink s;
+    sg_plain_sink shown = { sg_sink_file, &s, true, NULL, NULL, false };
+    sg_sink_start(&s, stderr);
+    sg_sink_file(&s, "panic: ", 7);
+    sg_vlines(sg_sink_plain, &shown, format, args);
     va_end(args);
     sg_sink_file(&s, "\n", 1);
     sg_sink_end(&s);
@@ -3279,20 +3439,7 @@ static inline void sg_scratch_back(int64_t to) {
     }
 }
 /* Text inside another value is written in quotes, so that the parts can be told apart. */
-static void sg_put_quoted(sg_string* out, sg_str s) {
-    sg_put(out, "\"", 1);
-    for (int64_t i = 0; i < s.len; i++) {
-        uint8_t c = s.ptr[i];
-        if (c == '"' || c == '\\') { sg_put(out, "\\", 1); sg_put(out, &c, 1); }
-        else if (c == '\n') sg_puts(out, "\\n");
-        else if (c == '\t') sg_puts(out, "\\t");
-        else if (c == '\r') sg_puts(out, "\\r");
-        else if (c == 0) sg_puts(out, "\\0");
-        else if (c < 32 || c == 127) { char hex[16]; int k = snprintf(hex, sizeof hex, "\\u{%x}", (unsigned)c); sg_put(out, hex, k); }
-        else sg_put(out, &c, 1);
-    }
-    sg_put(out, "\"", 1);
-}
+static void sg_put_quoted(sg_string* out, sg_str s) { sg_quoted_to(sg_sink_text, out, s); }
 /* A character as the bytes UTF-8 gives it: one to four, written into `out`. */
 static inline int sg_utf8(char* out, uint32_t c) {
     if (c < 0x80) { out[0] = (char)c; return 1; }
@@ -3312,7 +3459,7 @@ static int sg_quote_char(char* out, uint32_t c) {
     case '\r': out[n++] = '\\'; out[n++] = 'r'; break;
     case 0: out[n++] = '\\'; out[n++] = '0'; break;
     default:
-        if (c < 32 || c == 127) n += snprintf(out + n, 12, "\\u{%x}", (unsigned)c);
+        if (sg_hides(c)) n += snprintf(out + n, 12, "\\u{%x}", (unsigned)c);
         else n += sg_utf8(out + n, c);
     }
     out[n++] = '\'';
@@ -3330,7 +3477,7 @@ SG_COLD static _Noreturn void sg_assert_fail_c(const char* text, uint32_t l, uin
     char a[16], b[16];
     int an = sg_quote_char(a, l), bn = sg_quote_char(b, r);
     SG_PANIC_START();
-    fprintf(stderr, "panic: assert failed: %s\n  left:  %.*s\n  right: %.*s\n", text, an, a, bn, b);
+    sg_etold("panic: assert failed: %s\n  left:  %.*s\n  right: %.*s\n", text, (int64_t)an, a, (int64_t)bn, b);
     sg_die(loc);
 }
 SG_COLD static _Noreturn void sg_char_fail(__int128 v, const char* loc) {
@@ -3692,7 +3839,7 @@ static inline uint32_t sg_ascii_upper(uint32_t c) { return c >= 'a' && c <= 'z' 
 static inline uint32_t sg_ascii_lower(uint32_t c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
 SG_COLD static _Noreturn void sg_assert_fail_t(const char* text, sg_str l, sg_str r, const char* loc) {
     SG_PANIC_START();
-    sg_eprint("panic: assert failed: %s\n  left:  %.*s\n  right: %.*s\n", text, l.len, (const char*)l.ptr, r.len, (const char*)r.ptr);
+    sg_etold("panic: assert failed: %s\n  left:  %.*s\n  right: %.*s\n", text, l.len, (const char*)l.ptr, r.len, (const char*)r.ptr);
     sg_die(loc);
 }
 /* Puts the items in order and keeps equal items in the order they had: a merge sort of the runs
@@ -3767,24 +3914,17 @@ static void sg_sort(void* items, int64_t count, size_t size, int (*compare)(cons
     if (align > 16) sg_aligned_free(to);
     else free(to);
 }
-static void sg_quoted(sg_str s) {
-    fputc('"', stderr);
-    for (int64_t i = 0; i < s.len; i++) {
-        uint8_t c = s.ptr[i];
-        if (c == '"' || c == '\\') { fputc('\\', stderr); fputc(c, stderr); }
-        else if (c == '\n') fputs("\\n", stderr);
-        else if (c == '\t') fputs("\\t", stderr);
-        else if (c == '\r') fputs("\\r", stderr);
-        else fputc(c, stderr);
-    }
-    fputc('"', stderr);
-}
 SG_COLD static _Noreturn void sg_assert_fail_s(const char* text, sg_str l, sg_str r, const char* loc) {
     SG_PANIC_START();
-    fprintf(stderr, "panic: assert failed: %s\n  left:  ", text);
-    sg_quoted(l);
-    fputs("\n  right: ", stderr);
-    sg_quoted(r);
-    fputc('\n', stderr);
+    sg_file_sink s;
+    sg_sink_start(&s, stderr);
+    sg_sink_file(&s, "panic: assert failed: ", 22);
+    sg_sink_file(&s, text, (int64_t)strlen(text));
+    sg_sink_file(&s, "\n  left:  ", 10);
+    sg_quoted_to(sg_sink_file, &s, l);
+    sg_sink_file(&s, "\n  right: ", 10);
+    sg_quoted_to(sg_sink_file, &s, r);
+    sg_sink_file(&s, "\n", 1);
+    sg_sink_end(&s);
     sg_die(loc);
 }

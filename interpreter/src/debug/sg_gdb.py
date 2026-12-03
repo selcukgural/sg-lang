@@ -95,8 +95,26 @@ def _shown(text):
         return "".join(letter if ord(letter) < 128 else "\\u{%x}" % ord(letter) for letter in text)
 
 
+# The characters a reader does not see, or that drive the terminal or turn the text around them,
+# as ranges (first, last): the same as `HIDDEN` of `plain.rs`, where a test holds the lists
+# together. A text and a character of the program are shown with them written by their code.
+_HIDDEN = (
+    (0x0000, 0x001F), (0x007F, 0x009F), (0x00AD, 0x00AD), (0x034F, 0x034F), (0x0600, 0x0605),
+    (0x061C, 0x061C), (0x06DD, 0x06DD), (0x070F, 0x070F), (0x0890, 0x0891), (0x08E2, 0x08E2),
+    (0x115F, 0x1160), (0x17B4, 0x17B5), (0x180B, 0x180F), (0x200B, 0x200F), (0x2028, 0x202E),
+    (0x2060, 0x206F), (0x3164, 0x3164), (0xFEFF, 0xFEFF), (0xFFA0, 0xFFA0), (0xFFF0, 0xFFFB),
+    (0x110BD, 0x110BD), (0x110CD, 0x110CD), (0x13430, 0x1343F), (0x1BCA0, 0x1BCA3), (0x1D173, 0x1D17A),
+    (0xE0000, 0xE0FFF),
+)
+
+
+def _hides(code):
+    return any(first <= code <= last for first, last in _HIDDEN)
+
+
 def _quoted(data, cut):
-    """Bytes of UTF-8 as sg writes a text inside a value: in quotes, with its escapes."""
+    """Bytes of UTF-8 as sg writes a text inside a value: in quotes, with its escapes, and
+    what is not seen or drives the terminal by its code."""
     if cut:
         # A character cut in the middle is left out, not shown as a wrong one.
         at, back = len(data) - 1, 0
@@ -120,7 +138,7 @@ def _quoted(data, cut):
             out.append("\\r")
         elif code == 0:
             out.append("\\0")
-        elif code < 32 or code == 127:
+        elif _hides(code):
             out.append("\\u{%x}" % code)
         else:
             out.append(letter)
@@ -143,7 +161,7 @@ def _char(code):
         return "'\\r'"
     if code == 0:
         return "'\\0'"
-    if code < 32 or code == 127:
+    if _hides(code):
         return "'\\u{%x}'" % code
     return _shown("'%s'" % letter)
 
@@ -931,11 +949,40 @@ def _owner_of(frame):
         return None
 
 
+# The bytes of the name of a test that are read: a name is short, and what stands where one
+# should be may have no end.
+_MOST_NAME = 512
+
+
+def _c_text(address, most):
+    """The bytes of a text of C before its end, at most `most` of them, and whether it goes
+    on past them. Read a block at a time, and a byte at a time where a block cannot be read:
+    the text may end just before memory that is not there."""
+    out = bytearray()
+    while len(out) < most:
+        try:
+            block = _read(address + len(out), min(64, most - len(out)))
+        except Exception:  # noqa: BLE001
+            try:
+                block = _read(address + len(out), 1)
+            except Exception:  # noqa: BLE001
+                return bytes(out), False
+        end = block.find(b"\0")
+        if end >= 0:
+            return bytes(out + block[:end]), False
+        out += block
+    return bytes(out), True
+
+
 def _test_name(number):
-    """The name of the test `number`, from the table of tests the program has."""
+    """The name of the test `number`, from the table of tests the program has, in quotes as a
+    text is shown: what the program holds there is not written as it is."""
     try:
         table = gdb.lookup_static_symbol("sg_tests")
-        return table.value()[number]["name"].string("utf-8", "replace") if table is not None else None
+        if table is None:
+            return None
+        data, cut = _c_text(int(table.value()[number]["name"]), _MOST_NAME)
+        return _quoted(data, cut)
     except Exception:  # noqa: BLE001
         return None
 
@@ -954,7 +1001,7 @@ def sg_function(name, frame):
         rest = name[7:]
     elif re.match(r"^t_\d+$", name):
         test = _test_name(int(name[2:]))
-        return 'test "%s"' % test if test is not None else None
+        return "test %s" % test if test is not None else None
     else:
         return None
     owner = _owner_of(frame)

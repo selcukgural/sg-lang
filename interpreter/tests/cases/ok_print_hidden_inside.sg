@@ -1,0 +1,37 @@
+// A text and a character inside another value are written in quotes, with what is not seen, or
+// drives the terminal, by its code (choice 2650): in a list, a struct, an enum, a map and a value
+// that may be missing, the same in compiled code as interpreted. A text printed by itself goes
+// out as it is, which the last line shows with nothing of the kind in it.
+struct Visit : Formattable {
+    string who
+    char mark
+    string? note
+}
+
+enum Told : Formattable {
+    Name(string name)
+    Nothing
+}
+
+void main() {
+    var hidden = "\u{1b}[2J\u{9b}31m\u{202e}\u{200b}"
+    var names = List<string>()
+    names.add($"a{hidden}b".toString())
+    names.add("plain ç 日本 😀")
+    print(names)
+    print(Visit { who = $"x{hidden}".toString(), mark = '\u{9b}', note = "y\u{feff}" })
+    print(Visit { who = "ada", mark = 'é', note = null })
+    print(Told.Name($"n{hidden}".toString()))
+    var ages = HashMap<string, int>()
+    ages.add($"k{hidden}".toString(), 36)
+    print(ages)
+    var nested = List<List<char>>()
+    var row = List<char>()
+    row.add('\u{202e}')
+    row.add('\u{7f}')
+    row.add('a')
+    nested.add(row)
+    print(nested)
+    print($"in a line: {names}")
+    print("by itself: plain ç 日本 😀")
+}

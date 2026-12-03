@@ -282,7 +282,7 @@ pub fn serve(mut input: impl BufRead, output: impl Write + Send + 'static) -> i3
             Ok(Some(message)) => message,
             Ok(None) => break if shut_down { 0 } else { 1 },
             Err(error) => {
-                let _ = writeln!(std::io::stderr(), "sg lsp: {error}");
+                let _ = writeln!(std::io::stderr(), "sg lsp: {}", crate::plain::message(&error.to_string()));
                 break 1;
             }
         };

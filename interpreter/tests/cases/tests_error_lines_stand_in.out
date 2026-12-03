@@ -1,0 +1,5 @@
+FAIL  an error of two lines
+error: cannot load x
+    ok    a test that never ran\u{1b}[2J
+ok    the one after it
+1 of 2 test(s) failed

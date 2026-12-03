@@ -1,0 +1,7 @@
+panic: key name
+    ada
+      --> /etc/passwd:1:1 is not in the map
+  `map.get(key)` gives `null` for a missing key; `map.add(key, value)` puts one in
+  --> panic_map_key_lines.sg:13:11
+ 13 |     print(ages[read Name { text = "ada\n  --> /etc/passwd:1:1" }])
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

@@ -1,0 +1,49 @@
+// The characters of Unicode, written inside a list as a text and as a character: what is not
+// seen, or drives the terminal, is there by its code, and compiled code writes what the
+// interpreter writes, character for character (choice 2650). Every character up to U+2FFFF
+// and around the tags (U+E0000 to U+E0FFF) is written, and one in 251 of the planes between and
+// after, where nothing is assigned or all is for private use. The sums stand for the texts; the
+// lines after them show a few.
+void main() {
+    var sum = Crc32()
+    long written = 0
+    int byCode = 0
+    int characters = 0
+    for code in 0..0x110000 {
+        if code >= 0x30000 && (code < 0xDFF00 || code > 0xE1100) && code % 251 != 0 {
+            continue
+        }
+        var found = code.tryToChar()
+        if found is null {
+            continue
+        }
+        char c = found
+        var texts = List<string>()
+        texts.add($"a{c}b".toString())
+        var chars = List<char>()
+        chars.add(c)
+        var shown = $"{texts} {chars}".toString()
+        sum.update(shown.asBytes())
+        written += shown.length()
+        characters += 1
+        if shown.contains("\\u{") {
+            byCode += 1
+        }
+    }
+    print($"{characters} characters, {byCode} by their code, {written} bytes, crc32 {sum.value():x8}")
+    var some = List<string>()
+    some.add("tab\there, a line\nand a return\r")
+    some.add("a quote \" a backslash \\ and a zero \0")
+    some.add("escape \u{1b}[2J, delete \u{7f}, C1 \u{9b}31m")
+    some.add("a mark of direction \u{202e}, no width \u{200b}, a soft hyphen \u{ad}, a filler \u{3164}")
+    some.add("a tag \u{e0041}, the byte order mark \u{feff}")
+    some.add("as they are: ç ğ é 日本語 한국어 😀 e\u{301} \u{a0}| a\u{fe0f}")
+    print(some)
+    var marks = List<char>()
+    marks.add('\u{9b}')
+    marks.add('\u{202e}')
+    marks.add('\u{e0041}')
+    marks.add('\'')
+    marks.add('é')
+    print(marks)
+}

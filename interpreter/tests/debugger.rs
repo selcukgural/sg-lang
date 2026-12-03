@@ -961,6 +961,16 @@ test "a point sums" {
     assert(p.sum() + Point.origin().x == 3)
 }
 
+test "hides \u{202e}\u{feff} and \"quotes\"" {
+    var p = Point { x = 3, y = 4 }
+    assert(p.sum() == 7)
+}
+
+test "long LONG" {
+    var p = Point { x = 5, y = 6 }
+    assert(p.sum() == 11)
+}
+
 void main() {
     print(twice(3))
 }
@@ -1214,4 +1224,19 @@ fn the_stack_names_functions_as_sg_does() {
     frame_named(with_this, "sg_run_test");
     let without_this = between(&said, "first", "second");
     frame_named(without_this, "Point.origin");
+
+    // The name of a test is the program's: it is shown in quotes as a text is, with what is
+    // not seen by its code (choice 2649; a control character no name of a test of SG has, and
+    // what another program holds there may), and at most 512 bytes of it are read.
+    let long = "a".repeat(600);
+    let dir = written_as("named", &TYPED.replace("LONG", &long));
+    let program = built(&dir, "prog", &["--test"]);
+    let stop = [place("main.sg", line_with(TYPED, "return this.x + this.y"))];
+    let said = started(&program, true, true, &[words_of_run("--only 2")], &stop, &[stack()]);
+    none_failed(&said);
+    frame_named(&said, "test \"hides \\u{202e}\\u{feff} and \\\"quotes\\\"\"");
+    assert!(!said.contains('\u{202e}') && !said.contains('\u{feff}'), "{said:?}");
+    let said = started(&program, true, true, &[words_of_run("--only 3")], &stop, &[stack()]);
+    none_failed(&said);
+    assert!(said.contains(&format!("test \"long {}", "a".repeat(500))) && said.contains("a\"...") && !said.contains(&"a".repeat(520)), "{said}");
 }

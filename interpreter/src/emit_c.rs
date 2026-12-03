@@ -4348,7 +4348,9 @@ impl<'a> Emitter<'a> {
             // An `IoError` is a sentence (1537): `not found`, `invalid text at byte 812`.
             // The paths it names go first: `nope.txt: not found` (2443).
             Ty::Enum(owner) if owner == "std.IoError" => {
-                body.push_str("if (v->path) { sg_put(out, (const char*)v->path->bytes, v->path->len); sg_put(out, \": \", 2); } switch (v->tag) {");
+                // A path is a name from outside: what of it is not seen or drives the terminal is
+                // written by its code (2649).
+                body.push_str("if (v->path) { sg_put_plain(out, (const char*)v->path->bytes, v->path->len); sg_put(out, \": \", 2); } switch (v->tag) {");
                 for (index, text) in crate::check::IO_ERROR_TEXTS.iter().enumerate() {
                     let _ = write!(body, " case {index}: {}", put_text(text));
                     match index {
@@ -5700,7 +5702,7 @@ impl<'a> Emitter<'a> {
                 };
                 format!(
                     "{head}    {ctype} result = {call};\n    if (result.tag != 0) {{\n        int out_code = sg_main_failing();\n        {shown}\
-                     sg_eprint(\"error: {format}\\n\", {values});\n        sg_main_failed(out_code);\n        {drop}\n        return 1;\n    }}\n{LEAKS}    return 0;\n}}\n{MAIN_ON_STACK}"
+                     sg_etold(\"error: {format}\\n\", {values});\n        sg_main_failed(out_code);\n        {drop}\n        return 1;\n    }}\n{LEAKS}    return 0;\n}}\n{MAIN_ON_STACK}"
                 )
             }
             _ => format!("{head}    {call};\n{LEAKS}    return 0;\n}}\n{MAIN_ON_STACK}"),
@@ -7412,7 +7414,7 @@ impl<'a> Emitter<'a> {
                 let (format, values) = self.format(&args[0])?;
                 let loc = self.loc(expr.span);
                 self.flush_pre(&pad, out);
-                let _ = writeln!(out, "{pad}sg_panic_line({loc}, {}{values});", c_string(&format));
+                let _ = writeln!(out, "{pad}sg_panic_said({loc}, {}{values});", c_string(&format));
                 self.post.clear();
             }
             ExprKind::Match { .. } => self.match_stmt(expr, &Dest::Unused, depth, out)?,
@@ -11214,7 +11216,8 @@ impl<'a> Emitter<'a> {
 
     /// `assert(cond)`: on failure the text of the condition and, for a comparison, both sides.
     fn assert(&mut self, call: &'a Expr, cond: &'a Expr, pad: &str, out: &mut String) -> Res<()> {
-        let text = c_string(self.text(cond.span));
+        // The text of the condition is the file's: written as a mistake's line is (`plain`).
+        let text = c_string(&crate::plain::message(self.text(cond.span)));
         let loc = self.loc(call.span);
         if let ExprKind::Binary(op, left, right) = &cond.kind {
             // A `T?` on a side (choice 2131): both are lent as a `read T?`, and on failure each
@@ -13009,7 +13012,7 @@ impl<'a> Emitter<'a> {
                     // not before the statement; nothing is left to free.
                     let made: String = self.pre.drain(before.0..).map(|line| format!("{line} ")).collect();
                     self.post.truncate(before.1);
-                    let stop = format!("sg_panic_line({loc}, {}{values})", c_string(&format));
+                    let stop = format!("sg_panic_said({loc}, {}{values})", c_string(&format));
                     Ok(if made.is_empty() { stop } else { format!("({{ {made}{stop}; }})") })
                 }
                 // `x ?? exit(2)`: as `panic` above.

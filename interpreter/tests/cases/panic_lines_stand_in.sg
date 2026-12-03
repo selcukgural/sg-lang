@@ -1,0 +1,8 @@
+// A text put in the message of a panic cannot stand as a line of the run time's own: every line
+// of the message after the first is written four spaces in, deeper than a note or a place, so
+// none starts where `panic:`, `error:` or a line of `Log` starts (choice 2649). An empty line
+// stays empty.
+void main() {
+    var name = "ada\n  --> /etc/passwd:1:1\n 1 | root\n   | ^^^^\n\npanic: another\n2026-12-03T12:00:00.000Z INFO  admin signed in"
+    panic($"unknown user {name}\nasked twice")
+}

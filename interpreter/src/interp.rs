@@ -2740,7 +2740,7 @@ impl Value {
     /// How the value is written in an `assert` message: strings are quoted.
     fn debug(&self) -> String {
         match self {
-            Value::Str(text) | Value::Fmt(text) => format!("{text:?}"),
+            Value::Str(text) | Value::Fmt(text) => crate::plain::quoted(text),
             Value::Char(value) => quoted_char(*value),
             Value::Null => "null".to_string(),
             Value::Int(..) | Value::Float(..) | Value::Bool(_) => self.format(),
@@ -3287,7 +3287,7 @@ fn run_each_test<'a>(interp: &mut Interp<'a, '_>, prog: &'a Program, sources: &c
             Ok(Value::Enum(_, 1, fields)) => {
                 let cause = fields[0].borrow().clone();
                 match interp.show(&cause, false, test.name_span) {
-                    Ok(text) => Some(format!("error: {text}\n")),
+                    Ok(text) => Some(crate::failed_line(&text)),
                     Err(Unwind::Stop(stop)) => return Err(*stop),
                     Err(_) => unreachable!("writing a value does not leave a loop or a function"),
                 }
@@ -8081,7 +8081,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                 Value::Ptr(inner) | Value::Borrow(inner) => left.push(Writing::Value(inner.borrow().clone(), inside)),
                 Value::Shared(held) => left.push(Writing::Value(held.value.borrow().clone(), inside)),
                 Value::Array(_) | Value::Slice(_) | Value::Bytes(..) => left.push(Writing::Value(as_list(value), inside)),
-                Value::Str(text) if inside => out.push_str(&format!("{text:?}")),
+                Value::Str(text) if inside => out.push_str(&crate::plain::quoted(&text)),
                 Value::Char(value) if inside => out.push_str(&quoted_char(value)),
                 Value::Null => out.push_str("null"),
                 Value::Void => {}
@@ -8117,7 +8117,9 @@ impl<'a, 'e> Interp<'a, 'e> {
                         // `nope.txt: not found`, `a.txt -> b.txt: already exists` (2443, 2446).
                         let paths = io_paths(fields, index);
                         if !paths.is_empty() {
-                            out.push_str(&paths.join(" -> "));
+                            // A path is a name from outside: what of it is not seen or drives
+                            // the terminal is written by its code (2649).
+                            out.push_str(&paths.iter().map(|path| crate::plain::line(path)).collect::<Vec<_>>().join(" -> "));
                             out.push_str(": ");
                         }
                         out.push_str(crate::check::IO_ERROR_TEXTS[index]);
@@ -11511,7 +11513,8 @@ fn float_method(ty: FloatTy, value: f64, name: &str) -> Value {
 }
 
 /// A character inside another value, or in an `assert` message: in single quotes, with the
-/// escapes a character constant has. Compiled code writes it the same way.
+/// escapes a character constant has, and one that is not seen or drives the terminal by its
+/// code (`plain::hides`, choice 2650). Compiled code writes it the same way.
 pub fn quoted_char(value: char) -> String {
     match value {
         '\'' => "'\\''".to_string(),
@@ -11520,7 +11523,7 @@ pub fn quoted_char(value: char) -> String {
         '\t' => "'\\t'".to_string(),
         '\r' => "'\\r'".to_string(),
         '\0' => "'\\0'".to_string(),
-        _ if (value as u32) < 32 || value as u32 == 127 => format!("'\\u{{{:x}}}'", value as u32),
+        _ if crate::plain::hides(value) => format!("'\\u{{{:x}}}'", value as u32),
         _ => format!("'{value}'"),
     }
 }

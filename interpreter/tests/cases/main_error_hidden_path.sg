@@ -1,0 +1,12 @@
+// The path an `IoError` names is a name from outside: in the text of the error, what of it is
+// not seen, or drives the terminal, is written by its code, the end of a line too.
+Result<void, IoError> main() {
+    var name = "\u{1b}]0;mine\u{7}\u{1b}[31mred\r\nerror: a line of its own\u{9b}2J\u{202e}"
+    match Path.joinInside("x", read name) {
+        Ok(_) => print("joined")
+        Error(e) => print($"as text: {e}")
+    }
+    var joined = try Path.joinInside("x", read name)
+    print(joined)
+    return Ok()
+}
