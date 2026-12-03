@@ -548,7 +548,10 @@ without one has not been looked at since 27 November 2026.
   how the interpreter lends an item that is no longer a cell, so it is a choice of its own. Chosen on
   3 December 2026 for lists, arrays and slices of numbers, `bool` and `char`
   ([the items of a list in the interpreter](../design/decisions/2026-12-03.md#the-items-of-a-list-in-the-interpreter),
-  2658-2662): the type behind the three is in, and a cell is 85 bytes for a byte; the bytes are the next step.
+  2658-2662), and done the same day: such items are kept as their bytes, sixteen million bytes in 21 MB where
+  they took 1.4 GB, a `long[N]` in 8 bytes an item, and every program measured as fast or faster. What is
+  left is a list of structs, of texts and of nullable items, still a cell for each item, and a list of bytes
+  one of whose items is lent to change, which becomes cells.
 
 - **A turn of a loop in the interpreter takes 138 ns** (measured on 3 December 2026, macOS, an M3 Max, built
   for release): `for i in 0..N { total += i & 1 }` with N of 16,777,216 takes 2.31 s and 5 MB, and reading an

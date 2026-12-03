@@ -909,10 +909,12 @@ that is `shared` or `locked`, and what a pointer points at is measured.
 The lock of a `static locked` array of zeros of a page or more is set up where the static is first used (2657),
 so its zeros are not in the file of the program: sixteen million `long` behind a lock made a program of 135 MB
 and make one of 80 KB; a locked static found later sets its lock up as it is found.
-The items of a list, an array and a slice lie behind one type in the interpreter (`Items`, 2658-2662), which
-holds a cell for each today and is to hold the bytes of numbers; what needs the cells asks for them by name.
-An item that is a number, a truth, a character or a text is let go where it is come to, not put on a list
-first: sixteen million bytes take 1.4 GB at the most where they took 2.2.
+The items of a list, an array and a slice lie behind one type in the interpreter (`Items`, 2658-2662), and
+those that are numbers, truths or characters are kept as their bytes: sixteen million bytes made by `repeat`,
+as an array or read from a file take 21 MB where they took 1.4 GB at the most (2.2 GB before the first step),
+a static of sixteen million `int` 69 MB where it took 1.6 GB, and every program measured runs as fast or
+faster. What needs the cells asks for them by name; an item lent to change makes its list cells. Every
+program of the tests runs both ways, with bytes and with cells alone (`SG_ITEMS=cells`).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site

@@ -398,6 +398,10 @@ fn exit_line(code: Option<i32>) -> String {
     }
 }
 
+/// Whether the interpreter keeps a cell for each item of a list, as `SG_ITEMS=cells` has it,
+/// where it keeps numbers, truths and characters as their bytes (choice 2662).
+static CELLS_ALONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 fn run_file(path: &Path) -> String {
     let src = std::fs::read_to_string(path).unwrap();
     let name = path.file_name().unwrap().to_string_lossy();
@@ -409,7 +413,11 @@ fn run_file(path: &Path) -> String {
     // does one whose tasks panic under a group: the messages are told as the tasks panic, from
     // the file of the program, and a panic as one unwinds ends the process.
     if name.contains("signals") || name.contains("process") || name.starts_with("panic_task_group_") {
-        let mut child = default_signals(&mut std::process::Command::new(env!("CARGO_BIN_EXE_sg")))
+        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_sg"));
+        if CELLS_ALONE.load(std::sync::atomic::Ordering::Relaxed) {
+            command.env("SG_ITEMS", "cells");
+        }
+        let mut child = default_signals(&mut command)
             .arg(&*name)
             .args(&given.args)
             .current_dir(path.parent().unwrap())
@@ -773,20 +781,32 @@ fn golden() {
     files.extend(package_cases());
     assert!(!files.is_empty());
 
-    let failures: Vec<String> = in_parallel(&files, |path| {
-        let actual = run_file(path);
-        let golden = path.with_extension("out");
-        if update {
-            write_golden(&golden, &actual);
-            return None;
+    // Each program runs with numbers, truths and characters kept as their bytes, and again
+    // with a cell for each item: the two give the same answers (choice 2662).
+    for cells in [false, true] {
+        if cells && update {
+            break;
         }
-        let expected = std::fs::read_to_string(golden_of(&golden)).unwrap_or_default();
-        (actual != expected).then(|| format!("--- {}\nexpected:\n{expected}\nactual:\n{actual}", path.strip_prefix(root).unwrap_or(path).display()))
-    })
-    .into_iter()
-    .flatten()
-    .collect();
-    assert!(failures.is_empty(), "{} file(s) differ:\n{}", failures.len(), failures.join("\n"));
+        CELLS_ALONE.store(cells, std::sync::atomic::Ordering::Relaxed);
+        sg::interp::keep_items_as_bytes(!cells);
+        let failures: Vec<String> = in_parallel(&files, |path| {
+            let actual = run_file(path);
+            let golden = path.with_extension("out");
+            if update {
+                write_golden(&golden, &actual);
+                return None;
+            }
+            let expected = std::fs::read_to_string(golden_of(&golden)).unwrap_or_default();
+            (actual != expected).then(|| format!("--- {}\nexpected:\n{expected}\nactual:\n{actual}", path.strip_prefix(root).unwrap_or(path).display()))
+        })
+        .into_iter()
+        .flatten()
+        .collect();
+        sg::interp::keep_items_as_bytes(true);
+        CELLS_ALONE.store(false, std::sync::atomic::Ordering::Relaxed);
+        let kept = if cells { "a cell for each item" } else { "numbers kept as their bytes" };
+        assert!(failures.is_empty(), "{} file(s) differ, with {kept}:\n{}", failures.len(), failures.join("\n"));
+    }
 }
 
 /// The programs here that the checker takes and the back end gives no C for, each with why: the
