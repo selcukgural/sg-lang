@@ -1,0 +1,5 @@
+error: the name of a test is one line of the report, with no control character and none that is not seen; this one has `\u{202e}`
+  --> tests_error_name_direction.sg:3:6
+ 3 | test "sum of \u{202e}owt dna eno\u{202c} is three" {
+   |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  hint: without it: `test "sum of owt dna eno is three"`

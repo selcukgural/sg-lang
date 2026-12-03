@@ -1,0 +1,5 @@
+error: the name of a test is one line of the report, with no control character and none that is not seen; this one has `\u{2028}`
+  --> tests_error_name_line_separator.sg:3:6
+ 3 | test "one\u{2028}line 👩\u{200d}👩 of two" {
+   |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  hint: with a space instead: `test "one line 👩👩 of two"`

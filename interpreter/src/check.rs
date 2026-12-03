@@ -3069,19 +3069,24 @@ fn check_tests(
         let test = &prog.tests[position];
         let test_span = test.name_span;
         // A name is one line of the report, the same letter for letter in the interpreter and in
-        // compiled code, which writes it as a string of C (choice 2234).
-        if let Some(control) = test.name.chars().find(|c| c.is_control()) {
-            let shown = match control {
-                '\n' => "\\n".to_string(),
-                '\r' => "\\r".to_string(),
-                '\t' => "\\t".to_string(),
-                '\0' => "\\0".to_string(),
-                other => format!("\\u{{{:x}}}", other as u32),
-            };
-            let words: Vec<&str> = test.name.split(|c: char| c.is_control() || c == ' ').filter(|word| !word.is_empty()).collect();
+        // compiled code, which writes it as a string of C (choice 2234), and what is read there
+        // is the name: no character of it is one a reader does not see (`plain::hides`, choice
+        // 2651), so two names that read the same are the same name.
+        if let Some(hidden) = test.name.chars().find(|c| crate::plain::hides(*c)) {
+            let mut shown = String::new();
+            match hidden {
+                '\0' => shown.push_str("\\0"),
+                other => crate::plain::escape(&mut shown, other),
+            }
+            // What stands between two words (a control character, the end of a line) is a space
+            // in the name offered; what has no width, or turns the text, is left out of it.
+            let apart = |c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}');
+            let kept: String = test.name.chars().filter(|c| apart(*c) || !crate::plain::hides(*c)).collect();
+            let words: Vec<&str> = kept.split(|c: char| apart(c) || c == ' ').filter(|word| !word.is_empty()).collect();
             let fixed = words.join(" ").replace('\\', "\\\\").replace('"', "\\\"");
-            return Err(Diag::error(test.name_span, format!("the name of a test is one line of the report, with no control character; this one has `{shown}`"))
-                .hint(format!("with a space instead: `test \"{fixed}\"`")));
+            let how = if apart(hidden) { "with a space instead" } else { "without it" };
+            return Err(Diag::error(test.name_span, format!("the name of a test is one line of the report, with no control character and none that is not seen; this one has `{shown}`"))
+                .hint(format!("{how}: `test \"{fixed}\"`")));
         }
         if let Some(first) = prog.tests[..position].iter().find(|other| other.name == test.name && names.module(other.name_span) == names.module(test_span)) {
             return Err(Diag::error(test.name_span, format!("there are two tests named \"{}\"", test.name))

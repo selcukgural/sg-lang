@@ -401,6 +401,7 @@ void main(List<string> args) {
     var empty = ""
     var word = "merhaba dünya"
     var quotes = "a \"b\"\n\tc\\"
+    var hidden = "a\u{202e}b\u{feff}c\u{9b}d\u{1b}"
     var grown = "a"
     grown.write("bc")
     var letter = 'ş'
@@ -439,7 +440,7 @@ void main(List<string> args) {
     print(size + (int)args.length())
     print((good ?? 0) + (bad ?? 0))
     spend(fine)
-    print(empty.length() + quotes.length() + grown.length() + none.length() + one.length() + nested.length() + letters.length())
+    print(empty.length() + quotes.length() + hidden.length() + grown.length() + none.length() + one.length() + nested.length() + letters.length())
     print(letter)
     print(array[0] + (int)ages.length() + (int)noAges.length() + (int)seen.length())
     print((missing ?? 0) + (found ?? 0))
@@ -733,6 +734,8 @@ fn the_formatters_show_the_values_of_sg() {
     shown_as(main, "empty", "\"\"", "\"\"");
     shown_as(main, "word", "\"merhaba dünya\"", "\"merhaba dünya\"");
     shown_as(main, "quotes", r#""a \"b\"\n\tc\\""#, r#""a \"b\"\n\tc\\""#);
+    // What is not seen is shown by its code, as `sg` writes a text it did not make.
+    shown_as(main, "hidden", r#""a\u{202e}b\u{feff}c\u{9b}d\u{1b}""#, r#""a\u{202e}b\u{feff}c\u{9b}d\u{1b}""#);
     shown_as(main, "grown", "\"abc\"", "\"abc\"");
     // Lists: empty, of one item, of a thousand (each debugger writes as many as its own limit
     // says), of lists of text, of characters.
@@ -961,7 +964,7 @@ test "a point sums" {
     assert(p.sum() + Point.origin().x == 3)
 }
 
-test "hides \u{202e}\u{feff} and \"quotes\"" {
+test "has \"quotes\"" {
     var p = Point { x = 3, y = 4 }
     assert(p.sum() == 7)
 }
@@ -1225,8 +1228,8 @@ fn the_stack_names_functions_as_sg_does() {
     let without_this = between(&said, "first", "second");
     frame_named(without_this, "Point.origin");
 
-    // The name of a test is the program's: it is shown in quotes as a text is, with what is
-    // not seen by its code (choice 2649; a control character no name of a test of SG has, and
+    // The name of a test is the program's: it is shown in quotes as a text is (what is not seen
+    // by its code, choice 2649: no name of a test of SG has such a character, choice 2651, and
     // what another program holds there may), and at most 512 bytes of it are read.
     let long = "a".repeat(600);
     let dir = written_as("named", &TYPED.replace("LONG", &long));
@@ -1234,8 +1237,7 @@ fn the_stack_names_functions_as_sg_does() {
     let stop = [place("main.sg", line_with(TYPED, "return this.x + this.y"))];
     let said = started(&program, true, true, &[words_of_run("--only 2")], &stop, &[stack()]);
     none_failed(&said);
-    frame_named(&said, "test \"hides \\u{202e}\\u{feff} and \\\"quotes\\\"\"");
-    assert!(!said.contains('\u{202e}') && !said.contains('\u{feff}'), "{said:?}");
+    frame_named(&said, "test \"has \\\"quotes\\\"\"");
     let said = started(&program, true, true, &[words_of_run("--only 3")], &stop, &[stack()]);
     none_failed(&said);
     assert!(said.contains(&format!("test \"long {}", "a".repeat(500))) && said.contains("a\"...") && !said.contains(&"a".repeat(520)), "{said}");

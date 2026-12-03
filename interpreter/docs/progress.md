@@ -888,6 +888,11 @@ A text and a character inside a value that is printed are written by one rule in
 quotes, with what is not seen by its code; compiled code let C1 and the marks of direction through, and the
 interpreter took what to escape from Rust's tables. A list of a thousand texts is printed in 0.15 to 0.66 s
 where it took 0.39 to 0.95 (two thousand times, compiled for release on macOS).
+The name of a test has no character that is not seen (2651): a character of no width, a mark of direction or a
+filler is refused as a control character was, with the name without it as the hint, so two names that read the
+same in the report are one name. The characters a package's file names and `sg.project` may not hold are that
+same list (2652), with the spaces other than the space and the selectors of a character's look; thirty-three
+characters of format the older list lacked are refused there now.
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site

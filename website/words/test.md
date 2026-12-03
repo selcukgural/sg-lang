@@ -36,9 +36,10 @@ a failure that is to be tested is returned as a `Result`, and the test looks at 
 A test belongs to the module of its folder. It sees every name of that module, `public` or not, and only the
 `public` names of other modules, as a real user would. `sg test` writes one line for each test, `ok` or `FAIL`
 and the name, with the name of the module in front for a test of a module below. What a test prints comes
-before its line. Two tests of one module cannot have the same name, and a name has no control character
-(`\n`, `\t`, `\0`), since it is one line of the report. Compiled with `--compiled`, each test runs in
-a process of its own, and the report is the same, letter for letter.
+before its line. Two tests of one module cannot have the same name. A name is one line of the report and reads
+there as it was written: it has no control character (`\n`, `\t`, `\0`) and no character that is not seen,
+such as one of no width (`\u{200b}`) or a mark that turns the text (`\u{202e}`). Compiled with `--compiled`,
+each test runs in a process of its own, and the report is the same, letter for letter.
 
 ## Examples
 
@@ -381,6 +382,7 @@ a type `test`, and a function needs its parameters. The name of a test is writte
 
 `sg test` refuses three more things, which `sg example.sg` does not see, since it leaves the tests out: two tests
 of one module with the same name (`error: there are two tests named "..."`), a name with a control character
-(`` error: the name of a test is one line of the report, with no control character; this one has `\n` ``, with
-the hint of the name with a space in its place), and `try` on a `T?` in a test (`` error: `try` on `int?`
+or one that is not seen (`` error: the name of a test is one line of the report, with no control character and
+none that is not seen; this one has `\n` ``, with the hint of the name with a space in its place, or without
+the character when it has no width), and `try` on a `T?` in a test (`` error: `try` on `int?`
 returns `null` to the caller, and a test has no caller ``).
