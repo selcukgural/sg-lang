@@ -1,0 +1,33 @@
+-five.abs(): -5 -5 5
+(int)d * 2: 4 4 5
+~five & 1: 0 0 -2
+- -five: 5 5 5
+!yes && no: false false true
+q == p with: true true false
+2 + 3 * 4: 14 14 20
+10 - 4 - 3: 3 3 9
+100 / 10 / 5: 2 2 50
+1 << 2 + 1: 8 8 5
+64 >> 2 >> 1: 8 8 32
+6 & 3 << 1: 6 6 4
+5 ^ 3 & 1: 4 4 0
+1 | 2 ^ 3: 1 1 0
+flags & 4 == 4: true true true
+1 | 2 < 3: false false false
+1 < 2 == true: true true true
+none is null == no: false false false
+no && off == no: false false true
+yes || no && no: true true false
+none is null || no: true true true
+maybe ?? no || yes: false false true
+none ?? other ?? 3: 3 3 3
+some ?? 1 + 2: 5 5 7
+yes ? 1 : 2 + 10: 1 1 11
+no ? 1 : yes ? 2 : 3: 2 2 2
+unknown ?? yes ? 1 : 2: 1 1 1
+5
+12
+30
+3
+-10
+10

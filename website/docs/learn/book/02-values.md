@@ -1,6 +1,6 @@
 ---
 title: Values
-description: Variables, the number types and their sizes, conversions, overflow, characters, constants and bits.
+description: Variables, the number types and their sizes, conversions, overflow, characters, constants, bits and the order of the operators.
 sidebar_position: 2
 ---
 
@@ -568,3 +568,102 @@ The bit operators bind tighter than a comparison, unlike C, so `flags & 1 == 1` 
 shift count must be below the number of bits of the type: one that is known when the program is compiled is
 checked there (`x << 32` on an `int` is an error), and one found while running follows the rule of overflow.
 Integers also have `countOnes`, `leadingZeros`, `trailingZeros`, `rotateLeft`, `reverseBytes` and their kin.
+
+## The order of the operators
+
+An expression with several operators is read by the table below, from the row that binds tightest to the one that
+binds loosest; the operators of one row bind alike. Parentheses group first, whatever stands around them, and
+they may always be written: `(a + b) * c`.
+
+| Operators | What they are | A row of them groups |
+|---|---|---|
+| `x.f` `x.m()` `f(x)` `x[i]` `x[a..b]` `x?.f` | a field, a call, an item, a range of items, a field of what may be `null` | from the left |
+| `-x` `!x` `~x` `(int)x` `try` `await` `read` `ref` `new` `share` `weak` `atomic` `unsafe` | what is written in front of a value | from the right |
+| `x with { ... }` | a copy of a struct with fields changed | from the left |
+| `*` `/` `%` | multiplying, dividing, the remainder | from the left |
+| `+` `-` | adding, subtracting | from the left |
+| `<<` `>>` | shifts | from the left |
+| `&` | the bits both have | from the left |
+| `^` | the bits one has | from the left |
+| `\|` | the bits either has | from the left |
+| `<` `<=` `>` `>=` `is` `is not` | comparing, testing for `null` or a variant | from the left |
+| `==` `!=` | equal, not equal | from the left |
+| `&&` | and | from the left |
+| `\|\|` | or | from the left |
+| `??` | the value on the right where the left has none | from the right |
+| `c ? a : b` | a value picked by a condition | from the right |
+
+```sg
+void main() {
+    print(2 + 3 * 4)
+    print((2 + 3) * 4)
+    print(10 - 4 - 3)
+    print(10 - (4 - 3))
+    print(1 << 2 + 1)
+    print((1 << 2) + 1)
+
+    int flags = 6
+    print(flags & 4 == 4)
+    print(true || false && false)
+    print((true || false) && false)
+
+    int five = 5
+    print(-five.abs())
+    print((-five).abs())
+    print((int)2.6 * 2)
+    print((int)(2.6 * 2))
+
+    bool ready = true
+    print(ready ? 1 : 2 + 10)
+    print((ready ? 1 : 2) + 10)
+
+    int? first = null
+    int? second = null
+    print(first ?? second ?? 3)
+    print(first is null || second is not null)
+    print(false ? 1 : true ? 2 : 3)
+}
+```
+
+It prints:
+
+```text
+14
+20
+3
+9
+8
+5
+true
+true
+false
+-5
+5
+4
+5
+1
+11
+3
+true
+2
+```
+
+`*` comes before `+`, and `10 - 4 - 3` is `(10 - 4) - 3`: a row that groups from the left takes its leftmost
+operator first. A shift is looser than `+`, so `1 << 2 + 1` is `1 << 3`. `&&` comes before `||`. What is written
+after a value comes before what is written in front of it: `-five.abs()` is `-(five.abs())`, and `(int)2.6 * 2`
+converts `2.6` alone. `?:` is the loosest, so its last arm takes `2 + 10` whole. `??` and `?:` group from the
+right: `first ?? second ?? 3` asks `second` only where `first` is `null`, and a chain of `?:` reads as `else if`.
+
+Three things differ from C and C#:
+
+- `&`, `^` and `|` bind tighter than a comparison, so `flags & 4 == 4` tests the masked value. In C it would be
+  `flags & (4 == 4)`.
+- A comparison gives a `bool`, and a `bool` is not compared with `<`, so `1 < 2 < 3` is an error whose hint is
+  `1 < 2 && 2 < 3`.
+- An assignment is a statement, not an operator, and has no value: `x = y = 3` and `print(x += 2)` are errors.
+  `=`, `+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=` and `>>=` stand once in a statement, after the
+  place they change.
+
+A range, `a..b`, is not a value either: it is written at the head of a `for` and between the brackets of an
+index. At the head of a `for` each bound takes everything tighter than a comparison, so `for i in 0..n + 1` and
+`for i in 0..1 << n` need no parentheses; between brackets a bound is any expression.

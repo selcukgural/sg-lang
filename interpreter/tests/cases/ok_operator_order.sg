@@ -1,0 +1,103 @@
+// The order of the operators, a line for each two rows of the table that stand next to each
+// other (the book's page on values, the rule "Order of the operators"): the line as written,
+// the grouping the table gives it, and the other grouping where the types allow one.
+struct Point : Copyable, Equatable {
+    int x
+    int y
+}
+
+Result<int, string> parse(int n) {
+    if n < 0 {
+        return Error("negative")
+    }
+    return Ok(n)
+}
+
+Result<int, string> afterTry() {
+    // A prefix is tighter than `+`: the result is opened, then 1 is added.
+    var n = try parse(4) + 1
+    return Ok(n)
+}
+
+void show(string line, int written, int grouped, int other) {
+    print($"{line}: {written} {grouped} {other}")
+}
+
+void tell(string line, bool written, bool grouped, bool other) {
+    print($"{line}: {written} {grouped} {other}")
+}
+
+void main() {
+    int five = 5
+    int flags = 6
+    int n = 2
+    double d = 2.6
+    bool yes = true
+    bool no = false
+    bool off = false
+    int? none = null
+    int? other = null
+    int? some = 5
+    bool? maybe = false
+    bool? unknown = null
+    var p = Point { x = 1, y = 2 }
+    var q = Point { x = 3, y = 2 }
+
+    // After a value, then in front of it.
+    show("-five.abs()", -five.abs(), -(five.abs()), (-five).abs())
+    show("(int)d * 2", (int)d * 2, ((int)d) * 2, (int)(d * 2))
+    show("~five & 1", ~five & 1, (~five) & 1, ~(five & 1))
+    show("- -five", - -five, -(-five), five)
+    tell("!yes && no", !yes && no, (!yes) && no, !(yes && no))
+    // `with`, between a prefix and `*`.
+    tell("q == p with", q == p with { x = 3 }, q == (p with { x = 3 }), q == p)
+    // `*`, `+`, the shifts.
+    show("2 + 3 * 4", 2 + 3 * 4, 2 + (3 * 4), (2 + 3) * 4)
+    show("10 - 4 - 3", 10 - 4 - 3, (10 - 4) - 3, 10 - (4 - 3))
+    show("100 / 10 / 5", 100 / 10 / 5, (100 / 10) / 5, 100 / (10 / 5))
+    show("1 << 2 + 1", 1 << 2 + 1, 1 << (2 + 1), (1 << 2) + 1)
+    show("64 >> 2 >> 1", 64 >> 2 >> 1, (64 >> 2) >> 1, 64 >> (2 >> 1))
+    // `&`, `^`, `|`.
+    show("6 & 3 << 1", 6 & 3 << 1, 6 & (3 << 1), (6 & 3) << 1)
+    show("5 ^ 3 & 1", 5 ^ 3 & 1, 5 ^ (3 & 1), (5 ^ 3) & 1)
+    show("1 | 2 ^ 3", 1 | 2 ^ 3, 1 | (2 ^ 3), (1 | 2) ^ 3)
+    // A comparison is looser than them all, and `==` than a comparison.
+    tell("flags & 4 == 4", flags & 4 == 4, (flags & 4) == 4, true)
+    tell("1 | 2 < 3", 1 | 2 < 3, (1 | 2) < 3, false)
+    tell("1 < 2 == true", 1 < 2 == true, (1 < 2) == true, true)
+    tell("none is null == no", none is null == no, (none is null) == no, false)
+    // `&&`, then `||`.
+    tell("no && off == no", no && off == no, no && (off == no), (no && off) == no)
+    tell("yes || no && no", yes || no && no, yes || (no && no), (yes || no) && no)
+    tell("none is null || no", none is null || no, (none is null) || no, true)
+    // `??`, from the right, then `?:`, from the right and the loosest.
+    tell("maybe ?? no || yes", maybe ?? no || yes, maybe ?? (no || yes), (maybe ?? no) || yes)
+    show("none ?? other ?? 3", none ?? other ?? 3, none ?? (other ?? 3), 3)
+    show("some ?? 1 + 2", some ?? 1 + 2, some ?? (1 + 2), (some ?? 1) + 2)
+    show("yes ? 1 : 2 + 10", yes ? 1 : 2 + 10, yes ? 1 : (2 + 10), (yes ? 1 : 2) + 10)
+    show("no ? 1 : yes ? 2 : 3", no ? 1 : yes ? 2 : 3, no ? 1 : (yes ? 2 : 3), 2)
+    show("unknown ?? yes ? 1 : 2", unknown ?? yes ? 1 : 2, (unknown ?? yes) ? 1 : 2, 1)
+    print(afterTry() ?? -1)
+
+    // A bound of a range at the head of a `for` takes what is tighter than a comparison.
+    int rounds = 0
+    for i in 0..1 << n {
+        rounds += i
+    }
+    for i in 0..n + 1 {
+        rounds += i
+    }
+    for i in 0..flags & 3 | 1 {
+        rounds += i
+    }
+    print(rounds)
+    // Between the brackets of an index a bound is any expression.
+    var xs = List<int>()
+    for i in 0..5 {
+        xs.add(i * 10)
+    }
+    print(xs[n + 1])
+    print(xs[n - 1..n + 2].length())
+    print(-xs[1])
+    print(xs[yes ? 1 : 2])
+}
