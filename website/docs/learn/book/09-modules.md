@@ -352,6 +352,13 @@ them, the least each `require` asks for, so a new release of a package changes n
 `sg update`. `sg remove xml` takes a package away, and `sg lock` writes `sg.lock` again after you change
 `sg.project` by hand. A package another package uses is fetched too, and the program need not name it.
 
+The version written in `sg.project` is the least the program asks for, and `sg.lock` has the one in use: when
+a package you use asks for a newer version of another than your line does, the newer one is taken for both, and
+your line stays as it is. The SHA-256 of the lock is taken the first time a version is locked, so keep `sg.lock`
+in your repository beside `sg.project`: with it a tag moved later is refused on every machine, and without it a
+machine takes what the tag names that day. Nothing tells that a tag was moved before you first locked it; there
+is no record of versions shared between users. The page of `sg add` shows each case.
+
 A `local` line takes a package from a folder instead, written from the folder of `sg.project` (or from the
 root, or a drive, as `C:/lib/xml`) with `/` between its names, while you work on both:
 
@@ -359,6 +366,10 @@ root, or a drive, as `C:/lib/xml`) with `/` between its names, while you work on
 local xml ../lib/xml
 local letters ../lib/utf
 ```
+
+A `local` line stands beside the `require` line of its package and does not take its place: alone, it names no
+package. A folder has no version, so the version on the `require` line is not held against it and `sg.lock`
+holds nothing for it; its address is checked against the `package` line of the folder's `sg.project`.
 
 A package has an `sg.project` of its own, which gives its address with `package` and names the packages it
 uses. Its root files are the module `xml`, its folders `xml.reader` and so on:

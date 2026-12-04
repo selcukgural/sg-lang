@@ -972,6 +972,11 @@ The order of the operators is written in one table, which no document had: the b
 draft and the rule "Order of the operators", held by the test `ok_operator_order`. Nothing of the language
 changes.
 
+The pages of packages say where a version comes from and what is trusted: the version in use is the lock's, a tag
+moved before a version is first locked is not seen, and a `local` line needs its `require` line, whose version is
+not held against the folder. The page of `sg add` shows each with a mirror, run by the site's check. Nothing of
+`sg` changes.
+
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site
 (1394), the rest of the third stage of the generator of programs, which moves, and the preview (942) with

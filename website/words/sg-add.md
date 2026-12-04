@@ -57,6 +57,19 @@ versions are chosen as the least each `require` line asks for, so a new release 
 update`. Running or building a program never changes the lock: one that does not fit `sg.project` stops the
 program, with exit code 2 and the line, and says to run `sg lock`.
 
+Which version is in use is read from `sg.lock`, not from `sg.project`. A `require` line gives the least version
+the program asks for; when a package it uses asks for a newer one of the same package, the newer one is chosen for
+both, and the line stays as it was written. The lock is also what the files are held to. Its SHA-256 is taken
+the first time a version is locked, of the files its tag names at that moment: from then on a tag moved to other
+files is refused wherever the lock is, but nothing tells that a tag was moved before the lock was written, since
+no record of versions is shared between users. So `sg.lock` is kept with the program, in its repository, and a
+version locked for the first time is trusted as its repository gives it.
+
+A `local` line stands beside the `require` line of its package, which gives the package its name and address;
+alone it is an error. A folder has no version: the version on the `require` line is not held against it, the lock
+holds nothing for it (`sg lock` takes its line out), and the files are read as they are on the disk. The address
+is checked: it is the `package` line of the folder's own `sg.project`.
+
 A package with `unsafe` or `extern` in it is built only when its own `require` line ends in `unsafe`, also for
 a package used through another. `sg add` says so when it adds one; `sg update` to a version that starts to use
 `unsafe` stops and writes nothing until the line allows it.
@@ -246,12 +259,128 @@ $ sg main.sg
 QUIET PLEASE
 $ SG_MIRROR=../mirror SG_CACHE=../cache sg update letters
 error: `letters` is taken from a folder by its `local` line, and has no version to update
+$ echo 'require letters example.com/bob/letters 9.9.9' > sg.project
+$ echo 'local letters ../letters' >> sg.project
+$ sg main.sg
+QUIET PLEASE
+$ echo 'require letters example.com/eve/letters 1.0.0' > sg.project
+$ echo 'local letters ../letters' >> sg.project
+$ sg main.sg
+error: ./sg.project:2: the package in ../letters is example.com/bob/letters, and the line asks for example.com/eve/letters
+$ echo 'local letters ../letters' > sg.project
+$ sg main.sg
+error: ./sg.project:1: `local letters` names no package: a `require` line gives the package its name and address
 ```
 
 A program never writes the lock itself: the line added by hand stops it, and `sg lock` fetches what the line
 asks for. A `local` line takes the package of a `require` line from a folder, written from the folder of
 `sg.project`, while one works on both; the lock has nothing of it then, and its files are read as they are on
-the disk.
+the disk. The folder has no version, so the `9.9.9` of the line, a version nobody published, is not held
+against it; the address is, and must be the one the folder's `sg.project` gives. A `local` line with no
+`require` line names no package: also for a package that was never published, the two lines are written, with
+the address it is to have.
+
+### The version written and the version used
+
+```text title="table/sg.project"
+package example.com/cy/table
+
+require letters example.com/bob/letters 1.1.0
+```
+
+```sg file title="table/table.sg"
+use letters
+
+public string head(read string name) {
+    return $"| {letters.shout(name)} |".toString()
+}
+```
+
+```sg file title="report/main.sg"
+use table
+use letters
+
+void main() {
+    print(table.head("price"))
+    print(letters.shout("done"))
+}
+```
+
+```text
+$ sh publish.sh table example.com/cy/table 1.0.0
+$ cd report
+$ echo 'require letters example.com/bob/letters 1.0.0' > sg.project
+$ echo 'require table example.com/cy/table 1.0.0' >> sg.project
+$ SG_MIRROR=../mirror SG_CACHE=../cache sg lock
+example.com/bob/letters 1.1.0 (added)
+example.com/cy/table 1.0.0 (added)
+$ grep letters sg.project
+require letters example.com/bob/letters 1.0.0
+$ grep letters sg.lock | cut -d ' ' -f 1,2
+example.com/bob/letters 1.1.0
+$ SG_CACHE=../cache sg main.sg
+| PRICE |
+DONE
+```
+
+The program asks for `letters` 1.0.0 and `table` asks for 1.1.0. One version of a package is used in a program,
+the least that gives each what it asks for: 1.1.0. The line of `sg.project` stays as written, since it says
+what the program needs at least; `sg.lock` says what it builds from.
+
+### A tag that was moved
+
+```text title="move.sh"
+# move.sh folder address version: the tag of that version put on the files of the folder as they are
+# now, in the bare repository mirror/<address>, as whoever can push to the repository can do.
+set -e
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+git="git --git-dir=mirror/$2 --work-tree=$1 -c user.name=Ada -c user.email=ada@example.com"
+$git add -A
+$git commit -q -m "$3, again"
+$git tag -f "v$3" > /dev/null
+```
+
+```sg file title="table/table.sg"
+use letters
+
+public string head(read string name) {
+    return $"| {letters.shout(name)} | moved |".toString()
+}
+```
+
+```sg file title="late/main.sg"
+use table
+
+void main() {
+    print(table.head("price"))
+}
+```
+
+```text
+$ sh move.sh table example.com/cy/table 1.0.0
+$ cd report
+$ SG_MIRROR=../mirror SG_CACHE=../cache sg main.sg
+| PRICE |
+DONE
+$ SG_MIRROR=../mirror SG_CACHE=../elsewhere sg main.sg 2>&1 | cut -d '(' -f 1
+error: ./sg.project:2: the tag v1.0.0 of example.com/cy/table has other files than sg.lock holds
+$ SG_MIRROR=../mirror SG_CACHE=../elsewhere sg main.sg 2>&1 | cut -d ')' -f 2
+: the tag was moved. If the new files are trusted, take the line of example.com/cy/table out of sg.lock and run `sg lock`
+$ cd ../late
+$ echo 'require table example.com/cy/table 1.0.0' > sg.project
+$ SG_MIRROR=../mirror SG_CACHE=../elsewhere sg lock
+example.com/bob/letters 1.1.0 (added)
+example.com/cy/table 1.0.0 (added)
+$ SG_CACHE=../elsewhere sg main.sg
+| PRICE | moved |
+```
+
+The tag `v1.0.0` of `table` was put on other files after `report` had locked it. Where the cache has the files
+of the lock, the program builds from them as before. On a machine that has to fetch them, `SG_CACHE=../elsewhere`
+here, the files the tag now names have another SHA-256 than the lock, and the program stops: between the
+brackets the message gives both. `late` locks the version for the first time, after the move, and takes the new
+files with no word: nothing it has says what they were before. That is why `sg.lock` goes into the repository
+of the program with `sg.project`.
 
 ### A package with `unsafe`
 
