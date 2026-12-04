@@ -1,0 +1,35 @@
+// A `match` on an owned value takes it apart as the arm starts: what the pattern passes over
+// with `_` is dropped then, before the body, in the interpreter as in compiled code. An arm
+// whose `when` does not hold drops nothing; a borrowing `match` drops nothing.
+
+struct Door : Disposable {
+    string name
+    void dispose(ref this) {
+        print($"closed {this.name}")
+    }
+}
+
+union Pair {
+    Both(Door kept, Door passed)
+    Neither
+}
+
+void main() {
+    var pair = Pair.Both(Door { name = "a".clone() }, Door { name = "b".clone() })
+    match pair {
+        Both(kept, _) when kept.name == "z" => print("never")
+        Both(kept, _) => print($"kept {kept.name}")
+        Neither => print("neither")
+    }
+    print("after the union")
+    var doors = (Door { name = "c".clone() }, Door { name = "d".clone() })
+    match doors {
+        (_, kept) => print($"kept {kept.name}")
+    }
+    print("after the tuple")
+    var lent = (Door { name = "e".clone() }, Door { name = "f".clone() })
+    match read lent {
+        (first, _) => print($"looked at {first.name}")
+    }
+    print("after the borrow")
+}
