@@ -16,7 +16,7 @@
     - a list, a slice, an optional value and a set of the language's own types
       (`List<int>` is `sg_L_int`, `string?` is `sg_O_string`), and a few maps of them.
 
-  A list of a program's own struct, an enum, a `Result`, a struct with the names of its fields
+  A list of a program's own struct, an enum, a `Result`, a tuple, a struct with the names of its fields
   are shown as the C has them: `ptr`, `len`, `cap`; `tag`, `u.v1`; `m_x`.
 
   To use it: add the file to the Visual Studio project, or name it in `launch.json` for

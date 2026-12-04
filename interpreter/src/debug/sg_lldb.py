@@ -498,6 +498,73 @@ class StructProvider(_Fields):
         return _fields(self.valobj, self.valobj)
 
 
+# The C a tuple's struct is named by (`S__attuple0`), and the types of SG of the items whose
+# C is a type of its own.
+_TUPLE = re.compile(r"^S__attuple[0-9]+$")
+_SG_TYPES = {
+    "int8_t": "sbyte",
+    "uint8_t": "byte",
+    "int16_t": "short",
+    "uint16_t": "ushort",
+    "int32_t": "int",
+    "uint32_t": "uint",
+    "int64_t": "long",
+    "uint64_t": "ulong",
+    "intptr_t": "nint",
+    "uintptr_t": "nuint",
+    "float": "float",
+    "double": "double",
+    "bool": "bool",
+    "_Bool": "bool",
+    "sg_char": "char",
+    "sg_string": "string",
+}
+
+
+def _sg_type(ty):
+    """The type of SG a type of C is, as far as its name tells: a tuple as `(int, string)`, a
+    type of the language by its name, and any other by the name the C has."""
+    name = ty.GetUnqualifiedType().GetName() or ""
+    if _TUPLE.match(name):
+        ty = ty.GetCanonicalType()
+        return "(%s)" % ", ".join(_sg_type(ty.GetFieldAtIndex(at).GetType()) for at in range(ty.GetNumberOfFields()))
+    if name in _SG_TYPES:
+        return _SG_TYPES[name]
+    # A struct or an enum of the program: `S_6shapes_Point` is `shapes.Point`.
+    if re.match(r"^[SE]_[0-9A-Za-z]", name):
+        modules, rest = _modules(name[2:])
+        return modules + rest
+    return name
+
+
+class TupleProvider(StructProvider):
+    """A tuple (`S__attupleN`, choice 2776): its items by their places, `0`, `1`, and its type
+    as SG writes it."""
+
+    def get_type_name(self):
+        return _sg_type(_raw(self.valobj).GetType())
+
+
+@_guarded
+def tuple_summary(valobj, internal_dict):
+    """A tuple as `print` writes it: `(3, "one")`."""
+    raw = _raw(valobj)
+    items = []
+    for at in range(raw.GetNumChildren()):
+        child = valobj.GetChildAtIndex(at)
+        items.append(_brief(child) or _inline(child))
+    return "(%s)" % ", ".join(items)
+
+
+def _inline(valobj):
+    """A struct inside a summary, as gdb writes one: `{x = 1, y = 2}`; what is deeper, `{...}`."""
+    fields = []
+    for at in range(min(valobj.GetNumChildren(), 16)):
+        child = valobj.GetChildAtIndex(at)
+        fields.append("%s = %s" % (child.GetName(), _brief(child) or "{...}"))
+    return "{%s}" % ", ".join(fields)
+
+
 def _tag(raw):
     """The tag of an enum or a `Result`, and whether it says the value was moved out: an enum
     that carries values, or a `Result`, is left with 255 where its value was taken."""
@@ -1059,6 +1126,7 @@ def __lldb_init_module(debugger, internal_dict):
         ("^sg_[MH][0-9]*_.+$", "table_summary", True),
         ("^E_.+$", "enum_summary", True),
         ("^sg_(SH|SC|WK|WC)_.+$", "shared_summary", True),
+        (_TUPLE.pattern, "tuple_summary", False),
     ]
     for pattern, function, expand in summaries:
         run('type summary add -w sg -x "%s" %s -F %s.%s' % (pattern, "-e" if expand else "", module, function))
@@ -1072,6 +1140,7 @@ def __lldb_init_module(debugger, internal_dict):
         ("^sg_[MH][0-9]*_.+$", "TableProvider"),
         ("^E_.+$", "EnumProvider"),
         ("^(S_|sg_E_[MH]).+$", "StructProvider"),
+        (_TUPLE.pattern, "TupleProvider"),
         ("^F_.+$", "FrameProvider"),
     ]
     for pattern, provider in providers:

@@ -8412,9 +8412,10 @@ impl<'a> Emitter<'a> {
         while let Some(behind) = pointee(core) {
             (core, boxes) = (behind, boxes + 1);
         }
-        let literal = matches!(core, Ty::Int(_) | Ty::Char | Ty::Str | Ty::Bool | Ty::Nullable(_)) || is_tuple_struct(core);
+        let literal = matches!(core, Ty::Int(_) | Ty::Char | Ty::Str | Ty::Bool | Ty::Nullable(_));
+        // A tuple is looked into as a variant is, also through a box (choice 2777).
         let variants = self.variants(core, subject.span)?;
-        if (!literal && variants.is_none()) || (literal && boxes > 0) || boxes > 1 {
+        if (!literal && !is_tuple_struct(core) && variants.is_none()) || (literal && boxes > 0) || boxes > 1 {
             return Err(not_yet(subject.span, &format!("a `match` on `{}`", subject.ty)));
         }
         // `read` if the value is reached through a `read` anywhere, otherwise `ref`.

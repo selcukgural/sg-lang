@@ -480,6 +480,17 @@ class EnumPrinter(_Printer):
         return _fields(payload) if payload is not None else iter(())
 
 
+class TuplePrinter(object):
+    """A tuple (`S__attupleN`, choice 2776): its items by their places, as `print` writes it,
+    `(3, "one")`."""
+
+    def __init__(self, val, name):
+        self.val = val
+
+    def to_string(self):
+        return "(%s)" % ", ".join(str(item) for _, item in _fields(self.val))
+
+
 class StructPrinter(object):
     """A struct (`S_Name`) or an entry of a map (`sg_E_M...`): its fields, by their names."""
 
@@ -716,6 +727,7 @@ _PRINTERS = [
     (re.compile(r"^sg_R[0-9]+_.+$"), ResultPrinter, ("tag",)),
     (re.compile(r"^sg_(M[0-9]+|H)_.+$"), TablePrinter, ("entries", "len", "cap")),
     (re.compile(r"^E_.+$"), EnumPrinter, ("tag",)),
+    (re.compile(r"^S__attuple[0-9]+$"), TuplePrinter, ()),
     (re.compile(r"^(S_|sg_E_[MH]).+$"), StructPrinter, ()),
     (re.compile(r"^F_.+$"), FramePrinter, ("sg_state",)),
 ]

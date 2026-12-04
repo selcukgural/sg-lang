@@ -218,6 +218,9 @@ sg_t15 = {x = 0, y = 0}
 | `v_odd_9 = Error("odd")` | A `Result`: `Ok(...)` or `Error(...)` |
 | `sg_t10`, `sg_t16`, `sg_t15` | What the lines below compute on the way, before they have a value: they show what their memory happens to hold. A build compiled by clang leaves them out |
 
+A tuple is shown as `print` writes it, `v_pair_11 = (3, 1)`, its items by their places, `0` and `1`, also when
+they have names; lldb names its type as SG writes it, `((int, int)) v_pair_11 = (3, 1)`.
+
 `sg-locals` lists the parameters and the variables without those last three:
 
 ```text
@@ -278,7 +281,7 @@ And in both:
 `sg.natvis` has not been tried in a debugger yet, and covers only the language's own item types. natvis finds a
 type by its whole name, so the file shows what has a name known beforehand: a text, and a list, a slice, an
 optional value and a set of `int`, `string` and the other types of the language (`List<int>`, `string?`), and a
-few maps of them. A list of a struct of the program, an enum and a `Result` are shown as the C has them.
+few maps of them. A list of a struct of the program, an enum, a `Result` and a tuple are shown as the C has them.
 
 ## Where a program panics
 

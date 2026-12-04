@@ -1,0 +1,44 @@
+// A tuple behind a `T*` in `match` and after `is` (choice 2777), as an enum behind one: looked
+// at through `read`, the box stays; taken apart, its items are moved out and the box is freed.
+
+struct Note : Disposable {
+    string text
+
+    void dispose(ref this) {
+        print($"dispose {this.text}")
+    }
+}
+
+(int, string)* make(int n, string word) {
+    return new (n, word)
+}
+
+void main() {
+    var boxed = make(2, "two")
+    // Looked at through a borrow: the box stays.
+    match read boxed {
+        (0, _) => print($"zero")
+        (n, word) => print($"{n} {word.length()}")
+    }
+    if boxed is (2, word) {
+        print($"is {word}")
+    }
+    if read boxed is (n, "two") {
+        print($"two at {n}")
+    }
+    // Taken apart: the items are moved out and the box is freed.
+    match boxed {
+        (1, _) => print($"one")
+        (n, word) => {
+            var kept = word
+            print($"taken {n} {kept}")
+        }
+    }
+    // A box inside a tuple, and a disposable item passed over.
+    var pair = (new (3, 4), Note { text = "a" })
+    match pair {
+        ((3, y), _) => print($"y {y}")
+        _ => print($"other")
+    }
+    print($"end")
+}

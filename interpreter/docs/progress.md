@@ -1026,6 +1026,14 @@ a tuple pattern as the patterns inside a variant's parentheses, item by item, an
 takes a tuple as an enum of one variant; the C back end tests and takes apart each item where it is in the struct
 made of the tuple, and the interpreter where it is in the struct with no name.
 
+What tuples left (2775-2781): a tuple behind a `T*` is matched as an enum behind one, which took the checker
+finding the tuple past the pointer (`tuple_behind`) and the C back end letting a tuple through a box, as its
+patterns already looked into boxes. A rename in an editor follows the name of an item: the checker notes each
+place a type writes it and each `.name` that reads it, and the index makes the item a field declared where its
+type is first written, with every other place that writes the same type pointing at it. The debugger formatters
+show a tuple as `(3, 1)`, lldb with its type as SG writes it. `frexp`, the ends of a channel, `splitAt`, and a
+tuple at the border of C were not taken.
+
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site
 (1394), the rest of the third stage of the generator of programs, which moves, and the preview (942) with
