@@ -2740,10 +2740,15 @@ fn the_servers_of_the_server_lane() {
         let mut child = Command::new(&program).arg(port.to_string()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().unwrap();
         let started = std::time::Instant::now();
         while std::net::TcpStream::connect(("127.0.0.1", port)).is_err() {
-            assert!(started.elapsed().as_secs() < 10, "{name} does not listen on {port}");
+            if started.elapsed().as_secs() >= 10 {
+                child.kill().unwrap();
+                child.wait().unwrap();
+                panic!("{name} does not listen on {port}");
+            }
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
-        for args in runs {
+        // The server is ended before a run that failed is told, so that it is not left running.
+        let failed = runs.iter().find_map(|args| {
             let out = Command::new(&load)
                 .arg(name)
                 .arg(format!("127.0.0.1:{port}"))
@@ -2751,10 +2756,13 @@ fn the_servers_of_the_server_lane() {
                 .finished();
             let (code, stdout, stderr) = ran(&out);
             let answered = stdout.contains("\"answers\":") && !stdout.contains("\"answers\":0,");
-            assert!(code == 0 && answered, "{name} {args}: exit {code}\n{stdout}\n{stderr}");
-        }
+            (code != 0 || !answered).then(|| format!("{name} {args}: exit {code}\n{stdout}\n{stderr}"))
+        });
         child.kill().unwrap();
         child.wait().unwrap();
+        if let Some(failed) = failed {
+            panic!("{failed}");
+        }
     }
 }
 
