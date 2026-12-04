@@ -1,0 +1,12 @@
+// Nor does `is`: a flag is asked for with `has`.
+flags enum Access : uint {
+    Read
+    Write
+}
+
+void main() {
+    var access = Access.Read
+    if access is Read {
+        print("r")
+    }
+}

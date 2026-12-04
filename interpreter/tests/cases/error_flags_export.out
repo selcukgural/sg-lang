@@ -1,0 +1,5 @@
+error: `export` is written in front of a function that C calls
+  --> error_flags_export.sg:2:1
+ 2 | export flags enum Access : uint {
+   | ^^^^^^
+  hint: `export int compare(raw void a, raw void b) { ... }`

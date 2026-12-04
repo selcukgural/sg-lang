@@ -1,0 +1,4 @@
+error: expected `Access`, found `int`
+  --> error_flags_has_number.sg:9:22
+ 9 |     print(access.has(1))
+   |                      ^

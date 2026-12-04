@@ -1,0 +1,24 @@
+// A `flags enum` is laid out as an enum is; `flags` elsewhere is a name, and its call has no space.
+public flags enum Access : uint {
+    Read
+    Write
+    Hidden = 1 << 7
+    All = Read | Write
+
+    bool writable(read this) {
+        return this.has(Access.Write)
+    }
+}
+
+uint flags(uint flags) {
+    return flags | 1
+}
+
+void main() {
+    var access = Access.Read | Access.Write
+    access |= Access.Hidden
+    access &= ~Access.Write
+    print(access.has(Access.Read))
+    print(~access)
+    print(flags(2))
+}

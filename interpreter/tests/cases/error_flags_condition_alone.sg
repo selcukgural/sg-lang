@@ -1,0 +1,12 @@
+// A set is not a `bool`: one with a flag in it is not empty.
+flags enum Access : uint {
+    Read
+    Write
+}
+
+void main() {
+    var access = Access.Read
+    while access {
+        access = Access.none()
+    }
+}

@@ -542,6 +542,10 @@ pub struct EnumDecl {
     pub interfaces: Vec<(String, Span)>,
     /// `enum Block : byte`: the integer type of the numbers its variants have.
     pub numbers: Option<(IntTy, Span)>,
+    /// `flags enum Access : uint`: where the word is written. A value is a set of the variants:
+    /// each variant is a bit of the integer type, or the bits of variants above it, and every
+    /// variant has a const for its number (choices 2715 to 2724).
+    pub flags: Option<Span>,
     pub variants: Vec<VariantDecl>,
     /// Functions written in the enum body after or between the variants, with or without
     /// `this`.

@@ -1,0 +1,8 @@
+// 0 is no flag: the set with no flag is `none()`.
+flags enum Access : uint {
+    None = 0
+    Read
+}
+
+void main() {
+}

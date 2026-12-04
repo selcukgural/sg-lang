@@ -68,6 +68,11 @@ distinct UserId = long
 // <- keyword
 //       ^ type
 //                ^ type.builtin
+flags enum Access : uint { Read }
+// <- keyword
+//    ^ keyword
+//         ^ type
+//                  ^ type.builtin
 extern "z" { int compress(raw byte dest, ...) }
 // <- keyword
 //     ^ string

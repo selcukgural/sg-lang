@@ -1,0 +1,5 @@
+error: `Look` has the bits of `Read`, 0x1
+  two names for one set of flags are one too many
+  --> error_flags_same_bit.sg:4:5
+ 4 |     Look = 1
+   |     ^^^^

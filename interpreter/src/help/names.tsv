@@ -16,6 +16,7 @@ embed	keyword	Keywords	embed("logo.gif"): the bytes of a file beside the source,
 enum	keyword	Keywords	declares a type whose value is one of several variants, each with values of its own	enum	https://sg-lang.org/reference/enum
 export	keyword	Keywords	makes a function of SG that C calls by its name, or through a CFunc, a pointer to a function as C has it	export	https://sg-lang.org/reference/export
 extern	keyword	Keywords	declares the functions of a C library, or of a C file beside the program, to call inside unsafe	extern	https://sg-lang.org/reference/extern
+flags	keyword	Keywords	makes an enum whose value is a set of its variants, each a bit of an unsigned integer	flags	https://sg-lang.org/reference/flags
 for	keyword	Keywords	goes over the numbers of a range or the items of a collection, one round for each	for	https://sg-lang.org/reference/for
 if	keyword	Keywords	runs a block when a condition holds	if	https://sg-lang.org/reference/if
 in	keyword	Keywords	stands between the name and the items in a for	in	https://sg-lang.org/reference/in

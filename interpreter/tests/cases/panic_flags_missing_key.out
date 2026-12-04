@@ -1,0 +1,5 @@
+panic: key none is not in the map
+  `map.get(key)` gives `null` for a missing key; `map.add(key, value)` puts one in
+  --> panic_flags_missing_key.sg:10:5
+ 10 |     counts[Tiny.none()] = 2
+    |     ^^^^^^^^^^^^^^^^^^^

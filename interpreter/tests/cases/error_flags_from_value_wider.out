@@ -1,0 +1,5 @@
+error: expected `uint`, found `long`
+  --> error_flags_from_value_wider.sg:9:35
+ 9 |     var access = Access.fromValue(bits)
+   |                                   ^^^^
+  hint: convert with `(uint)bits`; a value that does not fit panics, or is cut to size in a release build

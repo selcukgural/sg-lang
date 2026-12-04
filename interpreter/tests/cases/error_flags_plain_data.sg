@@ -1,0 +1,16 @@
+// Nor in plain data read out of bytes: a byte may have a bit that is no flag.
+flags enum Access : uint {
+    Read
+    Write
+}
+
+struct Header {
+    Access access
+    uint size
+}
+
+void main() {
+    var bytes = byte[8](0)
+    var header = Header.fromBytes(read bytes[..])
+    print(header.size)
+}

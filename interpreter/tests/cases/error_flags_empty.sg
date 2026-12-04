@@ -1,0 +1,6 @@
+// An enum without variants has no value.
+flags enum Access : uint {
+}
+
+void main() {
+}

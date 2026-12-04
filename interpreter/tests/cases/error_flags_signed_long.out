@@ -1,0 +1,5 @@
+error: the flags of an enum are the bits of an unsigned integer, and `long` has a sign
+  --> error_flags_signed_long.sg:2:21
+ 2 | flags enum Access : long {
+   |                     ^^^^
+  hint: `ulong`

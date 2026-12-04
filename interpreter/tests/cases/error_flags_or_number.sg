@@ -1,0 +1,10 @@
+// `|` takes two sets of the one enum: a number is not one.
+flags enum Access : uint {
+    Read
+    Write
+}
+
+void main() {
+    var access = Access.Read | 2
+    print(access)
+}

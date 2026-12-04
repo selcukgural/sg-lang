@@ -1,0 +1,11 @@
+// `has` is made by the language (choice 2719).
+flags enum Access : uint {
+    Read
+
+    bool has(read this, Access other) {
+        return true
+    }
+}
+
+void main() {
+}

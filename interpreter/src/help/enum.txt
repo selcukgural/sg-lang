@@ -22,6 +22,9 @@ SYNOPSIS
             an enum with numbers: an integer type first, a number for each
             variant
 
+     flags enum Name : uint { A ... }
+            an enum whose value is a set of its variants: see flags
+
      (byte)value, Name.fromValue(n)
             the number of a variant; the variant of a number, or null
 
@@ -57,6 +60,10 @@ DESCRIPTION
      variants carry nothing, and each stands for a number: the one written, or
      one more than the variant above. A cast gives the number, and fromValue
      goes the other way.
+
+     A value that is several of its variants at once, a file both read and
+     written, is a set of flags: flags enum Access : uint, whose variants are
+     bits, on the page of flags.
 
 EXAMPLES
    Plain variants
@@ -333,6 +340,7 @@ WHAT THE COMPILER REFUSES
      what a file or a protocol stored keeps its meaning.
 
 SEE ALSO
-     sg help match, sg help is, sg help struct, sg help new, sg help interface
+     sg help match, sg help is, sg help flags, sg help struct, sg help new, sg
+     help interface
 
      https://sg-lang.org/reference/enum.html

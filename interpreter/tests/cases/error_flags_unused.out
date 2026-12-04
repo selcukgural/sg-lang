@@ -1,0 +1,5 @@
+error: the value of this expression is not used
+  --> error_flags_unused.sg:9:5
+ 9 |     access | Access.Write
+   |     ^^^^^^^^^^^^^^^^^^^^^
+  hint: only a call, an assignment or a declaration can be a statement

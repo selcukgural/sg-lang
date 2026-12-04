@@ -1,0 +1,10 @@
+// A list of sets is not sorted: a set has no order, and the enum takes no interface.
+flags enum Access : uint {
+    Read
+    Write
+}
+
+void main() {
+    var list = List<Access> { Access.Write, Access.Read }
+    list.sort()
+}

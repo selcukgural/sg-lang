@@ -1,0 +1,7 @@
+// A `flags enum` takes no interface: it has no order.
+flags enum Access : uint, Comparable {
+    Read
+}
+
+void main() {
+}

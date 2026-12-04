@@ -1,0 +1,8 @@
+// A flag with nothing written is the bit after the highest above it, and above the highest bit of the type there is none.
+flags enum Wide : ulong {
+    Top = 1 << 63
+    More
+}
+
+void main() {
+}

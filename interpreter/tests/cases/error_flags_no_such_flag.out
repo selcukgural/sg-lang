@@ -1,0 +1,5 @@
+error: `Access` has no variant `Reed`
+  --> error_flags_no_such_flag.sg:8:25
+ 8 |     var access = Access.Reed
+   |                         ^^^^
+  hint: `Read`

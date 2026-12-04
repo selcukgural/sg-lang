@@ -1,0 +1,9 @@
+// A variant of several bits joins flags written above it: the bit 4 is none of them.
+flags enum Access : uint {
+    Read
+    Write
+    All = 7
+}
+
+void main() {
+}

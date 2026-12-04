@@ -1,0 +1,4 @@
+error: operator `|` is not defined for `Color` and `Color`
+  --> error_flags_not_flags_or.sg:8:16
+ 8 |     var both = Color.Red | Color.Blue
+   |                ^^^^^^^^^^^^^^^^^^^^^^

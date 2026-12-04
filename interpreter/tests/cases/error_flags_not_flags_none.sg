@@ -1,0 +1,8 @@
+// `none` is given to a `flags enum` only.
+enum Color : byte, Copyable {
+    Red
+}
+
+void main() {
+    print((byte)Color.none())
+}

@@ -1,0 +1,7 @@
+// The same of `long`, whose unsigned type is `ulong`.
+flags enum Access : long {
+    Read
+}
+
+void main() {
+}

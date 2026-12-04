@@ -1,0 +1,7 @@
+// C's `unsigned long` has a size of its own on each system: the hint names the unsigned types.
+flags enum Access : CULong {
+    Read
+}
+
+void main() {
+}

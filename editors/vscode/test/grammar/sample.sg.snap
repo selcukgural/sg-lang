@@ -17,6 +17,18 @@
 #                ^ keyword.operator.assignment.sg
 #                  ^^^^ storage.type.primitive.sg
 >
+>flags enum Access : uint {
+#^^^^^ storage.type.sg
+#      ^^^^ storage.type.sg
+#           ^^^^^^ entity.name.type.sg
+#                  ^ keyword.operator.ternary.sg
+#                    ^^^^ storage.type.primitive.sg
+>    Read
+#    ^^^^ entity.name.type.sg
+>    Write
+#    ^^^^^ entity.name.type.sg
+>}
+>
 >const int Limit = 1_000
 #^^^^^ storage.type.sg
 #      ^^^ storage.type.primitive.sg

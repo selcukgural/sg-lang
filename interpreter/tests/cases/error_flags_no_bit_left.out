@@ -1,0 +1,5 @@
+error: no bit of byte is left for this flag
+  byte has 8 bits, and the flags above have the highest
+  --> error_flags_no_bit_left.sg:11:5
+ 11 |     I
+    |     ^

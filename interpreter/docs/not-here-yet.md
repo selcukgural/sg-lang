@@ -1,5 +1,13 @@
 # Not here yet
 
+- **Of flags enums (2715-2731)**: going over the flags of a set (`for flag in access`) and counting them
+  (`((uint)access).countOnes()` counts); a set in a signature of C, in plain data read out of bytes, in raw
+  memory or in an `atomic` value (its bits go, and come back through `fromValue`); `match` and `is` on a set;
+  a variant of several bits written by its own name (`All` prints its flags); a set from a number with the
+  bits that are no flag dropped (Rust's `from_bits_truncate`); a set through a `T*` on either side of `|`
+  (`Mode* boxed`: `has` and the methods read through it); the names of the flags in a debugger, which shows
+  the number; a `flags enum` whose integer type is a distinct type; interfaces of its own, `Comparable` among
+  them; a flag written as `Access.Read` inside its own enum (it is `Read` there).
 - **Of distinct types (2705-2714)**: a distinct type of anything but a number type (a text, a `bool`, a
   `char`, a struct: a struct of one field does it); methods of its own, and the methods and members of its
   base (`id.abs()`, `UserId.MaxValue`, `UserId.parse(text)`: written on the base, with a cast); units, so
@@ -107,8 +115,7 @@
   not narrowed); `?.` on a `Result` (`try` and `??` open it).
 - **Of the hundred-and-seventh slice**: an enum open to numbers that are no variant (Zig's `_`); an enum with
   numbers in a signature of C, a struct of plain data or raw memory (1176); a variant's number named by the
-  variant alone (`Image + 1`: it is `(byte)Block.Image + 1`), or given by a function (1184); flags joined with
-  `|` (a `uint` and consts do it); the list of the variants (`Block.values()`); `tryNextPowerOfTwo` (1181).
+  variant alone (`Image + 1`: it is `(byte)Block.Image + 1`), or given by a function (1184); the list of the variants (`Block.values()`); `tryNextPowerOfTwo` (1181).
 - **Of the hundred-and-sixth slice**: a range goes down only by one (no step, Rust's `step_by`), and only a
   range is gone over backwards: a list is gone over from its end by its positions,
   `for i in (0..xs.length()).reversed()`. C#'s `$$"""`, where a brace is written once, is not taken (1154).

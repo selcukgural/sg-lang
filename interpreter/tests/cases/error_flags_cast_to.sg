@@ -1,0 +1,11 @@
+// Not every bit of a number is a flag: `fromValue` gives the set or `null`, a cast does not (choice 2721).
+flags enum Access : uint {
+    Read
+    Write
+}
+
+void main() {
+    uint bits = 3
+    var access = (Access)bits
+    print(access)
+}

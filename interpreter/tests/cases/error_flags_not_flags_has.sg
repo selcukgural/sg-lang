@@ -1,0 +1,8 @@
+// So is `has`.
+enum Color : byte, Copyable {
+    Red
+}
+
+void main() {
+    print(Color.Red.has(Color.Red))
+}

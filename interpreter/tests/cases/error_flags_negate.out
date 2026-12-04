@@ -1,0 +1,4 @@
+error: operator `-` is not defined for `Access`
+  --> error_flags_negate.sg:8:18
+ 8 |     var access = -Access.Read
+   |                  ^^^^^^^^^^^^

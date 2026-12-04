@@ -1,0 +1,4 @@
+error: expected `Access`, found `int`
+  --> error_flags_const_number.sg:7:24
+ 7 | const Access Default = 3
+   |                        ^

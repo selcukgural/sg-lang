@@ -3,6 +3,12 @@
 The design rules the checker, the interpreter and compiled code already hold a program to. Each choice
 behind them is in [`design/decisions/`](../../design/decisions/README.md).
 
+- A `flags enum` names an unsigned integer type, and each of its variants is one bit that no variant above it
+  is, or bits that variants above it are; 0, bits written twice and a variant with no bit left are errors.
+  Only `|`, `&`, `^`, `~`, `==` and `!=` are defined for it, between two values of the one enum, and `~`
+  gives only bits that are flags, so a value holds no other bit; a number becomes one through `fromValue`
+  alone, which gives `null` for a bit that is no flag. It takes no interface, is not matched, is no `bool`,
+  and does not go into a signature of C, plain data read out of bytes or an `atomic` value.
 - A distinct type (`distinct UserId = long`) is made of a number type only, and mixes with no other number:
   not its base, not another distinct type of the same base, and nothing widens into it or out of it. A
   number written in the program takes it where it fits the base; any other number needs a cast, which follows

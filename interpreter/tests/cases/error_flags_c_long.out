@@ -1,0 +1,5 @@
+error: the numbers of an enum are of a type with one size on every system, and C's `CULong` has a size of its own on each
+  --> error_flags_c_long.sg:2:21
+ 2 | flags enum Access : CULong {
+   |                     ^^^^^^
+  hint: `uint` or `ulong`

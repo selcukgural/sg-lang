@@ -1,0 +1,11 @@
+// So is `isEmpty`.
+flags enum Access : uint {
+    Read
+
+    bool isEmpty(read this) {
+        return false
+    }
+}
+
+void main() {
+}

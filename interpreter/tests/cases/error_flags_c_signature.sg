@@ -1,0 +1,12 @@
+// A set of flags is not in a signature of C, as an enum with numbers is not: its bits go, after a cast (choice 2723).
+flags enum Access : uint {
+    Read
+    Write
+}
+
+extern "c" {
+    int chmod(read CString path, Access access)
+}
+
+void main() {
+}

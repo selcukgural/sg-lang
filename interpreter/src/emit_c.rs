@@ -4613,6 +4613,8 @@ impl<'a> Emitter<'a> {
                 }
                 format!("{{ {} }}", inits.join(", "))
             }
+            // A set of flags: its bits stand where the variant of another enum does.
+            (Ty::Enum(_), ConstVal::Enum(_, bits, _)) if self.flags(ty).is_some() => format!("{{ .tag = {} }}", self.tag(ty, *bits)),
             (Ty::Enum(_), ConstVal::Enum(_, index, fields)) => {
                 let variants = self.variants(ty, Span::new(0, 0))?.expect("an enum of the program");
                 let mut values = Vec::new();
@@ -4654,10 +4656,22 @@ impl<'a> Emitter<'a> {
         if let Ty::Enum(owner) = ty {
             let decl = self.enums[owner.as_str()];
             if let Some((numbers, _)) = decl.numbers {
+                // A set of flags, which a const holds, has its bits where a variant stands.
+                if decl.flags.is_some() {
+                    return int_literal(index as i128, numbers);
+                }
                 return int_literal(crate::check::variant_numbers(decl, self.consts)[index], numbers);
             }
         }
         index.to_string()
+    }
+
+    /// The integer type of a `flags enum` and every bit a value of it may have.
+    fn flags(&self, ty: &Ty) -> Option<(IntTy, i128)> {
+        let Ty::Enum(owner) = ty else { return None };
+        let decl = self.enums.get(owner.as_str())?;
+        decl.flags?;
+        Some((decl.numbers?.0, crate::check::flag_bits(decl, self.consts)))
     }
 
     /// What `match` and `is` see of an enum or a `Result`: for each variant, the name and the
@@ -4765,6 +4779,19 @@ impl<'a> Emitter<'a> {
                     body.push_str(" break;");
                 }
                 body.push_str(" default: break; }");
+            }
+            // A set of flags: the names of its flags, each one bit, as `|` would join them, and
+            // `none` for the set with no flag (choice 2720).
+            Ty::Enum(owner) if self.enums[owner.as_str()].flags.is_some() => {
+                let decl = self.enums[owner.as_str()];
+                let (numbers, _) = decl.numbers.expect("a `flags enum` names its integer type");
+                body.push_str("bool first = true;");
+                for (variant, number) in decl.variants.iter().zip(crate::check::variant_numbers(decl, self.consts)) {
+                    if number & (number - 1) == 0 {
+                        let _ = write!(body, " if (v->tag & {}) {{ if (!first) sg_put(out, \" | \", 3); {} first = false; }}", int_literal(number, numbers), put_text(&variant.name));
+                    }
+                }
+                let _ = write!(body, " if (first) {}", put_text("none"));
             }
             Ty::Enum(_) | Ty::Result(..) => {
                 let variants = self.variants(ty, span)?.expect("an enum or a `Result`");
@@ -5966,7 +5993,8 @@ impl<'a> Emitter<'a> {
     /// integer written as its type. An enum whose words would meet those of another (an enum
     /// `A_B` beside a variant `B` of an enum `A`) keeps the integer.
     fn tag_type(&mut self, decl: &EnumDecl, name: &str, plain: &str) -> String {
-        if !self.debug || decl.numbers.is_some_and(|(numbers, _)| numbers.bits() != 8) {
+        // A set of flags is seldom one word of an enum of C.
+        if !self.debug || decl.flags.is_some() || decl.numbers.is_some_and(|(numbers, _)| numbers.bits() != 8) {
             return plain.to_string();
         }
         let numbers = decl.numbers.map(|_| crate::check::variant_numbers(decl, self.consts));
@@ -7292,6 +7320,11 @@ impl<'a> Emitter<'a> {
                             }
                             Ty::Int(ty) => self.arithmetic(*op, ty, &place, &new, stmt.span),
                             Ty::Float(ty) => fractional(*op, ty, &place, &new),
+                            // `access |= Access.Write`: the operator on the bits of the two sets.
+                            Ty::Enum(_) if self.flags(&held).is_some() => {
+                                let (numbers, _) = self.flags(&held).expect("tested above");
+                                format!("(({}){{ .tag = ({})(({place}).tag {} ({new}).tag) }})", self.ctype(&held, stmt.span)?, int_ctype(numbers), op.symbol())
+                            }
                             _ => return Err(not_yet(stmt.span, "this assignment")),
                         };
                         let operation = fits(self, operation);
@@ -12880,6 +12913,12 @@ impl<'a> Emitter<'a> {
             }
             ExprKind::Unary(UnOp::Not, operand) => Ok(format!("(!{})", self.first(operand, head)?)),
             // In C a `byte` becomes an `int` before `~`: the result is cut back to its type.
+            // `~access`: the flags of the enum that the set does not have.
+            ExprKind::Unary(UnOp::BitNot, operand) if self.flags(&expr.ty).is_some() => {
+                let (numbers, all) = self.flags(&expr.ty).expect("tested above");
+                let ctype = self.ctype(&expr.ty, expr.span)?;
+                Ok(format!("(({ctype}){{ .tag = ({})(~({}).tag & {}) }})", int_ctype(numbers), self.first(operand, head)?, int_literal(all, numbers)))
+            }
             ExprKind::Unary(UnOp::BitNot, operand) => {
                 let Ty::Int(ty) = &expr.ty else { return Err(not_yet(expr.span, "this operator")) };
                 Ok(format!("(({})~({}))", int_ctype(*ty), self.first(operand, head)?))
@@ -13008,6 +13047,13 @@ impl<'a> Emitter<'a> {
                 };
                 Ok(format!("({left} {} {right})", op.symbol()))
             }
+            // Two sets of a `flags enum`: the operator on their bits.
+            ExprKind::Binary(op @ (BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor), left, right) if self.flags(&expr.ty).is_some() => {
+                let (numbers, _) = self.flags(&expr.ty).expect("tested above");
+                let ctype = self.ctype(&expr.ty, expr.span)?;
+                let (values, names) = self.two(left, right, head)?;
+                Ok(sequence(&names, format!("(({ctype}){{ .tag = ({})(({}).tag {} ({}).tag) }})", int_ctype(numbers), values[0], op.symbol(), values[1])))
+            }
             // Structs, enums and lists are compared where they are, through pointers.
             ExprKind::Binary(op, left, right)
                 if matches!(left.ty.strip_borrow(), Ty::Struct(_) | Ty::Enum(_) | Ty::List(_) | Ty::Map(..) | Ty::Set(_) | Ty::Result(..) | Ty::Array(..) | Ty::Slice(_) | Ty::Shared(..)) =>
@@ -13052,6 +13098,9 @@ impl<'a> Emitter<'a> {
                     (Ty::Vector(..), _) => Ok(format!("sg_to_{}({inner})", mangle(ty).expect("a vector has a C type"))),
                     (Ty::Array(..), from @ Ty::Vector(..)) => Ok(format!("sg_from_{}({inner})", mangle(&from).expect("a vector has a C type"))),
                     // `(nuint)p`: the address as a number.
+                    // The bits of a set of flags, which the checker writes for `Access.Read`
+                    // and `Access.none()`.
+                    (Ty::Enum(_), Ty::Int(_)) => Ok(format!("(({}){{ .tag = {inner} }})", self.ctype(ty, expr.span)?)),
                     (Ty::Float(FloatTy::Float), Ty::Float(FloatTy::Double)) => Ok(format!("sg_quiet_f((float)({inner}))")),
                     (Ty::Float(FloatTy::Double), Ty::Float(FloatTy::Float)) => Ok(format!("sg_quiet_d((double)({inner}))")),
                     (Ty::Int(to), Ty::Raw(_) | Ty::Null) => Ok(format!("(({})(uintptr_t)({inner}))", int_ctype(*to))),
@@ -14297,6 +14346,11 @@ impl<'a> Emitter<'a> {
                         let (low, high) = (sorted[0], sorted[sorted.len() - 1]);
                         let found = "{ r.has = true; r.value.tag = v; }";
                         let test = match sorted.windows(2).all(|pair| pair[1] == pair[0] + 1) {
+                            // A set of flags: every bit of the number is a flag, or there is none.
+                            _ if decl.flags.is_some() => {
+                                let all = crate::check::flag_bits(decl, self.consts);
+                                format!("if ((v & ({})~{}) == 0) {found}", int_ctype(numbers), int_literal(all, numbers))
+                            }
                             true => {
                                 let mut ends = Vec::new();
                                 if low > numbers.min() {

@@ -1,0 +1,5 @@
+error: no bit of ulong is left for this flag
+  ulong has 64 bits, and the flags above have the highest
+  --> error_flags_no_bit_after_highest.sg:4:5
+ 4 |     More
+   |     ^^^^

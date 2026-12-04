@@ -1,0 +1,4 @@
+error: `Access` is a `flags enum`, and the language gives it `has`
+  --> error_flags_own_has.sg:5:10
+ 5 |     bool has(read this, Access other) {
+   |          ^^^

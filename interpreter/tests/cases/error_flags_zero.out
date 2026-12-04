@@ -1,0 +1,6 @@
+error: `None` is 0, which is no flag
+  a flag is a bit of the set
+  --> error_flags_zero.sg:3:5
+ 3 |     None = 0
+   |     ^^^^
+  hint: the set with no flag in it is `Access.none()`

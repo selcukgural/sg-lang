@@ -1,0 +1,5 @@
+error: the C function `chmod` cannot take an `Access`
+  C takes integers, `float`, `double`, `bool`, `raw T`, plain structs, vectors, `ref T` and `read T` of plain data, and `read CString`
+  --> error_flags_c_signature.sg:8:34
+ 8 |     int chmod(read CString path, Access access)
+   |                                  ^^^^^^

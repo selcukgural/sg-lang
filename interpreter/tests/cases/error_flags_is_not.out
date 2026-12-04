@@ -1,0 +1,5 @@
+error: `is` takes one variant of an enum, and an `Access` is a set of its flags
+  --> error_flags_is_not.sg:9:8
+ 9 |     if access is not Write {
+   |        ^^^^^^
+  hint: a flag is asked for with `has`: `access.has(Access.Read)`

@@ -1002,6 +1002,16 @@ function, field or alias that shows a type that is not public inside an array, a
 `Channel`, a `Sender`, an `atomic` or a `locked` value, a raw pointer or a `CFunc` is refused, as it was inside
 a `List` (2726): the check names every form of a type.
 
+`flags enum Access : uint { Read` / `Write }` is an enum whose value is a set of its variants (2715-2724,
+2727-2731): each variant is a bit of the unsigned integer the enum names, the next one unless it is written,
+and a variant of several bits names flags above it. `|`, `&`, `^` and `~` work on sets and keep to the bits
+that are flags; `has`, `isEmpty`, `none()` and `fromValue` are given by the language; a set is written
+`Read | Write`, is copied, compared and hashed with nothing written, and is not matched. To the checker it is
+an enum with numbers whose every variant has a const; after the checker `Access.Read` is that const cast to
+the enum and `has` is arithmetic on the bits, so the back ends gained the three operators, `~`, a cast and how
+a set is written. In compiled code a set is its integer. The editors show it, offer what the language gives it
+after the dot, and rename a flag where a flag below it is made of it.
+
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site
 (1394), the rest of the third stage of the generator of programs, which moves, and the preview (942) with

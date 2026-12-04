@@ -1,0 +1,4 @@
+error: `Access` is a `flags enum`, and the language gives it `none`
+  --> error_flags_own_none.sg:5:12
+ 5 |     Access none() {
+   |            ^^^^

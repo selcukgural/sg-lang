@@ -1,0 +1,4 @@
+error: type `Access` has no method `none`
+  --> error_flags_none_of_value.sg:9:18
+ 9 |     print(access.none())
+   |                  ^^^^

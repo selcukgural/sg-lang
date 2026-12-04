@@ -1,0 +1,10 @@
+// `none` is a function of the enum, not of a set.
+flags enum Access : uint {
+    Read
+    Write
+}
+
+void main() {
+    var access = Access.Read
+    print(access.none())
+}

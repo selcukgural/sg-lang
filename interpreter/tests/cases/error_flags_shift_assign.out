@@ -1,0 +1,5 @@
+error: `<<=` is not defined for `Access`
+  an `Access` is a set of flags: it is changed with `|=`, `&=` and `^=`
+  --> error_flags_shift_assign.sg:9:5
+ 9 |     access <<= 1
+   |     ^^^^^^^^^^^^

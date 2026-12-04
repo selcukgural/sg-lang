@@ -1,0 +1,4 @@
+error: enum `Access` has no variants, so it can never have a value
+  --> error_flags_empty.sg:2:12
+ 2 | flags enum Access : uint {
+   |            ^^^^^^

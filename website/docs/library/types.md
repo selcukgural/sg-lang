@@ -57,7 +57,10 @@ Pair { first = 1, second = 2 }
 | `T clone(read this)` | For a `Clonable` enum: a copy that owns what its variant holds |
 | `bool equals(read this, read T other)` | For an `Equatable` enum: the same variant holding equal values, what `==` is short for |
 | `int compare(read this, read T other)` | For an enum with numbers (`enum Level : int, Comparable`): by the numbers, with nothing to write |
-| `T? T.fromValue(N value)` | For an enum with numbers: the variant that has the number, or `null` |
+| `T? T.fromValue(N value)` | For an enum with numbers: the variant that has the number, or `null`. For a `flags enum`: the set whose bits the number is, or `null` when a bit of it is no flag |
+| `bool has(this, T flags)` | For a `flags enum`: whether the set has every flag of `flags` |
+| `bool isEmpty(this)` | For a `flags enum`: whether the set has no flag |
+| `T T.none()` | For a `flags enum`: the set with no flag |
 
 ```sg
 enum Level : int, Copyable, Comparable, Formattable {
@@ -65,10 +68,17 @@ enum Level : int, Copyable, Comparable, Formattable {
     High = 5
 }
 
+flags enum Access : byte {
+    Read
+    Write
+}
+
 void main() {
     print(Level.fromValue(5) ?? Level.Low)
     print(Level.fromValue(2) is null)
     print(Level.Low.compare(read Level.High) < 0)
+    var access = Access.fromValue(3) ?? Access.none()
+    print($"{access}: {access.has(Access.Write)} {access.isEmpty()} {Access.fromValue(4) is null}")
 }
 ```
 
@@ -78,6 +88,7 @@ It prints:
 High
 true
 true
+Read | Write: true false true
 ```
 
 ## `T?`

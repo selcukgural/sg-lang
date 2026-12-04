@@ -1,0 +1,11 @@
+// `fromValue` takes a number of the type of the enum.
+flags enum Access : uint {
+    Read
+    Write
+}
+
+void main() {
+    long bits = 3
+    var access = Access.fromValue(bits)
+    print(access is null)
+}

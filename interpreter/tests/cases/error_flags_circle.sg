@@ -1,0 +1,8 @@
+// The bits of two flags that need each other, through a cast.
+flags enum Access : uint {
+    Read = (uint)Access.Write
+    Write = (uint)Access.Read
+}
+
+void main() {
+}

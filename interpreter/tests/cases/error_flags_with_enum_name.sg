@@ -1,0 +1,9 @@
+// Inside the enum a flag above is its bits, written by its name alone.
+flags enum Access : uint {
+    Read
+    Write
+    All = Access.Read | Access.Write
+}
+
+void main() {
+}

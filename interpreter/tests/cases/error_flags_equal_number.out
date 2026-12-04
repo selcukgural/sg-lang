@@ -1,0 +1,5 @@
+error: operator `==` is not defined for `Access` and `int`
+  --> error_flags_equal_number.sg:8:11
+ 8 |     print(Access.Read == 1)
+   |           ^^^^^^^^^^^^^^^^
+  hint: the bits of a set are a number: `(uint)Access.Read`

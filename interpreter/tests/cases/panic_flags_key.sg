@@ -1,0 +1,15 @@
+// A set of flags named by a panic is written as its flags are, in the interpreter and in
+// compiled code alike: the key of a map that is already there.
+flags enum Tiny : byte {
+    A
+    B
+    C
+}
+
+void main() {
+    var counts = HashMap<Tiny, int>()
+    counts.add(Tiny.A | Tiny.C, 1)
+    print(counts.get(Tiny.C | Tiny.A) ?? 0)
+    counts.add(Tiny.C | Tiny.A, 2)
+    print("not reached")
+}

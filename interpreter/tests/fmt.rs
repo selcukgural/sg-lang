@@ -140,7 +140,7 @@ fn tells_of_each_name_against_the_rule() {
     for (name, pascal) in [("CULong", true), ("NaN", true), ("pointXYZ", false), ("_", false), ("x", false), ("N", true)] {
         assert!(keeps_rule(name, pascal), "{name}");
     }
-    let src = "extern {\n    struct sqlite_db\n    int c_call(int c_arg)\n}\n\nconst int max_size = 1\nstatic int seed_value = 1\nalias node_ref = int\ndistinct user_id = long\n\nstruct point {\n    int x_pos\n    uint _ : 4\n\n    int Length(int by_how_much) {\n        return by_how_much\n    }\n}\n\nenum shape {\n    circle(int Radius)\n    Square\n}\n\nexport void called_by_c(int c_value) {\n}\n\nvoid main() {\n    for each_one in 0..2 {\n    }\n    shape s = shape.Square\n    match s {\n        circle(the_r) => {}\n        Square => {}\n    }\n    if s is circle(Radius) {\n    }\n}\n";
+    let src = "extern {\n    struct sqlite_db\n    int c_call(int c_arg)\n}\n\nconst int max_size = 1\nstatic int seed_value = 1\nalias node_ref = int\ndistinct user_id = long\n\nstruct point {\n    int x_pos\n    uint _ : 4\n\n    int Length(int by_how_much) {\n        return by_how_much\n    }\n}\n\nenum shape {\n    circle(int Radius)\n    Square\n}\n\nflags enum file_mode : uint {\n    read_only\n}\n\nexport void called_by_c(int c_value) {\n}\n\nvoid main() {\n    for each_one in 0..2 {\n    }\n    shape s = shape.Square\n    match s {\n        circle(the_r) => {}\n        Square => {}\n    }\n    if s is circle(Radius) {\n    }\n}\n";
     let found: Vec<(String, &str, String)> = misnamed(src).unwrap().into_iter().map(|name| (name.written, name.named.word(), name.wanted)).collect();
     let wanted: Vec<(String, &str, String)> = [
         ("max_size", "const", "MaxSize"),
@@ -154,6 +154,8 @@ fn tells_of_each_name_against_the_rule() {
         ("shape", "enum", "Shape"),
         ("circle", "variant", "Circle"),
         ("Radius", "field", "radius"),
+        ("file_mode", "enum", "FileMode"),
+        ("read_only", "variant", "ReadOnly"),
         ("c_value", "parameter", "cValue"),
         ("each_one", "variable", "eachOne"),
         ("the_r", "variable", "theR"),

@@ -1,0 +1,4 @@
+error: operator `==` is not defined for `Access` and `Mode`
+  --> error_flags_equal_other_enum.sg:12:11
+ 12 |     print(Access.Read == Mode.Fast)
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^

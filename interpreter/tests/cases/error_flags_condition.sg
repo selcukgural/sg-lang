@@ -1,0 +1,12 @@
+// The habit from C, `if access & Access.Write`: a flag is asked for with `has`.
+flags enum Access : uint {
+    Read
+    Write
+}
+
+void main() {
+    var access = Access.Read
+    if access & Access.Write {
+        print("writes")
+    }
+}

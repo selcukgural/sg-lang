@@ -1,0 +1,5 @@
+error: `-1` does not fit in byte
+  a `byte` is never negative
+  --> error_flags_negative.sg:3:9
+ 3 |     A = -1
+   |         ^^

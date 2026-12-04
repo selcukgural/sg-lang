@@ -1,0 +1,5 @@
+error: `All` has the bit 0x4, which no flag above it is
+  a variant of several bits joins flags written above it: `All = Read | Write`
+  --> error_flags_new_bit.sg:5:5
+ 5 |     All = 7
+   |     ^^^

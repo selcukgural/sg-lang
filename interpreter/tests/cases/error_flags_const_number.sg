@@ -1,0 +1,10 @@
+// A const of the enum is a set, not a number.
+flags enum Access : uint {
+    Read
+    Write
+}
+
+const Access Default = 3
+
+void main() {
+}

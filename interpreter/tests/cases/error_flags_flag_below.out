@@ -1,0 +1,5 @@
+error: `Read` is written below this flag of `Access`
+  a flag is made of numbers, consts and the flags above it
+  --> error_flags_flag_below.sg:3:11
+ 3 |     All = Read | Write
+   |           ^^^^

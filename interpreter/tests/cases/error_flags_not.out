@@ -1,0 +1,5 @@
+error: expected `bool`, found `Access`
+  --> error_flags_not.sg:8:19
+ 8 |     var access = !Access.Read
+   |                   ^^^^^^^^^^^
+  hint: a set with a flag in it: `!(Access.Read).isEmpty()`

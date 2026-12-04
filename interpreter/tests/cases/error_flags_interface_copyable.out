@@ -1,0 +1,5 @@
+error: a `flags enum` takes no interface, and `Copyable` is written
+  it is `Copyable`, `Equatable`, `Hashable` and `Formattable` as the language gives it, and a set has no order
+  --> error_flags_interface_copyable.sg:2:27
+ 2 | flags enum Access : uint, Copyable {
+   |                           ^^^^^^^^

@@ -1,0 +1,14 @@
+// The flags of another enum are not flags of this one.
+flags enum Access : uint {
+    Read
+    Write
+}
+
+flags enum Mode : uint {
+    Fast
+}
+
+void main() {
+    var access = Access.Read | Mode.Fast
+    print(access)
+}

@@ -3,6 +3,11 @@
 alias Scores = HashMap<string, int>
 distinct UserId = long
 
+flags enum Access : uint {
+    Read
+    Write
+}
+
 const int Limit = 1_000
 const uint Mask = 0xFF_00
 const byte Flags = 0b0000_0101

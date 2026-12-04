@@ -1,0 +1,17 @@
+Read | Write
+Read | Exec
+true
+false
+Read | Write | Exec | Sticky
+none
+true
+65
+Sticky
+true
+Read | Write | Exec
+true
+true
+Entry { name = "tool", mode = Exec | Sticky }
+Read | Other
+6
+false

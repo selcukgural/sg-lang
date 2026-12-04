@@ -1,0 +1,45 @@
+// A `flags enum` that other modules use: its flags, what the language gives it and its own
+// methods are reached with the module in front.
+public flags enum Mode : ushort {
+    Read
+    Write
+    Exec = 0x40
+    Sticky
+    ReadWrite = Read | Write
+
+    public bool writable(read this) {
+        return this.has(Mode.Write)
+    }
+
+    public Mode everything() {
+        return ~Mode.none()
+    }
+
+    Mode hidden() {
+        return Mode.Sticky
+    }
+}
+
+// One the other modules cannot name.
+flags enum Inner : byte {
+    On
+    Off
+}
+
+public const Mode Default = Mode.Read | Mode.Write
+
+public Mode parse(ushort bits) {
+    return Mode.fromValue(bits) ?? Mode.none()
+}
+
+public bool on(byte bits) {
+    return (Inner.fromValue(bits) ?? Inner.Off).has(Inner.On)
+}
+
+test "the flags of a module" {
+    assert(Default == Mode.ReadWrite)
+    assert(Mode.everything().has(Mode.hidden()))
+    assert(parse(0x41) == Mode.Read | Mode.Exec)
+    assert(parse(4).isEmpty())
+    assert(on(1) && !on(2) && !on(4))
+}

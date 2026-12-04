@@ -1,0 +1,64 @@
+// A `flags enum` (choices 2715-2724): a value is a set of its variants, each a bit of the
+// unsigned integer type the enum names. `|`, `&`, `^` and `~` work on sets, `has` asks for
+// flags, `none()` is the set with no flag, and a set is written as `|` would join its flags.
+flags enum Access : uint {
+    Read
+    Write
+    Exec
+    // A variant of several bits joins flags written above it, by their names alone.
+    All = Read | Write | Exec
+    // A flag with its bit written, and the flag after it: the bit after the highest above.
+    Hidden = 1 << 7
+    Next
+}
+
+struct File : Formattable {
+    string name
+    Access access
+}
+
+void main() {
+    var access = Access.Read | Access.Write
+    print(access)
+    print(access.has(Access.Write))
+    print(access.has(Access.Exec))
+    // Every flag of the set that is asked for.
+    print(access.has(Access.Read | Access.Write))
+    print(access.has(Access.Read | Access.Exec))
+    // The set with no flag: every set has it.
+    print(Access.none())
+    print(Access.none().isEmpty())
+    print(access.isEmpty())
+    print(access.has(Access.none()))
+    // `~`: the flags of the enum that the set does not have, and no other bit.
+    print(~access)
+    print(~Access.none())
+    print((~Access.none()).has(Access.All))
+    access |= Access.Exec
+    print(access)
+    access &= ~Access.Write
+    print(access)
+    access ^= Access.Hidden | Access.Read
+    print(access)
+    print(access & Access.All)
+    print(access ^ access)
+    // The number of a set is its bits; `fromValue` gives the set of a number whose every bit
+    // is a flag, and `null` for any other.
+    print((uint)access)
+    print((uint)Access.All)
+    print((uint)Access.Next)
+    print((long)Access.Hidden + 1)
+    print(Access.fromValue(3) ?? Access.Hidden)
+    print(Access.fromValue(0) ?? Access.Hidden)
+    print(Access.fromValue(8) is null)
+    print(Access.fromValue(0x80 | 0x100 | 1) ?? Access.none())
+    // `|` comes before `==`, as every bit operator does.
+    print(access == Access.Exec | Access.Hidden)
+    print(access != Access.Exec)
+    print(Access.All == (Access.Read | Access.Write | Access.Exec))
+    var list = List<Access> { Access.Read, Access.All, Access.none() }
+    print(list)
+    var file = File { name = "notes.txt", access = Access.Read | Access.Hidden }
+    print(file)
+    print($"{access} and {Access.Write}, [{Access.Read,6}] [{Access.none(),-6}]")
+}

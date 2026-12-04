@@ -1,0 +1,6 @@
+error: a value is cast to a number type or to `char`, and `Access` is neither
+  not every bit of a number is a flag
+  --> error_flags_cast_to.sg:9:18
+ 9 |     var access = (Access)bits
+   |                  ^^^^^^^^
+  hint: the flags of a number, or `null` when a bit of it is no flag: `Access.fromValue(bits)`

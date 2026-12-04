@@ -1,0 +1,10 @@
+// A flag is not shifted: its bits are, after a cast.
+flags enum Access : uint {
+    Read
+    Write
+}
+
+void main() {
+    var access = Access.Read << 1
+    print(access)
+}

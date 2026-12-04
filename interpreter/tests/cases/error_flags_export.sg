@@ -1,0 +1,7 @@
+// `export` is for a function that C calls.
+export flags enum Access : uint {
+    Read
+}
+
+void main() {
+}

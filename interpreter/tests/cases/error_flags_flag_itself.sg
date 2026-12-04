@@ -1,0 +1,7 @@
+// A flag is not made of itself.
+flags enum Access : uint {
+    Read = Read
+}
+
+void main() {
+}

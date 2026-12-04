@@ -1,0 +1,12 @@
+// The same of `is not`.
+flags enum Access : uint {
+    Read
+    Write
+}
+
+void main() {
+    var access = Access.Read
+    if access is not Write {
+        print("r")
+    }
+}

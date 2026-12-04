@@ -1,0 +1,10 @@
+// `fromValue` gives a `T?`: a number may have a bit that is no flag.
+flags enum Access : uint {
+    Read
+    Write
+}
+
+void main() {
+    Access access = Access.fromValue(3)
+    print(access)
+}

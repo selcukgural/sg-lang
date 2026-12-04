@@ -1,0 +1,9 @@
+error: `leak` is public, but it shows `Hidden`, which is not
+  --> flagsleak/leak.sg:6:15
+ 6 | public Hidden leak() {
+   |               ^^^^
+  `Hidden` is defined here, without `public`:
+  --> flagsleak/leak.sg:2:12
+ 2 | flags enum Hidden : byte {
+   |            ^^^^^^
+  hint: write `public` in front of `Hidden`, or take it off `leak`

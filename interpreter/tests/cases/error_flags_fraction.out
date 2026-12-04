@@ -1,0 +1,5 @@
+error: expected `uint`, found `double`
+  --> error_flags_fraction.sg:3:12
+ 3 |     Read = 1.5
+   |            ^^^
+  hint: convert with `(uint)1.5`; it drops the fraction, and a value that does not fit panics, or becomes the nearest `uint` in a release build

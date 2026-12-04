@@ -1,0 +1,10 @@
+// Two variants are not the same bits.
+flags enum Access : uint {
+    Read
+    Write
+    Both = Read | Write
+    Pair = 3
+}
+
+void main() {
+}

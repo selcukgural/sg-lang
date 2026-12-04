@@ -1,0 +1,7 @@
+// The same of a number below zero.
+flags enum Access : byte {
+    A = -1
+}
+
+void main() {
+}

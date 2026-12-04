@@ -1,0 +1,10 @@
+// A flag carries nothing, so it is written without parentheses.
+flags enum Access : uint {
+    Read
+    Write
+}
+
+void main() {
+    var access = Access.Read()
+    print(access)
+}

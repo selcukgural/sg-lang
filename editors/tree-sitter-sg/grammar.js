@@ -275,8 +275,10 @@ module.exports = grammar({
       optional(seq('=', field('default', $._expression))),
     ),
 
+    // `flags enum Access : uint { Read` / `Write }`: `flags` is a word only in front of `enum`.
     enum_declaration: $ => seq(
       optional('public'),
+      optional('flags'),
       'enum',
       field('name', $._type_identifier),
       optional(field('sources', $.source_parameters)),

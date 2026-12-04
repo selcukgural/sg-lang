@@ -456,6 +456,64 @@ nothing added, also in a signature of C. `sg help distinct` has the rest. An
 [`alias`](09-modules.md#type-aliases-alias) is the other choice: a second name for the same type, which mixes
 freely.
 
+## Sets of flags: `flags enum`
+
+The value of an enum is one of its variants. Some values are several of them at once: a file that may be read
+and written, a text that is bold and italic. `flags enum` makes an enum whose value is a set of its variants,
+each a bit of the unsigned integer type it names:
+
+```sg
+flags enum Access : byte {
+    Read
+    Write
+    Exec
+    All = Read | Write | Exec
+}
+
+struct File {
+    string name
+    Access access
+}
+
+void main() {
+    var file = File { name = "run.sh", access = Access.Read | Access.Exec }
+    print(file.access)
+    if file.access.has(Access.Exec) && !file.access.has(Access.Write) {
+        print($"{file.name} runs and is not written")
+    }
+    file.access |= Access.Write
+    print(file.access == Access.All)
+    file.access &= ~Access.Exec
+    print(file.access)
+    print((byte)file.access)
+    print(Access.fromValue(5) ?? Access.none())
+    print(Access.fromValue(8) is null)
+}
+```
+
+It prints:
+
+```text
+Read | Exec
+run.sh runs and is not written
+true
+Read | Write
+3
+Read | Exec
+true
+```
+
+`Read`, `Write` and `Exec` are the bits 1, 2 and 4: a flag with nothing written is the bit after the flags
+above it. `All` is a name for the three, written with the flags above it. `|` joins two sets, `&` keeps the
+flags of both, `^` those of one alone, and `~` gives the flags of the enum that a set does not have, so
+`&= ~Access.Exec` takes a flag out. `has` asks whether a set has every flag it is given, `isEmpty` whether it has
+none, and `Access.none()` is the set with no flag. A set is written as its flags, and compared with `==`.
+
+A cast gives the bits as a number. The other way a number may have a bit that is no flag, so
+`Access.fromValue(n)` gives an `Access?`: the set, or `null`. A set is copied, compared, hashed and written with
+nothing more said, and takes no interface. It is no one variant, so `match` does not take it: a flag is asked
+for with `has`. The rest is on the page of `flags`.
+
 ## `match`
 
 `match` looks at a value and runs the first arm whose pattern fits. It must cover every variant, so adding a

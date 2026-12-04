@@ -476,6 +476,105 @@ enum Slice<from source> {
         name: (identifier)))))
 
 ================================================================================
+Flags enums
+================================================================================
+
+flags enum Access : uint {
+    Read
+    Write
+    All = Read | Write
+}
+
+public flags enum Mode : byte {
+    Fast = 1 << 3
+
+    bool quick(read this) {
+        return this.has(Mode.Fast)
+    }
+}
+
+void main() {
+    var flags = Access.Read | Access.Write
+    flags &= ~Access.Write
+    print(flags.has(Access.Read))
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (enum_declaration
+    (type_identifier)
+    (interface_list
+      (primitive_type))
+    (enum_variant_list
+      (enum_variant
+        (identifier))
+      (enum_variant
+        (identifier))
+      (enum_variant
+        (identifier)
+        (binary_expression
+          (identifier)
+          (identifier)))))
+  (enum_declaration
+    (type_identifier)
+    (interface_list
+      (primitive_type))
+    (enum_variant_list
+      (enum_variant
+        (identifier)
+        (binary_expression
+          (integer_literal)
+          (integer_literal)))
+      (function_declaration
+        (primitive_type)
+        (identifier)
+        (parameter_list
+          (self_parameter
+            (this)))
+        (block
+          (return_statement
+            (call_expression
+              (member_expression
+                (this)
+                (field_identifier))
+              (argument_list
+                (member_expression
+                  (identifier)
+                  (field_identifier)))))))))
+  (function_declaration
+    (primitive_type)
+    (identifier)
+    (parameter_list)
+    (block
+      (variable_declaration
+        (identifier)
+        (binary_expression
+          (member_expression
+            (identifier)
+            (field_identifier))
+          (member_expression
+            (identifier)
+            (field_identifier))))
+      (assignment_statement
+        (identifier)
+        (unary_expression
+          (member_expression
+            (identifier)
+            (field_identifier))))
+      (call_expression
+        (identifier)
+        (argument_list
+          (call_expression
+            (member_expression
+              (identifier)
+              (field_identifier))
+            (argument_list
+              (member_expression
+                (identifier)
+                (field_identifier)))))))))
+
+================================================================================
 Distinct types
 ================================================================================
 

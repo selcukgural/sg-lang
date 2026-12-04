@@ -516,7 +516,10 @@ struct	fromBytes	static	T T.fromBytes(read byte[] bytes)	For a struct that every
 enum	clone	method	T clone(read this)	For a Clonable enum: a copy that owns what its variant holds	https://sg-lang.org/library/types#enum
 enum	equals	method	bool equals(read this, read T other)	For an Equatable enum: the same variant holding equal values, what == is short for	https://sg-lang.org/library/types#enum
 enum	compare	method	int compare(read this, read T other)	For an enum with numbers (enum Level : int, Comparable): by the numbers, with nothing to write	https://sg-lang.org/library/types#enum
-enum	fromValue	static	T? T.fromValue(N value)	For an enum with numbers: the variant that has the number, or null	https://sg-lang.org/library/types#enum
+enum	fromValue	static	T? T.fromValue(N value)	For an enum with numbers: the variant that has the number, or null. For a flags enum: the set whose bits the number is, or null when a bit of it is no flag	https://sg-lang.org/library/types#enum
+enum	has	method	bool has(this, T flags)	For a flags enum: whether the set has every flag of flags	https://sg-lang.org/library/types#enum
+enum	isEmpty	method	bool isEmpty(this)	For a flags enum: whether the set has no flag	https://sg-lang.org/library/types#enum
+enum	none	static	T T.none()	For a flags enum: the set with no flag	https://sg-lang.org/library/types#enum
 T?	take	method	T? take(ref this)	Gives the value and leaves null in its place, of a variable or a field	https://sg-lang.org/library/types#t
 T	replace	method	T replace(ref this, T value)	Puts value in the place, of a variable or a field, and gives the old one	https://sg-lang.org/library/types#any-value
 shared	makeUnique	method	ref T makeUnique(ref this)	For a Clonable value that is only read: the value itself when this is its only owner and nothing looks at it, otherwise a copy this owns alone from then on	https://sg-lang.org/library/types#shared-t

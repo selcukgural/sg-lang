@@ -168,6 +168,11 @@
           "match": "\\balias(?=[ \\t]+[A-Za-z_]\\w*[ \\t]*[=<])"
         },
         {
+          "comment": "`flags` is a word only in front of `enum`: `flags enum Access : uint`",
+          "name": "storage.type.sg",
+          "match": "\\bflags(?=[ \\t]+enum\\b)"
+        },
+        {
           "comment": "`distinct` is a word only in front of the name of the type it makes: `distinct UserId = long`",
           "name": "storage.type.sg",
           "match": "\\bdistinct(?=[ \\t]+[A-Za-z_]\\w*[ \\t]*=)"

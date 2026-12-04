@@ -1,0 +1,159 @@
+// A set of flags goes where a value goes: a field, a const, a static, an item of a list and of
+// an array, a key of a map and of a set, a `T?`, a `Result`, a parameter by value, `read` and
+// `ref`. It is copied, compared with `==`, hashed and written as the language gives it, and the
+// enum has methods of its own after its flags.
+flags enum Mode : ushort {
+    Read
+    Write
+    Exec = 0x40
+    Sticky
+    ReadWrite = Read | Write
+
+    bool writable(read this) {
+        return this.has(Mode.Write)
+    }
+
+    Mode without(this, Mode other) {
+        return this & ~other
+    }
+
+    void drop(ref this, Mode other) {
+        this &= ~other
+    }
+
+    Mode everything() {
+        return ~Mode.none()
+    }
+}
+
+flags enum Tiny : byte {
+    A
+    B
+    C
+}
+
+const Mode Default = Mode.Read | Mode.Write
+const Tiny Nothing = Tiny.none()
+const Mode[2] Pair = { Mode.Exec, Mode.Read | Mode.Sticky }
+static Mode Kept = Mode.Sticky | Default
+
+struct Entry : Copyable, Equatable, Hashable, Formattable {
+    int id
+    Mode mode
+    Tiny tiny = Tiny.A | Tiny.C
+}
+
+struct Holder {
+    Mode? last
+    List<Mode> seen
+}
+
+void grant(ref Mode mode, Mode more) {
+    mode |= more
+}
+
+bool reads(read Mode mode) {
+    return mode.has(Mode.Read)
+}
+
+Mode? pick(bool some) {
+    if some {
+        return Mode.Exec
+    }
+    return null
+}
+
+Result<Tiny, string> parse(byte bits) {
+    return match Tiny.fromValue(bits) {
+        null => Error("not flags")
+        var tiny => Ok(tiny)
+    }
+}
+
+Mode both(Mode a, Mode b) {
+    return a | b
+}
+
+void main() {
+    var mode = Default
+    print(mode)
+    grant(ref mode, Mode.Sticky | Mode.Exec)
+    print(mode)
+    print(reads(read mode))
+    print(mode.writable())
+    print(mode.without(Mode.ReadWrite))
+    mode.drop(Mode.Exec)
+    print(mode)
+    print(Mode.everything())
+    print((ushort)Mode.everything())
+    print(pick(true) ?? Mode.none())
+    print(pick(false) ?? Mode.none())
+    print(Nothing)
+    print(Pair)
+    print(Kept)
+    print(both(Pair[0], Pair[1]))
+
+    // A copy is a set of its own.
+    var first = Entry { id = 1, mode = Mode.Read }
+    var second = first
+    second.mode ^= Mode.Read | Mode.Exec
+    second.tiny &= Tiny.A
+    print(first)
+    print(second)
+    print(first == second)
+    print(first.mode != second.mode)
+
+    // Two sets with the same flags are one key.
+    var seen = HashSet<Mode>()
+    print(seen.add(Mode.Read | Mode.Write))
+    print(seen.add(Mode.ReadWrite))
+    print(seen.add(Mode.none()))
+    print(seen.length())
+    print(seen.contains(Mode.Write | Mode.Read))
+    var counts = HashMap<Tiny, int>()
+    counts.add(Tiny.A | Tiny.B, 1)
+    counts[Tiny.B | Tiny.A] = 2
+    counts.add(Tiny.none(), 3)
+    print(counts.get(Tiny.A | Tiny.B) ?? 0)
+    print(counts.get(Nothing) ?? 0)
+    print(counts.length())
+    var entries = HashMap<Entry, string>()
+    entries.add(first, "first")
+    print(entries.get(Entry { id = 1, mode = Mode.Read }) ?? "none")
+
+    var list = List<Tiny> { Tiny.A, Tiny.B | Tiny.C, Tiny.none() }
+    print(list.contains(Tiny.C | Tiny.B))
+    print(list.indexOf(Tiny.none()) ?? -1)
+    print(list == List<Tiny> { Tiny.A, Tiny.C | Tiny.B, Nothing })
+    var slots = Tiny[3](Tiny.B)
+    slots[1] |= Tiny.C
+    slots[2] = Tiny.none()
+    print(slots)
+    for slot in read slots {
+        if slot.has(Tiny.C) {
+            print($"{slot} has C")
+        }
+    }
+
+    var holder = Holder { last = null, seen = List<Mode>() }
+    holder.seen.add(Mode.Exec)
+    holder.seen[0] |= Mode.Read
+    holder.last = holder.seen[0]
+    print(holder.last ?? Mode.none())
+    print(holder.seen)
+
+    print(parse(5) ?? Tiny.B)
+    print(parse(8) ?? Tiny.B)
+    Mode* boxed = new (Mode.Exec | Mode.Read)
+    print(boxed)
+    print(boxed.has(Mode.Read))
+    print(boxed.writable())
+    if !(mode & Mode.Sticky).isEmpty() && !mode.has(Mode.Exec) {
+        print("sticky, not exec")
+    }
+    var union = Mode.none()
+    for each in read Pair {
+        union |= each
+    }
+    print(union)
+}

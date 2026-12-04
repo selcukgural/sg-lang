@@ -1,0 +1,28 @@
+A | B | C | D | E | F | G | H
+255
+none
+B | C | D | E | F | G
+129
+A | B | C | D | E | F | G | H
+A | H
+Low | High
+9223372036854775809
+none
+High
+9223372036854775808
+Low | High
+true
+true
+Low
+8
+Four | Next
+true
+8192
+16384
+Fast | Safe | Small | Last
+Small | Last
+16
+32
+First | Second
+Third | Fourth
+true

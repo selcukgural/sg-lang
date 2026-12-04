@@ -1,0 +1,9 @@
+// A set is not compared with a number: the cast gives its bits.
+flags enum Access : uint {
+    Read
+    Write
+}
+
+void main() {
+    print(Access.Read == 1)
+}

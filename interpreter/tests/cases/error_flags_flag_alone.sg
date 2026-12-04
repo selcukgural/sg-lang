@@ -1,0 +1,10 @@
+// Outside the enum a flag is written with the name of the enum.
+flags enum Access : uint {
+    Read
+    Write
+}
+
+void main() {
+    Access access = Read
+    print(access)
+}

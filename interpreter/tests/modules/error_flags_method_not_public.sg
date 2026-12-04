@@ -1,0 +1,7 @@
+// A method of a `flags enum` without `public` stays inside its module; `has` is the language's.
+use perm
+
+void main() {
+    print(perm.Mode.Read.has(perm.Mode.Read))
+    print(perm.Mode.hidden())
+}
