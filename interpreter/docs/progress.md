@@ -941,6 +941,8 @@ first finding of the target `fmt`).
 The packages `json`, `encoding`, `unicode` and `commandline` are fuzzed compiled, with libFuzzer and the
 sanitizers (`fuzz/compiled.sh`, 2679), and `http` through a connection on 127.0.0.1 (2680); `fuzz/night.sh` runs
 every target in turn, started by hand (2682).
+The interpreter lets go of a value a `match` took with its own list, where Rust's recursive drop overflowed the
+stack on one nested eight million deep (2686).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site

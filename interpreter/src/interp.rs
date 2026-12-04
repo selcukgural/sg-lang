@@ -3534,6 +3534,19 @@ impl Drop for Scope {
     }
 }
 
+/// The place that holds what a `match` looks at: let go by `let_go` when the `match` ends,
+/// however it ends (an arm may return or break), so that a value nested deep that an arm took
+/// is not let go by the recursion of Rust's drop (choice 2686).
+struct Subject(Option<Cell>);
+
+impl Drop for Subject {
+    fn drop(&mut self) {
+        if let Some(held) = self.0.take() {
+            let_go_cell(held);
+        }
+    }
+}
+
 /// Lets a place go: its value, if this was the last place that held it, by `let_go`.
 fn let_go_cell(slot: Cell) {
     if let Ok(only) = Rc::try_unwrap(slot) {
@@ -7118,8 +7131,8 @@ impl<'a, 'e> Interp<'a, 'e> {
     #[inline(never)]
     fn match_value(&mut self, expr: &'a Expr, frame: &mut Frame) -> Res<Value> {
         let ExprKind::Match { subject, arms, borrowed } = &expr.kind else { unreachable!() };
-        let value = self.expr(subject, frame)?;
-        let held = cell(value.clone());
+        let subject = Subject(Some(cell(self.expr(subject, frame)?)));
+        let Some(held) = &subject.0 else { unreachable!("it was just given") };
         let depth = frame.scopes.len();
         for arm in arms {
             frame.scopes.push(Scope::default());
@@ -7127,10 +7140,10 @@ impl<'a, 'e> Interp<'a, 'e> {
             let mut binds = Vec::new();
             let fits = match &arm.pattern.kind {
                 PatternKind::Bind(name) => {
-                    binds.push((name.clone(), value.clone()));
+                    binds.push((name.clone(), held.borrow().clone()));
                     true
                 }
-                _ => fits(&arm.pattern, &held, *borrowed, &mut binds),
+                _ => fits(&arm.pattern, held, *borrowed, &mut binds),
             };
             if fits {
                 for (name, bound) in binds {
@@ -12524,6 +12537,31 @@ mod let_go_tests {
             .join();
         // Each `shared` value left `LIVE` as it was let go.
         assert_eq!(built.ok(), Some(0));
+    }
+
+    /// A value two hundred thousand levels deep that a `match` takes, its arm ending as usual
+    /// and by `return`, is let go on a stack of 8 MB, which the recursion of Rust's drop would
+    /// overflow (choice 2686).
+    #[test]
+    fn a_deep_value_a_match_took_is_let_go_without_a_deep_stack() {
+        const PROGRAM: &str = "enum Tree {\n    Leaf\n    Node(List<Tree> children)\n}\n\n\
+            Tree deep(nint levels) {\n    var t = Tree.Leaf\n    for _ in 0..levels {\n        var children = List<Tree>()\n        children.add(t)\n        t = Tree.Node(children)\n    }\n    return t\n}\n\n\
+            nint returned(Tree t) {\n    match t {\n        Leaf => return 0\n        Node(children) => return children.length()\n    }\n}\n\n\
+            void main() {\n    var n = match deep(200000) {\n        Leaf => (nint)0\n        Node(children) => children.length()\n    }\n    print(n + returned(deep(200000)))\n}\n";
+        let printed = std::thread::Builder::new()
+            .stack_size(8 << 20)
+            .spawn(|| {
+                let sources = crate::source::Sources::single(PROGRAM, "");
+                let prog = crate::check_all(&sources, false).expect("the program is checked");
+                let mut out = Vec::new();
+                let mut err = std::io::sink();
+                let world = World { args: Vec::new(), input: Box::new(std::io::empty()), input_is_terminal: false, input_waits: false, err_colour: false, output_is_terminal: false, err_is_terminal: false, err: &mut err };
+                run_program(&prog, &sources, &mut out, world).expect("the program runs");
+                String::from_utf8(out).unwrap()
+            })
+            .unwrap()
+            .join();
+        assert_eq!(printed.ok().as_deref(), Some("2\n"));
     }
 
     #[test]
