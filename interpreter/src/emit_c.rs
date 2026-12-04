@@ -7508,6 +7508,36 @@ impl<'a> Emitter<'a> {
                 })?;
                 let _ = writeln!(out, "{pad}}}");
             }
+            // `for flag in access`: the set copied, then each flag of one bit, in the order the
+            // enum writes them, that the copy has (choice 2782). Nothing is made on the heap.
+            StmtKind::ForEach { var, iter, body, .. } if self.flags(&iter.ty).is_some() => {
+                let (numbers, _) = self.flags(&iter.ty).expect("tested above");
+                let Ty::Enum(owner) = &iter.ty else { unreachable!("a set of flags is an enum") };
+                let decl = self.enums[owner.as_str()];
+                let bits: Vec<String> = crate::check::variant_numbers(decl, self.consts).into_iter().filter(|number| *number > 0 && number & (number - 1) == 0).map(|number| int_literal(number, numbers)).collect();
+                let set_c = self.ctype(&iter.ty, iter.span)?;
+                let (it, at, flags) = (self.temp(), self.temp(), self.temp());
+                let inner = format!("{pad}    ");
+                self.nothing_gone();
+                let value = self.first(iter, true)?;
+                self.flush_pre(&pad, out);
+                let _ = writeln!(out, "{pad}{{");
+                let _ = writeln!(out, "{inner}{set_c} {it} = {value};");
+                self.flush_post(&inner, out);
+                let _ = writeln!(out, "{inner}static const {} {flags}[{}] = {{ {} }};", int_ctype(numbers), bits.len().max(1), if bits.is_empty() { "0".to_string() } else { bits.join(", ") });
+                let _ = writeln!(out, "{inner}for (int64_t {at} = 0; {at} < {}; {at}++) {{", bits.len());
+                let _ = writeln!(out, "{inner}    if (!({it}.tag & {flags}[{at}])) continue;");
+                self.temps += 1;
+                let cname = format!("v_{}_{}", local_cname(var), self.temps);
+                let line = format!("{set_c} {cname} = {{ .tag = {flags}[{at}] }};{}", unnamed(var, &cname));
+                let local = Local { name: var.clone(), cname, ty: iter.ty.clone(), gone: false, drop: None };
+                self.loops.push(self.scopes.len());
+                self.block_with(body, depth + 2, out, vec![(local, line)])?;
+                self.next_round_label(&format!("{inner}    "), out);
+                self.loops.pop();
+                let _ = writeln!(out, "{inner}}}\n{pad}}}");
+                self.loop_end_label(&pad, out);
+            }
             StmtKind::ForEach { var, iter, body, by, .. } if table_behind(&iter.ty).is_some_and(|(_, boxes)| by.is_some() || boxes == 0) => {
                 let table = table_behind(&iter.ty).expect("just tested").0.clone();
                 let (table_c, name) = (self.ctype(&table, iter.span)?, mangle(&table).expect("it has a C type"));

@@ -6236,6 +6236,13 @@ impl<'a, 'e> Interp<'a, 'e> {
         let snapshot: Option<Vec<Cell>> = match &collection {
             Value::Map(entries) => Some(entries.borrow().values().map(entry).collect()),
             Value::Set(items) => Some(items.borrow().values().cloned().map(cell).collect()),
+            // A set of flags: each flag of one bit it has, in the order the enum writes them
+            // (choice 2782).
+            Value::Enum(owner, bits, none) if self.enums.get(&**owner).is_some_and(|decl| decl.flags.is_some()) => {
+                let (owner, bits, none) = (owner.clone(), *bits, none.clone());
+                let numbers = self.flag_numbers(&owner, iter.span)?;
+                Some(numbers.into_iter().filter(|number| number.is_power_of_two() && bits & number != 0).map(|number| cell(Value::Enum(owner.clone(), number, none.clone()))).collect())
+            }
             _ => None,
         };
         let depth = frame.scopes.len();

@@ -1,0 +1,87 @@
+// A set of flags gone over with `for`, each flag of one bit it has in the order the enum writes
+// them (choice 2782); a set a `T*` owns on either side of `|`, `&`, `^`, after `~` and `|=`
+// (2783); a flag written by the name of its own enum inside it (2784).
+
+flags enum Access : uint {
+    Exec = 4
+    Read = 1
+    Write = 2
+    Both = Access.Read | Access.Write
+    All = Both | Access.Exec
+}
+
+// Of 64 bits, the highest one set.
+flags enum Wide : ulong {
+    Low
+    High = 0x8000000000000000
+}
+
+void show(read Access access) {
+    for flag in access {
+        print($"lent {flag}")
+    }
+}
+
+void main() {
+    var access = Access.Read | Access.Exec
+    // In the order of the enum, not of the bits.
+    for flag in access {
+        print(flag)
+    }
+    // The loop goes over the set as it was: a change in the body is not seen.
+    for flag in access {
+        access = access ^ flag
+        print($"took {flag}")
+    }
+    print(access)
+    // A variant of several bits is not given: its flags are.
+    for flag in Access.All {
+        if flag == Access.Read {
+            continue
+        }
+        if flag == Access.Write {
+            break
+        }
+        print($"all {flag}")
+    }
+    for flag in Access.none() {
+        print($"never {flag}")
+    }
+    // `continue` and `break` of a loop around it, by its label.
+    var count = 0
+    rows: for row in 0..3 {
+        for flag in Access.All {
+            if row == 1 {
+                continue rows
+            }
+            if row == 2 && flag == Access.Write {
+                break rows
+            }
+            count += 1
+        }
+    }
+    print($"count {count}")
+    show(read Access.Both)
+    for flag in Wide.Low | Wide.High {
+        print($"{flag} {(ulong)flag}")
+    }
+
+    // A set a `T*` owns, on either side of each operator and through two boxes.
+    Access* boxed = new Access.Read
+    print(boxed | Access.Write)
+    print(Access.Exec ^ boxed)
+    print(boxed & boxed)
+    print(~boxed)
+    print(boxed.has(Access.Read) && !boxed.isEmpty())
+    var deeper = new new Access.Read
+    print(deeper | Access.Exec)
+    var held = Access.Write
+    held |= boxed
+    held &= deeper
+    print(held)
+    for flag in deeper {
+        print($"boxed {flag}")
+    }
+    print(Access.Both)
+    print(Access.All)
+}

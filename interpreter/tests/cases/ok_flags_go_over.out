@@ -1,0 +1,21 @@
+Exec
+Read
+took Exec
+took Read
+none
+all Exec
+count 5
+lent Read
+lent Write
+Low 1
+High 9223372036854775808
+Read | Write
+Exec | Read
+Read
+Exec | Write
+true
+Exec | Read
+Read
+boxed Read
+Read | Write
+Exec | Read | Write

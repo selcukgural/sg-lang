@@ -16,6 +16,7 @@ learn: ../docs/learn/book/05-structs-and-enums.md#sets-of-flags-flags-enum
 | `Access.Read \| Access.Write`, `a & b`, `a ^ b`, `~a` | the flags of either set, of both, of one alone, and those a set does not have |
 | `a \|= Access.Exec`, `a &= ~Access.Write`, `a ^= b` | a set changed where it is |
 | `a.has(Access.Write)`, `a.isEmpty()` | whether a set has every flag asked for, and whether it has none |
+| `for flag in a { ... }` | each flag of the set, in the order the enum writes them |
 | `Access.none()` | the set with no flag |
 | `(uint)a`, `Access.fromValue(n)` | the bits of a set, and the set of a number or `null` |
 | `a == b`, `a != b` | whether two sets have the same flags |
@@ -29,15 +30,16 @@ room of that integer and is copied as one.
 
 A flag with nothing written is the bit after the highest bit of the flags above it, and the first is 1: three
 flags are 1, 2 and 4. `= value` writes the bits. The value is a const of the enum's integer type, made of
-numbers, consts, operators and the flags above it, each written by its name alone: `Hidden = 1 << 7`,
-`All = Read | Write`. It is one bit that no flag above it is, or bits that flags above it are, which gives
+numbers, consts, operators and the flags above it, each written by its name alone or by the enum's: `Hidden = 1 << 7`,
+`All = Read | Write`, `All = Access.Read | Access.Write`. It is one bit that no flag above it is, or bits that flags above it are, which gives
 several flags one name. A value of 0, the bits of another variant, a bit that no flag above is and a number
 that does not fit the type are compile errors; so is a flag with nothing written when no bit is left.
 
 `a | b` is the set of the flags of either, `a & b` of the flags of both, `a ^ b` of the flags of one alone, and
 `~a` of the flags of the enum that `a` does not have: only bits that are flags, so every value is a set of
 flags of the enum. `|=`, `&=` and `^=` change a set where it is, and `a &= ~Access.Write` takes a flag out.
-Both sides are sets of the one enum: a number or the flags of another enum is an error. Two sets are compared
+Both sides are sets of the one enum: a number or the flags of another enum is an error. A side may be a set a
+`T*` owns, as `boxed | Access.Write`, and `has` and `isEmpty` read through it too. Two sets are compared
 with `==` and `!=`. A set has no arithmetic, no shifts and no order. The bit operators come before the
 comparisons, so `a & b == c` compares `a & b` with `c`.
 
@@ -45,12 +47,17 @@ comparisons, so `a & b == c` compares `a & b` with `c`.
 Access.Write)`, and every set has the set with no flag. `a.isEmpty()` tells whether `a` has no flag, and
 `Access.none()` is that set. A set is not a `bool`: `if a & Access.Write` is an error whose hint is `has`.
 
+`for flag in a` gives each flag of the set, one bit each, in the order the enum declares them: a variant of
+several bits is not given, its flags are. The loop goes over a copy of the set made as it starts, so a change of
+`a` in the body is not seen, and nothing is made on the heap.
+
 A set is written as its flags, in the order the enum declares them, with ` | ` between them: `Read | Write`. A
 variant of several bits is written as the flags it is made of, and the set with no flag is written `none`.
 
 `(uint)a` gives the bits of a set as a number, and a cast to another integer type follows that type's rules.
 `Access.fromValue(n)` goes the other way and gives an `Access?`: the set whose bits `n` is, or `null` when a
-bit of `n` is no flag. 0 is the set with no flag. `(Access)n` is an error whose hint is `fromValue`, since not
+bit of `n` is no flag. 0 is the set with no flag. The bits that are no flag are dropped first with the mask of
+every flag: `Access.fromValue(n & (uint)~Access.none()) ?? Access.none()`. `(Access)n` is an error whose hint is `fromValue`, since not
 every number is a set.
 
 The language gives a `flags enum` what a set needs: it is `Copyable`, `Equatable`, `Hashable` and
@@ -105,6 +112,39 @@ none
 
 `Read`, `Write` and `Exec` are the bits 1, 2 and 4. `access &= ~Access.Write` keeps every flag but `Write`.
 `~access` is `Write`, the one flag of the enum that `access` does not have.
+
+### Going over the flags
+
+```sg
+flags enum Access : uint {
+    Read
+    Write
+    Exec
+    All = Read | Write | Exec
+}
+
+void main() {
+    var access = Access.Read | Access.Exec
+    for flag in access {
+        print($"{flag} {(uint)flag}")
+    }
+    var count = 0
+    for flag in Access.All {
+        if access.has(flag) {
+            count += 1
+        }
+    }
+    print(count)
+}
+```
+
+```text
+Read 1
+Exec 4
+2
+```
+
+`for` gives the flags of one bit that the set has, in the order of the enum. `All` is given as its three flags.
 
 ### The bits of the flags
 

@@ -1,5 +1,0 @@
-error: expected `uint`, found `Access`
-  --> error_flags_with_enum_name.sg:5:11
- 5 |     All = Access.Read | Access.Write
-   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^
-  hint: inside the enum a flag above is written by its name alone: `All = Read | Write`

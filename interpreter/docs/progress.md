@@ -1034,6 +1034,13 @@ type is first written, with every other place that writes the same type pointing
 show a tuple as `(3, 1)`, lldb with its type as SG writes it. `frexp`, the ends of a channel, `splitAt`, and a
 tuple at the border of C were not taken.
 
+What flags enums left (2782-2787): `for flag in access` goes over a copy of the set, each flag of one bit in the
+order the enum writes them; in compiled code a loop over a static table of those flags, in the interpreter the
+same list made when the loop starts. A set a `T*` owns goes on either side of `|`, `&`, `^`, after `~` and on the
+right of `|=`, lent as a `read` of the set as `==` already did. `Access.Read` inside its own enum is the const of
+the flag, the checker noting `Access` for the editors. `from_bits_truncate`, a set at the border of C, `match`
+on a set and its own interfaces were not taken.
+
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site
 (1394), the rest of the third stage of the generator of programs, which moves, and the preview (942) with
