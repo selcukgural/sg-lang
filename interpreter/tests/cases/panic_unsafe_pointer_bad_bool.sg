@@ -1,0 +1,13 @@
+// C writes 2 into a `bool` of a list it was lent: the call panics, as when a `bool` is read
+// from raw memory (#42, choice 2689).
+extern {
+    raw void memset(raw void target, int value, nuint count)
+}
+
+void main() {
+    var truths = List<bool> { false, false, false }
+    _ = unsafe memset((raw void)truths.pointer(), 1, 1)
+    print(truths)
+    _ = unsafe memset((raw void)truths.pointer(), 2, 3)
+    print(truths)
+}

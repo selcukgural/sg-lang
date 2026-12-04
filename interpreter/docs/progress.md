@@ -951,6 +951,9 @@ CodeQL reads a push to `main` and the repository once a week, in a workflow of i
 request (2687).
 A test of a standard error no one reads runs a case that went on again, three times in all, as another test
 starting a program may hold for a moment the end it let go (2688).
+The interpreter lends C the items of a list kept as their bytes by `pointer()` as a copy of those bytes, where
+it made them cells for good: sixteen million bytes lent once took 1,699 MB and take 41 MB, and 64 KB lent ten
+thousand times took 9.6 s and takes 0.12 s (2689).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site

@@ -142,8 +142,8 @@
   `bool` and `char` are kept as their bytes, and any other item in a cell of its own, about 85 bytes for an
   item besides the item: a list of structs, of texts, of nullable numbers and the rows of an array of arrays
   (each row is bytes, the array of rows is cells). A list of bytes becomes cells, and takes what it took
-  before, when one of its items is lent to change (`ref xs[i]`, `for x in ref xs`, 2660), when it is handed
-  to C by `pointer()`, sorted by a function of the program (`sortBy`) or seen through `Memory.viewRef`, and
+  before, when one of its items is lent to change (`ref xs[i]`, `for x in ref xs`, 2660), when it is
+  sorted by a function of the program (`sortBy`) or seen through `Memory.viewRef`, and
   when a list of `float` or `double` is put in order. An item lent out of the bytes and written back is
   weighed when a measurement asks for it. An array of one value inside a struct a const or a static is
   given, and a const whose items another const reads, are found an item at a time.
