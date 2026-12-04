@@ -1,0 +1,11 @@
+// A shift of a distinct type by more bits than it has: `rotateLeft` is a method of the base.
+distinct Mask = byte
+
+Mask moved(Mask mask, int by) {
+    return mask << by
+}
+
+void main() {
+    print(moved(1, 7))
+    print(moved(1, 8))
+}

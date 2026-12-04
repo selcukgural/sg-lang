@@ -1,0 +1,9 @@
+error: `fill` is public, but it shows `Hidden`, which is not
+  --> leaksender/leak.sg:7:13
+ 7 | public void fill(Sender<Hidden> to) {
+   |             ^^^^
+  `Hidden` is defined here, without `public`:
+  --> leaksender/leak.sg:3:8
+ 3 | struct Hidden {
+   |        ^^^^^^
+  hint: write `public` in front of `Hidden`, or take it off `fill`

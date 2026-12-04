@@ -1,0 +1,6 @@
+// A `public` function that takes an atomic value of a distinct type the other modules cannot name.
+distinct Hidden = int
+
+public int now(read atomic Hidden count) {
+    return (int)count.load()
+}

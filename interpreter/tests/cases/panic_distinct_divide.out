@@ -3,4 +3,4 @@ panic: division by zero: 100 / 0
   --> panic_distinct_divide.sg:5:12
  5 |     return all / people
    |            ^^^^^^^^^^^^
-  hint: `tryDivide` gives `null` instead
+  hint: `Cents` has none of the methods of `long`: `((long)all).tryDivide((long)people)` gives `null` instead

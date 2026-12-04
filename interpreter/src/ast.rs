@@ -75,6 +75,10 @@ pub struct Program {
     /// place that may share an item with them (choices 2011-2015): under where each is written,
     /// the borrows it is held apart from, checked when it is taken. Filled in by the checker.
     pub windows: std::collections::BTreeMap<(usize, usize), Vec<WindowCheck>>,
+    /// The hint a panic gives at a place, by where the place is written, in the stead of the one
+    /// it has everywhere else: arithmetic on a distinct type, whose usual hint names methods the
+    /// type does not have (see `erase::hints`). Filled in by the checker.
+    pub hints: std::collections::BTreeMap<(usize, usize), String>,
     /// Where each declaration of a type, a function, a field, a variant, an alias, a const, a
     /// static or a variable of C is written in the whole, from its first word to its last
     /// character, by where its name starts: what the language server shows as its outline.

@@ -1,0 +1,7 @@
+// A `public` function that takes a raw pointer to a type the other modules cannot name.
+struct Hidden {
+    int n
+}
+
+public void look(raw Hidden at) {
+}

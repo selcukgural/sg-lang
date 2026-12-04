@@ -1,0 +1,5 @@
+error: the value of `Over` is found when the program is compiled, and this stops it: overflow: 200 + 100 does not fit in byte
+  --> error_distinct_const_overflow.sg:6:20
+ 6 | const Level Over = Top + 100
+   |                    ^^^^^^^^^
+  hint: `Level` has none of the methods of `byte`: `((byte)Top).tryAdd(100)` gives `null` instead, and `wrappingAdd` wraps around

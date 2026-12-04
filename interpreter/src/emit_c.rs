@@ -656,6 +656,7 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
         consts_used: std::collections::BTreeSet::new(),
         sizes: &prog.sizes,
         windows: &prog.windows,
+        hints: &prog.hints,
         windows_kept: prog.windows.iter().flat_map(|(key, checks)| std::iter::once(*key).chain(checks.iter().map(|check| check.other))).collect(),
         windowing: HashSet::new(),
         window_temps: HashMap::new(),
@@ -2545,6 +2546,8 @@ struct Emitter<'a> {
     /// from, the borrows being emitted, and the temporary each of those of the statement being
     /// written is kept in.
     windows: &'a std::collections::BTreeMap<(usize, usize), Vec<WindowCheck>>,
+    /// The hint of a panic at a place, where the checker wrote one (see `Program::hints`).
+    hints: &'a std::collections::BTreeMap<(usize, usize), String>,
     windows_kept: HashSet<(usize, usize)>,
     windowing: HashSet<(usize, usize)>,
     window_temps: HashMap<(usize, usize), (String, Ty)>,
@@ -2779,6 +2782,9 @@ impl<'a> Emitter<'a> {
         }
         self.locs.push((self.sources.snippet(span), false));
         if let Some((_, hint)) = self.widened.iter().rev().find(|(spans, _)| spans.contains(&span)) {
+            self.loc_hints.insert(self.locs.len() - 1, hint.clone());
+        } else if let Some(hint) = self.hints.get(&(span.start, span.end)) {
+            // Arithmetic on a distinct type: the hint casts to the base, which has the methods.
             self.loc_hints.insert(self.locs.len() - 1, hint.clone());
         }
         format!("sg_loc_{}", self.locs.len() - 1)

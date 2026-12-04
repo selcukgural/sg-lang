@@ -1,0 +1,9 @@
+error: `first` is public, but it shows `Hidden`, which is not
+  --> leakarray/leak.sg:6:12
+ 6 | public int first(read Hidden[4] items) {
+   |            ^^^^^
+  `Hidden` is defined here, without `public`:
+  --> leakarray/leak.sg:2:8
+ 2 | struct Hidden {
+   |        ^^^^^^
+  hint: write `public` in front of `Hidden`, or take it off `first`

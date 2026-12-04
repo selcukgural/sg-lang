@@ -1,0 +1,12 @@
+// The hint of an overflow in a distinct type casts each side as it is written: a sum in
+// parentheses keeps its one pair, and a value cast to the type is cast to the base.
+distinct Level = byte
+
+Level scaled(int steps, Level each) {
+    return (Level)steps * (each + 1)
+}
+
+void main() {
+    print(scaled(10, 9))
+    print(scaled(10, 30))
+}

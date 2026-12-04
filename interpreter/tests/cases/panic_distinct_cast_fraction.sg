@@ -1,0 +1,10 @@
+// A distinct fractional number cast to an integer it does not fit: the hint casts to the base,
+// which has `tryToInt()` and `saturatingToInt()`.
+distinct Meters = double
+
+void main() {
+    Meters near = 1500.75
+    print((int)near)
+    Meters far = near * 1e9
+    print((int)far)
+}

@@ -1,0 +1,9 @@
+error: `call` is public, but it shows `Hidden`, which is not
+  --> leakcfunc/leak.sg:7:13
+ 7 | public void call(CFunc<raw Hidden, void> with) {
+   |             ^^^^
+  `Hidden` is defined here, without `public`:
+  --> leakcfunc/leak.sg:3:8
+ 3 | struct Hidden {
+   |        ^^^^^^
+  hint: write `public` in front of `Hidden`, or take it off `call`

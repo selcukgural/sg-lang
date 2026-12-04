@@ -1,0 +1,6 @@
+128
+panic: shift by 8 is out of range: byte has 8 bits
+  --> panic_distinct_shift.sg:5:12
+ 5 |     return mask << by
+   |            ^^^^^^^^^^
+  hint: `& 7` on the count keeps it in range; `((byte)mask).rotateLeft(...)` and `rotateRight` turn the bits instead

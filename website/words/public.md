@@ -34,7 +34,8 @@ keeps a rule true: only its own code can change the field. A `public` field can 
 `public readonly` lets the outside read it and nothing more.
 
 A `public` name cannot show a type that is not public: a public function that takes or gives a private struct,
-or a public field of a private type, is an error that points at both.
+or a public field of a private type, is an error that points at both. The private type is found inside another
+type too: in a `List`, an array, a slice, a `Task`, a `Channel`, behind a raw pointer.
 
 There is no `private`: a name without `public` already stays inside its module, and the word is refused with that
 hint. A field without `public` is seen by every file of its folder. To keep it from those files too, put the type

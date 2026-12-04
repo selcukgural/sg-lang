@@ -501,14 +501,49 @@ fn std_makers(short: &str) -> &'static str {
     }
 }
 
-/// The first type in `ty` that other modules cannot see.
+/// The first type in `ty` that other modules cannot see. Every form of a type is named here, so
+/// that a new one that holds a type is not left out without a word of the compiler.
 fn closed_in<'t>(ty: &'t Ty, names: &Names) -> Option<&'t str> {
     match ty {
         Ty::Struct(name) | Ty::Enum(name) | Ty::Distinct(name, _) => (!names.public.contains(name)).then_some(name.as_str()),
-        Ty::Ptr(inner) | Ty::Shared(inner, _) | Ty::Weak(inner, _) | Ty::Nullable(inner) | Ty::List(inner) | Ty::Set(inner) | Ty::Read(inner) | Ty::Ref(inner) => closed_in(inner, names),
+        Ty::Ptr(inner)
+        | Ty::Shared(inner, _)
+        | Ty::Weak(inner, _)
+        | Ty::Locked(inner)
+        | Ty::Nullable(inner)
+        | Ty::List(inner)
+        | Ty::Set(inner)
+        | Ty::Array(inner, _)
+        | Ty::Vector(inner, _)
+        | Ty::Slice(inner)
+        | Ty::Task(inner)
+        | Ty::Channel(inner)
+        | Ty::Sender(inner)
+        | Ty::Atomic(inner)
+        | Ty::Raw(inner)
+        | Ty::Read(inner)
+        | Ty::Ref(inner) => closed_in(inner, names),
         Ty::Result(a, b) | Ty::Map(a, b) | Ty::Entry(a, b) => closed_in(a, names).or_else(|| closed_in(b, names)),
-        Ty::Func(params, ret) => params.iter().find_map(|param| closed_in(param, names)).or_else(|| closed_in(ret, names)),
-        _ => None,
+        Ty::Func(params, ret) | Ty::CFunc(params, ret) => params.iter().find_map(|param| closed_in(param, names)).or_else(|| closed_in(ret, names)),
+        Ty::Int(_)
+        | Ty::Float(_)
+        | Ty::Bool
+        | Ty::Char
+        | Ty::Str
+        | Ty::Fmt
+        | Ty::Void
+        | Ty::Never
+        | Ty::Null
+        | Ty::Formatter
+        | Ty::TextIter(_)
+        | Ty::Reader(_)
+        | Ty::Writer
+        | Ty::Group
+        | Ty::Source
+        | Ty::Token
+        | Ty::Listener(_)
+        | Ty::Socket(_)
+        | Ty::CString => None,
     }
 }
 
@@ -592,7 +627,7 @@ fn cast_of(to: &str, expr: &Expr, text: &str) -> String {
 }
 
 /// An expression a cast or a method call after it takes without parentheses.
-fn is_simple(expr: &Expr) -> bool {
+pub(crate) fn is_simple(expr: &Expr) -> bool {
     matches!(peel_widen(expr).kind, ExprKind::Var(_) | ExprKind::Int(..) | ExprKind::Field { .. } | ExprKind::Index { .. } | ExprKind::Call { .. } | ExprKind::Method { .. } | ExprKind::Const(_) | ExprKind::Str(_) | ExprKind::Constant { .. } | ExprKind::Float(..))
 }
 
@@ -1309,6 +1344,7 @@ pub fn check_or_back<T, F: FnOnce(&Program, &Decls) -> T>(prog: &mut Program, sr
     // takes it as its base. A place of the tree that still names one is a mistake of `sg`, told
     // here and not by what the interpreter or the C would do with it.
     crate::erase::program(prog);
+    prog.hints.extend(crate::erase::hints(src));
     if let (true, Some(span)) = (found.is_empty(), crate::erase::left(prog)) {
         found.push(Diag::error(span, "a distinct type was left on this value after the check, which is a mistake of `sg` itself").note("please report it, with the program it was checking"));
     }
@@ -1348,6 +1384,8 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
     RAW.with(|found| found.borrow_mut().clear());
     CFUNCS.with(|found| found.borrow_mut().clear());
     WINDOWS.with(|found| found.borrow_mut().clear());
+    crate::erase::clear();
+    prog.hints.clear();
     let mut names = Names { files: prog.files.clone(), record: record.then(|| std::cell::RefCell::new(Recorder { hole: src.find(HOLE), ..Recorder::default() })), ..Names::default() };
     names.modules = prog.files.iter().filter(|file| !file.module.is_empty()).map(|file| file.module.clone()).collect();
     for file in &prog.files {
@@ -2108,6 +2146,8 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
     // What finds the values takes a distinct type as the number it is.
     if !names.distinct.is_empty() {
         prog.consts.iter_mut().for_each(|decl| crate::erase::expr(&mut decl.init));
+        // A sum of a const that does not fit is told with the hint of its place too.
+        prog.hints.extend(crate::erase::hints(src));
     }
     // Every const is found now, before any body: none calls a function (choice 1606).
     let all: HashSet<String> = prog.consts.iter().map(|decl| decl.name.clone()).collect();

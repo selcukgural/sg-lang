@@ -1,0 +1,12 @@
+// A `public` function that gives a task of a type the other modules cannot name.
+struct Hidden {
+    int n
+}
+
+Hidden make() {
+    return Hidden { n = 1 }
+}
+
+public Task<Hidden> start() {
+    return Task.run(make)
+}

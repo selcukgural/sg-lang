@@ -1,0 +1,12 @@
+// A cast out of a distinct type that does not fit: `tryToByte()` is a method of the base, so the
+// hint casts to the base first. A cast to another distinct type says the same.
+distinct Wide = int
+distinct Level = byte
+
+void main() {
+    Wide wide = 255
+    print((byte)wide)
+    print((Level)wide)
+    wide += 1
+    print((Level)wide)
+}

@@ -1,0 +1,6 @@
+1500
+panic: value 1500750000000 does not fit in int
+  --> panic_distinct_cast_fraction.sg:9:11
+ 9 |     print((int)far)
+   |           ^^^^^^^^
+  hint: `Meters` has none of the methods of `double`: `((double)far).tryToInt()` gives `null` when the value does not fit, and `saturatingToInt()` the nearest end

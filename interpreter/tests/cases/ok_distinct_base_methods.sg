@@ -1,0 +1,33 @@
+// What the hints of the panics of a distinct type write: a cast to the base, and the method of
+// the base on it.
+distinct Level = byte
+distinct Wide = int
+distinct Depth = sbyte
+distinct Meters = double
+
+void main() {
+    Level level = 200
+    Level by = 56
+    Wide wide = 300
+    Wide none = 0
+    Depth depth = -128
+    Meters far = 1e12
+    int steps = 10
+    print(((byte)level).tryAdd((byte)by) is null)
+    print(((byte)level).tryAdd(6) is null)
+    print(((byte)level).wrappingAdd((byte)by))
+    print(((byte)level).trySubtract((byte)(level + 1)) is null)
+    print(((int)(wide + 1)).tryMultiply(100000000) is null)
+    print(((int)wide).tryDivide((int)none) is null)
+    print(((sbyte)depth).tryNegate() is null)
+    print(((sbyte)depth).wrappingNegate())
+    print(((int)wide).tryToByte() is null)
+    print(((int)wide).wrappingToByte())
+    print(((double)far).tryToInt() is null)
+    print(((double)far).saturatingToInt())
+    print(((byte)level).rotateLeft(10))
+    print(((byte)steps).tryMultiply((byte)(by + 1)) is null)
+    // And back into the type, with a cast.
+    Level kept = (Level)((byte)level).wrappingAdd((byte)by)
+    print(kept)
+}
