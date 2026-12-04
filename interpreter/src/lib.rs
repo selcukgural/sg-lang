@@ -11,6 +11,7 @@ pub mod static_reads;
 pub mod diag;
 pub mod emit_c;
 pub(crate) mod erase;
+pub(crate) mod tuples;
 pub mod exhaust;
 pub mod header;
 pub mod help;

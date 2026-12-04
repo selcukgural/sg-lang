@@ -1,0 +1,28 @@
+// A tuple: a value of two items or more, each of its own type, read by its place.
+
+(int, int) divide(int a, int b) {
+    return (a / b, a % b)
+}
+
+void main() {
+    var result = divide(17, 5)
+    print(result.0)
+    print(result.1)
+    print(result)
+    // Items of any type, and a tuple in a tuple: `.1.0` reads into the inner one.
+    var mixed = (1, ("two", 3.5), 'c', true)
+    print(mixed.1.0)
+    print(mixed)
+    // An item is changed where it is.
+    var counts = (0, 0)
+    counts.0 += 1
+    counts.1 = 9
+    print(counts)
+    // A number takes the type of the item it is given to.
+    (byte, long) sized = (255, 5_000_000_000)
+    print(sized)
+    // `==` compares the items one by one.
+    print((1, "a") == (1, "a"))
+    print((1, "a") != (1, "b"))
+    print(divide(9, 4) == (2, 1))
+}

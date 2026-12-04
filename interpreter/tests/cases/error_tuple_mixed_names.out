@@ -1,0 +1,5 @@
+error: this item has no name, and others of the tuple have one
+  either every item of a tuple has a name, or none has: `(int quotient, int remainder)`, `(int, int)`
+  --> error_tuple_mixed_names.sg:2:16
+ 2 | void f((int a, int) x) {
+   |                ^^^

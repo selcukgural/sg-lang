@@ -3,6 +3,12 @@
 The design rules the checker, the interpreter and compiled code already hold a program to. Each choice
 behind them is in [`design/decisions/`](../../design/decisions/README.md).
 
+- A tuple type has two items or more, every one named or none, each name once; an item is no borrow. An item
+  with a name is read by it, never by its place, and one without by its place, which is one the tuple has. A
+  tuple goes where one of the same item types and the same names, or of no names on either side, is taken;
+  two with other names do not mix. `var (...)` names every item of a tuple, and no name stands at the place
+  of another item's name. A tuple is compared, hashed, copied, cloned and written only when each item is,
+  is never put in order, is not on the left of `=`, and is not in a signature of C or under a distinct type.
 - A `flags enum` names an unsigned integer type, and each of its variants is one bit that no variant above it
   is, or bits that variants above it are; 0, bits written twice and a variant with no bit left are errors.
   Only `|`, `&`, `^`, `~`, `==` and `!=` are defined for it, between two values of the one enum, and `~`

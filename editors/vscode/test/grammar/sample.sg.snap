@@ -499,6 +499,31 @@
 #        ^^^^ string.quoted.triple.sg
 >    print(block)
 #    ^^^^^ entity.name.function.sg
+>    (int quotient, int remainder) parts = (7 / 2, 7 % 2)
+#     ^^^ storage.type.primitive.sg
+#                   ^^^ storage.type.primitive.sg
+#                                        ^ keyword.operator.assignment.sg
+#                                           ^ constant.numeric.integer.sg
+#                                             ^ keyword.operator.sg
+#                                               ^ constant.numeric.integer.sg
+#                                                  ^ constant.numeric.integer.sg
+#                                                    ^ keyword.operator.sg
+#                                                      ^ constant.numeric.integer.sg
+>    var pair = (1, (2, 0.5))
+#    ^^^ storage.type.sg
+#             ^ keyword.operator.assignment.sg
+#                ^ constant.numeric.integer.sg
+#                    ^ constant.numeric.integer.sg
+#                       ^^^ constant.numeric.float.sg
+>    var (low, _) = (parts.quotient, pair.1.1 * 2.5)
+#    ^^^ storage.type.sg
+#                 ^ keyword.operator.assignment.sg
+#                                             ^ keyword.operator.sg
+#                                               ^^^ constant.numeric.float.sg
+>    print(low + pair.1.0 + parts.remainder)
+#    ^^^^^ entity.name.function.sg
+#              ^ keyword.operator.sg
+#                         ^ keyword.operator.sg
 >    match twice("x") {
 #    ^^^^^ keyword.control.sg
 #          ^^^^^ entity.name.function.sg

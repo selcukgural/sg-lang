@@ -1,0 +1,8 @@
+error: two items of the tuple are named `width`
+  --> error_tuple_same_name.sg:2:24
+ 2 | void f((int width, int width) s) {
+   |                        ^^^^^
+  the first:
+  --> error_tuple_same_name.sg:2:13
+ 2 | void f((int width, int width) s) {
+   |             ^^^^^

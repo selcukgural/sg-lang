@@ -1,0 +1,7 @@
+// A tuple is `Equatable` only when each of its items is.
+struct P {
+    int x
+}
+void main() {
+    print((P { x = 1 }, 1) == (P { x = 1 }, 1))
+}

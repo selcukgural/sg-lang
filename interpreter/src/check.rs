@@ -543,6 +543,7 @@ fn closed_in<'t>(ty: &'t Ty, names: &Names) -> Option<&'t str> {
         | Ty::Ref(inner) => closed_in(inner, names),
         Ty::Result(a, b) | Ty::Map(a, b) | Ty::Entry(a, b) => closed_in(a, names).or_else(|| closed_in(b, names)),
         Ty::Func(params, ret) | Ty::CFunc(params, ret) => params.iter().find_map(|param| closed_in(param, names)).or_else(|| closed_in(ret, names)),
+        Ty::Tuple(items, _) => items.iter().find_map(|item| closed_in(item, names)),
         Ty::Int(_)
         | Ty::Float(_)
         | Ty::Bool
@@ -1080,6 +1081,13 @@ fn std_stream(name: &str) -> Option<&'static str> {
     }
 }
 
+/// An item of a tuple that is a borrow or carries one: a tuple owns what it holds.
+fn tuple_lends(at: Span, ty: &Ty) -> Diag {
+    Diag::error(at, format!("an item of a tuple is a value of its own, and a `{ty}` borrows"))
+        .note("a tuple owns what it holds and keeps no borrow")
+        .hint("hold a value of its own, a copy or the value moved in; for borrows, a struct with a source: `struct Pair<from source> { ... }`")
+}
+
 /// Whether a value of this type is a borrow or carries one inside.
 fn lends(ty: &Ty, names: &Names) -> bool {
     match ty {
@@ -1088,6 +1096,7 @@ fn lends(ty: &Ty, names: &Names) -> bool {
         Ty::Struct(name) | Ty::Enum(name) => names.carriers.contains_key(name),
         Ty::Ptr(inner) | Ty::Nullable(inner) | Ty::List(inner) | Ty::Set(inner) | Ty::Array(inner, _) => lends(inner, names),
         Ty::Result(a, b) | Ty::Map(a, b) | Ty::Entry(a, b) => lends(a, names) || lends(b, names),
+        Ty::Tuple(items, _) => items.iter().any(|item| lends(item, names)),
         _ => false,
     }
 }
@@ -1369,6 +1378,7 @@ pub fn check_or_back<T, F: FnOnce(&Program, &Decls) -> T>(prog: &mut Program, sr
     // takes it as its base. A place of the tree that still names one is a mistake of `sg`, told
     // here and not by what the interpreter or the C would do with it.
     crate::erase::program(prog);
+    prog.tuples = TUPLES.with(|found| found.borrow().clone());
     prog.hints.extend(crate::erase::hints(src));
     if let (true, Some(span)) = (found.is_empty(), crate::erase::left(prog)) {
         found.push(Diag::error(span, "a distinct type was left on this value after the check, which is a mistake of `sg` itself").note("please report it, with the program it was checking"));
@@ -1409,6 +1419,7 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: Option<Recorder>)
     RAW.with(|found| found.borrow_mut().clear());
     CFUNCS.with(|found| found.borrow_mut().clear());
     WINDOWS.with(|found| found.borrow_mut().clear());
+    TUPLES.with(|found| found.borrow_mut().clear());
     crate::erase::clear();
     prog.hints.clear();
     let mut names = Names { files: prog.files.clone(), record: record.map(|first| std::cell::RefCell::new(Recorder { hole: src.find(HOLE), ..first })), ..Names::default() };
@@ -2209,7 +2220,7 @@ fn declared(prog: &mut Program, src: &str, tests: bool, names: &mut Names) -> Re
         })?;
     }
     // What finds the values takes a distinct type as the number it is.
-    if !names.distinct.is_empty() {
+    if !names.distinct.is_empty() || prog.labeled {
         prog.consts.iter_mut().for_each(|decl| crate::erase::expr(&mut decl.init));
         // A sum of a const that does not fit is told with the hint of its place too.
         prog.hints.extend(crate::erase::hints(src));
@@ -2240,6 +2251,7 @@ fn bodies(prog: &mut Program, decls: &Decls, src: &str, tests: bool) -> Vec<Diag
     // What gives the value of a static of a block sees the consts and statics of the blocks
     // around it.
     let sees: HashMap<String, Scope> = prog.statics.iter().map(|decl| (decl.init.clone(), Scope { consts: decl.consts.clone(), statics: decl.statics.clone(), ..Scope::default() })).collect();
+    let labeled = prog.labeled;
     let body = |func: &mut Func, sig: &FuncSig, owner: Option<&str>, const_table: &ConstTable| -> Res<crate::unread::Seen> {
         let first = sees.get(&func.name).map_or_else(Scope::default, |scope| Scope { consts: scope.consts.clone(), statics: scope.statics.clone(), ..Scope::default() });
         let mut checker = Checker {
@@ -2306,7 +2318,7 @@ fn bodies(prog: &mut Program, decls: &Decls, src: &str, tests: bool) -> Vec<Diag
         }
         checker.borrow_conflicts()?;
         // What reads the body from here on takes a distinct type as the number it is.
-        if !names.distinct.is_empty() {
+        if !names.distinct.is_empty() || labeled {
             crate::erase::block(&mut func.body);
         }
         crate::opening::open(&mut func.body, &|ty: &Ty| lends(ty, names), src)?;
@@ -2639,6 +2651,7 @@ fn holds_disposable(ty: &Ty, structs: &HashMap<String, StructInfo>, enums: &Hash
     match ty {
         Ty::Nullable(inner) | Ty::List(inner) | Ty::Set(inner) | Ty::Array(inner, _) => holds_disposable(inner, structs, enums, seen),
         Ty::Map(key, value) | Ty::Result(key, value) => holds_disposable(key, structs, enums, seen) || holds_disposable(value, structs, enums, seen),
+        Ty::Tuple(items, _) => items.iter().any(|item| holds_disposable(item, structs, enums, seen)),
         Ty::Struct(name) | Ty::Enum(name) => {
             if seen.contains(name) {
                 return false;
@@ -2824,6 +2837,16 @@ pub(crate) fn value_layout(ty: &Ty, layouts: &HashMap<String, (u64, u64)>) -> Op
             let (value_size, value_align) = value_layout(value, layouts)?;
             (key_size.checked_add(value_size)?.checked_add(key_align.max(value_align))?, key_align.max(value_align))
         }
+        // A struct of C of the items, in their order.
+        Ty::Tuple(items, _) => {
+            let (mut size, mut most) = (0u64, 1u64);
+            for item in items {
+                let (item_size, item_align) = value_layout(item, layouts)?;
+                size = size.checked_next_multiple_of(item_align.max(1))?.checked_add(item_size)?;
+                most = most.max(item_align);
+            }
+            (size.checked_next_multiple_of(most)?, most)
+        }
         _ => (32, 8),
     };
     (found.0 <= VALUE_BYTES).then_some(found)
@@ -2856,6 +2879,7 @@ fn too_big(ty: &Ty, layouts: &HashMap<String, (u64, u64)>, at: Span) -> Res<()> 
         Ty::List(inner) | Ty::Set(inner) | Ty::Array(inner, _) | Ty::Vector(inner, _) => too_big(inner, layouts, at),
         Ty::Shared(inner, _) | Ty::Weak(inner, _) | Ty::Locked(inner) | Ty::Task(inner) | Ty::Channel(inner) | Ty::Sender(inner) => too_big(inner, layouts, at),
         Ty::Map(first, second) | Ty::Result(first, second) | Ty::Entry(first, second) => too_big(first, layouts, at).and_then(|()| too_big(second, layouts, at)),
+        Ty::Tuple(items, _) => items.iter().try_for_each(|item| too_big(item, layouts, at)),
         _ => Ok(()),
     }
 }
@@ -3229,6 +3253,7 @@ fn kept_open(ty: &Ty, structs: &HashMap<String, StructInfo>, enums: &HashMap<Str
         Ty::Shared(inner_ty, _) | Ty::Weak(inner_ty, _) | Ty::Locked(inner_ty) | Ty::Atomic(inner_ty) => inner(inner_ty, seen),
         Ty::Ptr(item) | Ty::Nullable(item) | Ty::List(item) | Ty::Set(item) | Ty::Array(item, _) => inner(item, seen),
         Ty::Result(a, b) | Ty::Map(a, b) => inner(a, seen).or_else(|| inner(b, seen)),
+        Ty::Tuple(items, _) => items.iter().find_map(|item| inner(item, seen)),
         Ty::Struct(name) | Ty::Enum(name) => {
             if seen.contains(name) {
                 return None;
@@ -3319,7 +3344,7 @@ fn check_tests(
         checker.declare_streams(test_span)?;
         checker.block(&mut prog.tests[position].body, &[])?;
         checker.borrow_conflicts()?;
-        if !names.distinct.is_empty() {
+        if !names.distinct.is_empty() || prog.labeled {
             crate::erase::block(&mut prog.tests[position].body);
         }
         crate::opening::open(&mut prog.tests[position].body, &|ty: &Ty| lends(ty, names), src)?;
@@ -3399,7 +3424,7 @@ fn resolve_type(ty: &TypeExpr, names: &Names, allow_void: bool) -> Res<Ty> {
         },
         _ => ty,
     };
-    if !matches!(ty.name.as_str(), "Result" | "List" | "HashMap" | "HashSet" | "Func" | "CFunc" | "Task" | "Channel" | "Sender") && !ty.args.is_empty() {
+    if !matches!(ty.name.as_str(), "Result" | "List" | "HashMap" | "HashSet" | "Func" | "CFunc" | "Task" | "Channel" | "Sender") && !is_tuple(&ty.name) && !ty.args.is_empty() {
         return Err(Diag::error(ty.span, format!("`{}<...>`: generic types are not in the interpreter yet", ty.name))
             .note("the types written with `<` and `>` for now are `Result<T, E>`, `List<T>`, `HashMap<K, V>`, `HashSet<T>`, `Func<A, R>`, `Task<R>`, `Channel<T>` and `Sender<T>`"));
     }
@@ -3409,6 +3434,25 @@ fn resolve_type(ty: &TypeExpr, names: &Names, allow_void: bool) -> Res<Ty> {
         None => Ok(()),
     };
     let mut resolved = match Ty::from_name(&ty.name).filter(|_| !own) {
+        // `(int, string)`, `(int quotient, int remainder)` (choices 2742, 2755): values, each
+        // of a type that is a value of its own.
+        _ if is_tuple(&ty.name) => {
+            let mut items = Vec::new();
+            for item in &ty.args {
+                if item.mode.is_some() {
+                    return Err(Diag::error(item.span, "an item of a tuple is a value of its own, not a borrow")
+                        .note("a tuple owns what it holds and keeps no borrow")
+                        .hint("hold a value of its own, a copy or the value moved in; for borrows, a struct with a source: `struct Pair<from source> { ... }`"));
+                }
+                let item_ty = resolve_type(item, names, false)?;
+                if lends(&item_ty, names) {
+                    return Err(tuple_lends(item.span, &item_ty));
+                }
+                items.push(item_ty);
+            }
+            note_tuple(&items);
+            Ty::Tuple(items, tuple_labels(&ty.name).into())
+        }
         // What a task started with `Task.run` gives when it is waited for.
         _ if ty.name == "Task" => {
             let [result] = ty.args.as_slice() else {
@@ -3972,6 +4016,8 @@ fn not_const_type(ty: &Ty, top: bool, structs: &HashMap<String, StructInfo>, enu
         Ty::Str if top => None,
         Ty::Str => Some("a text inside an array, a struct, an enum or a union is not in a const yet".to_string()),
         Ty::Array(item, _) => not_const_type(item, false, structs, enums, copyable),
+        // A tuple is a const when each of its items can be, as a struct is.
+        Ty::Tuple(items, _) => items.iter().find_map(|item| not_const_type(item, false, structs, enums, copyable)),
         Ty::Vector(..) => Some("a `vector` is made from an array when the program runs: keep the array in the const, and cast it where it is used".to_string()),
         Ty::Struct(name) => {
             let info = &structs[name];
@@ -4008,7 +4054,7 @@ fn constant_only(expr: &Expr, measures: bool) -> Res<()> {
         }
         ExprKind::Array { args, items, .. } => args.iter().chain(items.iter().flatten()).try_for_each(|arg| constant_only(arg, measures)),
         ExprKind::StructLit { fields, .. } => fields.iter().try_for_each(|field| constant_only(&field.value, measures)),
-        ExprKind::Variant { args, .. } => args.iter().try_for_each(|arg| constant_only(arg, measures)),
+        ExprKind::Variant { args, .. } | ExprKind::Tuple(args) => args.iter().try_for_each(|arg| constant_only(arg, measures)),
         // The length of a text or of an array, and the number of a variant, are known from
         // the value.
         ExprKind::Method { recv, name, args, .. } if (name == "length" && args.is_empty()) || name == NUMBER_OF || name == NEXT_FLAG => constant_only(recv, measures),
@@ -4206,6 +4252,19 @@ thread_local! {
     /// The borrows of items held apart when the program runs (choices 2011-2015), for
     /// `Program::windows`.
     static WINDOWS: std::cell::RefCell<std::collections::BTreeMap<(usize, usize), Vec<WindowCheck>>> = const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
+    /// Every tuple type found, by the types of its items without names, for `Program::tuples`.
+    static TUPLES: std::cell::RefCell<Vec<Vec<Ty>>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// A tuple type is found: written, or made by `(a, b)`. A tuple inside it was found before it.
+fn note_tuple(items: &[Ty]) {
+    let items: Vec<Ty> = items.iter().map(Ty::erased).collect();
+    TUPLES.with(|found| {
+        let mut found = found.borrow_mut();
+        if !found.contains(&items) {
+            found.push(items);
+        }
+    });
 }
 
 /// The borrow written at `new` must not share an item with the one written at `other`, which
@@ -4252,6 +4311,7 @@ fn task_inside(ty: &Ty) -> bool {
         Ty::Ptr(inner) | Ty::Nullable(inner) | Ty::List(inner) | Ty::Set(inner) | Ty::Array(inner, _) | Ty::Slice(inner) => task_inside(inner),
         Ty::Shared(inner, _) | Ty::Weak(inner, _) | Ty::Locked(inner) | Ty::Read(inner) | Ty::Ref(inner) => task_inside(inner),
         Ty::Result(a, b) | Ty::Map(a, b) | Ty::Entry(a, b) => task_inside(a) || task_inside(b),
+        Ty::Tuple(items, _) => items.iter().any(task_inside),
         _ => false,
     }
 }
@@ -4361,6 +4421,7 @@ fn stays_in(ty: &Ty, structs: &HashMap<String, StructInfo>, enums: &HashMap<Stri
         Ty::Shared(inner, false) | Ty::Weak(inner, false) | Ty::Locked(inner) | Ty::Atomic(inner) => stays(inner, seen),
         Ty::Ptr(inner) | Ty::Nullable(inner) | Ty::List(inner) | Ty::Set(inner) | Ty::Array(inner, _) | Ty::Channel(inner) | Ty::Sender(inner) => stays(inner, seen),
         Ty::Result(a, b) | Ty::Map(a, b) => stays(a, seen).or_else(|| stays(b, seen)),
+        Ty::Tuple(items, _) => items.iter().find_map(|item| stays(item, seen)),
         Ty::Struct(name) | Ty::Enum(name) => {
             let promised = promised || names.sendable.contains(name);
             if names.carriers.contains_key(name) {
@@ -4394,6 +4455,7 @@ fn holds_writer(ty: &Ty, structs: &HashMap<String, StructInfo>, enums: &HashMap<
             holds_writer(inner, structs, enums, seen)
         }
         Ty::Result(a, b) | Ty::Map(a, b) => holds_writer(a, structs, enums, seen) || holds_writer(b, structs, enums, seen),
+        Ty::Tuple(items, _) => items.iter().any(|item| holds_writer(item, structs, enums, seen)),
         Ty::Struct(name) | Ty::Enum(name) => {
             if seen.contains(name) {
                 return false;
@@ -5032,6 +5094,7 @@ fn can_clone(ty: &Ty, clonable: &HashSet<String>, copyable: &HashSet<String>) ->
         Ty::Ptr(inner) | Ty::Nullable(inner) | Ty::List(inner) | Ty::Set(inner) | Ty::Array(inner, _) => can_clone(inner, clonable, copyable),
         Ty::Map(key, value) => can_clone(key, clonable, copyable) && can_clone(value, clonable, copyable),
         Ty::Result(ok, error) => can_clone(ok, clonable, copyable) && can_clone(error, clonable, copyable),
+        Ty::Tuple(items, _) => items.iter().all(|item| can_clone(item, clonable, copyable)),
         Ty::Void => true,
         _ => false,
     }
@@ -5092,6 +5155,8 @@ fn has(ty: &Ty, declared: &HashSet<String>, collections: bool) -> bool {
         Ty::List(item) => has(item, declared, collections),
         Ty::Set(item) | Ty::Array(item, _) | Ty::Slice(item) => collections && has(item, declared, collections),
         Ty::Map(key, value) => collections && has(key, declared, collections) && has(value, declared, collections),
+        // A tuple is `Equatable` and `Hashable` when each of its items is (choice 2747).
+        Ty::Tuple(items, _) => items.iter().all(|item| has(item, declared, collections)),
         _ => false,
     }
 }
@@ -5102,6 +5167,7 @@ fn lacking<'t>(ty: &'t Ty, declared: &HashSet<String>) -> Option<&'t str> {
         Ty::Struct(name) | Ty::Enum(name) => (!declared.contains(name)).then_some(name.as_str()),
         Ty::Ptr(inner) | Ty::Shared(inner, _) | Ty::Nullable(inner) | Ty::List(inner) | Ty::Set(inner) | Ty::Array(inner, _) | Ty::Slice(inner) => lacking(inner, declared),
         Ty::Map(key, value) => lacking(key, declared).or_else(|| lacking(value, declared)),
+        Ty::Tuple(items, _) => items.iter().find_map(|item| lacking(item, declared)),
         _ => None,
     }
 }
@@ -5166,6 +5232,7 @@ fn can_format(ty: &Ty, formattable: &HashSet<String>) -> bool {
         Ty::Struct(_) | Ty::Enum(_) => unformattable(ty, formattable).is_none(),
         Ty::Ptr(inner) | Ty::Shared(inner, _) | Ty::Nullable(inner) | Ty::Read(inner) | Ty::Ref(inner) => can_format(inner, formattable),
         Ty::Result(ok, error) | Ty::Map(ok, error) => can_format(ok, formattable) && can_format(error, formattable),
+        Ty::Tuple(items, _) => items.iter().all(|item| can_format(item, formattable)),
         Ty::List(item) | Ty::Set(item) | Ty::Array(item, _) | Ty::Slice(item) => can_format(item, formattable),
         _ => false,
     }
@@ -5178,6 +5245,7 @@ fn unformattable<'t>(ty: &'t Ty, formattable: &HashSet<String>) -> Option<&'t st
         Ty::Ptr(inner) | Ty::Shared(inner, _) | Ty::Nullable(inner) | Ty::Read(inner) | Ty::Ref(inner) => unformattable(inner, formattable),
         Ty::Result(ok, error) | Ty::Map(ok, error) => unformattable(ok, formattable).or_else(|| unformattable(error, formattable)),
         Ty::List(item) | Ty::Set(item) | Ty::Array(item, _) | Ty::Slice(item) => unformattable(item, formattable),
+        Ty::Tuple(items, _) => items.iter().find_map(|item| unformattable(item, formattable)),
         _ => None,
     }
 }
@@ -5190,6 +5258,7 @@ fn by_value(ty: &Ty) -> Vec<&str> {
         Ty::Struct(name) | Ty::Enum(name) => vec![name],
         Ty::Nullable(inner) | Ty::Array(inner, _) | Ty::Atomic(inner) | Ty::Locked(inner) => by_value(inner),
         Ty::Result(ok, error) | Ty::Entry(ok, error) => [by_value(ok), by_value(error)].concat(),
+        Ty::Tuple(items, _) => items.iter().flat_map(by_value).collect(),
         _ => Vec::new(),
     }
 }
@@ -5565,7 +5634,7 @@ impl ConstTable {
     /// array, a struct or an enum is a `read` borrow of the one value, which lasts for the run.
     fn use_type(&self, full: &str) -> Ty {
         match &self.types[full] {
-            ty @ (Ty::Array(..) | Ty::Struct(_) | Ty::Enum(_)) => Ty::Read(Box::new(ty.clone())),
+            ty @ (Ty::Array(..) | Ty::Struct(_) | Ty::Enum(_) | Ty::Tuple(..)) => Ty::Read(Box::new(ty.clone())),
             ty => ty.clone(),
         }
     }
@@ -6053,7 +6122,8 @@ impl<'a> Checker<'a> {
 
     fn declare(&mut self, name: &str, ty: Ty, span: Span) -> Res<()> {
         let scope = self.scopes.last_mut().expect("an open scope");
-        if scope.vars.iter().any(|var| var.name == name) {
+        // The variable of `var (q, r) = e` is declared anew; the names in it tell what is wrong.
+        if !name.starts_with('(') && scope.vars.iter().any(|var| var.name == name) {
             return Err(Diag::error(span, format!("`{name}` is already declared in this scope")));
         }
         self.names.note_local(span, name, &ty);
@@ -6198,7 +6268,7 @@ impl<'a> Checker<'a> {
     /// of a scope around it that is still open (C#'s rule, not Rust's shadowing). Blocks side by
     /// side may use one name, and so may code after a block has ended. `_` is not a name.
     fn not_hiding(&self, name: &str, span: Span) -> Res<()> {
-        if name == "_" {
+        if name == "_" || name.starts_with('(') {
             return Ok(());
         }
         let outer = &self.scopes[..self.scopes.len() - 1];
@@ -7270,6 +7340,7 @@ impl<'a> Checker<'a> {
             }
             // A value built from borrows carries them.
             ExprKind::StructLit { fields, .. } => union(&mut fields.iter().map(|field| &field.value)),
+            ExprKind::Tuple(items) => union(&mut items.iter()),
             ExprKind::With { base, fields } => union(&mut std::iter::once(&**base).chain(fields.iter().map(|field| &field.value))),
             // What a `match` gives borrows from what its arms give; the names of an arm are gone
             // by now, and what they lent comes from what the `match` looks at.
@@ -8385,11 +8456,52 @@ impl<'a> Checker<'a> {
         stmt.kind = StmtKind::If { cond, then: vec![Stmt { kind: call, span: stmt.span }], els: None, after: Vec::new() };
     }
 
+    /// `var (q, r) = e`: `e` is a tuple of as many items as the parentheses name, and a name
+    /// that is the name of an item stands at its place (choices 2745, 2759).
+    fn unpack_fits(&self, unpack: &Unpack, ty: &Ty, init: &Expr) -> Res<()> {
+        let text = &self.src[init.span.start..init.span.end];
+        let (items, labels) = match ty.strip_borrow() {
+            Ty::Tuple(items, labels) => (items, labels),
+            Ty::Nullable(inner) if matches!(**inner, Ty::Tuple(..)) => {
+                return Err(Diag::error(init.span, format!("this is `{ty}` and may be `null`; the parentheses need the tuple"))
+                    .hint(format!("test it first: `var pair = {text}`, then `if pair is not null {{ var (...) = pair }}`, or give a fallback with `??`")));
+            }
+            Ty::Result(ok, _) if matches!(**ok, Ty::Tuple(..)) => {
+                return Err(Diag::error(init.span, format!("this is `{ty}`: either a tuple or an error"))
+                    .hint(format!("open it first: `var (...) = try {text}`")));
+            }
+            other => {
+                return Err(Diag::error(init.span, format!("`var (...) = ...` takes a tuple apart, and this is a `{other}`"))
+                    .hint("a value that is not a tuple is declared under one name: `var name = value`"));
+            }
+        };
+        if items.len() != unpack.places.len() {
+            let names = |count: usize| if count == 1 { "1 item".to_string() } else { format!("{count} items") };
+            let diag = Diag::error(unpack.span, format!("`{ty}` has {}, and the parentheses name {}", names(items.len()), names(unpack.places.len())));
+            return Err(match items.len() > unpack.places.len() {
+                true => diag.hint("every item has a place in the parentheses; `_` passes one over"),
+                false => diag,
+            });
+        }
+        for (place, (name, at)) in unpack.places.iter().enumerate() {
+            let Some(name) = name.as_deref().filter(|name| !name.starts_with('(')) else { continue };
+            let Some(own) = labels.iter().position(|label| label == name) else { continue };
+            if own == place {
+                continue;
+            }
+            let order = labels.iter().map(String::as_str).collect::<Vec<_>>().join(", ");
+            return Err(Diag::error(*at, format!("`{name}` names the item at `.{own}` of `{ty}`, and here it takes the item at `.{place}`, `{}`", labels[place]))
+                .note("the items are taken by their places, not by their names")
+                .hint(format!("in the order of the tuple: `var ({order}) = {text}`")));
+        }
+        Ok(())
+    }
+
     fn stmt(&mut self, stmt: &mut Stmt) -> Res<()> {
         self.guard_log(stmt);
         let stmt_span = stmt.span;
         match &mut stmt.kind {
-            StmtKind::Let { ty, name, name_span, init } => {
+            StmtKind::Let { ty, name, name_span, init, unpack } => {
                 let ty = match ty {
                     Some(written) => {
                         if written.mode.is_some() {
@@ -8418,6 +8530,9 @@ impl<'a> Checker<'a> {
                         ty => ty,
                     },
                 };
+                if let Some(unpack) = unpack {
+                    self.unpack_fits(unpack, &ty, init)?;
+                }
                 // A `ref` copied out of a place (`var b = w.items`) lends what it borrows again,
                 // to be changed: it goes with no other borrow of that, and is not reached
                 // through a `read` borrow (choice 1592).
@@ -10051,6 +10166,17 @@ impl<'a> Checker<'a> {
         if found == *expected || found == Ty::Never {
             return Ok(());
         }
+        // A tuple with names of its items goes where one without them goes, and back; two that
+        // name them otherwise do not (choice 2758).
+        if found.unlabeled() == expected.unlabeled() {
+            if found.labels_fit(expected) {
+                expr.ty = expected.clone();
+                return Ok(());
+            }
+            return Err(Diag::error(expr.span, format!("expected `{expected}`, found `{found}`"))
+                .note("their items have the same types and other names: a name of an item says what the item is, and the two say it otherwise")
+                .hint("take the items apart and put them together by their names: `var (a, b) = value`"));
+        }
         let text = &self.src[expr.span.start..expr.span.end];
         let mismatch = |hint: Option<String>| {
             let mut diag = Diag::error(expr.span, format!("expected `{expected}`, found `{found}`"));
@@ -10549,6 +10675,45 @@ impl<'a> Checker<'a> {
                             };
                             *index = position;
                             return Ok(Some((field, writable)));
+                        }
+                        // An item of a tuple: by its place when the items have no names, by its
+                        // name when they have (choices 2745, 2756). The variable `var (q, r) = e`
+                        // reads it from takes them by their places.
+                        Ty::Tuple(ref items, ref labels) => {
+                            let unpacking = matches!(&recv.kind, ExprKind::Var(var) if var.starts_with('('));
+                            let place = name.parse::<usize>().ok();
+                            let position = match (place, labels.iter().position(|label| label == name)) {
+                                (Some(place), _) if place < items.len() && (labels.is_empty() || unpacking) => place,
+                                (None, Some(position)) => position,
+                                (Some(place), _) if place < items.len() => {
+                                    let label = &labels[place];
+                                    return Err(Diag::error(*name_span, format!("the items of `{ty}` have names, and the one at `.{place}` is `{label}`"))
+                                        .hint(format!("by its name: `.{label}`"))
+                                        .fix(*name_span, label.clone()));
+                                }
+                                (Some(_), _) => {
+                                    let mut reach = match labels.is_empty() {
+                                        true => (0..items.len()).map(|at| format!("`.{at}`")).collect::<Vec<_>>(),
+                                        false => labels.iter().map(|label| format!("`.{label}`")).collect(),
+                                    };
+                                    let last = reach.pop().unwrap_or_default();
+                                    let reach = format!("{} and {last}", reach.join(", "));
+                                    return Err(Diag::error(*name_span, format!("`{ty}` has {} items: {reach}", items.len())));
+                                }
+                                (None, None) if labels.is_empty() => {
+                                    return Err(Diag::error(*name_span, format!("the items of `{ty}` have no names: they are reached by their places, `.0` to `.{}`", items.len() - 1))
+                                        .hint("to read them by names, give the tuple names where its type is written: `(int quotient, int remainder)`"));
+                                }
+                                (None, None) => {
+                                    let diag = Diag::error(*name_span, format!("`{ty}` has no item named `{name}`"));
+                                    return Err(match nearest(name, labels.iter().map(String::as_str)) {
+                                        Some(close) => diag.meant(close),
+                                        None => diag,
+                                    });
+                                }
+                            };
+                            *index = position;
+                            return Ok(Some((items[position].clone(), writable)));
                         }
                         Ty::List(_) | Ty::Map(..) | Ty::Set(_) if matches!(name.as_str(), "length" | "count" | "Count" | "size") => {
                             return Err(Diag::error(*name_span, format!("`{ty}` has no fields"))
@@ -11169,7 +11334,7 @@ impl<'a> Checker<'a> {
         if self.names.hole().is_some_and(|hole| expr.span.start <= hole && hole <= expr.span.end) {
             let parts: Vec<Expr> = match &expr.kind {
                 ExprKind::StructLit { fields, .. } | ExprKind::With { fields, .. } => fields.iter().map(|field| field.value.clone()).collect(),
-                ExprKind::Variant { args, .. } => args.clone(),
+                ExprKind::Variant { args, .. } | ExprKind::Tuple(args) => args.clone(),
                 ExprKind::Array { args, items, .. } => args.iter().chain(items.iter().flatten()).cloned().collect(),
                 ExprKind::Collection { args, items, .. } => args.iter().chain(items.iter().flatten().flat_map(|item| &item.values)).cloned().collect(),
                 _ => Vec::new(),
@@ -11278,7 +11443,7 @@ impl<'a> Checker<'a> {
             // (choice 1592): `Word { text = read xs[0], n = g(ref xs) }`, `xs[0] == take(ref xs)`.
             ExprKind::StructLit { fields, .. } => (fields.iter().map(|field| (&field.value, false)).collect(), "value"),
             ExprKind::With { base, fields } => (std::iter::once((&**base, false)).chain(fields.iter().map(|field| (&field.value, false))).collect(), "value"),
-            ExprKind::Variant { args, .. } => (args.iter().map(|arg| (arg, false)).collect(), "value"),
+            ExprKind::Variant { args, .. } | ExprKind::Tuple(args) => (args.iter().map(|arg| (arg, false)).collect(), "value"),
             ExprKind::Array { args, items, .. } => (args.iter().chain(items.iter().flatten()).map(|part| (part, false)).collect(), "value"),
             ExprKind::Collection { args, items, .. } => (args.iter().chain(items.iter().flatten().flat_map(|item| &item.values)).map(|part| (part, false)).collect(), "value"),
             ExprKind::Binary(_, left, right) | ExprKind::Coalesce { left, right, .. } => (vec![(&**left, false), (&**right, false)], "value"),
@@ -12162,6 +12327,43 @@ impl<'a> Checker<'a> {
                     expr.kind = ExprKind::Binary(BinOp::Eq, recv, Box::new(other));
                 }
                 Ok(ty)
+            }
+            // `(a, b)` (choice 2744): each item takes the type the place expects of it, and the
+            // tuple the names of its items from there (2757).
+            ExprKind::Tuple(items) => {
+                let wanted = match expected.map(|ty| match ty {
+                    Ty::Nullable(inner) => &**inner,
+                    other => other,
+                }) {
+                    Some(Ty::Tuple(types, labels)) if types.len() == items.len() => Some((types.clone(), labels.clone())),
+                    _ => None,
+                };
+                let mut types = Vec::new();
+                for (at, item) in items.iter_mut().enumerate() {
+                    let ty = match &wanted {
+                        Some((types, _)) => {
+                            self.typed(item, &types[at])?;
+                            types[at].clone()
+                        }
+                        None => self.expr(item, None)?,
+                    };
+                    match &ty {
+                        Ty::Void => return Err(Diag::error(item.span, "this gives no value, and an item of a tuple is one")),
+                        Ty::Null => {
+                            return Err(Diag::error(item.span, "the type of this `null` is not known here")
+                                .hint("write the type of the tuple where it is declared: `(int?, string) pair = (null, \"a\")`"))
+                        }
+                        Ty::Fmt => {
+                            let text = &self.src[item.span.start..item.span.end];
+                            return Err(Diag::error(item.span, "a formatted text is written out before a tuple holds it").hint(format!("`{text}.toString()`")));
+                        }
+                        _ if self.holds(&ty) => return Err(tuple_lends(item.span, &ty)),
+                        _ => {}
+                    }
+                    types.push(ty);
+                }
+                note_tuple(&types);
+                Ok(Ty::Tuple(types, wanted.map(|(_, labels)| labels).unwrap_or_default()))
             }
             ExprKind::StructLit { name, name_span, fields } => {
                 let Some(info) = self.structs.get(name.as_str()) else {
@@ -14443,6 +14645,23 @@ impl<'a> Checker<'a> {
                 None => diag,
             });
         }
+        // A tuple is `Equatable` when each of its items is, and has no order (choice 2747).
+        if let (tuple @ Ty::Tuple(..), true, true) = (peel(&left_ty), peel(&left_ty).unlabeled() == peel(&right_ty).unlabeled(), op.is_comparison()) {
+            let symbol = op.symbol();
+            if !matches!(op, BinOp::Eq | BinOp::Ne) {
+                return Err(Diag::error(span, format!("`{symbol}` puts the values in order, and a tuple has no order"))
+                    .note("a tuple is compared with `==` and `!=` only")
+                    .hint("compare the items one by one: `a.0 < b.0`"));
+            }
+            if has(tuple, self.equatable, true) {
+                return Ok(Ty::Bool);
+            }
+            let diag = Diag::error(span, format!("`{symbol}` compares the items of the tuples, and a `{tuple}` is not `Equatable`"));
+            return Err(match lacking(tuple, self.equatable) {
+                Some(inner) => add_to_definition(diag, self.names, self.src, inner, "Equatable"),
+                None => diag,
+            });
+        }
         // A distinct type has the operators of its base, between two values of the one type
         // (choice 2709), and mixes with no other number (2707).
         if let (Ty::Distinct(..), _) | (_, Ty::Distinct(..)) = (left_ty.strip_borrow(), right_ty.strip_borrow()) {
@@ -14875,8 +15094,8 @@ impl<'a> Checker<'a> {
             Ty::Result(..) => Err(Diag::error(span, format!("this is `{ty}`: either a value or an error"))
                 .hint("open it first with `try`, `??` or `match`")),
             // A collection is written item by item, so the items must have a text.
-            Ty::List(_) | Ty::Map(..) | Ty::Set(_) | Ty::Array(..) | Ty::Slice(_) if can_format(inner, self.formattable) => Ok(()),
-            Ty::List(_) | Ty::Map(..) | Ty::Set(_) | Ty::Array(..) | Ty::Slice(_) => {
+            Ty::List(_) | Ty::Map(..) | Ty::Set(_) | Ty::Array(..) | Ty::Slice(_) | Ty::Tuple(..) if can_format(inner, self.formattable) => Ok(()),
+            Ty::List(_) | Ty::Map(..) | Ty::Set(_) | Ty::Array(..) | Ty::Slice(_) | Ty::Tuple(..) => {
                 let diag = Diag::error(span, format!("a `{inner}` cannot be written as text"));
                 Err(match unformattable(inner, self.formattable) {
                     Some(item) => diag.hint(format!("its items are written one by one, so add `Formattable` to the definition: `{item} : Formattable`")),
@@ -17824,7 +18043,8 @@ impl<'a> Checker<'a> {
                     let own = self.structs.get(owner).is_some_and(|info| info.methods.contains_key("clone")) || self.enums.get(owner).is_some_and(|info| info.methods.contains_key("clone"));
                     !own && (self.names.clonable.contains(owner) || target.is_copyable(self.copyable))
                 }
-                Ty::List(_) | Ty::Set(_) | Ty::Map(..) => true,
+                // A tuple is cloned item by item, when each can be.
+                Ty::List(_) | Ty::Set(_) | Ty::Map(..) | Ty::Tuple(..) => true,
                 _ => false,
             };
             if made {
@@ -19568,7 +19788,7 @@ fn parts(expr: &Expr) -> Vec<Part<'_>> {
             list.push(Part::Expr(recv));
             list.extend(args.iter().map(Part::Expr));
         }
-        ExprKind::Call { args, .. } | ExprKind::Variant { args, .. } | ExprKind::Allocate { args, .. } => list.extend(args.iter().map(Part::Expr)),
+        ExprKind::Call { args, .. } | ExprKind::Variant { args, .. } | ExprKind::Allocate { args, .. } | ExprKind::Tuple(args) => list.extend(args.iter().map(Part::Expr)),
         ExprKind::StructLit { fields, .. } => list.extend(fields.iter().map(|field| Part::Expr(&field.value))),
         ExprKind::With { base, fields } => list.extend(std::iter::once(&**base).chain(fields.iter().map(|field| &field.value)).map(Part::Expr)),
         ExprKind::Interp(pieces) => {

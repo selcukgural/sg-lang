@@ -1,0 +1,6 @@
+// Two tuples whose items have the same types and other names do not go into each other.
+void main() {
+    (int width, int height) s = (3, 4)
+    (int height, int width) t = s
+    print(t)
+}

@@ -512,6 +512,16 @@ impl<'a> Lexer<'a> {
     /// `1.5`, `1e9`, `6.674_30e-11`.
     fn number(&mut self) -> Result<(), Diag> {
         let start = self.pos;
+        // `pair.0`, `pair.0.1`: right after a `.`, digits are the place of an item of a tuple
+        // (choice 2745), never a fractional number, which `0.1` would be.
+        if self.toks.last().is_some_and(|last| last.tok == Tok::Dot && last.span.end == start) {
+            while self.at(0).is_some_and(|c| c.is_ascii_digit()) {
+                self.pos += 1;
+            }
+            let place = self.src[start..self.pos].parse::<u64>().map_err(|_| Diag::error(Span::new(start, self.pos), "a tuple has no item this far"))?;
+            self.push(Tok::Int(place), start);
+            return Ok(());
+        }
         let (radix, name) = match (self.at(0), self.at(1)) {
             (Some(b'0'), Some(b'x')) => (16, "a hex "),
             (Some(b'0'), Some(b'o')) => (8, "an octal "),

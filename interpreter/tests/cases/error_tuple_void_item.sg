@@ -1,0 +1,6 @@
+// An item of a tuple is a value.
+void f() {
+}
+void main() {
+    var p = (f(), 1)
+}

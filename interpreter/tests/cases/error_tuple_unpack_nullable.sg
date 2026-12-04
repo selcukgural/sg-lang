@@ -1,0 +1,6 @@
+// A tuple that may be `null` is tested before it is taken apart.
+(int, int)? f() { return null }
+void main() {
+    var (a, b) = f()
+    print(a + b)
+}

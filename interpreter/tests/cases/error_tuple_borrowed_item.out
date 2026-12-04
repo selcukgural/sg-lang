@@ -1,0 +1,6 @@
+error: an item of a tuple is a value of its own, not a borrow
+  a tuple owns what it holds and keeps no borrow
+  --> error_tuple_borrowed_item.sg:2:9
+ 2 | void f((read string, int) x) {
+   |         ^^^^^^^^^^^
+  hint: hold a value of its own, a copy or the value moved in; for borrows, a struct with a source: `struct Pair<from source> { ... }`

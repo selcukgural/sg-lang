@@ -1,0 +1,5 @@
+// `()` is no type.
+() f() {
+}
+void main() {
+}

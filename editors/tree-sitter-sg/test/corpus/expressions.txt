@@ -1807,3 +1807,53 @@ void main() {
             value: (identifier)
             pattern: (identifier)))
         consequence: (block)))))
+
+================================================================================
+A tuple, an item by its place, and parentheses around one value
+================================================================================
+
+void f() {
+    print((a, b + 1, (c, "d")))
+    print(pair.0.1 + pair.1)
+    print((a) - b)
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (call_expression
+        function: (identifier)
+        arguments: (argument_list
+          (tuple_expression
+            (identifier)
+            (binary_expression
+              left: (identifier)
+              right: (integer_literal))
+            (tuple_expression
+              (identifier)
+              (string_literal
+                (string_content))))))
+      (call_expression
+        function: (identifier)
+        arguments: (argument_list
+          (binary_expression
+            left: (member_expression
+              object: (member_expression
+                object: (identifier)
+                property: (field_identifier))
+              property: (field_identifier))
+            right: (member_expression
+              object: (identifier)
+              property: (field_identifier)))))
+      (call_expression
+        function: (identifier)
+        arguments: (argument_list
+          (binary_expression
+            left: (parenthesized_expression
+              (identifier))
+            right: (identifier)))))))

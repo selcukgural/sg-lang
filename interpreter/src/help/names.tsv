@@ -72,6 +72,7 @@ false	value	Values with a name	the bool that is not true; what a comparison give
 null	value	Values with a name	no value; only a type written T? may hold it, and it is tested with is null	null	https://sg-lang.org/reference/null
 this	value	Values with a name	the value a method was called on; read this looks, ref this changes, this alone takes it	this	https://sg-lang.org/reference/this
 true	value	Values with a name	the bool that is not false; what a comparison gives when it holds	true	https://sg-lang.org/reference/true
+(T, U)	sign	Signs	a tuple: two values or more held together without a struct, each read by its place or by its name	tuple	https://sg-lang.org/reference/tuple
 $"{x}"	sign	Signs	text with values written into it, checked when the program is compiled; .toString() makes it a string	interpolation	https://sg-lang.org/reference/interpolation
 a + b * c	sign	Signs	the order in which the operators of an expression are applied, from the tightest to the loosest, and how parentheses change it	operators	https://sg-lang.org/reference/operators
 a..b	sign	Signs	a range: the numbers from a up to b, without b; in a pattern, a..=b takes b too	range	https://sg-lang.org/reference/range

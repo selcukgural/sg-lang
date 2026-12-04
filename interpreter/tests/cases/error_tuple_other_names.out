@@ -1,0 +1,6 @@
+error: expected `(int height, int width)`, found `(int width, int height)`
+  their items have the same types and other names: a name of an item says what the item is, and the two say it otherwise
+  --> error_tuple_other_names.sg:4:33
+ 4 |     (int height, int width) t = s
+   |                                 ^
+  hint: take the items apart and put them together by their names: `var (a, b) = value`

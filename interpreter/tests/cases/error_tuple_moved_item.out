@@ -1,0 +1,9 @@
+error: `p` cannot be used as a whole: `p.0` was moved out of it
+  --> error_tuple_moved_item.sg:6:11
+ 6 |     print(p)
+   |           ^
+  it was moved here:
+  --> error_tuple_moved_item.sg:4:13
+ 4 |     var a = p.0
+   |             ^^^
+  hint: give `p.0` a value again, or use the other fields one by one

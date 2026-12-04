@@ -1,0 +1,38 @@
+// The items of a tuple may have names, written in its type: they are read by those names.
+// A value has no names of its own; it takes them from the type it is given to, and a tuple
+// with names and one without go into each other when their items have the same types.
+
+(int quotient, int remainder) divide(int a, int b) {
+    return (a / b, a % b)
+}
+
+alias Span = (int start, int end)
+
+int width(Span span) {
+    return span.end - span.start
+}
+
+int sum((int, int) pair) {
+    return pair.0 + pair.1
+}
+
+void main() {
+    var result = divide(17, 5)
+    print(result.quotient)
+    print(result.remainder)
+    // The names are not written out.
+    print(result)
+    Span span = (3, 10)
+    print(width(span))
+    print(width((1, 4)))
+    // Into a tuple without names, and back.
+    print(sum(result))
+    (int, int) plain = result
+    Span again = plain
+    print(again.start)
+    // `==` looks at the items, not at the names.
+    print(result == plain)
+    // A name of an item is changed through as a place is.
+    span.end += 5
+    print(span)
+}

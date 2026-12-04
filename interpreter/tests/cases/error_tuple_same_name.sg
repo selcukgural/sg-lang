@@ -1,0 +1,5 @@
+// Two items of a tuple have two names.
+void f((int width, int width) s) {
+}
+void main() {
+}

@@ -787,6 +787,44 @@ int sum(read string a, read string b) {
 }
 ```
 
+### Tuples
+
+Decided on 4 December 2026 (choices 2741 to 2764). A tuple holds two values or more without a struct declared for
+them. Its type is the types of its items in parentheses; a comma in parentheses makes one, and `(a)` is `a`.
+
+```
+(int quotient, int remainder) divide(int a, int b) {     // names for the items, in the type
+    return (a / b, a % b)                                  // the value takes them from the type
+}
+
+void main() {
+    var result = divide(17, 5)
+    print(result.quotient)                                 // 3: an item with a name is read by it
+    var (q, r) = divide(9, 4)                              // new names, at the places of the items
+    var (first, _) = divide(8, 3)                          // `_` passes an item over
+
+    var pair = (1, ("two", 3.5))                           // no names: read by place
+    print(pair.1.0)                                        // two
+    pair.0 += 1                                            // an item is changed where it is
+    print(pair)                                            // (2, ("two", 3.5))
+
+    var person = ("Ada", 36)
+    var (name, age) = read person                          // lends the items; `person` keeps them
+    var grid = HashMap<(int, int), string>()               // a key of two numbers
+    grid.add((2, 3), "treasure")
+}
+```
+
+Every item has a name or none has; a name is camelCase and written once. A value has no names of its own and
+takes them from the type it goes to; a tuple with names and one without, of the same item types, go into each
+other, and two with other names do not. `result.0` on a tuple with names is an error whose fix writes
+`result.quotient`, and `var (remainder, quotient) = divide(...)`, a name at another item's place, is an error too.
+A tuple owns its items as a struct its fields; it is `Copyable`, `Equatable`, `Hashable`, `Clonable` and
+`Formattable` when each item is, never `Comparable`, and is written `(1, "one")` without its names. In compiled
+code it is a plain struct of C, one for each list of item types. `(a, b) = (b, a)` is refused (`swap(ref a, ref b)`
+exchanges two values), and so are `for (k, v) in map`, a tuple in a signature of C and a cast written with a
+comma: `(Name)x` is a cast as before.
+
 ### `?.`
 
 `a?.b` is `null` when `a` is, and `a.b` when it is not; the rest of the chain does not run (C#'s rule, also Swift's

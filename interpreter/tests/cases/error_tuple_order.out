@@ -1,0 +1,6 @@
+error: `<` puts the values in order, and a tuple has no order
+  a tuple is compared with `==` and `!=` only
+  --> error_tuple_order.sg:3:11
+ 3 |     print((1, 2) < (1, 3))
+   |           ^^^^^^^^^^^^^^^
+  hint: compare the items one by one: `a.0 < b.0`

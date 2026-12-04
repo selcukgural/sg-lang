@@ -18,6 +18,10 @@
 (variable_declaration
   name: (identifier) @local.definition)
 
+; `var (q, r) = e`: a name for each item of the tuple.
+(tuple_pattern
+  (identifier) @local.definition)
+
 (const_declaration
   name: (identifier) @local.definition)
 

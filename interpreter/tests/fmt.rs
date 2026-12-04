@@ -118,7 +118,8 @@ fn keeps_every_file_of_the_repository_as_it_was_meant() {
 }
 
 /// The naming rule (2470-2474): what is named in camelCase and what in PascalCase, the name the
-/// rule writes in place of one against it, and the words in capitals it leaves alone.
+/// rule writes in place of one against it, and the words in capitals it leaves alone. The names
+/// of the items of a tuple are those of fields (2755).
 #[test]
 fn tells_of_each_name_against_the_rule() {
     for (name, pascal, wanted) in [
@@ -140,7 +141,7 @@ fn tells_of_each_name_against_the_rule() {
     for (name, pascal) in [("CULong", true), ("NaN", true), ("pointXYZ", false), ("_", false), ("x", false), ("N", true)] {
         assert!(keeps_rule(name, pascal), "{name}");
     }
-    let src = "extern {\n    struct sqlite_db\n    int c_call(int c_arg)\n}\n\nconst int max_size = 1\nstatic int seed_value = 1\nalias node_ref = int\ndistinct user_id = long\n\nstruct point {\n    int x_pos\n    uint _ : 4\n\n    int Length(int by_how_much) {\n        return by_how_much\n    }\n}\n\nunion shape {\n    circle(int Radius)\n    Square\n}\n\nflags enum file_mode : uint {\n    read_only\n}\n\nexport void called_by_c(int c_value) {\n}\n\nvoid main() {\n    for each_one in 0..2 {\n    }\n    shape s = shape.Square\n    match s {\n        circle(the_r) => {}\n        Square => {}\n    }\n    if s is circle(Radius) {\n    }\n}\n";
+    let src = "extern {\n    struct sqlite_db\n    int c_call(int c_arg)\n}\n\nconst int max_size = 1\nstatic int seed_value = 1\nalias node_ref = int\ndistinct user_id = long\n\nstruct point {\n    int x_pos\n    uint _ : 4\n\n    int Length(int by_how_much) {\n        return by_how_much\n    }\n}\n\nunion shape {\n    circle(int Radius)\n    Square\n}\n\nflags enum file_mode : uint {\n    read_only\n}\n\nexport void called_by_c(int c_value) {\n}\n\n(int first_one, int Second) pair() {\n    return (1, 2)\n}\n\nvoid main() {\n    var (the_first, _) = pair()\n    print(the_first)\n    for each_one in 0..2 {\n    }\n    shape s = shape.Square\n    match s {\n        circle(the_r) => {}\n        Square => {}\n    }\n    if s is circle(Radius) {\n    }\n}\n";
     let found: Vec<(String, &str, String)> = misnamed(src).unwrap().into_iter().map(|name| (name.written, name.named.word(), name.wanted)).collect();
     let wanted: Vec<(String, &str, String)> = [
         ("max_size", "const", "MaxSize"),
@@ -157,6 +158,9 @@ fn tells_of_each_name_against_the_rule() {
         ("file_mode", "enum", "FileMode"),
         ("read_only", "variant", "ReadOnly"),
         ("c_value", "parameter", "cValue"),
+        ("first_one", "field", "firstOne"),
+        ("Second", "field", "second"),
+        ("the_first", "variable", "theFirst"),
         ("each_one", "variable", "eachOne"),
         ("the_r", "variable", "theR"),
     ]

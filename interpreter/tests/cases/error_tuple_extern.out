@@ -1,0 +1,5 @@
+error: the C function `pairOf` cannot give a `(int, int)`
+  C gives an integer, `float`, `double`, `bool`, `raw T`, a plain struct or nothing (`void`)
+  --> error_tuple_extern.sg:3:5
+ 3 |     (int, int) pairOf(int a)
+   |     ^^^^^^^^^^

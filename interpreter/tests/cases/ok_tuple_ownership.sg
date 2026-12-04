@@ -1,0 +1,60 @@
+// A tuple owns its items, as a struct owns its fields: one is moved out on its own, and the
+// tuple is used whole again once it has been given a value. A tuple is lent with `read` and
+// `ref`, and is `Copyable` when every item is.
+
+(List<int> evens, List<int> odds) split(read List<int> numbers) {
+    var evens = List<int>()
+    var odds = List<int>()
+    for number in numbers {
+        if number % 2 == 0 {
+            evens.add(number)
+        } else {
+            odds.add(number)
+        }
+    }
+    return (evens, odds)
+}
+
+void bump(ref (int, string) pair) {
+    pair.0 += 10
+    pair.1 = $"{pair.1}!".toString()
+}
+
+int total(read (int a, int b) pair) {
+    return pair.a + pair.b
+}
+
+async (int, int) later(int n) {
+    return (n, n * n)
+}
+
+void main() {
+    var parts = split(read List<int> { 1, 2, 3, 4, 5 })
+    var evens = parts.evens
+    print(evens)
+    print(parts.odds)
+    parts.evens = List<int>()
+    print(parts)
+    var pair = (1, "hi")
+    bump(ref pair)
+    print(pair)
+    print(total(read (2, 3)))
+    // Copied: both stay usable.
+    var point = (1, 2)
+    var moved = point
+    print(point == moved)
+    var deep = ((1, (2, "x")), int[2] { 3, 4 })
+    print(deep.0.1.1)
+    print(deep)
+    var many = List<(string, List<int>)>()
+    for i in 0..3 {
+        var items = List<int>()
+        items.add(i)
+        many.add(($"n{i}".toString(), items))
+    }
+    var last = many.removeLast()
+    if last is not null {
+        print(last)
+    }
+    print(later(6).wait())
+}

@@ -121,6 +121,10 @@ struct Parser<'a> {
     depth: usize,
     /// The variable whose value is being read (`var n = ...`), for the hints that name it.
     declaring: Option<String>,
+    /// The statements a `var (q, r) = e` is read as, after the first one (see `unpack`).
+    pending: Vec<Stmt>,
+    /// Whether a tuple type with names of its items was read (see `Program::labeled`).
+    labeled: bool,
     /// What each token is to `sg fmt`, kept only when it asks (`roles`): empty otherwise, and
     /// then nothing is written to it.
     roles: Vec<Role>,
@@ -255,7 +259,7 @@ impl<'a> Parser<'a> {
     /// A parser at the first of the tokens of a file, with nothing read yet: the embeds counted
     /// from zero, outside a text, at no depth, and keeping nothing for `sg fmt`.
     fn new(src: &'a str, map: std::sync::Arc<crate::ast::ModuleMap>, toks: Vec<Token>) -> Self {
-        Parser { src, map, toks, i: 0, struct_literals: true, condition: false, visible: Vec::new(), embed_base: 0, embeds: Vec::new(), in_text: false, consts_found: Vec::new(), in_const: false, visible_statics: Vec::new(), statics_found: Vec::new(), depth: 0, declaring: None, roles: Vec::new(), names: Vec::new(), extents: Vec::new(), recovering: false, trying: 0, wrong: Vec::new(), told: false, unit_from: 0, told_by_method: false, after: usize::MAX, range: Span::new(0, 0), lex_wrong: Vec::new() }
+        Parser { src, map, toks, i: 0, struct_literals: true, condition: false, visible: Vec::new(), embed_base: 0, embeds: Vec::new(), in_text: false, consts_found: Vec::new(), in_const: false, visible_statics: Vec::new(), statics_found: Vec::new(), depth: 0, declaring: None, pending: Vec::new(), labeled: false, roles: Vec::new(), names: Vec::new(), extents: Vec::new(), recovering: false, trying: 0, wrong: Vec::new(), told: false, unit_from: 0, told_by_method: false, after: usize::MAX, range: Span::new(0, 0), lex_wrong: Vec::new() }
     }
 
     /// A mistake is told and passed over, not given back: the file is read for all its
@@ -860,15 +864,20 @@ impl<'a> Parser<'a> {
         if vector {
             self.bump();
         }
-        let (mut name, _) = self.ident("a type name")?;
-        // `billing.Line`: the module is written in front.
-        while *self.peek() == Tok::Dot && matches!(self.peek_at(1), Tok::Ident(_)) {
-            self.bump();
-            name = format!("{name}.{}", self.ident("a type name")?.0);
-        }
-        let name = self.map.full_name(&name);
         let mut args = Vec::new();
-        if self.eat(&Tok::Lt) {
+        let name = if *self.peek() == Tok::LParen {
+            let labels = self.tuple_type(&mut args)?;
+            format!("({})", labels.join(", "))
+        } else {
+            let (mut name, _) = self.ident("a type name")?;
+            // `billing.Line`: the module is written in front.
+            while *self.peek() == Tok::Dot && matches!(self.peek_at(1), Tok::Ident(_)) {
+                self.bump();
+                name = format!("{name}.{}", self.ident("a type name")?.0);
+            }
+            self.map.full_name(&name)
+        };
+        if !is_tuple(&name) && self.eat(&Tok::Lt) {
             loop {
                 args.push(self.type_expr()?);
                 if !self.eat(&Tok::Comma) {
@@ -941,6 +950,54 @@ impl<'a> Parser<'a> {
         }
         self.mark(first, Role::Type);
         Ok(TypeExpr { mode, holder, checked, locked, atomic, raw, vector, name, args, suffixes, span: Span::new(start.start, self.prev_end()) })
+    }
+
+    /// `(int, string)`, `(int quotient, int remainder)`: the types of the items of a tuple, two
+    /// or more, each with a name or none with one (choices 2742, 2755).
+    /// `(int, string)`, `(int quotient, int remainder)`: the items go into `args`, and the names
+    /// of the items, if they have them, are given back.
+    fn tuple_type(&mut self, args: &mut Vec<TypeExpr>) -> Res<Vec<String>> {
+        let mut labels: Vec<(String, Span)> = Vec::new();
+        let open = self.bump().span;
+        if *self.peek() == Tok::RParen {
+            return Err(Diag::error(Span::new(open.start, self.span().end), "`()` is not a type: a tuple has two items or more")
+                .hint("a function that gives nothing returns `void`"));
+        }
+        let mut unnamed = None;
+        loop {
+            self.skip_newlines();
+            let item = self.type_expr()?;
+            if let Tok::Ident(_) = self.peek() {
+                let (label, at) = self.ident("the name of an item")?;
+                if let Some((_, first)) = labels.iter().find(|(other, _)| *other == label) {
+                    return Err(Diag::error(at, format!("two items of the tuple are named `{label}`")).related(*first, "the first"));
+                }
+                // An item's name is written as a field's is (choice 2755).
+                self.declares(at, Named::Field);
+                labels.push((label, at));
+                self.labeled = true;
+            } else {
+                unnamed.get_or_insert(item.span);
+            }
+            args.push(item);
+            self.skip_newlines();
+            if !self.eat(&Tok::Comma) {
+                break;
+            }
+        }
+        self.skip_newlines();
+        self.expect(Tok::RParen, "`,` or `)`")?;
+        if args.len() == 1 {
+            let written = &self.src[args[0].span.start..args[0].span.end];
+            return Err(Diag::error(Span::new(open.start, self.prev_end()), "a tuple has two items or more")
+                .hint(format!("one value is written without parentheses: `{written}`"))
+                .fix(Span::new(open.start, self.prev_end()), written.to_string()));
+        }
+        if let (Some(at), false) = (unnamed, labels.is_empty()) {
+            return Err(Diag::error(at, "this item has no name, and others of the tuple have one")
+                .note("either every item of a tuple has a name, or none has: `(int quotient, int remainder)`, `(int, int)`"));
+        }
+        Ok(labels.into_iter().map(|(label, _)| label).collect())
     }
 
     /// The full name of a const of a block around here, written `name`.
@@ -1230,6 +1287,7 @@ impl<'a> Parser<'a> {
                 self.skip_newlines();
             }
         }
+        program.labeled |= self.labeled;
         Ok(uses)
     }
 
@@ -1388,7 +1446,7 @@ impl<'a> Parser<'a> {
             program.funcs.push(init);
         } else {
             // A type that was read and refused (`int?? find()`) keeps its own hint.
-            let started = matches!(self.peek(), Tok::Ident(_)) && matches!(self.peek_at(1), Tok::QuestionQuestion);
+            let started = (matches!(self.peek(), Tok::Ident(_)) && matches!(self.peek_at(1), Tok::QuestionQuestion)) || *self.peek() == Tok::LParen;
             let ret = self.type_expr().map_err(|d| match started {
                 true => d,
                 false => d.hint("only `use` lines, structs, unions, enums, aliases, distinct types, consts, statics, functions, `extern` blocks and tests are written at the top level: `void main() { ... }`"),
@@ -2244,6 +2302,7 @@ impl<'a> Parser<'a> {
         let mut stmts = Vec::new();
         self.lines(open, |parser| {
             stmts.push(parser.stmt()?);
+            stmts.append(&mut parser.pending);
             if *parser.peek() != Tok::RBrace {
                 parser.expect(Tok::Newline, "end of line")?;
             }
@@ -2357,14 +2416,38 @@ impl<'a> Parser<'a> {
         if matches!(self.peek_at(first), Tok::Ident(word) if word == "vector") && matches!(self.peek_at(first + 1), Tok::Ident(_)) {
             first += 1;
         }
-        if !matches!(self.peek_at(first), Tok::Ident(_)) {
-            return None;
+        let mut n;
+        if *self.peek_at(first) == Tok::LParen {
+            // `(int, string)`, `(int quotient, int remainder)`: two items or more.
+            n = first;
+            let mut items = 0;
+            loop {
+                n += 1;
+                if matches!(self.peek_at(n), Tok::Read | Tok::Ref) {
+                    n += 1;
+                }
+                n += self.type_len(n)?;
+                if matches!(self.peek_at(n), Tok::Ident(_)) {
+                    n += 1;
+                }
+                items += 1;
+                match self.peek_at(n) {
+                    Tok::Comma => {}
+                    Tok::RParen if items > 1 => break,
+                    _ => return None,
+                }
+            }
+            n += 1;
+        } else {
+            if !matches!(self.peek_at(first), Tok::Ident(_)) {
+                return None;
+            }
+            n = first + 1;
+            while *self.peek_at(n) == Tok::Dot && matches!(self.peek_at(n + 1), Tok::Ident(_)) {
+                n += 2;
+            }
         }
-        let mut n = first + 1;
-        while *self.peek_at(n) == Tok::Dot && matches!(self.peek_at(n + 1), Tok::Ident(_)) {
-            n += 2;
-        }
-        if *self.peek_at(n) == Tok::Lt {
+        if *self.peek_at(first) != Tok::LParen && *self.peek_at(n) == Tok::Lt {
             loop {
                 n += 1;
                 if matches!(self.peek_at(n), Tok::Read | Tok::Ref) {
@@ -2453,6 +2536,23 @@ impl<'a> Parser<'a> {
         *self.peek_at(n - 1) == Tok::Question && !matches!(self.peek_at(n + 1), Tok::Assign | Tok::Newline | Tok::Eof | Tok::RBrace)
     }
 
+    /// `(int a, int b) = ...`: a tuple type whose every item has a name, and then `=`, where it
+    /// is written and the names.
+    fn named_items(&self) -> Option<(Span, Vec<String>)> {
+        let n = self.type_len(0).filter(|n| *self.peek_at(*n) == Tok::Assign)?;
+        let (mut names, mut items, mut depth) = (Vec::new(), 1, 0);
+        for at in self.i..self.i + n {
+            match &self.toks[at].tok {
+                Tok::LParen | Tok::Lt | Tok::LBracket => depth += 1,
+                Tok::RParen | Tok::Gt | Tok::RBracket => depth -= 1,
+                Tok::Comma if depth == 1 => items += 1,
+                Tok::Ident(name) if depth == 1 && matches!(self.toks[at + 1].tok, Tok::Comma | Tok::RParen) && matches!(self.toks[at - 1].tok, Tok::Ident(_) | Tok::Gt | Tok::RParen | Tok::RBracket | Tok::Question | Tok::Star) => names.push(name.clone()),
+                _ => {}
+            }
+        }
+        (names.len() == items).then(|| (Span::new(self.span().start, self.toks[self.i + n - 1].span.end), names))
+    }
+
     /// Whether a declaration starts here and is followed by `=`.
     fn at_initialized_declaration(&self) -> bool {
         self.at_declaration() && self.type_len(0).is_some_and(|n| *self.peek_at(n + 1) == Tok::Assign)
@@ -2483,13 +2583,22 @@ impl<'a> Parser<'a> {
         };
         let start = self.span();
         let kind = match self.peek().clone() {
+            Tok::Var if *self.peek_at(1) == Tok::LParen => {
+                self.bump();
+                self.unpack()?
+            }
+            // `(int a, int b) = pair`, as C# writes it: the items are named with `var`.
+            Tok::LParen if self.named_items().is_some() => {
+                let (at, names) = self.named_items().expect("tested above");
+                return Err(Diag::error(at, "the items of a tuple are named with `var`, and take their types from it").hint_fix(at, format!("var ({})", names.join(", "))));
+            }
             Tok::Var => {
                 self.bump();
                 let (name, name_span) = self.ident("a variable name")?;
                 self.declares(name_span, Named::Variable);
                 self.expect(Tok::Assign, "`=`")?;
                 let init = self.declared_value(&name)?;
-                StmtKind::Let { ty: None, name, name_span, init }
+                StmtKind::Let { ty: None, name, name_span, init, unpack: None }
             }
             Tok::If => self.if_stmt()?,
             Tok::While => {
@@ -2500,6 +2609,12 @@ impl<'a> Parser<'a> {
             }
             Tok::For => {
                 self.bump();
+                // `for (k, v) in map` (choice 2749): the loop names what it is given.
+                if *self.peek() == Tok::LParen {
+                    return Err(Diag::error(self.span(), "a `for` has one loop variable, and takes no tuple apart")
+                        .note("an item of a map is an entry: `entry.key` and `entry.value`")
+                        .hint("name the item, and take it apart in the loop: `for item in xs { var (a, b) = item ... }`"));
+                }
                 let (var, var_span) = self.ident("a loop variable")?;
                 self.declares(var_span, Named::Variable);
                 if *self.peek() == Tok::Comma {
@@ -2697,7 +2812,7 @@ impl<'a> Parser<'a> {
                 }
                 self.bump();
                 let init = self.declared_value(&name)?;
-                StmtKind::Let { ty: Some(ty), name, name_span, init }
+                StmtKind::Let { ty: Some(ty), name, name_span, init, unpack: None }
             }
             _ => {
                 let expr = self.expr()?;
@@ -2726,6 +2841,15 @@ impl<'a> Parser<'a> {
                             ExprKind::Method { .. } | ExprKind::Call { .. } => {
                                 let text = &self.src[expr.span.start..expr.span.end];
                                 diag.hint(format!("a call is not a place to write to; if it gives a `ref`, write through a variable: `var slot = {text}`, then `slot {}= ...`", op.map_or("", |op| op.symbol())))
+                            }
+                            // `(a, b) = (b, a)` (choice 2749): each place is written on its own.
+                            ExprKind::Tuple(items) => {
+                                let names: Vec<&str> = items.iter().map(|item| &self.src[item.span.start..item.span.end]).collect();
+                                let diag = diag.note("a tuple is a value, not a list of places: each place is given its value on its own line");
+                                match names.as_slice() {
+                                    [a, b] => diag.hint(format!("to exchange two values: `swap(ref {a}, ref {b})`; new names for the items of a tuple: `var ({a}, {b}) = ...`")),
+                                    _ => diag.hint(format!("new names for the items of a tuple: `var ({}) = ...`", names.join(", "))),
+                                }
                             }
                             _ => diag,
                         });
@@ -2971,7 +3095,7 @@ impl<'a> Parser<'a> {
             let (body, value) = match self.peek() {
                 Tok::LBrace => self.arm_block()?,
                 _ => match self.stmt_or_tail(Tail::Always)? {
-                    Ok(stmt) => (vec![stmt], None),
+                    Ok(stmt) => (std::iter::once(stmt).chain(self.pending.drain(..)).collect(), None),
                     Err(value) => (Vec::new(), Some(value)),
                 },
             };
@@ -3107,7 +3231,10 @@ impl<'a> Parser<'a> {
                 return Err(self.unexpected("`}`"));
             }
             match self.stmt_or_tail(Tail::LastLine)? {
-                Ok(stmt) => stmts.push(stmt),
+                Ok(stmt) => {
+                    stmts.push(stmt);
+                    stmts.append(&mut self.pending);
+                }
                 Err(expr) => value = Some(expr),
             }
             if *self.peek() != Tok::RBrace {
@@ -3318,6 +3445,101 @@ impl<'a> Parser<'a> {
     }
 
     /// The value a variable is declared with, read with its name at hand for the hints.
+    /// `var (q, r) = divide(7, 2)`, `var (name, _) = read pair`, `var ((a, b), c) = e`: the
+    /// items of a tuple, each under a name, by their places (choice 2745). Read as a variable
+    /// whose name is what the parentheses hold, which no program can write, `var (q, r) = e`,
+    /// and then one variable for each name, `var q = (q, r).0`, `var r = (q, r).1`; with `read`
+    /// or `ref` in front of the value, each a borrow of its item, `var q = read (q, r).0`. The
+    /// first statement is given back, the others wait in `pending`.
+    fn unpack(&mut self) -> Res<StmtKind> {
+        let places = self.unpack_places()?;
+        self.expect(Tok::Assign, "`=`")?;
+        let init = self.expr()?;
+        let lent = match &init.kind {
+            ExprKind::Borrow { mutable: false, .. } => Some(Mode::Read),
+            ExprKind::Borrow { mutable: true, .. } => Some(Mode::Ref),
+            _ => None,
+        };
+        let mut stmts = Vec::new();
+        let first = self.unpacked(&places, init, lent, &mut stmts);
+        self.pending.extend(stmts);
+        Ok(first)
+    }
+
+    fn unpack_places(&mut self) -> Res<UnpackPlace> {
+        let open = self.expect(Tok::LParen, "`(`")?;
+        let mut items = Vec::new();
+        loop {
+            let item = match self.peek().clone() {
+                Tok::LParen => self.unpack_places()?,
+                Tok::Ident(word) if word == "_" => UnpackPlace::Skip(self.bump().span),
+                Tok::Ident(_) => {
+                    let (name, span) = self.ident("a variable name")?;
+                    self.declares(span, Named::Variable);
+                    UnpackPlace::Name(name, span)
+                }
+                Tok::Var => {
+                    return Err(Diag::error(self.span(), "`var` is written once, in front of the parentheses").hint("`var (q, r) = divide(7, 2)`").fix(Span::new(self.span().start, self.toks[self.i + 1].span.start), ""));
+                }
+                _ => return Err(self.unexpected("a name, `_` or `(`").note("`var (q, r) = pair` gives each item of a tuple a name, by its place; `_` passes one over")),
+            };
+            items.push(item);
+            if !self.eat(&Tok::Comma) {
+                break;
+            }
+        }
+        self.expect(Tok::RParen, "`,` or `)`")?;
+        let span = Span::new(open.start, self.prev_end());
+        if items.len() == 1 {
+            return Err(Diag::error(span, "a tuple has two items or more, and these parentheses name one").hint("one value is declared without parentheses: `var name = value`"));
+        }
+        if items.iter().all(|item| matches!(item, UnpackPlace::Skip(_))) {
+            return Err(Diag::error(span, "every item is passed over with `_`").hint("to run the value and drop it: `_ = value`"));
+        }
+        Ok(UnpackPlace::Tuple(items, span))
+    }
+
+    /// The statements of one pair of parentheses of `var (...) = init`, the first given back.
+    fn unpacked(&mut self, places: &UnpackPlace, init: Expr, lent: Option<Mode>, stmts: &mut Vec<Stmt>) -> StmtKind {
+        let UnpackPlace::Tuple(items, span) = places else { unreachable!("parentheses were read") };
+        let hidden = places.written();
+        let mut marked = Vec::new();
+        let mut later = Vec::new();
+        for (place, item) in items.iter().enumerate() {
+            let at = item.span();
+            let (name, name_span) = match item {
+                UnpackPlace::Skip(_) => {
+                    marked.push((None, at));
+                    continue;
+                }
+                UnpackPlace::Name(name, at) => (name.clone(), *at),
+                UnpackPlace::Tuple(..) => (item.written(), at),
+            };
+            marked.push((Some(name.clone()), at));
+            let recv = Expr { ty: Ty::Void, moved: false, kind: ExprKind::Var(hidden.clone()), span: *span };
+            let field = Expr { ty: Ty::Void, moved: false, kind: ExprKind::Field { recv: Box::new(recv), name: place.to_string(), name_span: at, index: 0 }, span: at };
+            let value = match lent {
+                Some(mode) => Expr { ty: Ty::Void, moved: false, kind: ExprKind::Borrow { mutable: mode == Mode::Ref, expr: Box::new(field) }, span: at },
+                None => field,
+            };
+            later.push((item, name, name_span, value));
+        }
+        let first = StmtKind::Let { ty: None, name: hidden, name_span: *span, init, unpack: Some(Box::new(Unpack { places: marked, lent, span: *span })) };
+        for (item, name, name_span, value) in later {
+            match item {
+                // The statements of the parentheses inside follow the one that names them.
+                UnpackPlace::Tuple(..) => {
+                    let mut inner = Vec::new();
+                    let kind = self.unpacked(item, value, lent, &mut inner);
+                    stmts.push(Stmt { kind, span: name_span });
+                    stmts.append(&mut inner);
+                }
+                _ => stmts.push(Stmt { kind: StmtKind::Let { ty: None, name, name_span, init: value, unpack: None }, span: name_span }),
+            }
+        }
+        first
+    }
+
     fn declared_value(&mut self, name: &str) -> Res<Expr> {
         let outer = self.declaring.replace(name.to_string());
         let value = self.expr();
@@ -3809,6 +4031,11 @@ impl<'a> Parser<'a> {
             // and a name nowhere else.
             let (name, name_span) = match (self.peek(), self.peek_at(1)) {
                 (Tok::Ident(word), Tok::LParen) if word == "lock" => ("lock".to_string(), self.bump().span),
+                // `pair.0`: an item of a tuple by its place (choice 2745).
+                (Tok::Int(place), _) => {
+                    let place = place.to_string();
+                    (place, self.bump().span)
+                }
                 _ => self.ident("a field or method name")?,
             };
             // `billing.Line { ... }`: a struct with its module written in front.
@@ -4078,6 +4305,15 @@ impl<'a> Parser<'a> {
                 let inner = self.bracketed(|p| p.expr())?;
                 if self.condition && *self.peek() == Tok::Assign {
                     return Err(self.assigned_in_condition());
+                }
+                // `(a, b)`: a tuple of the values (choice 2744).
+                if *self.peek() == Tok::Comma {
+                    let mut items = vec![inner];
+                    while self.eat(&Tok::Comma) {
+                        items.push(self.bracketed(|p| p.expr())?);
+                    }
+                    self.expect(Tok::RParen, "`,` or `)`")?;
+                    return Ok(Expr { ty: Ty::Void, moved: false, kind: ExprKind::Tuple(items), span: Span::new(start.start, self.prev_end()) });
                 }
                 self.expect(Tok::RParen, "`)`")?;
                 return Ok(Expr { ty: Ty::Void, moved: false, kind: inner.kind, span: Span::new(start.start, self.prev_end()) });
@@ -4480,6 +4716,30 @@ fn atomic_rows(expr: &mut Expr) {
         ty.atomic = Some(0);
         for row in items.iter_mut().flatten() {
             atomic_rows(row);
+        }
+    }
+}
+
+/// What `var (q, _, (a, b)) = e` writes in its parentheses.
+enum UnpackPlace {
+    Name(String, Span),
+    Skip(Span),
+    Tuple(Vec<UnpackPlace>, Span),
+}
+
+impl UnpackPlace {
+    fn span(&self) -> Span {
+        match self {
+            UnpackPlace::Name(_, span) | UnpackPlace::Skip(span) | UnpackPlace::Tuple(_, span) => *span,
+        }
+    }
+
+    /// As written, with one space after each comma: the name of the variable of a tuple.
+    fn written(&self) -> String {
+        match self {
+            UnpackPlace::Name(name, _) => name.clone(),
+            UnpackPlace::Skip(_) => "_".to_string(),
+            UnpackPlace::Tuple(items, _) => format!("({})", items.iter().map(UnpackPlace::written).collect::<Vec<_>>().join(", ")),
         }
     }
 }

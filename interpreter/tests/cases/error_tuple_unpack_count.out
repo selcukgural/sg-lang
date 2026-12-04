@@ -1,0 +1,5 @@
+error: `(int, int, int)` has 3 items, and the parentheses name 2 items
+  --> error_tuple_unpack_count.sg:3:9
+ 3 |     var (a, b) = (1, 2, 3)
+   |         ^^^^^^
+  hint: every item has a place in the parentheses; `_` passes one over

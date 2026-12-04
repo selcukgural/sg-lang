@@ -1012,6 +1012,16 @@ the enum and `has` is arithmetic on the bits, so the back ends gained the three 
 a set is written. In compiled code a set is its integer. The editors show it, offer what the language gives it
 after the dot, and rename a flag where a flag below it is made of it.
 
+A tuple (2741-2742, 2744-2745, 2747-2764): `(int, string)` and `(int quotient, int remainder)`, made with
+`(a, b)`, read by place or by name, taken apart with `var (q, r) = e`. To the checker a tuple is a type of its
+own whose names follow the type and are compared where one tuple goes into another; the parser turns
+`var (q, r) = e` into a hidden variable named by the parentheses and one declaration for each name, so every
+later pass sees plain `var` lines. The names are taken away with the distinct types, and the C back end makes a
+struct of C for each list of item types before it starts (`tuples.rs`), so drop, copy, `==`, hash, clone and
+writing are those of a struct, and only how a tuple is written, `(1, "one")`, is its own. The interpreter keeps a
+tuple as a struct with no name. `match` and `is` on a tuple (2746) come next. The editors parse a tuple and
+`pair.0.1`, and offer the items after the dot.
+
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site
 (1394), the rest of the third stage of the generator of programs, which moves, and the preview (942) with

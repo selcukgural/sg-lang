@@ -6611,6 +6611,14 @@ impl<'a, 'e> Interp<'a, 'e> {
             // A union is its bytes: zero, with the one field given written over them.
             ExprKind::StructLit { name, .. } if self.plain.get(name.as_str()).is_some_and(|plain| plain.union) => self.struct_lit_value2(expr, frame),
             ExprKind::StructLit { .. } => self.struct_lit_value(expr, frame),
+            // `(a, b)`: a struct with no name whose fields are the items, in their order.
+            ExprKind::Tuple(items) => {
+                let mut cells = Vec::with_capacity(items.len());
+                for item in items {
+                    cells.push(cell(self.expr(item, frame)?));
+                }
+                Ok(Value::Struct(TUPLE.into(), Fields::plain(cells)))
+            }
             // The value of `base`, owned here, with the fields written given anew: what they
             // held is dropped as each is replaced.
             ExprKind::With { .. } => self.with_value(expr, frame),
@@ -8985,6 +8993,18 @@ impl<'a, 'e> Interp<'a, 'e> {
                 Value::Char(value) if inside => out.push_str(&quoted_char(value)),
                 Value::Null => out.push_str("null"),
                 Value::Void => {}
+                // `(1, "one")`: the items in their order (choice 2748); names of items are the
+                // checker's alone (2760).
+                Value::Struct(ref name, ref fields) if &**name == TUPLE => {
+                    out.push('(');
+                    left.push(Writing::Text(")"));
+                    for (at, part) in fields.iter().enumerate().rev() {
+                        left.push(Writing::Part(part.clone()));
+                        if at > 0 {
+                            left.push(Writing::Text(", "));
+                        }
+                    }
+                }
                 Value::Struct(ref name, ref fields) => {
                     if let Some(text) = self.own_format(name, &value, span)? {
                         out.push_str(&text);

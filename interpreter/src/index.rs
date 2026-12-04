@@ -474,7 +474,9 @@ impl<'a> Builder<'a> {
         let scope_globals = recorded.scope_globals;
         // The parameters and the variables, each once: a body read twice declares them twice.
         for (span, name, ty) in recorded.locals {
-            if self.locals.contains_key(&span.start) {
+            // The variable `var (q, r) = e` takes apart is named by its parentheses: no program
+            // writes it, and the names in it are the variables.
+            if self.locals.contains_key(&span.start) || name.starts_with('(') {
                 continue;
             }
             // `this` is declared by the head of its method, and the checker notes it at the

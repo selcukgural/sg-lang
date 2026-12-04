@@ -218,6 +218,15 @@ impl Offer<'_> {
             }
             self.made(owner, false);
         }
+        // The items of a tuple: by their names when they have them, else by their places
+        // (choice 2756).
+        if let Ty::Tuple(items, labels) = ty {
+            for (place, item) in items.iter().enumerate() {
+                let label = labels.get(place).cloned().unwrap_or_else(|| place.to_string());
+                let detail = format!("{item} {label}");
+                self.push(Item { label, kind: FIELD, detail, doc: String::new(), sort: format!("0{place:03}") });
+            }
+        }
         if let Some(owner) = language_type(ty) {
             self.language(&owner, false);
         }

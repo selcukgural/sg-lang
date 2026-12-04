@@ -1,0 +1,6 @@
+error: a `for` has one loop variable, and takes no tuple apart
+  an item of a map is an entry: `entry.key` and `entry.value`
+  --> error_tuple_for_unpack.sg:4:9
+ 4 |     for (k, v) in m {
+   |         ^
+  hint: name the item, and take it apart in the loop: `for item in xs { var (a, b) = item ... }`

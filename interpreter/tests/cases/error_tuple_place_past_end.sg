@@ -1,0 +1,5 @@
+// A tuple has as many places as items.
+void main() {
+    var p = (1, 2)
+    print(p.5)
+}

@@ -209,6 +209,11 @@ Last brought up to date: 28 November 2026, the hundred-and-sixty-sixth slice (`d
 | `Block::try_from(b)` (written by hand, or by a crate) | `Block.fromValue(b)` | built | A `Block?`; `(Block)b` is an error, since not every number is a variant |
 | `#[derive(PartialOrd, Ord)]` on an enum with numbers | `: Comparable` without a `compare` | built | Ordered by the numbers, as Rust's derive. An enum without numbers, and a struct, still write their `compare` |
 | `Shape::Circle(2)` | `Shape.Circle(2)` | built | |
+| `fn divide(a: i32, b: i32) -> (i32, i32)` | `(int, int) divide(int a, int b)`, or `(int quotient, int remainder) divide(...)` | built | A tuple, of two items or more; its items may have names, written in the type, as in C#, and an item with a name is read by it |
+| `(a / b, a % b)`, `p.0`, `p.1.0` | `(a / b, a % b)`, `p.0`, `p.1.0`; `r.quotient` | built | `(a)` is `a`; there is no tuple of one item and no `()`, which is `void` |
+| `let (q, r) = divide(7, 2);`, `let (q, _) = ...` | `var (q, r) = divide(7, 2)`, `var (q, _) = ...` | built | A name at the place of another item's name is an error; `var (a, b) = read t` borrows the items |
+| `HashMap<(i32, i32), String>` | `HashMap<(int, int), string>` | built | A tuple is `Copyable`, `Equatable`, `Hashable`, `Clonable` and `Formattable` when each item is; it has no order, where Rust's has one |
+| `(a, b) = (b, a)` | `swap(ref a, ref b)` | built | A tuple of places is not written on the left of `=` |
 | `#[derive(Clone, Copy)]` | `struct P : Copyable` | built | |
 | `#[derive(Clone)]` | `struct Config : Clonable` | built | `.clone()` copies field by field, calling a field's own `clone`; `impl Clone` by hand is a `clone(read this)` of the type's own (1818) |
 | `#[derive(PartialEq)]` | `: Equatable` | built | Or its own `bool equals(read this, read P other)`; `a.equals(read b)` is `a == b`, the generated one too, as `a.eq(&b)` is in Rust (2213) |
@@ -377,7 +382,7 @@ Last brought up to date: 28 November 2026, the hundred-and-sixty-sixth slice (`d
 | `let g = cv.wait_while(m.lock().unwrap(), \|q\| q.is_empty()).unwrap();` with `cv.notify_one()` where it changes | `lock m as q when q.length() > 0 { ... }` | built | No `Condvar` and no notify: every `lock` block on the value that ends wakes those that wait. The condition is computed under the lock, may not read an atomic or the clock, and the task that is left the only owner panics instead of waiting for ever |
 | `let (g, r) = cv.wait_timeout_while(m.lock().unwrap(), d, \|q\| q.is_empty()).unwrap(); if r.timed_out() { ... }` | `lock (read limit.token()) m as q when q.length() > 0 { ... } cancelled { ... }` with `var limit = CancellationSource.after(ms)` | built | The condition is looked at first; `cancelled` runs without the lock. Any token ends the wait, not only a time |
 | `tokio::sync::Notify` or an async `Condvar` beside a `Mutex` | `await lock m as q when ... { }` | built | The task waits and its thread goes on; the same `locked` value serves async and blocking code |
-| `let (tx, rx) = mpsc::sync_channel(16);` | `var rx = Channel<int>(16)`, `var tx = rx.sender()` | built | No tuple: the channel is the end that receives and makes its senders. Always with room, at least one; no channel without a limit (`mpsc::channel()`) and none with no room (`sync_channel(0)`) |
+| `let (tx, rx) = mpsc::sync_channel(16);` | `var rx = Channel<int>(16)`, `var tx = rx.sender()` | built | No pair: the channel is the end that receives and makes its senders. Always with room, at least one; no channel without a limit (`mpsc::channel()`) and none with no room (`sync_channel(0)`) |
 | `tx.clone()`, `drop(tx)` | `tx.clone()`, the sender ends where its owner ends | built | The last sender to end closes the channel; there is no `close`, so none to forget |
 | `tx.send(x).unwrap()` | `_ = tx.send(x)`, or `if !tx.send(x) { return }` | built | `false` when no end receives any more, and the item is dropped; Rust gives it back in the error |
 | `rx.recv()`, `for x in rx` | `rx.receive()` (a `T?`, `null` at the end), `for x in rx` | built | The loop does not take the channel; one while a sender this function made of it lives is a compile error, Rust's best known mistake with channels |
@@ -728,7 +733,7 @@ Last brought up to date: 28 November 2026, the hundred-and-sixty-sixth slice (`d
 | `v.as_str()`, `as_i64()`, `as_f64()`, `as_bool()`, `as_array()`, `as_object()`, `is_null()` | `asString()`, `asLong()`, `asDouble()`, `asBool()`, `asArray()`, `asObject()`, `isNull()` | built | |
 | `map.insert(k, v)` | `o.set(k, v)`; `o.add(k, v)` for a new name | built | |
 | `map.shift_remove(k)` | `o.remove(k)` | built | The others keep their order |
-| `for (k, v) in map` | `var names = o.names()`, `var values = o.values()`, `for i in 0..names.length()` | built | Two lists in one order; SG has no tuples |
+| `for (k, v) in map` | `var names = o.names()`, `var values = o.values()`, `for i in 0..names.length()` | built | Two lists in one order; a `for` names one item and takes no tuple apart |
 | `serde_json::to_string(&v)` | `v.toJson()`, `$"{v}"` | built | |
 | `serde_json::to_string_pretty(&v)` | `v.toJson(JsonOptions { indent = 2 })` | built | serde_json writes any depth; `toJson` writes 128 levels, as many as `Json.parse` reads, and `JsonOptions { maxDepth = n }` more |
 | `json!({"a": 1})` | `var o = JsonObject()`, `o.add("a", JsonValue.Integer(1))` | built | No macros |

@@ -1,0 +1,5 @@
+error: `b` is never used
+  --> error_tuple_unpack_unused.sg:3:13
+ 3 |     var (a, b) = (1, 2)
+   |             ^
+  hint: write `_` in its place in the parentheses: the item is passed over

@@ -1,0 +1,23 @@
+// A const may be a tuple of what a const holds, and so may the default value of a field or of
+// a parameter.
+
+const (int, int) Origin = (0, 0)
+const (double x, double y) Unit = (1.0, 2.5)
+
+struct Options {
+    (int, int) size = (80, 24)
+    string name = "term"
+}
+
+void place((int, int) at = (0, 0)) {
+    print($"at {at}")
+}
+
+void main() {
+    print(Origin)
+    print(Unit.y)
+    var options = Options {}
+    print(options.size)
+    place()
+    place((5, 6))
+}

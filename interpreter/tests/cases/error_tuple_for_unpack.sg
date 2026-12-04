@@ -1,0 +1,7 @@
+// A `for` names one item, and takes no tuple apart.
+void main() {
+    var m = HashMap<string, int>()
+    for (k, v) in m {
+        print(k)
+    }
+}

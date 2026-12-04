@@ -1,0 +1,7 @@
+// An item moved out of a tuple leaves it unusable as a whole until it is given back.
+void main() {
+    var p = ("a", "b")
+    var a = p.0
+    print(a)
+    print(p)
+}

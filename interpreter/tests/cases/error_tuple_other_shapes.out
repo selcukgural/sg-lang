@@ -1,0 +1,4 @@
+error: operator `==` is not defined for `(int, int)` and `(int, int, int)`
+  --> error_tuple_other_shapes.sg:3:11
+ 3 |     print((1, 2) == (1, 2, 3))
+   |           ^^^^^^^^^^^^^^^^^^^

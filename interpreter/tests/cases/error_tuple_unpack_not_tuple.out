@@ -1,0 +1,5 @@
+error: `var (...) = ...` takes a tuple apart, and this is an `int`
+  --> error_tuple_unpack_not_tuple.sg:3:18
+ 3 |     var (a, b) = 5
+   |                  ^
+  hint: a value that is not a tuple is declared under one name: `var name = value`

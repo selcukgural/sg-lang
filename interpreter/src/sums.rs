@@ -318,7 +318,7 @@ pub(crate) fn children<'a>(expr: &'a Expr, each: &mut dyn FnMut(&'a Expr)) {
             each(then);
             each(els);
         }
-        ExprKind::Call { args, .. } | ExprKind::Variant { args, .. } | ExprKind::Allocate { args, .. } => args.iter().for_each(each),
+        ExprKind::Call { args, .. } | ExprKind::Variant { args, .. } | ExprKind::Allocate { args, .. } | ExprKind::Tuple(args) => args.iter().for_each(each),
         ExprKind::Method { recv, args, .. } => {
             each(recv);
             args.iter().for_each(each);

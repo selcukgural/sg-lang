@@ -1,0 +1,5 @@
+error: a tuple has two items or more
+  --> error_tuple_one_item.sg:2:8
+ 2 | void f((int) x) {
+   |        ^^^^^
+  hint: one value is written without parentheses: `int`

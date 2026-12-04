@@ -1,0 +1,4 @@
+// A `null` item takes its type from where the tuple goes.
+void main() {
+    var p = (null, 1)
+}

@@ -1,0 +1,4 @@
+error: `(int, int)` has 2 items: `.0` and `.1`
+  --> error_tuple_place_past_end.sg:4:13
+ 4 |     print(p.5)
+   |             ^

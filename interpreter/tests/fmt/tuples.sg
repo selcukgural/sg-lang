@@ -1,0 +1,12 @@
+(int  quotient,int remainder) divide( int a , int b ) {
+    return ( a / b,a % b )
+}
+alias Span=( int start , int end )
+void main() {
+    var ( q , ( r , _ ) ) = (divide(7,2).quotient,(1,  2))
+    var p = (1,  ( 2,3 ))
+    print(p.1.0 + q + r)
+    List<( int, string )> xs = List<(int,string)>()
+    (int,int)? none = null
+    print(xs , none)
+}

@@ -1,0 +1,7 @@
+// A tuple is a key of a map only when each of its items is `Equatable` and `Hashable`.
+struct P {
+    int x
+}
+void main() {
+    var m = HashMap<(P, int), int>()
+}

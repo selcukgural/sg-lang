@@ -155,6 +155,10 @@ module.exports = grammar({
     // `lock (queue) as q { }` locks a value in parentheses; `lock (token) -a as x { }` takes a
     // token and then a value.
     [$.lock_statement, $.parenthesized_expression],
+
+    // `vector (` starts the type of a tuple after the word, or calls a function named
+    // `vector`.
+    [$.vector_type, $._identifier],
   ],
 
   rules: {
@@ -415,7 +419,14 @@ module.exports = grammar({
       $.nullable_type,
       $.array_type,
       $.slice_type,
+      $.tuple_type,
     ),
+
+    // `(int, string)`, `(int quotient, int remainder)`: two items or more, every one named or
+    // none.
+    tuple_type: $ => seq('(', $.tuple_item, repeat1(seq(',', $.tuple_item)), ')'),
+
+    tuple_item: $ => seq(field('type', $._type), optional(field('name', $._field_name))),
 
     reference_type: $ => seq(choice('read', 'ref'), field('type', $._owned_type)),
 
@@ -487,13 +498,20 @@ module.exports = grammar({
       $._expression,
     ),
 
-    // `var x = e`, `int x = e`
+    // `var x = e`, `int x = e`, and `var (q, r) = e`, which takes a tuple apart.
     variable_declaration: $ => seq(
-      choice('var', field('type', $._owned_type)),
-      field('name', $._name),
+      choice(
+        seq(choice('var', field('type', $._owned_type)), field('name', $._name)),
+        seq('var', field('pattern', $.tuple_pattern)),
+      ),
       '=',
       field('value', $._expression),
     ),
+
+    // `(q, r)`, `((a, b), _)`: a name for each item, at its place.
+    tuple_pattern: $ => seq('(', $._tuple_place, repeat1(seq(',', $._tuple_place)), ')'),
+
+    _tuple_place: $ => choice($._name, $.tuple_pattern),
 
     // `x = e`, `a.b += e`, `xs[i] <<= 1`, `_ = e`. The left side is a variable, a field or
     // an item.
@@ -610,6 +628,7 @@ module.exports = grammar({
       $.raw_string_literal,
       $.interpolated_raw_string,
       $.parenthesized_expression,
+      $.tuple_expression,
       $.unary_expression,
       $.binary_expression,
       $.is_expression,
@@ -663,6 +682,9 @@ module.exports = grammar({
     this: _ => 'this',
 
     parenthesized_expression: $ => seq('(', $._expression, ')'),
+
+    // `(a, b)`: a comma makes a tuple of what is in parentheses.
+    tuple_expression: $ => seq('(', $._expression, repeat1(seq(',', $._expression)), ')'),
 
     unary_expression: $ => prec(PREC.unary, seq(
       field('operator', choice('-', '!', '~')),
@@ -821,7 +843,8 @@ module.exports = grammar({
     member_expression: $ => prec(PREC.postfix, seq(
       field('object', choice($._expression, $._collection_type)),
       choice('.', '?.'),
-      field('property', $._field_identifier),
+      // `pair.0`: an item of a tuple, by its place.
+      field('property', choice($._field_identifier, alias($.integer_literal, $.field_identifier))),
     )),
 
     // `xs[i]`, `xs[^1]`, `text[a..b]`, `text[..b]`, `text[a..]`, `text[..]`

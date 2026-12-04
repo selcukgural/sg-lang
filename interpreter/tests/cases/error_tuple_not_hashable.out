@@ -1,0 +1,5 @@
+error: `(P, int)` cannot be the key of a `HashMap`: it is not `Equatable` and `Hashable`
+  integers, `bool`, `char`, `string` and the types written with `: Equatable, Hashable` are
+  --> error_tuple_not_hashable.sg:6:21
+ 6 |     var m = HashMap<(P, int), int>()
+   |                     ^^^^^^^^
