@@ -76,8 +76,9 @@ the folder of the cache, the one packages are kept in, marks that it was said. T
 since it takes the check it made already to show errors.
 
 `fmt` reads what it wrote again before it writes it: the tokens, the line ends and the comments must be those of
-the file, but for the `use` lines that went and the order of those that were put in order. If they are not,
-that is a mistake in `sg fmt`; it is told, and the file is left as it was. A file is written into a new file
+the file, but for the `use` lines that went, the order of those that were put in order and the line end at the
+end, which is written whether the file had one or not. If they are not, that is a mistake in `sg fmt`; it is
+told, and the file is left as it was. A file is written into a new file
 beside it, with its permissions, which then takes its place, so a file is never half written; one that would not
 change is not written. A file that does not parse is told with the place of the error, as `sg` tells it, and left
 as it is, and the other files are laid out.

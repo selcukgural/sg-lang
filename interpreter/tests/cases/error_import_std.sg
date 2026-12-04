@@ -1,0 +1,5 @@
+import std.time
+
+void main() {
+    print(Duration.fromSeconds(1))
+}

@@ -52,6 +52,19 @@ pub fn is_std_name(name: &str) -> bool {
     COMPILER_NAMES.contains(&name) || STD_NAMES.contains(&name)
 }
 
+/// Whether a module written after `use` is the language's own or is looked for inside it: `std`,
+/// `std.time`. No folder of a program and no package is named `std`, so nothing else is meant.
+pub fn names_std(module: &str) -> bool {
+    module.strip_prefix(STD_MODULE).is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+}
+
+/// What a line that names the language's own module is told (choices 545, 2696, 2697): the
+/// module is seen with no line.
+pub fn use_of_std(span: Span) -> crate::diag::Diag {
+    crate::diag::Diag::error(span, "`std` is the language's own module, and its types are seen from every module")
+        .hint("take the line away: `Duration`, `Instant` and `DateTime` need no `use`")
+}
+
 /// How a file of the language's own module writes the names of modules: it reaches its own
 /// alone, whatever the program and its packages name (choice 2604).
 fn std_map() -> Arc<ModuleMap> {

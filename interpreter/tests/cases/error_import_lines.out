@@ -1,0 +1,19 @@
+error: `std` is the language's own module, and its types are seen from every module
+  --> error_import_lines.sg:5:8
+ 5 | import std
+   |        ^^^
+  hint: take the line away: `Duration`, `Instant` and `DateTime` need no `use`
+
+error: a module is named with `use`, not `import`
+  `std`, the language's own module, needs no line: its types are seen from every module
+  --> error_import_lines.sg:6:1
+ 6 | import units.
+   | ^^^^^^
+  hint: `use units`
+
+error: a module is named with `use`, not `import`
+  `std`, the language's own module, needs no line: its types are seen from every module
+  --> error_import_lines.sg:7:1
+ 7 | import time as t
+   | ^^^^^^
+  hint: `use time`

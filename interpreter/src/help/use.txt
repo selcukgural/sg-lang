@@ -41,18 +41,19 @@ DESCRIPTION
      types of the language. So a type added to the library never breaks a
      program that has a name of its own like it.
 
-     The library, the module std, needs no use: its types are seen from every
-     module, and use std is an error. A type of your own with the name of one
-     of its types comes first, and the library's is then written with the
-     module in front: std.Duration, std.Path, std.List<int>,
-     std.File.readText(path). This holds for every type of the library, List,
-     HashMap, File, IoError and TcpStream among them, and a function, a const
-     or a static may have such a name too. Kept are only the words of the
-     language, the types of numbers, bool, char, string and void, and the
-     three types its syntax makes: Result (by try, Ok and Error), Task (by
-     async) and Func (by a function's name used as a value). Stdin, Stdout and
-     Stderr are kept too: they are not types but the streams every function
-     has.
+     The library, the module std, is always there and needs no use: its types
+     are seen from every module, and use std, like use std.time, is an error
+     whose hint is to take the line away. use is for the modules of your own
+     program and for packages. A type of your own with the name of one of its
+     types comes first, and the library's is then written with the module in
+     front: std.Duration, std.Path, std.List<int>, std.File.readText(path).
+     This holds for every type of the library, List, HashMap, File, IoError
+     and TcpStream among them, and a function, a const or a static may have
+     such a name too. Kept are only the words of the language, the types of
+     numbers, bool, char, string and void, and the three types its syntax
+     makes: Result (by try, Ok and Error), Task (by async) and Func (by a
+     function's name used as a value). Stdin, Stdout and Stderr are kept too:
+     they are not types but the streams every function has.
 
      A use that nothing needs is not an error. Two modules may use each other.
      There is no use ... as: a type gets a second name with alias.
@@ -325,6 +326,42 @@ WHAT THE COMPILER REFUSES
           1 | use std
             |     ^^^
            hint: take the line away: `Duration`, `Instant` and `DateTime` need no `use`
+
+     A name after std gets the same answer: use std.time and use std.io look
+     for nothing inside the library, because the library is one module and no
+     folder of a program is named std.
+
+         use std.time
+
+         void main() {
+             print(Duration.fromSeconds(3))
+         }
+
+         error: `std` is the language's own module, and its types are seen from every module
+           --> example.sg:1:5
+          1 | use std.time
+            |     ^^^^^^^^
+           hint: take the line away: `Duration`, `Instant` and `DateTime` need no `use`
+
+   import
+         import stock
+
+         void main() {
+             print("inventory")
+         }
+
+         error: a module is named with `use`, not `import`
+           `std`, the language's own module, needs no line: its types are seen from every module
+           --> example.sg:1:1
+          1 | import stock
+            | ^^^^^^
+           hint: `use stock`
+
+     SG has no import: a line that starts with import and a name, the line of
+     another language, is told that a module is named with use and that the
+     library needs no line at all. import std and import std.time are told
+     what use std is told. import is not a word of the language, so a type, a
+     function or a variable may have that name.
 
    One name in two modules
      With the folder weather above:

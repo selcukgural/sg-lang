@@ -1,0 +1,19 @@
+// `import` is a name like any other: only a line `import name` at the top of a file is told
+// that a module is named with `use`.
+struct import {
+    int count
+}
+
+import make(int count) {
+    return import { count = count }
+}
+
+int total(read import one, int import) {
+    return one.count + import
+}
+
+void main() {
+    import one = make(4)
+    int import = 3
+    print(total(read one, import))
+}

@@ -964,6 +964,10 @@ overflowed the stack of 1 GB; the jq trial with a group drops ten million levels
 and no program measured is slower. A link whose next link is its first field drops its fields in their order, as
 the interpreter does, where `dispose` ran the other way round (2692-2695).
 
+`use std.time` is told as `use std` is, to take the line away, where it was answered as a folder `std/time/` that
+is missing; a line that starts with `import` and a name is told that a module is named with `use` and that `std`
+needs no line, where `import` was read as the type of a function badly written (2696, 2697).
+
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site
 (1394), the rest of the third stage of the generator of programs, which moves, and the preview (942) with

@@ -1,0 +1,5 @@
+import units.wind
+
+void main() {
+    print(1)
+}

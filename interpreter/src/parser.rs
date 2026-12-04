@@ -1015,6 +1015,32 @@ impl<'a> Parser<'a> {
         Ok(AliasDecl { public, name, name_span, ty })
     }
 
+    /// What a line `import name` is told: a module is named with `use`, and the language's own
+    /// with nothing, so `import std.time` is told as `use std` is.
+    fn import_line(&mut self) -> Diag {
+        let word = self.bump().span;
+        let start = self.span().start;
+        let mut module = String::new();
+        while let Tok::Ident(name) = self.peek() {
+            module.push_str(name);
+            self.bump();
+            // A dot at the end of the line joins the next line to it, which is not of the name.
+            let next = &self.toks[(self.i + 1).min(self.toks.len() - 1)];
+            if *self.peek() != Tok::Dot || !matches!(next.tok, Tok::Ident(_)) || self.src[self.prev_end()..next.span.start].contains('\n') {
+                break;
+            }
+            module.push('.');
+            self.bump();
+        }
+        if crate::source::names_std(&module) {
+            return crate::source::use_of_std(Span::new(start, self.prev_end()));
+        }
+        Diag::error(word, "a module is named with `use`, not `import`")
+            .note("`std`, the language's own module, needs no line: its types are seen from every module")
+            .hint(format!("`use {module}`"))
+            .guess(word, "use")
+    }
+
     /// `use stock` / `use shop.stock`, one on a line.
     fn use_line(&mut self) -> Res<(String, Span)> {
         self.bump();
@@ -1069,6 +1095,12 @@ impl<'a> Parser<'a> {
             }
             self.skip_newlines();
             return Ok(());
+        }
+        // `import time`, the line of another language (choice 2697). `import` is a name like any
+        // other, and `import f() { }` is a function that gives an `import`; a name after it that
+        // no `(` follows declares nothing.
+        if self.at_word("import") && matches!(self.peek_at(1), Tok::Ident(_)) && *self.peek_at(2) != Tok::LParen {
+            return Err(self.import_line());
         }
         *first = false;
         self.no_private(matches!(self.peek_at(1), Tok::Struct | Tok::Enum) || matches!(self.peek_at(1), Tok::Ident(word) if word == "union" || word == "alias"))?;
