@@ -1,0 +1,9 @@
+error: `start` is public, but it shows `Hidden`, which is not
+  --> leaktask/leak.sg:10:21
+ 10 | public Task<Hidden> start() {
+    |                     ^^^^^
+  `Hidden` is defined here, without `public`:
+  --> leaktask/leak.sg:2:8
+ 2 | struct Hidden {
+   |        ^^^^^^
+  hint: write `public` in front of `Hidden`, or take it off `start`

@@ -1,0 +1,7 @@
+255
+255
+panic: value 256 does not fit in byte
+  --> panic_distinct_cast_from.sg:11:11
+ 11 |     print((Level)wide)
+    |           ^^^^^^^^^^^
+  hint: `Wide` has none of the methods of `int`: `((int)wide).tryToByte()` gives `null` when the value does not fit, and `wrappingToByte()` cuts it to size

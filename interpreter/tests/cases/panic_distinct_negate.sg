@@ -1,0 +1,12 @@
+// `-` in front of the lowest value of a distinct type: the hint casts to the base, which has
+// `tryNegate`.
+distinct Depth = sbyte
+
+Depth up(Depth depth) {
+    return -depth
+}
+
+void main() {
+    print(up(-127))
+    print(up(-128))
+}

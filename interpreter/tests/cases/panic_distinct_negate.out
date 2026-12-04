@@ -1,0 +1,6 @@
+127
+panic: overflow: -(-128) does not fit in sbyte
+  --> panic_distinct_negate.sg:6:12
+ 6 |     return -depth
+   |            ^^^^^^
+  hint: `Depth` has none of the methods of `sbyte`: `((sbyte)depth).tryNegate()` gives `null` instead, and `wrappingNegate` wraps around

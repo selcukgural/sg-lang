@@ -1,0 +1,9 @@
+error: `look` is public, but it shows `Hidden`, which is not
+  --> leakraw/leak.sg:6:13
+ 6 | public void look(raw Hidden at) {
+   |             ^^^^
+  `Hidden` is defined here, without `public`:
+  --> leakraw/leak.sg:2:8
+ 2 | struct Hidden {
+   |        ^^^^^^
+  hint: write `public` in front of `Hidden`, or take it off `look`

@@ -1,0 +1,10 @@
+// A const of a distinct type whose sum does not fit: the hint casts to the base, as that of a
+// panic does.
+distinct Level = byte
+
+const Level Top = 200
+const Level Over = Top + 100
+
+void main() {
+    print(Over)
+}

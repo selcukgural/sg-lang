@@ -994,6 +994,14 @@ the 719 programs of the tests that compiled before are written to the same C, by
 a type of the program takes a value in parentheses, a fractional number and a type of a module: `(UserId)(a +
 b)`, `(Meters)2.5`, `(stock.ItemId)n`.
 
+The hint of a panic of arithmetic on a distinct type, or of a cast out of one, casts to the base, which has
+the methods it names (2725): `((byte)level).tryAdd((byte)by)` where it said `tryAdd`, a method a `Level` does
+not have. The pass that changes a distinct type into its base notes the places and writes their hints
+(`Program::hints`), which the interpreter and compiled code show in the stead of their own. A `public`
+function, field or alias that shows a type that is not public inside an array, a slice, a vector, a `Task`, a
+`Channel`, a `Sender`, an `atomic` or a `locked` value, a raw pointer or a `CFunc` is refused, as it was inside
+a `List` (2726): the check names every form of a type.
+
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site
 (1394), the rest of the third stage of the generator of programs, which moves, and the preview (942) with

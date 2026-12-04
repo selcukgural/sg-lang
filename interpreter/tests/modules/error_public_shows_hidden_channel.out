@@ -1,0 +1,9 @@
+error: `open` is public, but it shows `Hidden`, which is not
+  --> leakchannel/leak.sg:6:24
+ 6 | public Channel<Hidden> open() {
+   |                        ^^^^
+  `Hidden` is defined here, without `public`:
+  --> leakchannel/leak.sg:2:8
+ 2 | struct Hidden {
+   |        ^^^^^^
+  hint: write `public` in front of `Hidden`, or take it off `open`

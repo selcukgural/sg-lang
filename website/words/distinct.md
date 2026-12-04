@@ -36,9 +36,10 @@ between two distinct types is written the same way: `(OrderId)id`.
 A distinct type has the operators of its base, between two values of the one type: `+`, `-`, `*`, `/`, `%`,
 the comparisons, and for an integer the bit operators and the shifts. Arithmetic gives the type again, so
 `Meters * Meters` is `Meters`: the language keeps no units. A comparison gives a `bool`. A sum that does not
-fit panics as it does for the base. A distinct integer is an integer where one of any type goes: an index, an
-end of a slice, the count of a shift; and a range between two values of the type counts values of it, `for slot
-in 0..last`.
+fit panics as it does for the base, and the hint of the panic casts to the base, which has the methods that
+give `null` or wrap around: `((byte)level).tryAdd((byte)by)`. A distinct integer is an integer where one of
+any type goes: an index, an end of a slice, the count of a shift; and a range between two values of the type
+counts values of it, `for slot in 0..last`.
 
 It is written, compared, ordered and hashed as its base is: `print(id)` writes the number, `$"{m:F2}"` takes
 the letters of the base, a distinct integer is the key of a `HashMap`, and a `match` on one has numbers and
@@ -287,6 +288,36 @@ true
 
 `stock.ItemId` and the program's own `ItemId` are two types, of two bases. A cast names the module too:
 `(stock.ItemId)(mine - 497)`. `Shelf` stays inside `stock`.
+
+## What stops the program
+
+### A sum that does not fit the base
+
+```sg panic
+distinct Level = byte
+
+Level raise(Level level, Level by) {
+    return level + by
+}
+
+void main() {
+    print(raise(200, 50))
+    print(raise(200, 56))
+}
+```
+
+```text
+250
+panic: overflow: 200 + 56 does not fit in byte
+  --> example.sg:4:12
+ 4 |     return level + by
+   |            ^^^^^^^^^^
+  hint: `Level` has none of the methods of `byte`: `((byte)level).tryAdd((byte)by)` gives `null` instead, and `wrappingAdd` wraps around
+```
+
+A `Level` holds what a `byte` holds, 0 to 255. `tryAdd` and `wrappingAdd` are methods of `byte`, so the hint
+casts both sides to it; what they give is a `byte?` and a `byte`, cast back where a `Level` is wanted:
+`(Level)((byte)level).wrappingAdd((byte)by)`.
 
 ## What the compiler refuses
 

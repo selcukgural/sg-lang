@@ -1,0 +1,7 @@
+// A `public` function that takes a locked value of a type the other modules cannot name.
+struct Hidden {
+    int n
+}
+
+public void keep(shared locked Hidden held) {
+}

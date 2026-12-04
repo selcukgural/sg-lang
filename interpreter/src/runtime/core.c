@@ -1480,11 +1480,15 @@ static bool sg_called(const char* loc) {
     return loc[strlen(loc) + 1] == 1;
 }
 /* A place whose byte after the terminating zero is 2 gives its own hint, written after that byte:
-   an overflow of arithmetic that is widened afterwards names the wider type. */
+   an overflow of arithmetic that is widened afterwards names the wider type, and arithmetic on a
+   distinct type casts to its base, which has the methods the hint names. */
+static const char* sg_own_hint(const char* loc) {
+    return loc[strlen(loc) + 1] == 2 ? loc + strlen(loc) + 2 : NULL;
+}
 SG_COLD static _Noreturn void sg_die_hint(const char* loc, const char* hint) {
     fputs(loc, stderr);
     sg_task_note();
-    if (loc[strlen(loc) + 1] == 2) hint = loc + strlen(loc) + 2;
+    if (sg_own_hint(loc)) hint = sg_own_hint(loc);
     if (!sg_called(loc)) fprintf(stderr, "  hint: %s\n", hint);
     SG_PANIC_END();
 }
@@ -1758,7 +1762,9 @@ SG_COLD static _Noreturn void sg_cast_fail(__int128 v, const char* ty, const cha
     fprintf(stderr, " does not fit in %s\n", ty);
     fputs(loc, stderr);
     sg_task_note();
-    if (!sg_called(loc))
+    if (sg_own_hint(loc))
+        fprintf(stderr, "  hint: %s\n", sg_own_hint(loc));
+    else if (!sg_called(loc))
         fprintf(stderr, "  hint: `tryTo%c%s()` gives `null` when the value does not fit, and `wrappingTo%c%s()` cuts it to size\n",
                 sg_title(ty[0]), ty + 1, sg_title(ty[0]), ty + 1);
     SG_PANIC_END();
@@ -1854,7 +1860,8 @@ SG_COLD static _Noreturn void sg_fcast_fail(double v, bool single, const char* t
     fprintf(stderr, " does not fit in %s\n", ty);
     fputs(loc, stderr);
     sg_task_note();
-    if (!sg_called(loc)) fprintf(stderr, "  hint: `tryTo%c%s()` gives `null` when the value does not fit, and `saturatingTo%c%s()` the nearest end\n", sg_title(ty[0]), ty + 1, sg_title(ty[0]), ty + 1);
+    if (sg_own_hint(loc)) fprintf(stderr, "  hint: %s\n", sg_own_hint(loc));
+    else if (!sg_called(loc)) fprintf(stderr, "  hint: `tryTo%c%s()` gives `null` when the value does not fit, and `saturatingTo%c%s()` the nearest end\n", sg_title(ty[0]), ty + 1, sg_title(ty[0]), ty + 1);
     SG_PANIC_END();
 }
 SG_COLD static _Noreturn void sg_assert_fail_fd(const char* text, double l, double r, bool single, const char* loc) {

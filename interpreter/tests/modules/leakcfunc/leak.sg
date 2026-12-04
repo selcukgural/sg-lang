@@ -1,0 +1,8 @@
+// A `public` function that takes a function of C whose parameter is a type the other modules
+// cannot name.
+struct Hidden {
+    int n
+}
+
+public void call(CFunc<raw Hidden, void> with) {
+}

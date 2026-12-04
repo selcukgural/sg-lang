@@ -3751,7 +3751,7 @@ pub fn run_program<'a>(prog: &'a Program, sources: &'a crate::source::Sources, o
     let windows = Windows::of(prog);
     let libraries = libraries(prog);
     std::thread::scope(|scope| {
-        let mut interp = Interp { funcs, methods, structs, enums, src, io: &io, scope, me: 0, in_test: false, guards: Vec::new(), aliases, started: Vec::new(), plain: &prog.plain, foreign: &prog.foreign, libraries: &libraries, errno: [0; 2], locking: 0, atomics: 0, consts: &consts, windows: &windows, capture: std::ptr::null(), captured: None, grouping: None };
+        let mut interp = Interp { funcs, methods, structs, enums, src, io: &io, scope, me: 0, in_test: false, guards: Vec::new(), aliases, started: Vec::new(), plain: &prog.plain, hints: &prog.hints, foreign: &prog.foreign, libraries: &libraries, errno: [0; 2], locking: 0, atomics: 0, consts: &consts, windows: &windows, capture: std::ptr::null(), captured: None, grouping: None };
         // A fault of the interpreter itself still ends the tasks that wait, so that the scope
         // does not wait for their threads forever; then it goes on as the fault it is.
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_main(&mut interp)));
@@ -3821,7 +3821,7 @@ pub fn run_tests<'a>(prog: &'a Program, sources: &'a crate::source::Sources, out
     let windows = Windows::of(prog);
     let libraries = libraries(prog);
     std::thread::scope(|scope| {
-        let mut interp = Interp { funcs, methods, structs, enums, src, io: &io, scope, me: 0, in_test: true, guards: Vec::new(), aliases, started: Vec::new(), plain: &prog.plain, foreign: &prog.foreign, libraries: &libraries, errno: [0; 2], locking: 0, atomics: 0, consts: &consts, windows: &windows, capture: std::ptr::null(), captured: None, grouping: None };
+        let mut interp = Interp { funcs, methods, structs, enums, src, io: &io, scope, me: 0, in_test: true, guards: Vec::new(), aliases, started: Vec::new(), plain: &prog.plain, hints: &prog.hints, foreign: &prog.foreign, libraries: &libraries, errno: [0; 2], locking: 0, atomics: 0, consts: &consts, windows: &windows, capture: std::ptr::null(), captured: None, grouping: None };
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_each_test(&mut interp, prog, sources)));
         interp.end_fibers();
         result.unwrap_or_else(|crash| std::panic::resume_unwind(crash))
@@ -4003,6 +4003,8 @@ struct Interp<'a, 'e> {
     consts: &'a Consts<'a>,
     /// The borrows held apart from others (see `Program::windows`).
     windows: &'a Windows<'a>,
+    /// The hint of a panic at a place, where the checker wrote one (see `Program::hints`).
+    hints: &'a std::collections::BTreeMap<(usize, usize), String>,
     /// The index or the range whose items the borrow being taken takes, and those items once it
     /// is reached.
     capture: *const Expr,
@@ -4186,7 +4188,7 @@ fn run_consts(prog: &Program, src: &str, given: &BTreeMap<String, (Ty, ConstVal)
     let windows = Windows::of(prog);
     let libraries = libraries(prog);
     std::thread::scope(|scope| {
-        let mut interp = Interp { funcs, methods, structs, enums, src, io: &io, scope, me: 0, in_test: false, guards: Vec::new(), aliases, started: Vec::new(), plain: &prog.plain, foreign: &prog.foreign, libraries: &libraries, errno: [0; 2], locking: 0, atomics: 0, consts: &consts, windows: &windows, capture: std::ptr::null(), captured: None, grouping: None };
+        let mut interp = Interp { funcs, methods, structs, enums, src, io: &io, scope, me: 0, in_test: false, guards: Vec::new(), aliases, started: Vec::new(), plain: &prog.plain, hints: &prog.hints, foreign: &prog.foreign, libraries: &libraries, errno: [0; 2], locking: 0, atomics: 0, consts: &consts, windows: &windows, capture: std::ptr::null(), captured: None, grouping: None };
         let mut found = BTreeMap::new();
         for decl in decls {
             let name = decl.local.clone().unwrap_or_else(|| short_name(&decl.name).to_string());
@@ -5703,6 +5705,7 @@ impl<'a, 'e> Interp<'a, 'e> {
             aliases: self.aliases.clone(),
             started: Vec::new(),
             plain: self.plain,
+            hints: self.hints,
             foreign: self.foreign,
             libraries: self.libraries,
             errno: [0; 2],
@@ -6008,7 +6011,7 @@ impl<'a, 'e> Interp<'a, 'e> {
         let spot = self.raw_place(target, verb, frame)?;
         if let Some(op) = op {
             let old = spot.read(self.plain, target.span)?;
-            new = binary(*op, old, new, stmt.span)?;
+            new = binary(*op, old, new, stmt.span).map_err(|diag| self.hinted(diag))?;
         }
         if let Some((_, width)) = spot.bits {
             fits_bits(&new, width, stmt.span)?;
@@ -6054,7 +6057,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                 Spot::Item(items, at) => {
                     if let Some(op) = op {
                         let old = items.get(at).expect("an item in range");
-                        new = binary(*op, old, new, stmt.span)?;
+                        new = binary(*op, old, new, stmt.span).map_err(|diag| self.hinted(diag))?;
                     }
                     items.set(at, strip(new));
                     return Ok(Flow::Next);
@@ -6064,7 +6067,7 @@ impl<'a, 'e> Interp<'a, 'e> {
             let slot = if *through { behind_borrows(slot) } else { slot };
             if let Some(op) = op {
                 let old = strip(slot.borrow().clone());
-                new = binary(*op, old, new, stmt.span)?;
+                new = binary(*op, old, new, stmt.span).map_err(|diag| self.hinted(diag))?;
             }
             let old = std::mem::replace(&mut *slot.borrow_mut(), new);
             let_go(old);
@@ -6080,7 +6083,7 @@ impl<'a, 'e> Interp<'a, 'e> {
         }
         if let Some(op) = op {
             let old = strip(target.borrow().clone());
-            new = binary(*op, old, new, stmt.span)?;
+            new = binary(*op, old, new, stmt.span).map_err(|diag| self.hinted(diag))?;
         }
         if let Some(width) = width {
             fits_bits(&new, width, stmt.span)?;
@@ -6536,7 +6539,7 @@ impl<'a, 'e> Interp<'a, 'e> {
                 let right = strip(self.expr(right, frame)?);
                 // Two integers, the most common, go straight to the arithmetic.
                 if let (Value::Int(..), Value::Int(..)) = (&left, &right) {
-                    return Ok(binary(*op, left, right, expr.span)?);
+                    return Ok(binary(*op, left, right, expr.span).map_err(|diag| self.hinted(diag))?);
                 }
                 self.binary(*op, left, right, expr.span)
             }
@@ -6823,14 +6826,24 @@ impl<'a, 'e> Interp<'a, 'e> {
         Ok(Value::Map(Rc::new(RefCell::new(entries))))
     }
 
+    /// A panic with the hint the checker wrote for its place, where it wrote one: arithmetic on a
+    /// distinct type, whose usual hint names methods the type does not have (`Program::hints`).
+    #[cold]
+    fn hinted(&self, mut diag: Diag) -> Diag {
+        if let (true, Some(hint)) = (diag.hint.is_some(), self.hints.get(&(diag.span.start, diag.span.end))) {
+            diag.hint = Some(hint.clone());
+        }
+        diag
+    }
+
     #[inline(never)]
     fn unary_value(&mut self, expr: &'a Expr, frame: &mut Frame) -> Res<Value> {
         let ExprKind::Unary(UnOp::Neg, operand) = &expr.kind else { unreachable!() };
         match strip(self.expr(operand, frame)?) {
             Value::Int(ty, value) => {
                 if !ty.fits(-value) {
-                    return Err(Diag::panic(expr.span, format!("overflow: -({value}) does not fit in {}", ty.name()))
-                        .hint("`tryNegate` gives `null` instead, and `wrappingNegate` wraps around")
+                    return Err(self
+                        .hinted(Diag::panic(expr.span, format!("overflow: -({value}) does not fit in {}", ty.name())).hint("`tryNegate` gives `null` instead, and `wrappingNegate` wraps around"))
                         .into());
                 }
                 Ok(Value::Int(ty, -value))
@@ -7064,13 +7077,19 @@ impl<'a, 'e> Interp<'a, 'e> {
             }
             (Value::Null, Ty::Int(to)) => Ok(Value::Int(*to, 0)),
             (Value::Int(_, value), Ty::Int(to)) if to.fits(value) => Ok(Value::Int(*to, value)),
-            (Value::Int(_, value), Ty::Int(to)) => Err(Diag::panic(expr.span, format!("value {value} does not fit in {}", to.name()))
-                .hint(format!("`tryTo{0}()` gives `null` when the value does not fit, and `wrappingTo{0}()` cuts it to size", to.title()))
+            (Value::Int(_, value), Ty::Int(to)) => Err(self
+                .hinted(
+                    Diag::panic(expr.span, format!("value {value} does not fit in {}", to.name()))
+                        .hint(format!("`tryTo{0}()` gives `null` when the value does not fit, and `wrappingTo{0}()` cuts it to size", to.title())),
+                )
                 .into()),
             (Value::Float(_, value), Ty::Int(to)) if float_fits(value, *to) => Ok(Value::Int(*to, value.trunc() as i128)),
             (Value::Float(from, value), Ty::Int(to)) => {
-                Err(Diag::panic(expr.span, format!("value {} does not fit in {}", show_float(value, from), to.name()))
-                    .hint(format!("`tryTo{0}()` gives `null` when the value does not fit, and `saturatingTo{0}()` the nearest end", to.title()))
+                Err(self
+                    .hinted(
+                        Diag::panic(expr.span, format!("value {} does not fit in {}", show_float(value, from), to.name()))
+                            .hint(format!("`tryTo{0}()` gives `null` when the value does not fit, and `saturatingTo{0}()` the nearest end", to.title())),
+                    )
                     .into())
             }
             // A code that is no character panics in every build: a text holds characters only.

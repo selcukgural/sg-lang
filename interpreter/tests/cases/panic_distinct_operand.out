@@ -1,0 +1,6 @@
+100
+panic: overflow: 10 * 31 does not fit in byte
+  --> panic_distinct_operand.sg:6:12
+ 6 |     return (Level)steps * (each + 1)
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^
+  hint: `Level` has none of the methods of `byte`: `((byte)steps).tryMultiply((byte)(each + 1))` gives `null` instead, and `wrappingMultiply` wraps around

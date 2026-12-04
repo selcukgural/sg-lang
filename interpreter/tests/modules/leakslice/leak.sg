@@ -1,0 +1,8 @@
+// A `public` function that takes a slice of a type the other modules cannot name.
+struct Hidden {
+    int n
+}
+
+public int first(read Hidden[] items) {
+    return items[0].n
+}

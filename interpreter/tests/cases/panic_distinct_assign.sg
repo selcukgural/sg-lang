@@ -1,0 +1,11 @@
+// `+=` on a distinct type that does not fit: the hint calls the method of the base, and the
+// number written in the program needs no cast.
+distinct Level = byte
+
+void main() {
+    Level level = 200
+    level += 50
+    print(level)
+    level += 6
+    print(level)
+}

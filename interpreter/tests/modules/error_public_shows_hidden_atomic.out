@@ -1,0 +1,9 @@
+error: `now` is public, but it shows `Hidden`, which is not
+  --> leakatomic/leak.sg:4:12
+ 4 | public int now(read atomic Hidden count) {
+   |            ^^^
+  `Hidden` is defined here, without `public`:
+  --> leakatomic/leak.sg:2:10
+ 2 | distinct Hidden = int
+   |          ^^^^^^
+  hint: write `public` in front of `Hidden`, or take it off `now`

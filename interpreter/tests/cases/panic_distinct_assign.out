@@ -1,0 +1,6 @@
+250
+panic: overflow: 250 + 6 does not fit in byte
+  --> panic_distinct_assign.sg:9:5
+ 9 |     level += 6
+   |     ^^^^^^^^^^
+  hint: `Level` has none of the methods of `byte`: `((byte)level).tryAdd(6)` gives `null` instead, and `wrappingAdd` wraps around
