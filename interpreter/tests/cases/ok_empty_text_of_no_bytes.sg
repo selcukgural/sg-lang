@@ -1,0 +1,74 @@
+// Texts made from lists that hold no bytes and no memory have no address: each operation on texts and lists of
+// bytes is given them, and nothing is added to a null pointer, which C leaves undefined even for zero (choice
+// 2684; the sanitizers of the tests stop at it).
+void exercise(read string e, read string f) {
+    var g = string.withCapacity(0)
+    var said = List<string>()
+    said.add($"{e.length()} [{e}] [{e[..]}] [{e[0..0]}] [{e[..0]}] [{e[0..]}]".toString())
+    var z = e.length()
+    said.add($"[{e[z..z + 0]}] [{e[0..z + 0]}] [{e[z - 0..]}]".toString())
+    said.add($"{e.asBytes().length()} {e.indexOf(read f) ?? -1} {e.lastIndexOf(read f) ?? -1} {e.indexOf("a") ?? -1} {e.lastIndexOf("ab") ?? -1}".toString())
+    said.add($"{e.contains(read f)} {e.contains("x")} {e.startsWith(read f)} {e.endsWith(read f)} {e.startsWith("ab")} {e.endsWith("ab")} {"ab".endsWith(read e)} {"ab".contains(read e)}".toString())
+    said.add($"{e.indexOf('a') ?? -1} {e.contains('a')}".toString())
+    said.add($"{e.equalsIgnoreAsciiCase(read f)} {e.equalsIgnoreCase(read f)} {e.compare(read f)} {e.equals(read f)} {e == f} {e.compare("a")}".toString())
+    said.add($"[{e.trim()}] [{e.trimStart()}] [{e.trimEnd()}]".toString())
+    var parts = List<string>()
+    for piece in e.split("ab") {
+        parts.add(piece.clone())
+    }
+    for piece in e.split('a') {
+        parts.add(piece.clone())
+    }
+    for piece in e.splitWhitespace() {
+        parts.add(piece.clone())
+    }
+    for piece in e.lines() {
+        parts.add(piece.clone())
+    }
+    for c in e.chars() {
+        parts.add(c.toString())
+    }
+    said.add($"{parts.length()}".toString())
+    said.add($"[{e.replaceAll("a", read f)}] [{"aba".replaceAll("a", read e)}] [{e.repeat(3)}] [{"ab".repeat(0)}]".toString())
+    said.add($"[{e.toUpper()}] [{e.toLower()}] [{e.foldCase()}]".toString())
+    said.add($"{e.length() == 0}".toString())
+    var empties = List<string>()
+    empties.add(e.clone())
+    empties.add(f.clone())
+    said.add($"[{string.join(read e, read empties)}] [{string.join(",", read empties)}] [{string.join(read e, read List<string>())}]".toString())
+    g.write(read e)
+    g.write(read f)
+    g.write("")
+    var h = e.clone()
+    h.write(read f)
+    h.clear()
+    said.add($"[{g}] [{h}] {g.length()}".toString())
+    said.add($"[{e,4}] [{e,-4}] [{f,0}]".toString())
+    // Lists of bytes that hold no memory.
+    var xs = List<byte>()
+    var ys = List<byte>.repeat(0, 0)
+    xs.addAll(ys[..])
+    xs.addAll(ys[0..0])
+    var zs = xs.clone()
+    zs.reverse()
+    zs.sort()
+    zs[..].copyFrom(ys[..])
+    said.add($"{xs.length()} {zs.length()} {xs.indexOf(1) ?? -1} {xs.contains(1)} {xs == ys} {xs[0..0].length()}".toString())
+    for line in said {
+        print(line)
+    }
+}
+
+void main() {
+    var no = List<byte>()
+    var none = List<byte>.repeat(0, 0)
+    match string.fromUtf8(read no) {
+        Ok(e) => {
+            match string.fromUtf8(read none) {
+                Ok(f) => exercise(read e, read f)
+                Error(_) => print("not text")
+            }
+        }
+        Error(_) => print("not text")
+    }
+}

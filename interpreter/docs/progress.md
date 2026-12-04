@@ -943,6 +943,8 @@ sanitizers (`fuzz/compiled.sh`, 2679), and `http` through a connection on 127.0.
 every target in turn, started by hand (2682).
 The interpreter lets go of a value a `match` took with its own list, where Rust's recursive drop overflowed the
 stack on one nested eight million deep (2686).
+Compiled code adds nothing to the address of a text that holds no memory when it splits, trims or slices it,
+which C leaves undefined and the sanitizer of Clang 19 stopped at in the fuzzing of `commandline` (2684).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site
