@@ -1,0 +1,7 @@
+void main() {
+    print(1)
+}
+
+#include "stock.h"
+#include "lib/stock.h"
+#define Count 3

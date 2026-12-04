@@ -1023,10 +1023,10 @@ impl<'a> Parser<'a> {
             let at = self.bump().span;
             // `"net/http"`, as Go writes a path: the names of a module, when each part is one.
             let named = !text.is_empty() && text.split('/').all(|part| part.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_') && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
-            return self.not_import(word, named.then(|| text.replace('/', ".")), at, false);
+            return self.not_use(word, "import", named.then(|| text.replace('/', ".")), at, false);
         }
         let (module, at) = self.module_written();
-        self.not_import(word, Some(module), at, true)
+        self.not_use(word, "import", Some(module), at, true)
     }
 
     /// Whether `from name import` starts here, the line of Python.
@@ -1046,7 +1046,38 @@ impl<'a> Parser<'a> {
         self.bump();
         let (module, at) = self.module_written();
         let word = self.span();
-        self.not_import(word, Some(module), at, false)
+        self.not_use(word, "import", Some(module), at, false)
+    }
+
+    /// Whether `using Name`, `using Name.Name` or `using static Name` stands here with nothing
+    /// after it on its line but what the lexer could not read (a `;`).
+    fn at_using_module(&self) -> bool {
+        if !self.at_word("using") {
+            return false;
+        }
+        let mut n = 1;
+        if matches!(self.peek_at(n), Tok::Ident(word) if word == "static") && matches!(self.peek_at(n + 1), Tok::Ident(_)) {
+            n += 1;
+        }
+        if !matches!(self.peek_at(n), Tok::Ident(_)) {
+            return false;
+        }
+        n += 1;
+        while *self.peek_at(n) == Tok::Dot && matches!(self.peek_at(n + 1), Tok::Ident(_)) {
+            n += 2;
+        }
+        matches!(self.peek_at(n), Tok::Newline | Tok::Eof | Tok::Broken(_))
+    }
+
+    /// What a line `using Name` is told, at its `using`.
+    fn using_line(&mut self) -> Diag {
+        let word = self.bump().span;
+        let plain = !self.at_word("static") || !matches!(self.peek_at(1), Tok::Ident(_));
+        if !plain {
+            self.bump();
+        }
+        let (module, at) = self.module_written();
+        self.not_use(word, "using", Some(module), at, plain)
     }
 
     /// The names of a module with dots between them, as they stand on this line, and where.
@@ -1068,20 +1099,18 @@ impl<'a> Parser<'a> {
     }
 
     /// The mistake of a line that names a module as another language does: `word` is its
-    /// `import`, `module` what it names when that can be written after `use`, `at` where that
-    /// stands. The hint is offered as an edit where writing `use` over the word makes the line.
-    fn not_import(&self, word: Span, module: Option<String>, at: Span, edit: bool) -> Diag {
+    /// `import` or `using`, `module` what it names when that can be written after `use`, `at`
+    /// where that stands. The hint is offered as an edit where writing `use` over the word makes
+    /// the line.
+    fn not_use(&self, word: Span, written: &str, module: Option<String>, at: Span, edit: bool) -> Diag {
+        let diag = Diag::error(word, format!("a module is named with `use`, not `{written}`")).note(crate::source::STD_NEEDS_NO_LINE);
         let Some(module) = module else {
-            return Diag::error(word, "a module is named with `use`, not `import`")
-                .note("`std`, the language's own module, needs no line: its types are seen from every module")
-                .hint("`use stock` names the folder `stock/` beside the program, or a package of `sg.project`");
+            return diag.hint("`use stock` names the folder `stock/` beside the program, or a package of `sg.project`");
         };
         if crate::source::names_std(&module) {
             return crate::source::use_of_std(at);
         }
-        let diag = Diag::error(word, "a module is named with `use`, not `import`")
-            .note("`std`, the language's own module, needs no line: its types are seen from every module")
-            .hint(format!("`use {module}`"));
+        let diag = diag.hint(format!("`use {module}`"));
         match edit {
             true => diag.guess(word, "use"),
             false => diag,
@@ -1147,11 +1176,23 @@ impl<'a> Parser<'a> {
         // and `from os import path` (choice 2698). `import` and `from` are names like any other,
         // and `import f() { }` is a function that gives an `import`; a name after `import` that no
         // `(` follows, a text after it, or `from name import` declares nothing.
-        if self.at_word("import") && (matches!(self.peek_at(1), Tok::Str(_)) || (matches!(self.peek_at(1), Tok::Ident(_)) && *self.peek_at(2) != Tok::LParen)) {
-            return Err(self.import_line());
-        }
-        if self.at_from_import() {
-            return Err(self.python_line());
+        // Each is told where it starts: what the lexer could not read further on the line (the
+        // `;` of `import java.util.List;`) is not what is wrong with it.
+        let at = self.i;
+        let other = if self.at_word("import") && (matches!(self.peek_at(1), Tok::Str(_)) || (matches!(self.peek_at(1), Tok::Ident(_)) && *self.peek_at(2) != Tok::LParen)) {
+            Some(self.import_line())
+        } else if self.at_from_import() {
+            Some(self.python_line())
+        } else if self.at_using_module() {
+            // `using System.IO`, the line of C# (choice 2702): a name with no `=` after it, where
+            // `using Name = Type` is the alias of before choice 1920.
+            Some(self.using_line())
+        } else {
+            None
+        };
+        if let Some(diag) = other {
+            self.i = at;
+            return Err(diag);
         }
         *first = false;
         self.no_private(matches!(self.peek_at(1), Tok::Struct | Tok::Enum) || matches!(self.peek_at(1), Tok::Ident(word) if word == "union" || word == "alias"))?;

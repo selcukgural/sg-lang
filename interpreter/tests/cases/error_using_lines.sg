@@ -1,0 +1,8 @@
+void main() {
+    print(1)
+}
+
+using System
+using static System.Math;
+using std.time
+using Meters = double

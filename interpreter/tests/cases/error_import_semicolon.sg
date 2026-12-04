@@ -1,0 +1,5 @@
+import java.util.List;
+
+void main() {
+    print(1)
+}

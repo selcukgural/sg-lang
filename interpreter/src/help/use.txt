@@ -396,6 +396,39 @@ WHAT THE COMPILER REFUSES
      to write after it. An http of SG is a package, named in sg.project; use
      alone does not fetch one.
 
+   using and #include
+         using System.IO;
+
+         void main() {
+             print("files")
+         }
+
+         error: a module is named with `use`, not `using`
+           `std`, the language's own module, needs no line: its types are seen from every module
+           --> example.sg:1:1
+          1 | using System.IO;
+            | ^^^^^
+           hint: `use System.IO`
+
+         #include <stdio.h>
+
+         void main() {
+             print("hello")
+         }
+
+         error: a module is named with `use`, not `#include`
+           `std`, the language's own module, needs no line: its types are seen from every module
+           --> example.sg:1:1
+          1 | #include <stdio.h>
+            | ^^^^^^^^
+           hint: take the line away: `print`, `File` and `List` need no line, and a function of C is declared in an `extern` block, `extern { int abs(int value) }`
+
+     The lines of C# and of C. What System.IO and <stdio.h> give is in the
+     library, which needs no line, so both lines are taken away. using Name =
+     Type is another thing, a second name for a type, written with alias. A
+     header of the program's own, #include "stock.h", gets the hint use stock:
+     there are no headers, and the folder stock/ is the module.
+
    One name in two modules
      With the folder weather above:
 

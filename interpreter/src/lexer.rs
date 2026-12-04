@@ -1207,6 +1207,17 @@ impl<'a> Lexer<'a> {
             _ => {
                 let ch = self.src[start..].chars().next().unwrap_or('?');
                 let span = Span::new(start, start + ch.len_utf8());
+                // `#include <stdio.h>`, the line of C (choice 2703): a header of the system
+                // stands for the library, and a header of the program's own for a module.
+                if let Some(after) = self.src[span.end..].strip_prefix("include").filter(|after| ch == '#' && !after.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_')) {
+                    let named = after.split('\n').next().unwrap_or("").trim().strip_prefix('"').and_then(|rest| rest.split_once('"')).map(|(name, _)| name.strip_suffix(".h").unwrap_or(name));
+                    let own = named.filter(|name| name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
+                    let diag = Diag::error(Span::new(start, span.end + "include".len()), "a module is named with `use`, not `#include`").note(crate::source::STD_NEEDS_NO_LINE);
+                    return Err(match own {
+                        Some(name) => diag.hint(format!("`use {name}`")),
+                        None => diag.hint("take the line away: `print`, `File` and `List` need no line, and a function of C is declared in an `extern` block, `extern { int abs(int value) }`"),
+                    });
+                }
                 let diag = Diag::error(span, format!("unexpected character `{ch}`"));
                 // At the end of its line, it is only taken away.
                 let rest = self.src[span.end..].split('\n').next().unwrap_or("");
