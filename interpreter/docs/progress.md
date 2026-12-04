@@ -945,6 +945,8 @@ The interpreter lets go of a value a `match` took with its own list, where Rust'
 stack on one nested eight million deep (2686).
 Compiled code adds nothing to the address of a text that holds no memory when it splits, trims or slices it,
 which C leaves undefined and the sanitizer of Clang 19 stopped at in the fuzzing of `commandline` (2684).
+A folder of a fetch that git stopped is taken away again for up to two seconds, as what git started may still
+write in it, where it was now and then left in the cache (2685).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site

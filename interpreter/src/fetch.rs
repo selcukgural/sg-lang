@@ -377,10 +377,22 @@ impl Scratch {
 }
 
 impl Drop for Scratch {
+    /// A git stopped on Unix ends alone, and what it started (`index-pack`, `upload-pack`) may
+    /// write in the folder a moment more, until it finds its pipes closed; a folder that could not
+    /// be taken away is tried again, a twentieth of a second apart, for up to two seconds (choice
+    /// 2685). One left still is taken away by `sweep` once it is old.
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        for _ in 0..SCRATCH_TRIES {
+            if std::fs::remove_dir_all(&self.0).is_ok() || !self.0.exists() {
+                return;
+            }
+            std::thread::sleep(SCRATCH_PAUSE);
+        }
     }
 }
+
+const SCRATCH_TRIES: u32 = 40;
+const SCRATCH_PAUSE: Duration = Duration::from_millis(50);
 
 /// A file of a package as git lists it.
 struct Entry {
@@ -1179,6 +1191,32 @@ fn with_version(line: &str, address: &str, version: Version) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A folder of a fetch that a program left by a stopped git still writes in, as
+    /// `index-pack` does until it finds its pipes closed, is taken away all the same (choice 2685).
+    #[test]
+    fn a_scratch_still_written_in_is_taken_away() {
+        let cache = std::env::temp_dir().join(format!("sg-fetch-scratch-{}", std::process::id()));
+        std::fs::create_dir_all(&cache).unwrap();
+        let scratch = Scratch::new(&cache).unwrap();
+        let (folder, pack) = (scratch.0.clone(), scratch.0.join("pack"));
+        std::fs::create_dir(&pack).unwrap();
+        // It writes into the folder that is there, and stops a while after that folder is gone.
+        let writes = std::thread::spawn(move || {
+            let until = Instant::now() + Duration::from_millis(300);
+            let mut count = 0u32;
+            while Instant::now() < until {
+                let _ = std::fs::write(pack.join(format!("tmp_pack_{count}")), [0u8; 64]);
+                count += 1;
+            }
+        });
+        std::thread::sleep(Duration::from_millis(20));
+        drop(scratch);
+        writes.join().unwrap();
+        let left = folder.exists();
+        let _ = std::fs::remove_dir_all(&cache);
+        assert!(!left);
+    }
 
     #[test]
     fn reads_and_writes_the_lock() {
