@@ -1,0 +1,37 @@
+// A vector of a distinct type of a number (choice 2790): it is cast to and from an array of the
+// distinct type, `(Meters[4])v`, and is the size of a vector of its base.
+distinct Meters = float
+distinct Count = ushort
+
+struct Wind {
+    vector Meters[4] gusts
+    int seen
+}
+
+vector Meters[4] stronger(vector Meters[4] gusts, Meters by) {
+    var items = (Meters[4])gusts
+    for i in 0..4 {
+        items[i] += by
+    }
+    return (vector Meters[4])items
+}
+
+void main() {
+    var wind = Wind { gusts = (vector Meters[4])Meters[4] { 1.5, 2.0, 0.25, 4.0 }, seen = 4 }
+    wind.gusts = stronger(wind.gusts, (Meters)1)
+    var items = (Meters[4])wind.gusts
+    for gust in items {
+        print(gust)
+    }
+    Meters top = items[0]
+    for gust in items {
+        top = gust > top ? gust : top
+    }
+    print($"top {top}")
+    var counts = (vector Count[8])Count[8](7)
+    print(((Count[8])counts)[7] + (Count)1)
+    print($"{Memory.sizeOf<vector Meters[4]>()} {Memory.alignOf<vector Meters[4]>()} {Memory.sizeOf<vector Count[8]>()}")
+    var kept = List<vector Meters[4]>()
+    kept.add(wind.gusts)
+    print(((Meters[4])kept[0])[3])
+}

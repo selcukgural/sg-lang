@@ -1,0 +1,11 @@
+// A cast to an array is one of a vector, whose items are numbers: an array of structs is copied
+// as it is.
+struct Point {
+    int x
+}
+
+void main() {
+    var items = Point[2] { Point { x = 1 }, Point { x = 2 } }
+    var copy = (Point[2])items
+    print(copy[0].x)
+}

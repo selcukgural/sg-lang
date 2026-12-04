@@ -1,0 +1,8 @@
+// `(Cents) - total.abs()` is a subtraction; the fix is not offered when a call follows, as the
+// value goes on past what is read.
+distinct Cents = long
+
+void main() {
+    long total = -5
+    print((Cents) - total.abs())
+}

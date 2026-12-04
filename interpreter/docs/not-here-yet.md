@@ -12,14 +12,13 @@
   from a number with the bits that are no flag dropped by a function of its own, Rust's `from_bits_truncate`
   (2786, not taken: `Access.fromValue(n & (uint)~Access.none()) ?? Access.none()`); the names of the flags in a
   debugger, which shows the number (2792, after the preview).
-- **Of distinct types (2705-2714)**: a distinct type of anything but a number type (a text, a `bool`, a
+- **Of distinct types (2705-2792)**: a distinct type of anything but a number type (a text, a `bool`, a
   `char`, a struct: a struct of one field does it); methods of its own, and the methods and members of its
   base (`id.abs()`, `UserId.MaxValue`, `UserId.parse(text)`: written on the base, with a cast); units, so
   that `Meters / Seconds` would be a speed (`Meters * Meters` is `Meters`); a distinct type with type
-  parameters; the name of the type in the header of a library, which writes the base (`int64_t`), and in a
-  debugger, which shows the base. A cast in front of `-` (`(Cents)-5` is a subtraction: `(Cents)(-5)`). A
-  `vector` of a distinct type, and a distinct type as the integer type of an enum with numbers.
-
+  parameters; a distinct type as the integer type of an enum with numbers (2791, not taken). The name of the
+  type in a field of plain data in the header of a library, which writes the base, and in a debugger, which
+  shows the base (2792, after the preview).
 - **Of default values of parameters (1620-1628)**: named arguments (`connect("a", retries: 5)`), so a call
   can leave out a parameter that is not last; a default found when the program runs (Kotlin and C++ run
   any expression at each call); a default carried by a `Func` value.

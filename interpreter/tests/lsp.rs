@@ -2024,6 +2024,25 @@ fn renames_the_name_of_an_item_of_a_tuple() {
     assert_eq!(client.finish(), 0);
 }
 
+/// A distinct type in a vector and in the cast of one to an array (choice 2790) is renamed
+/// there too.
+#[test]
+fn renames_a_distinct_type_in_a_vector() {
+    let dir = folder("renames_a_distinct_in_a_vector");
+    let text = "distinct Cents = int\n\nvoid main() {\n    var v = (vector Cents[4])Cents[4](5)\n    var items = (Cents[4])v\n    print(items[0])\n}\n";
+    let path = dir.join("main.sg");
+    std::fs::write(&path, text).unwrap();
+    let uri = sg::lsp::path_to_uri(&path);
+    let mut client = Client::start();
+    client.open(&uri, text);
+    assert_eq!(client.diagnostics(&uri), Vec::<Json>::new());
+    let edit = client.rename(&uri, text, "Cents = int", 0, "Pennies").unwrap();
+    let renamed = make_edit(&edit).into_iter().find(|(edited, _)| *edited == uri).unwrap().1;
+    assert!(!renamed.contains("Cents") && renamed.contains("(Pennies[4])v"), "{renamed}");
+    assert_eq!(checks(&dir), Ok(()), "{renamed}");
+    assert_eq!(client.finish(), 0);
+}
+
 /// A flag written by the name of its enum inside the enum (choice 2784): the enum and the flag
 /// are renamed there too, and the program still checks.
 #[test]

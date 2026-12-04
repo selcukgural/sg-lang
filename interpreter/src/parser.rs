@@ -3948,11 +3948,14 @@ impl<'a> Parser<'a> {
     }
 
     /// `(vector byte[16])items`, `(byte[16])v`: `vector` and a type in parentheses, or a number
-    /// type with one count, with a value right after it.
+    /// type with one count, with a value right after it. `(Cents[4])v`, a type of the program
+    /// with one count, is one when a name follows (choice 2790): `(Handlers[0])(x)` stays a
+    /// call of an item.
     fn vector_cast(&self) -> bool {
         let vector = matches!(self.peek_at(1), Tok::Ident(word) if word == "vector");
         let numbers = matches!(self.peek_at(1), Tok::Ident(word) if Ty::from_name(word).is_some_and(|ty| ty.is_number()));
-        if !vector && !numbers {
+        let named = matches!(self.peek_at(1), Tok::Ident(word) if word.starts_with(char::is_uppercase)) && *self.peek_at(2) == Tok::LBracket;
+        if !vector && !numbers && !named {
             return false;
         }
         let Some(n) = self.type_len(1) else { return false };
@@ -3960,7 +3963,8 @@ impl<'a> Parser<'a> {
         if !vector && *self.peek_at(n) != Tok::RBracket {
             return false;
         }
-        *self.peek_at(1 + n) == Tok::RParen && matches!(self.peek_at(2 + n), Tok::Ident(_) | Tok::LParen)
+        let after = if named { matches!(self.peek_at(2 + n), Tok::Ident(_)) } else { matches!(self.peek_at(2 + n), Tok::Ident(_) | Tok::LParen) };
+        *self.peek_at(1 + n) == Tok::RParen && after
     }
 
     /// Whether a cast to a type of the program starts at this `(`: the name of the type, with

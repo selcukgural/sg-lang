@@ -1041,6 +1041,13 @@ right of `|=`, lent as a `read` of the set as `==` already did. `Access.Read` in
 the flag, the checker noting `Access` for the editors. `from_bits_truncate`, a set at the border of C, `match`
 on a set and its own interfaces were not taken.
 
+What distinct types left (2788-2792): the header of a library writes `typedef int64_t UserId;` and the name in
+the signatures, from a copy of the signatures the checker keeps before it writes the bases; `(Cents)-5` has a
+fix, `(Cents)(-5)`, when a name or a number follows the `-`; and a `vector` holds a distinct type of a number,
+its size that of the base, with `(Cents[4])v` read as a cast when a name follows. A distinct type of anything
+but a number, its own methods, units and the integer type of an enum were not taken, and its name in a
+debugger waits with the names of the program there.
+
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site
 (1394), the rest of the third stage of the generator of programs, which moves, and the preview (942) with

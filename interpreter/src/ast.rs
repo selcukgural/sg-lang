@@ -40,6 +40,9 @@ pub struct Program {
     /// What each `export` function takes and gives, under its full name. Filled in by the
     /// checker.
     pub exported: std::collections::BTreeMap<String, (Vec<Ty>, Ty)>,
+    /// The same with each distinct type still written, as the header of a library names it
+    /// (choice 2788); `exported` has the base the C of the program has.
+    pub exported_named: std::collections::BTreeMap<String, (Vec<Ty>, Ty)>,
     /// The full names of the functions of C declared with `...` after their parameters:
     /// each call gives what follows them as the types of its own arguments.
     pub variadic: std::collections::BTreeSet<String>,

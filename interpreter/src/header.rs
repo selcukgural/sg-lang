@@ -19,12 +19,12 @@ pub fn header(prog: &Program, name: &str, links: &[String]) -> String {
     // each after those it holds.
     let mut found = Named::default();
     for func in &funcs {
-        let (params, ret) = &prog.exported[&func.name];
+        let (params, ret) = &prog.exported_named[&func.name];
         for ty in params.iter().chain([ret]) {
             named(ty, prog, &mut found);
         }
     }
-    let Named { handles, plain, vectors, .. } = found;
+    let Named { handles, plain, vectors, distinct, .. } = found;
     let (plain, mut ahead) = in_order(&plain, prog);
     // A pointer to a function as a field of a plain struct is named by its struct and field.
     let mut callbacks: Callbacks = Vec::new();
@@ -70,6 +70,13 @@ pub fn header(prog: &Program, name: &str, links: &[String]) -> String {
         text.push('\n');
     }
     text.push_str("#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n");
+    if !distinct.is_empty() {
+        text.push_str("/* Distinct types of SG: each the number it is made of, under its own name. */\n");
+        for (full, base) in &distinct {
+            let _ = writeln!(text, "typedef {};", declare(base, short_name(full), &Vec::new()));
+        }
+        text.push('\n');
+    }
     if !handles.is_empty() {
         text.push_str("/* Values of SG that C holds by their address: made, lent and given back only through the\n   functions below. */\n");
         for full in &handles {
@@ -109,7 +116,7 @@ pub fn header(prog: &Program, name: &str, links: &[String]) -> String {
         text.push('\n');
     }
     for func in &funcs {
-        let (params, ret) = &prog.exported[&func.name];
+        let (params, ret) = &prog.exported_named[&func.name];
         let list: Vec<String> = params.iter().zip(&func.params).map(|(ty, param)| declare(ty, &param_name(&param.name), &callbacks)).collect();
         let list = if list.is_empty() { "void".to_string() } else { list.join(", ") };
         let _ = writeln!(text, "{api} {};", declare(ret, &format!("{}({list})", short_name(&func.name)), &callbacks));
@@ -175,6 +182,8 @@ struct Named {
     visiting: Vec<String>,
     /// The vectors, by their C name with what it is declared as (choice 2416).
     vectors: Vec<(String, String)>,
+    /// The distinct types, each with the number type it is (choice 2788).
+    distinct: Vec<(String, Ty)>,
 }
 
 /// Finds the types C holds by their address and the plain structs that `ty` names.
@@ -194,7 +203,14 @@ fn named(ty: &Ty, prog: &Program, found: &mut Named) {
                 named(inner, prog, found);
             }
         }
-        // A vector of C, aligned to its size as SG has it.
+        Ty::Distinct(name, num) => {
+            if !found.distinct.iter().any(|(known, _)| known == name) {
+                found.distinct.push((name.clone(), num.ty()));
+            }
+        }
+        // A vector of C, aligned to its size as SG has it; of a distinct type, of its base, as
+        // the C of the program has it.
+        Ty::Vector(..) if ty.has_distinct() => named(&ty.erased(), prog, found),
         Ty::Vector(item, _) => {
             let name = vector_name(ty);
             if !found.vectors.iter().any(|(known, _)| *known == name) {
@@ -287,8 +303,8 @@ fn declare(ty: &Ty, inner: &str, callbacks: &Callbacks) -> String {
         Ty::Bool => base("bool"),
         Ty::Void => base("void"),
         Ty::Atomic(inner_ty) => declare(inner_ty, inner, callbacks),
-        Ty::Struct(name) | Ty::Enum(name) => base(short_name(name)),
-        Ty::Vector(..) => base(&vector_name(ty)),
+        Ty::Struct(name) | Ty::Enum(name) | Ty::Distinct(name, _) => base(short_name(name)),
+        Ty::Vector(..) => base(&vector_name(&ty.erased())),
         Ty::Raw(target) | Ty::Ptr(target) | Ty::Ref(target) => declare(target, &format!("*{inner}"), callbacks),
         Ty::Nullable(target) => declare(target, inner, callbacks),
         Ty::Read(target) if **target == Ty::CString => base("const char *").replace("* ", "*"),
