@@ -86,5 +86,8 @@ require json sg-lang.org/json 0.1.0
 local json ../sg-lang/packages/json
 ```
 
+The `require` line is still written: a `local` line alone names no package. A folder has no version, so the
+`0.1.0` of the line is not held against what the folder has, and `sg.lock` holds nothing for the package.
+
 At the preview each moves to a repository of its own, `github.com/sg-language/<name>`, and its address
 `sg-lang.org/<name>` leads `git` there; a program's `require` line stays as it is, and the `local` line goes.
