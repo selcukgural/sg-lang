@@ -1,0 +1,8 @@
+// An arm below one that takes every tuple never runs.
+void main() {
+    var pair = (1, 2)
+    match pair {
+        (a, b) => print(a + b)
+        (0, _) => print("zero")
+    }
+}

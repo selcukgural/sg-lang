@@ -279,6 +279,7 @@ impl<'p> Pass<'p> {
         match &pattern.kind {
             PatternKind::Bind(_) => self.declared(pattern.span, Kind::Pattern(variant)),
             PatternKind::Variant { args: Some(args), .. } => args.iter().for_each(|arg| self.pattern(arg, Some(pattern.span))),
+            PatternKind::Tuple(items) => items.iter().for_each(|item| self.pattern(item, Some(pattern.span))),
             PatternKind::Or(alternatives) => alternatives.iter().for_each(|alternative| self.pattern(alternative, None)),
             _ => {}
         }

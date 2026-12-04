@@ -3511,6 +3511,24 @@ fn fits(pattern: &Pattern, held: &Cell, borrowed: bool, binds: &mut Vec<(String,
             let (found, fields) = enum_parts(value);
             found == *index && args.iter().flatten().zip(fields.iter()).all(|(arg, field)| fits(arg, field, borrowed, binds))
         }
+        PatternKind::Tuple(patterns) => {
+            let value = held.borrow().clone();
+            let borrowed = borrowed || matches!(value, Value::Borrow(_));
+            let items = tuple_items(value);
+            patterns.iter().zip(items.iter()).all(|(pattern, item)| fits(pattern, item, borrowed, binds))
+        }
+    }
+}
+
+/// The items of a tuple value, behind pointers and borrows.
+fn tuple_items(mut value: Value) -> Rc<Fields> {
+    loop {
+        value = match value {
+            Value::Struct(_, fields) => return fields,
+            Value::Ptr(inner) | Value::Borrow(inner) => inner.borrow().clone(),
+            Value::Shared(held) => held.value.borrow().clone(),
+            _ => unreachable!("the checker only lets a tuple pattern match a tuple"),
+        };
     }
 }
 

@@ -1019,8 +1019,12 @@ own whose names follow the type and are compared where one tuple goes into anoth
 later pass sees plain `var` lines. The names are taken away with the distinct types, and the C back end makes a
 struct of C for each list of item types before it starts (`tuples.rs`), so drop, copy, `==`, hash, clone and
 writing are those of a struct, and only how a tuple is written, `(1, "one")`, is its own. The interpreter keeps a
-tuple as a struct with no name. `match` and `is` on a tuple (2746) come next. The editors parse a tuple and
-`pair.0.1`, and offer the items after the dot.
+tuple as a struct with no name. The editors parse a tuple and `pair.0.1`, and offer the items after the dot.
+
+`match` and `is` on a tuple (2746, 2765-2774): `(0, _)`, `(Ok(n), null)`, `pair is (0, name)`. The checker reads
+a tuple pattern as the patterns inside a variant's parentheses, item by item, and the search for missing values
+takes a tuple as an enum of one variant; the C back end tests and takes apart each item where it is in the struct
+made of the tuple, and the interpreter where it is in the struct with no name.
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site

@@ -1,0 +1,4 @@
+error: this value is a `Shape`, and `(r, _)` is a tuple
+  --> error_tuple_pattern_not_tuple.sg:10:9
+ 10 |         (r, _) => print(r)
+    |         ^^^^^^

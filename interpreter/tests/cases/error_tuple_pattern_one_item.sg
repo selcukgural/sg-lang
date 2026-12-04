@@ -1,0 +1,8 @@
+// A tuple has two items or more, and so has its pattern.
+void main() {
+    var pair = (1, 2)
+    match pair {
+        (1) => print("one")
+        _ => print("other")
+    }
+}

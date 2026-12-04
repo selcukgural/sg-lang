@@ -132,7 +132,7 @@ pub(crate) fn changes(name: &str) -> bool {
 fn names_in(pattern: &Pattern) -> bool {
     match &pattern.kind {
         PatternKind::Bind(_) => true,
-        PatternKind::Variant { args: Some(args), .. } => args.iter().any(names_in),
+        PatternKind::Variant { args: Some(args), .. } | PatternKind::Tuple(args) => args.iter().any(names_in),
         PatternKind::Or(alternatives) => alternatives.iter().any(names_in),
         _ => false,
     }

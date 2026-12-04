@@ -774,7 +774,7 @@ void f() {
           (identifier)
           (tuple_pattern
             (identifier)
-            (identifier)))
+            (wildcard_pattern)))
         value: (call_expression
           function: (identifier)
           arguments: (argument_list

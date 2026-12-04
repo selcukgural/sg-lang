@@ -731,6 +731,33 @@ An arm can also leave the function with `return`, in a `match` that gives a valu
 `var percent = match code { ... }`, an arm `_ => return 0` ends the function for a code no other arm takes, and
 `percent` is given a value only by the arms that stay.
 
+A tuple is matched item by item, a pattern for each in their order, and two values are tested together by putting
+them in one:
+
+```sg
+string crossing(bool walk, int seconds) {
+    return match (walk, seconds) {
+        (false, _) => "wait"
+        (true, 0..=5) => "hurry"
+        (true, left) => $"walk, {left} seconds".toString()
+    }
+}
+
+void main() {
+    print(crossing(false, 30))
+    print(crossing(true, 3))
+    print(crossing(true, 20))
+}
+```
+
+It prints:
+
+```text
+wait
+hurry
+walk, 20 seconds
+```
+
 ## `is`: one variant
 
 When only one variant matters, `is` tests for it in a condition. The names it binds are seen in the block, and

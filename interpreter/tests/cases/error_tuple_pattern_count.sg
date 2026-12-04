@@ -1,0 +1,7 @@
+// A tuple pattern has a pattern for each item of the tuple.
+void main() {
+    var triple = (1, true, "x")
+    match triple {
+        (n, flag) => print(n)
+    }
+}

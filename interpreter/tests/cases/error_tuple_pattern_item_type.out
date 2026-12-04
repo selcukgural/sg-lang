@@ -1,0 +1,4 @@
+error: this value is a `bool`, and `3` is a number
+  --> error_tuple_pattern_item_type.sg:5:13
+ 5 |         (_, 3) => print("three")
+   |             ^

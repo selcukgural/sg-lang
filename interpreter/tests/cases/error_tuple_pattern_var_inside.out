@@ -1,0 +1,5 @@
+error: inside the parentheses a name alone takes the value; `var` is not written there
+  --> error_tuple_pattern_var_inside.sg:5:13
+ 5 |         (0, var rest) => print(rest)
+   |             ^^^^^^^^
+  hint: `rest`

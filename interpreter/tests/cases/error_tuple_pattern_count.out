@@ -1,0 +1,5 @@
+error: `(int, bool, string)` has 3 items, and the pattern has 2 items
+  --> error_tuple_pattern_count.sg:5:9
+ 5 |         (n, flag) => print(n)
+   |         ^^^^^^^^^
+  hint: a pattern for each item, in their order; `_` for one that is not needed: `(_, _, _)`

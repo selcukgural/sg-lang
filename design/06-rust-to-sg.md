@@ -214,6 +214,8 @@ Last brought up to date: 28 November 2026, the hundred-and-sixty-sixth slice (`d
 | `let (q, r) = divide(7, 2);`, `let (q, _) = ...` | `var (q, r) = divide(7, 2)`, `var (q, _) = ...` | built | A name at the place of another item's name is an error; `var (a, b) = read t` borrows the items |
 | `HashMap<(i32, i32), String>` | `HashMap<(int, int), string>` | built | A tuple is `Copyable`, `Equatable`, `Hashable`, `Clonable` and `Formattable` when each item is; it has no order, where Rust's has one |
 | `(a, b) = (b, a)` | `swap(ref a, ref b)` | built | A tuple of places is not written on the left of `=` |
+| `match (found, x) { (None, _) => ..., (Some(i), y) => ... }` | `match (found, x) { (null, _) => ...  (i, y) => ... }` | built | A pattern for each item; inside the parentheses a name alone takes the item. Below `(null, _)` the name is a `T` (2774), so no `Some` is written |
+| `if let (0, y) = pair { ... }` | `if pair is (0, y) { ... }` | built | `is` lends the items to the block; `var (0, y) = pair` is an error, as `let (0, y) = pair` is in Rust |
 | `#[derive(Clone, Copy)]` | `struct P : Copyable` | built | |
 | `#[derive(Clone)]` | `struct Config : Clonable` | built | `.clone()` copies field by field, calling a field's own `clone`; `impl Clone` by hand is a `clone(read this)` of the type's own (1818) |
 | `#[derive(PartialEq)]` | `: Equatable` | built | Or its own `bool equals(read this, read P other)`; `a.equals(read b)` is `a == b`, the generated one too, as `a.eq(&b)` is in Rust (2213) |

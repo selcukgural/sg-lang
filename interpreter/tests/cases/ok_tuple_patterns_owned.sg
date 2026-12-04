@@ -1,0 +1,55 @@
+// A `match` on a tuple it owns takes it apart: the names own their items, and what `_` passes
+// over is dropped. On a borrow the names borrow; through `ref` an item is changed in place.
+
+struct Door : Disposable {
+    string name
+    void dispose(ref this) {
+        print($"closed {this.name}")
+    }
+}
+
+string first(read (string, List<int>) pair) {
+    match pair {
+        ("", _) => return "empty"
+        (name, list) => return $"{name} {list.length()}".toString()
+    }
+}
+
+void main() {
+    var owned = ("text".clone(), List<int> { 1, 2 })
+    match owned {
+        (text, _) => print(text)
+    }
+    var doors = (Door { name = "front".clone() }, 3)
+    match doors {
+        (door, count) => print($"kept {door.name}, {count}")
+    }
+    print("after the match")
+    var pair = ("x".clone(), List<int> { 7 })
+    print(first(read pair))
+    print(first(read ("".clone(), List<int>())))
+    print(pair.0)
+    var counts = (1, 2)
+    match ref counts {
+        (a, _) => a += 10
+    }
+    print(counts)
+    if counts is (11, b) {
+        print(b)
+    }
+    (string, int)? maybe = ("m".clone(), 3)
+    match maybe {
+        null => print("none")
+        (s, n) => print($"{s} {n}")
+    }
+    var words = ("a".clone(), "b".clone())
+    match words {
+        ("a", other) or (other, "a") => print($"the other is {other}")
+        _ => print("neither")
+    }
+    var lists = (List<string> { "p".clone() }, List<string>())
+    match lists {
+        (full, empty) when empty.length() == 0 => print($"{full} and nothing")
+        _ => print("both")
+    }
+}

@@ -16,6 +16,7 @@ learn: ../docs/learn/book/05-structs-and-enums.md#match
 | `Circle(r)`, `Rect(w, _)` | a variant, with a name or `_` for each value |
 | `0`, `'a'`, `"stop"`, `true`, `null` | a value that must be equal |
 | `1..=9` | a range, both ends taken |
+| `(0, _)`, `(Ok(n), null)` | a tuple, with a pattern for each item |
 | `A or B` | either pattern |
 | `P when condition` | the pattern, if the condition holds too |
 | `_`, `var name` | every value left, without or with a name |
@@ -24,7 +25,7 @@ learn: ../docs/learn/book/05-structs-and-enums.md#match
 ## What it means
 
 `match` tries its arms from the top and runs the first whose pattern fits. It works on unions, enums, `Result`, a `T?`,
-numbers, characters, texts and `bool`. Written where a value goes, it gives the value of the arm.
+numbers, characters, texts, `bool` and tuples. Written where a value goes, it gives the value of the arm.
 
 Every value must be taken by some arm. A `match` on a union or an enum names each variant or ends with `_`; on a number or
 a text, `_` or `var name` takes the rest. A variant added to a union or an enum later makes every `match` that misses it

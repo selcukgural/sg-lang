@@ -18,6 +18,8 @@ learn: ../docs/learn/book/05-structs-and-enums.md#tuples
 | `var (q, r) = divide(7, 2)` | new names for the items, one for each, at their places |
 | `var (q, _) = ...`, `var ((a, b), c) = ...` | `_` passes an item over; parentheses take an inner tuple apart |
 | `var (name, age) = read person` | names that borrow the items: the tuple keeps them |
+| `match pair { (0, _) => ... }` | a pattern for each item, in a `match` |
+| `pair is (0, name)` | the same after `is`; `name` borrows its item |
 | `List<(string, int)>`, `HashMap<(int, int), T>`, `(int, int)?` | a tuple goes wherever a type goes |
 
 ## What it means
@@ -37,6 +39,13 @@ into each other: their names say different things.
 `var (q, r) = value` takes a tuple apart: each name is given the item at its place, and `_` passes one over. A
 name that is the name of another item of the tuple is an error, so a swapped pair is not taken for the right
 order. A tuple that may be `null` is tested first, or given a fallback: `var (a, b) = find() ?? (0, 0)`.
+
+`match` and `is` test the items: `(0, _)` takes a tuple whose first item is `0`, `(Ok(n), null)` one whose first
+item is `Ok` and whose second is `null`. A pattern for each item is written in their order, also when the items
+have names; inside the parentheses a name alone takes the item and `_` passes it over. A `match` on a tuple takes
+every value, as on a union, and two values are tested together by putting them in one: `match (a, b)`. `var (...)`
+takes every value and names each item; a pattern that may not match, `var (0, y) = pair`, is written in a
+`match` or after `is`.
 
 A tuple owns its items as a struct owns its fields. An item can be moved out on its own, and the tuple is used
 whole again after that item is given a value again; `read` and `ref` lend it. A tuple is copied when every item
@@ -235,6 +244,57 @@ void main() {
 20
 ```
 
+### Testing the items
+
+```sg
+nint? find(read List<int> items, int wanted) {
+    for i in 0..items.length() {
+        if items[i] == wanted {
+            return i
+        }
+    }
+    return null
+}
+
+string describe((int, bool) pair) {
+    return match pair {
+        (0, _) => "zero"
+        (1 or 2, true) => "small and true"
+        (n, flag) => $"{n} and {flag}".toString()
+    }
+}
+
+void main() {
+    print(describe((0, false)))
+    print(describe((2, true)))
+    print(describe((7, false)))
+    var items = List<int> { 3, 7 }
+    for wanted in (List<int> { 7, 8 }) {
+        match (find(read items, wanted), wanted) {
+            (null, missing) => print($"{missing} is not there")
+            (at, found) => print($"{found} is at {at}")
+        }
+    }
+    var pair = (0, "zero")
+    if pair is (0, name) {
+        print(name)
+    }
+}
+```
+
+```text
+zero
+small and true
+7 and false
+7 is at 1
+8 is not there
+zero
+```
+
+Each arm has a pattern for each item. `match (find(...), wanted)` makes a tuple of two values to test them
+together; below the arm `(null, missing)`, `at` is not `null`, so it is written as a number. `is` lends the items
+to the block of the `if`.
+
 ## What the compiler refuses
 
 ### An item read by its place when it has a name
@@ -351,6 +411,45 @@ error: `<` puts the values in order, and a tuple has no order
  2 |     print((1, 2) < (1, 3))
    |           ^^^^^^^^^^^^^^^
   hint: compare the items one by one: `a.0 < b.0`
+```
+
+### A pattern that may not match, in `var`
+
+```sg error
+void main() {
+    var pair = (0, 2)
+    var (0, y) = pair
+    print(y)
+}
+```
+
+```text
+error: `var (..)` names every item, and a value here would be a pattern that may not match
+  a pattern that may not match is written in a `match` or after `is`
+  --> example.sg:3:10
+ 3 |     var (0, y) = pair
+   |          ^
+  hint: `if pair is (0, y) { ... }`, or `match pair { (0, y) => ..., _ => ... }`
+```
+
+### A value no arm takes
+
+```sg error
+void main() {
+    var pair = (1, true)
+    match pair {
+        (0, _) => print("zero")
+        (_, true) => print("true")
+    }
+}
+```
+
+```text
+error: this `match` does not handle `(int.MinValue..=-1, false)`
+  --> example.sg:3:11
+ 3 |     match pair {
+   |           ^^^^
+  hint: add an arm for it, or `_ => ...` for everything else
 ```
 
 ### One item

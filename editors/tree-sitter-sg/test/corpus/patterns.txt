@@ -396,3 +396,73 @@ void main() {
             body: (call_expression
               function: (identifier)
               arguments: (argument_list))))))))
+
+================================================================================
+Tuple patterns in a match and after is
+================================================================================
+
+void f() {
+    match pair {
+        (0, _) => a()
+        (Ok(n), null) or (_, 1..=9) => b()
+        ((x, "s"), rest) => c()
+    }
+    if pair is (0, y) {
+        d()
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (primitive_type)
+    (identifier)
+    (parameter_list)
+    (block
+      (match_expression
+        (identifier)
+        (match_block
+          (match_arm
+            (tuple_pattern
+              (integer_literal)
+              (wildcard_pattern))
+            (call_expression
+              (identifier)
+              (argument_list)))
+          (match_arm
+            (or_pattern
+              (tuple_pattern
+                (variant_pattern
+                  (identifier)
+                  (pattern_arguments
+                    (identifier)))
+                (null_literal))
+              (tuple_pattern
+                (wildcard_pattern)
+                (range_pattern
+                  (integer_literal)
+                  (integer_literal))))
+            (call_expression
+              (identifier)
+              (argument_list)))
+          (match_arm
+            (tuple_pattern
+              (tuple_pattern
+                (identifier)
+                (string_literal
+                  (string_content)))
+              (identifier))
+            (call_expression
+              (identifier)
+              (argument_list)))))
+      (if_statement
+        (is_expression
+          (identifier)
+          (tuple_pattern
+            (integer_literal)
+            (identifier)))
+        (block
+          (call_expression
+            (identifier)
+            (argument_list)))))))

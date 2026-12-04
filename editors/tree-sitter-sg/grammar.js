@@ -508,10 +508,9 @@ module.exports = grammar({
       field('value', $._expression),
     ),
 
-    // `(q, r)`, `((a, b), _)`: a name for each item, at its place.
-    tuple_pattern: $ => seq('(', $._tuple_place, repeat1(seq(',', $._tuple_place)), ')'),
-
-    _tuple_place: $ => choice($._name, $.tuple_pattern),
+    // `(q, r)`, `((a, b), _)`: a name for each item, at its place. In a `match` and after
+    // `is` any pattern tests an item: `(0, _)`, `(Ok(n), null)`.
+    tuple_pattern: $ => seq('(', $._pattern, repeat1(seq(',', $._pattern)), ')'),
 
     // `x = e`, `a.b += e`, `xs[i] <<= 1`, `_ = e`. The left side is a variable, a field or
     // an item.
@@ -720,7 +719,7 @@ module.exports = grammar({
       ))));
     },
 
-    // `x is null`, `x is not null`, `x is Circle(r)`, `x is not Circle`
+    // `x is null`, `x is not null`, `x is Circle(r)`, `x is not Circle`, `pair is (0, y)`
     is_expression: $ => prec.left(PREC.comparison, seq(
       field('value', $._expression),
       'is',
@@ -996,6 +995,7 @@ module.exports = grammar({
       $.wildcard_pattern,
       $.binding_pattern,
       $.variant_pattern,
+      $.tuple_pattern,
       $.range_pattern,
       $.identifier,
       $.null_literal,

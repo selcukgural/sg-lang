@@ -13226,6 +13226,7 @@ impl<'a> Checker<'a> {
             }
             PatternKind::Null => Err(Diag::error(span, format!("a `{subject}` is never `null`"))
                 .note("only a value of a type written with `?` can be `null`")),
+            PatternKind::Tuple(_) => Err(Diag::error(span, format!("this value is a `{}`, and `{}` is a tuple", subject.strip_borrow(), &self.src[span.start..span.end]))),
             PatternKind::Variant { .. } => {
                 let mut binds = Vec::new();
                 self.variant_pattern(pattern, of, mode, &mut binds)?;
@@ -13332,11 +13333,7 @@ impl<'a> Checker<'a> {
                     Ty::Ref(_) => Some(Mode::Ref),
                     _ => None,
                 };
-                let mode = match (mode, held) {
-                    (Some(Mode::Read), _) | (_, Some(Mode::Read)) => Some(Mode::Read),
-                    (Some(Mode::Ref), _) | (_, Some(Mode::Ref)) => Some(Mode::Ref),
-                    _ => None,
-                };
+                let mode = through(mode, held);
                 let Ty::Nullable(inner) = ty.strip_borrow() else { unreachable!("just tested") };
                 return self.inner_pattern(pattern, inner, mode, binds);
             }
@@ -13346,6 +13343,7 @@ impl<'a> Checker<'a> {
                     _ => Err(Diag::error(span, format!("this value is a `{ty}`, and `{written}` is a `bool`"))),
                 };
             }
+            PatternKind::Tuple(_) => return self.tuple_pattern(pattern, ty, mode, binds),
             PatternKind::Range(..) => {
                 return match &ty.strip_borrow().based() {
                     Ty::Int(int) => self.int_pattern(pattern, *int, ty).map(drop),
@@ -13383,7 +13381,7 @@ impl<'a> Checker<'a> {
         }
         let written = &self.src[span.start..span.end];
         match &mut pattern.kind {
-            PatternKind::Or(_) | PatternKind::Null | PatternKind::Bool(_) | PatternKind::Range(..) => unreachable!("handled above"),
+            PatternKind::Or(_) | PatternKind::Null | PatternKind::Bool(_) | PatternKind::Range(..) | PatternKind::Tuple(_) => unreachable!("handled above"),
             PatternKind::Wildcard => Ok(()),
             PatternKind::Bind(name) => {
                 // A value that is a borrow already (`Ok(text)` of a `Result<read string, E>`)
@@ -13428,14 +13426,49 @@ impl<'a> Checker<'a> {
                     return Err(Diag::error(span, format!("this value is a `{ty}`, and `{written}` names a variant of an enum or a union")));
                 };
                 // Through a borrow the names borrow too; `read` anywhere makes them `read`.
-                let mode = match (mode, held) {
-                    (Some(Mode::Read), _) | (_, Some(Mode::Read)) => Some(Mode::Read),
-                    (Some(Mode::Ref), _) | (_, Some(Mode::Ref)) => Some(Mode::Ref),
-                    _ => None,
-                };
+                let mode = through(mode, held);
                 self.variant_pattern(pattern, &of, mode, binds)
             }
         }
+    }
+
+    /// `(0, _)`, `(Ok(n), null)`: a pattern for each item of a tuple, by its place (choices
+    /// 2765, 2766). Through a borrow the names borrow, as inside a variant.
+    fn tuple_pattern(&mut self, pattern: &mut Pattern, ty: &Ty, mode: Option<Mode>, binds: &mut Binds) -> Res<()> {
+        let span = pattern.span;
+        let written = self.src[span.start..span.end].to_string();
+        let Ty::Tuple(items, labels) = ty.strip_borrow() else {
+            return Err(Diag::error(span, format!("this value is a `{ty}`, and `{written}` is a tuple")));
+        };
+        let held = match ty {
+            Ty::Read(_) => Some(Mode::Read),
+            Ty::Ref(_) => Some(Mode::Ref),
+            _ => None,
+        };
+        let mode = through(mode, held);
+        let PatternKind::Tuple(patterns) = &mut pattern.kind else { unreachable!("only called for a tuple") };
+        if patterns.len() != items.len() {
+            let count = |count: usize| if count == 1 { "1 item".to_string() } else { format!("{count} items") };
+            let blanks = vec!["_"; items.len()].join(", ");
+            return Err(Diag::error(span, format!("`{}` has {}, and the pattern has {}", ty.strip_borrow(), count(items.len()), count(patterns.len())))
+                .hint(format!("a pattern for each item, in their order; `_` for one that is not needed: `({blanks})`")));
+        }
+        // A name of an item taken at another item's place (choice 2766, as 2759 for `var (..)`).
+        for (place, item) in patterns.iter().enumerate() {
+            let PatternKind::Bind(name) = &item.kind else { continue };
+            let Some(own) = labels.iter().position(|label| label == name) else { continue };
+            if own == place {
+                continue;
+            }
+            let order = labels.join(", ");
+            return Err(Diag::error(item.span, format!("`{name}` names the item at `.{own}` of `{}`, and here it takes the item at `.{place}`, `{}`", ty.strip_borrow(), labels[place]))
+                .note("the items of a pattern are taken by their places, not by their names")
+                .hint(format!("in the order of the tuple: `({order})`")));
+        }
+        for (item, item_ty) in patterns.iter_mut().zip(items.iter()) {
+            self.inner_pattern(item, item_ty, mode, binds)?;
+        }
+        Ok(())
     }
 
     /// The pattern as the search for missing values sees it (`exhaust`), for a value of `ty`.
@@ -13477,6 +13510,12 @@ impl<'a> Checker<'a> {
             }
             PatternKind::Null => unreachable!("the checker allows `null` only for a `T?`"),
             PatternKind::Or(alternatives) => Pat::Or(alternatives.iter().map(|alternative| self.search_pattern(alternative, ty)).collect()),
+            // A tuple is an enum of one variant, which carries the items (`exhaust::TUPLE`).
+            PatternKind::Tuple(patterns) => {
+                let Ty::Tuple(items, _) = core else { unreachable!("the pattern was checked against the type") };
+                let shape = Rc::new(exhaust::Enum { names: vec![exhaust::TUPLE.to_string()], arities: vec![items.len()] });
+                Pat::Variant { of: shape, index: 0, args: patterns.iter().zip(items.iter()).map(|(pattern, item)| self.search_pattern(pattern, item)).collect() }
+            }
             PatternKind::Variant { index, args, .. } => {
                 let (of, _) = self.enum_behind(ty, pattern.span, "a pattern").expect("the pattern was checked against the type");
                 let shape = Rc::new(exhaust::Enum {
@@ -13514,6 +13553,9 @@ impl<'a> Checker<'a> {
             }
             PatternKind::Null => return Err(Diag::error(span, format!("a `{}` is never `null`", ty.name()))
                 .note("only a value of a type written with `?` can be `null`")),
+            PatternKind::Tuple(_) => {
+                return Err(Diag::error(span, format!("this `match` looks at a `{}`, and a tuple is not a number", ty.name())));
+            }
             PatternKind::Bool(value) => {
                 return Err(Diag::error(span, format!("this `match` looks at a `{}`, and `{value}` is not a number", ty.name())));
             }
@@ -13564,7 +13606,7 @@ impl<'a> Checker<'a> {
                 };
                 Ok(())
             }
-            PatternKind::Variant { args: Some(args), .. } => args.iter_mut().try_for_each(|arg| self.const_patterns(arg, subject, false)),
+            PatternKind::Variant { args: Some(args), .. } | PatternKind::Tuple(args) => args.iter_mut().try_for_each(|arg| self.const_patterns(arg, subject, false)),
             PatternKind::Or(alternatives) => alternatives.iter_mut().try_for_each(|alternative| self.const_patterns(alternative, subject, top)),
             PatternKind::Range(low, high) => {
                 self.const_patterns(low, subject, false)?;
@@ -13582,10 +13624,24 @@ impl<'a> Checker<'a> {
             unreachable!("only called for an `is` test");
         };
         let ty = self.operand(subject, None)?;
-        let (variants, mode) = self.enum_behind(&ty, subject.span, "`is`")?;
-        *by_ref = mode == Some(Mode::Ref);
-        self.const_patterns(pattern, &ty, true)?;
-        let binds = self.pattern_binds(pattern, &variants, mode.or(Some(Mode::Read)), &ty)?;
+        // `pair is (0, y)`: the items of a tuple, as inside a variant (choice 2769).
+        let (binds, mode) = if let Ty::Tuple(..) = ty.strip_borrow() {
+            let mode = match &ty {
+                Ty::Read(_) => Some(Mode::Read),
+                Ty::Ref(_) => Some(Mode::Ref),
+                _ => None,
+            };
+            *by_ref = mode == Some(Mode::Ref);
+            self.const_patterns(pattern, &ty, false)?;
+            let mut binds = Vec::new();
+            self.inner_pattern(pattern, &ty, mode.or(Some(Mode::Read)), &mut binds)?;
+            (binds, mode)
+        } else {
+            let (variants, mode) = self.enum_behind(&ty, subject.span, "`is`")?;
+            *by_ref = mode == Some(Mode::Ref);
+            self.const_patterns(pattern, &ty, true)?;
+            (self.pattern_binds(pattern, &variants, mode.or(Some(Mode::Read)), &ty)?, mode)
+        };
         if binds.is_empty() {
             return Ok(binds);
         }
@@ -13647,7 +13703,7 @@ impl<'a> Checker<'a> {
             Ty::Int(ty) | Ty::Distinct(_, Num::Int(ty)) => Some(Literal::Int(*ty)),
             Ty::Char => Some(Literal::Char),
             Ty::Str => Some(Literal::Text),
-            Ty::Bool | Ty::Nullable(_) => Some(Literal::Other),
+            Ty::Bool | Ty::Nullable(_) | Ty::Tuple(..) => Some(Literal::Other),
             _ => None,
         };
         let (of, mode) = match number {
@@ -13728,17 +13784,16 @@ impl<'a> Checker<'a> {
                     if arm.guard.is_some() && takes_null(&arm.pattern) {
                         null_under_condition = true;
                     }
+                    // Below `(null, _)`, a name in that place of a tuple is not `null` (2132).
+                    if let PatternKind::Tuple(items) = &arm.pattern.kind {
+                        narrow_below_null(items, 0, &null_fields, &mut binds);
+                    }
                     binds
                 }
                 None => {
                     let mut binds = self.pattern_binds(&mut arm.pattern, &of, mode, &subject_ty)?;
                     if let PatternKind::Variant { index, args: Some(args), .. } = &arm.pattern.kind {
-                        for (place, arg) in args.iter().enumerate() {
-                            let (PatternKind::Bind(name), true) = (&arg.kind, null_fields.contains(&(*index, place))) else { continue };
-                            if let Some(bind) = binds.iter_mut().find(|bind| bind.0 == *name) {
-                                bind.1 = not_null(&bind.1);
-                            }
-                        }
+                        narrow_below_null(args, *index, &null_fields, &mut binds);
                     }
                     binds
                 }
@@ -13815,11 +13870,16 @@ impl<'a> Checker<'a> {
                     named.extend(top_variants(&arm.pattern));
                 }
                 null_taken |= takes_null(&arm.pattern);
-                if let PatternKind::Variant { index, args: Some(args), .. } = &arm.pattern.kind {
+                let places = match &arm.pattern.kind {
+                    PatternKind::Variant { index, args: Some(args), .. } => Some((*index, args)),
+                    PatternKind::Tuple(items) => Some((0, items)),
+                    _ => None,
+                };
+                if let Some((index, args)) = places {
                     for (place, arg) in args.iter().enumerate() {
                         let rest_all = args.iter().enumerate().all(|(other, arg)| other == place || arg.takes_all());
                         if takes_null(arg) && rest_all {
-                            null_fields.push((*index, place));
+                            null_fields.push((index, place));
                         }
                     }
                 }
@@ -19929,6 +19989,27 @@ fn top_variants(pattern: &Pattern) -> Vec<i128> {
     }
 }
 
+/// How the names inside a pattern hold what they take, when the value is held as `mode` and
+/// is itself a borrow `held`: `read` anywhere makes them `read`, else `ref` anywhere `ref`.
+fn through(mode: Option<Mode>, held: Option<Mode>) -> Option<Mode> {
+    match (mode, held) {
+        (Some(Mode::Read), _) | (_, Some(Mode::Read)) => Some(Mode::Read),
+        (Some(Mode::Ref), _) | (_, Some(Mode::Ref)) => Some(Mode::Ref),
+        _ => None,
+    }
+}
+
+/// A name in a place of a variant (or of a tuple, `index` 0) where an arm above took `null`
+/// and every other value is not `null` (choice 2132).
+fn narrow_below_null(args: &[Pattern], index: usize, null_fields: &[(usize, usize)], binds: &mut Binds) {
+    for (place, arg) in args.iter().enumerate() {
+        let (PatternKind::Bind(name), true) = (&arg.kind, null_fields.contains(&(index, place))) else { continue };
+        if let Some(bind) = binds.iter_mut().find(|bind| bind.0 == *name) {
+            bind.1 = not_null(&bind.1);
+        }
+    }
+}
+
 /// Whether the pattern takes `null` itself, alone or in an `or`.
 fn takes_null(pattern: &Pattern) -> bool {
     match &pattern.kind {
@@ -19985,6 +20066,7 @@ fn text_pattern(pattern: &mut Pattern, subject: &Ty) -> Res<Binds> {
         PatternKind::Char(value) => Err(Diag::error(span, "this `match` looks at a text, and a character is not one")
             .hint(format!("a text is written in double quotes: `{:?}`", value.to_string()))),
         PatternKind::Int(_) => Err(Diag::error(span, "this `match` looks at a text, and a number is not one")),
+        PatternKind::Tuple(_) => Err(Diag::error(span, "this `match` looks at a text, and a tuple is not one")),
         PatternKind::Variant { name, args, .. } => {
             let diag = Diag::error(span, format!("this `match` looks at a text, and `{name}` is not one"));
             Err(match args {
@@ -20018,6 +20100,9 @@ fn char_pattern(pattern: &mut Pattern, subject: &Ty) -> Res<Binds> {
         }
         PatternKind::Bool(value) => {
             return Err(Diag::error(span, format!("this `match` looks at a `char`, and `{value}` is not a character")));
+        }
+        PatternKind::Tuple(_) => {
+            return Err(Diag::error(span, "this `match` looks at a `char`, and a tuple is not a character"));
         }
         PatternKind::Str(text) => {
             let diag = Diag::error(span, "this `match` looks at a `char`, and a text is not one");

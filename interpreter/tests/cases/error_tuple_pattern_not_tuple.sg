@@ -1,0 +1,12 @@
+// A tuple pattern is for a tuple.
+union Shape {
+    Circle(int radius)
+    Square(int side)
+}
+
+void main() {
+    var shape = Shape.Circle(2)
+    match shape {
+        (r, _) => print(r)
+    }
+}
