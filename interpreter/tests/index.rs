@@ -121,11 +121,6 @@ fn every_name_is_known_or_of_a_kind_the_index_does_not_hold() {
                     "a word or a name of the language"
                 } else if matches!(before[1], Some(Tok::Break | Tok::Continue)) || text[span.end..].starts_with(':') {
                     "the name of a loop"
-                } else if matches!(before[1], Some(Tok::Ident(_) | Tok::Gt | Tok::RParen | Tok::RBracket | Tok::Question | Tok::Star)) && matches!(text[span.end..].trim_start().chars().next(), Some(',' | ')')) {
-                    // `(int quotient, int remainder)`: the name of an item of a tuple, which the
-                    // type gives and the index does not follow to its uses yet. (A parameter
-                    // written so is known.)
-                    "the name of an item of a tuple"
                 } else if matches!(&before[1], Some(Tok::Ident(word)) if word == "from") || matches!((&before[0], &before[1]), (Some(Tok::Ident(_)), Some(Tok::Colon))) {
                     // `struct Token<from source>`, `from source` in the head of a method: what a
                     // borrow comes from, when it is not a parameter. It gets a kind of its own later.

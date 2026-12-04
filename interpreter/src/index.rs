@@ -498,14 +498,16 @@ impl<'a> Builder<'a> {
                 self.locals.insert(span.start, id);
             }
         }
-        for (span, meant) in recorded.refs {
+        let (items, refs): (Vec<_>, Vec<_>) = recorded.refs.into_iter().partition(|(_, meant)| matches!(meant, Meant::TupleItem { .. }));
+        self.tuple_items(items);
+        for (span, meant) in refs {
             // What was noted may be wider than the name: `(count)` in parentheses, `var rest` in
             // a pattern. The name is then the one place in it where it stands as a word.
             let name = match &meant {
                 Meant::Global(full) => Some(written(full)),
                 Meant::Member { name, .. } => Some(name.as_str()),
                 Meant::Local(at) => self.locals.get(at).map(|id| self.index.symbols[*id].name.as_str()),
-                Meant::Module(_) => None,
+                Meant::Module(_) | Meant::TupleItem { .. } => None,
             };
             let span = match (name, self.text(span)) {
                 (Some(name), Some(text)) if text != name && !name.is_empty() => {
@@ -537,6 +539,7 @@ impl<'a> Builder<'a> {
                 Meant::Local(at) => self.locals.get(at).copied().map(Target::Symbol),
                 // A module is written by its last names, or by all of them.
                 Meant::Module(module) => (!text.is_empty() && (module == text || module.ends_with(&format!(".{text}")) || text.ends_with(&format!(".{}", short_name(module))))).then(|| Target::Module(module.clone())),
+                Meant::TupleItem { .. } => None,
             };
             let Some(target) = target else { continue };
             if let Target::Symbol(id) = &target {
@@ -562,6 +565,44 @@ impl<'a> Builder<'a> {
                 let (file, span) = self.in_file(span);
                 self.index.files[file].types.push((span, ty));
             }
+        }
+    }
+
+    /// The names of the items of tuples (choice 2775). A tuple type is declared nowhere, and two
+    /// written alike are one type: each item of a tuple type with names is a field declared
+    /// where its name is first written, and every other place that writes the type, and every
+    /// `.name` that reads the item, names that field. A rename then changes the type everywhere
+    /// it is written, and the program stays one that checks.
+    fn tuple_items(&mut self, notes: Vec<(Span, Meant)>) {
+        let word = |c: char| c.is_alphanumeric() || c == '_';
+        let mut found: Vec<(Span, String, usize, String, Ty, bool)> = Vec::new();
+        for (span, meant) in notes {
+            let Meant::TupleItem { tuple, place, name, item, written } = meant else { continue };
+            let Some(text) = self.text(span) else { continue };
+            // Where the type is written the note spans the name and what is around it.
+            let mut places = text.match_indices(name.as_str()).filter(|(at, _)| !text[..*at].ends_with(word) && !text[at + name.len()..].starts_with(word));
+            let span = match (places.next(), places.next()) {
+                (Some((at, _)), None) => Span::new(span.start + at, span.start + at + name.len()),
+                _ => continue,
+            };
+            found.push((span, tuple, place, name, item, written));
+        }
+        found.sort_by_key(|(span, ..)| (span.start, span.end));
+        found.dedup_by_key(|(span, ..)| (span.start, span.end));
+        let mut fields: HashMap<(String, usize), usize> = HashMap::new();
+        let mut declared = HashSet::new();
+        for (span, tuple, place, name, item, written) in &found {
+            if *written && !fields.contains_key(&(tuple.clone(), *place)) {
+                if let Some(id) = self.symbol(SymbolKind::Field, &format!("{tuple}.{name}"), name, *span, None, format!("{item} {name}"), Some(item.clone()), false) {
+                    fields.insert((tuple.clone(), *place), id);
+                    declared.insert(span.start);
+                }
+            }
+        }
+        for (span, tuple, place, _, _, written) in &found {
+            let Some(id) = fields.get(&(tuple.clone(), *place)).filter(|_| !declared.contains(&span.start)) else { continue };
+            let (file, at) = self.in_file(*span);
+            self.index.files[file].refs.push(Ref { span: at, target: Target::Symbol(*id), declares: *written });
         }
     }
 

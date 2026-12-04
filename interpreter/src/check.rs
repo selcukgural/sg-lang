@@ -238,6 +238,11 @@ pub enum Meant {
     Local(usize),
     /// A module, by its full name.
     Module(String),
+    /// The name of an item of a tuple (choice 2775): `tuple` is its type as it is shown,
+    /// `(int quotient, int remainder)`, and `place` the place of the item. Where the type is
+    /// written (`written`) the note spans from the type of the item to the next item, and the
+    /// name is the one word there.
+    TupleItem { tuple: String, place: usize, name: String, item: Ty, written: bool },
 }
 
 impl Names {
@@ -3451,7 +3456,18 @@ fn resolve_type(ty: &TypeExpr, names: &Names, allow_void: bool) -> Res<Ty> {
                 items.push(item_ty);
             }
             note_tuple(&items);
-            Ty::Tuple(items, tuple_labels(&ty.name).into())
+            let labels = tuple_labels(&ty.name);
+            let tuple = Ty::Tuple(items, labels.clone().into());
+            // Each name, for the editors to follow from the type to its uses (choice 2775).
+            if !labels.is_empty() {
+                let shown = tuple.to_string();
+                let Ty::Tuple(items, _) = &tuple else { unreachable!() };
+                for (place, (item, label)) in ty.args.iter().zip(&labels).enumerate() {
+                    let end = ty.args.get(place + 1).map_or(ty.span.end, |next| next.span.start);
+                    names.note(Span::new(item.span.end, end), || Meant::TupleItem { tuple: shown.clone(), place, name: label.clone(), item: items[place].clone(), written: true });
+                }
+            }
+            tuple
         }
         // What a task started with `Task.run` gives when it is waited for.
         _ if ty.name == "Task" => {
@@ -10712,6 +10728,10 @@ impl<'a> Checker<'a> {
                                     });
                                 }
                             };
+                            if place.is_none() {
+                                let tuple = Ty::Tuple(items.clone(), labels.clone()).to_string();
+                                self.names.note(*name_span, || Meant::TupleItem { tuple, place: position, name: name.clone(), item: items[position].clone(), written: false });
+                            }
                             *index = position;
                             return Ok(Some((items[position].clone(), writable)));
                         }
@@ -13437,13 +13457,8 @@ impl<'a> Checker<'a> {
     fn tuple_pattern(&mut self, pattern: &mut Pattern, ty: &Ty, mode: Option<Mode>, binds: &mut Binds) -> Res<()> {
         let span = pattern.span;
         let written = self.src[span.start..span.end].to_string();
-        let Ty::Tuple(items, labels) = ty.strip_borrow() else {
+        let Some((Ty::Tuple(items, labels), held)) = tuple_behind(ty) else {
             return Err(Diag::error(span, format!("this value is a `{ty}`, and `{written}` is a tuple")));
-        };
-        let held = match ty {
-            Ty::Read(_) => Some(Mode::Read),
-            Ty::Ref(_) => Some(Mode::Ref),
-            _ => None,
         };
         let mode = through(mode, held);
         let PatternKind::Tuple(patterns) = &mut pattern.kind else { unreachable!("only called for a tuple") };
@@ -13512,7 +13527,7 @@ impl<'a> Checker<'a> {
             PatternKind::Or(alternatives) => Pat::Or(alternatives.iter().map(|alternative| self.search_pattern(alternative, ty)).collect()),
             // A tuple is an enum of one variant, which carries the items (`exhaust::TUPLE`).
             PatternKind::Tuple(patterns) => {
-                let Ty::Tuple(items, _) = core else { unreachable!("the pattern was checked against the type") };
+                let Some((Ty::Tuple(items, _), _)) = tuple_behind(ty) else { unreachable!("the pattern was checked against the type") };
                 let shape = Rc::new(exhaust::Enum { names: vec![exhaust::TUPLE.to_string()], arities: vec![items.len()] });
                 Pat::Variant { of: shape, index: 0, args: patterns.iter().zip(items.iter()).map(|(pattern, item)| self.search_pattern(pattern, item)).collect() }
             }
@@ -13625,12 +13640,7 @@ impl<'a> Checker<'a> {
         };
         let ty = self.operand(subject, None)?;
         // `pair is (0, y)`: the items of a tuple, as inside a variant (choice 2769).
-        let (binds, mode) = if let Ty::Tuple(..) = ty.strip_borrow() {
-            let mode = match &ty {
-                Ty::Read(_) => Some(Mode::Read),
-                Ty::Ref(_) => Some(Mode::Ref),
-                _ => None,
-            };
+        let (binds, mode) = if let Some((_, mode)) = tuple_behind(&ty) {
             *by_ref = mode == Some(Mode::Ref);
             self.const_patterns(pattern, &ty, false)?;
             let mut binds = Vec::new();
@@ -13703,7 +13713,8 @@ impl<'a> Checker<'a> {
             Ty::Int(ty) | Ty::Distinct(_, Num::Int(ty)) => Some(Literal::Int(*ty)),
             Ty::Char => Some(Literal::Char),
             Ty::Str => Some(Literal::Text),
-            Ty::Bool | Ty::Nullable(_) | Ty::Tuple(..) => Some(Literal::Other),
+            Ty::Bool | Ty::Nullable(_) => Some(Literal::Other),
+            _ if tuple_behind(&subject_ty).is_some() => Some(Literal::Other),
             _ => None,
         };
         let (of, mode) = match number {
@@ -13711,9 +13722,10 @@ impl<'a> Checker<'a> {
             Some(Literal::Char) => (Variants { owner: "char".to_string(), list: Vec::new() }, None),
             Some(Literal::Text) => (Variants { owner: "string".to_string(), list: Vec::new() }, None),
             Some(Literal::Other) => {
-                let mode = match &subject_ty {
-                    Ty::Read(_) => Some(Mode::Read),
-                    Ty::Ref(_) => Some(Mode::Ref),
+                let mode = match (&subject_ty, tuple_behind(&subject_ty)) {
+                    (_, Some((_, mode))) => mode,
+                    (Ty::Read(_), None) => Some(Mode::Read),
+                    (Ty::Ref(_), None) => Some(Mode::Ref),
                     _ => None,
                 };
                 (Variants { owner: subject_ty.strip_borrow().to_string(), list: Vec::new() }, mode)
@@ -19986,6 +19998,32 @@ fn top_variants(pattern: &Pattern) -> Vec<i128> {
         PatternKind::Variant { index, .. } => vec![*index as i128],
         PatternKind::Or(alternatives) => alternatives.iter().flat_map(top_variants).collect(),
         _ => Vec::new(),
+    }
+}
+
+/// The tuple a value is, past the borrows, the boxes and the `shared` it is reached through,
+/// with how names taken from it hold it, as `enum_behind` finds an enum (choice 2777): a box
+/// owned is taken apart, a `read` anywhere makes the names `read`.
+fn tuple_behind(ty: &Ty) -> Option<(&Ty, Option<Mode>)> {
+    let (mut inner, mut mode) = (ty, None);
+    loop {
+        inner = match inner {
+            Ty::Read(behind) => {
+                mode = Some(Mode::Read);
+                behind
+            }
+            Ty::Ref(behind) => {
+                mode = mode.or(Some(Mode::Ref));
+                behind
+            }
+            Ty::Ptr(behind) => behind,
+            Ty::Shared(behind, _) => {
+                mode = mode.or(Some(Mode::Read));
+                behind
+            }
+            Ty::Tuple(..) => return Some((inner, mode)),
+            _ => return None,
+        };
     }
 }
 

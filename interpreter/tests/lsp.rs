@@ -1993,6 +1993,37 @@ fn does_not_rename_what_is_called_by_its_name() {
     assert_eq!(client.finish(), 0);
 }
 
+/// The name of an item of a tuple is renamed where the type is written and where `.name` reads
+/// it; a variable `var (q, r)` takes apart keeps its own name (choice 2775).
+#[test]
+fn renames_the_name_of_an_item_of_a_tuple() {
+    let dir = folder("renames_a_tuple_item");
+    let text = "(int quotient, int remainder) divide(int a, int b) {\n    return (a / b, a % b)\n}\n\nvoid main() {\n    (int quotient, int remainder) r = divide(7, 2)\n    print(r.quotient)\n    var (quotient, remainder) = divide(9, 4)\n    print(quotient + remainder)\n    var pair = (1, 2)\n    print(pair.0)\n}\n";
+    let path = dir.join("main.sg");
+    std::fs::write(&path, text).unwrap();
+    let uri = sg::lsp::path_to_uri(&path);
+    let mut client = Client::start();
+    client.open(&uri, text);
+    assert_eq!(client.diagnostics(&uri), Vec::<Json>::new());
+    // From where the item is read: both places that write the type, and the read.
+    let at = |word: &str, nth: usize, name: &str| {
+        let at = text.match_indices(word).nth(nth).unwrap().0 + word.find(name).unwrap();
+        (uri.clone(), text[..at].matches('\n').count() as u64, (at - text[..at].rfind('\n').map_or(0, |end| end + 1)) as u64, (at - text[..at].rfind('\n').map_or(0, |end| end + 1) + name.len()) as u64)
+    };
+    assert_eq!(client.places("textDocument/references", &uri, text, "quotient)", 0, true), vec![at("int quotient", 0, "quotient"), at("int quotient", 1, "quotient"), at("r.quotient", 0, "quotient")]);
+    let edit = client.rename(&uri, text, "quotient)", 0, "whole").unwrap();
+    let renamed = make_edit(&edit).into_iter().find(|(edited, _)| *edited == uri).unwrap().1;
+    assert_eq!(renamed.matches("int whole, int remainder").count(), 2, "{renamed}");
+    assert!(renamed.contains("print(r.whole)") && renamed.contains("var (quotient, remainder) = divide(9, 4)") && renamed.contains("print(quotient + remainder)"), "{renamed}");
+    assert_eq!(checks(&dir), Ok(()), "{renamed}");
+    // From where the type is written, to a name the other item has: refused, with why.
+    client.change(&uri, &renamed);
+    assert!(client.diagnostics(&uri).is_empty());
+    assert!(client.rename(&uri, &renamed, "remainder) ", 0, "whole").unwrap_err().contains("would not check"));
+    assert!(client.rename(&uri, &renamed, "remainder) ", 1, "rest").is_ok());
+    assert_eq!(client.finish(), 0);
+}
+
 /// A name against the naming rule has a fix that renames it as the rule writes it, everywhere
 /// the program writes it; the file and the program have one that renames every such name, and
 /// leaves out a name whose rename would not check (choice 2485).

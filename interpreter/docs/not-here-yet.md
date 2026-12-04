@@ -1,10 +1,10 @@
 # Not here yet
 
-- **Of tuples (2741-2774)**: a `match` or an `is` on a tuple behind a `T*`; a function of the library that
-  gives a tuple (`frexp`, the two ends of a channel, `splitAt`: each to be asked, 2753); a tuple in a signature
-  of C or in plain data read out of bytes; a tuple of places on the left of `=` and `for (k, v) in m` (2749,
-  not taken); a rename of the name of an item, which the editors do not follow from the type to its uses; the
-  name of the type in a debugger, which shows the struct of C made for it, with its items by their places.
+- **Of tuples (2741-2781)**: a tuple of places on the left of `=` and `for (k, v) in m` (2749, not taken); a
+  function of the library that gives a tuple, `frexp`, the two ends of a channel, `splitAt` (2778-2780, not taken);
+  a tuple in a signature of C or in plain data read out of bytes, where a struct with a name is written (2781, not
+  taken). In a debugger the type of a tuple keeps the name of its struct of C, `S__attuple0`, but in lldb with
+  the formatters loaded; `sg.natvis` shows a tuple as the C has it.
 - **Of flags enums (2715-2731)**: going over the flags of a set (`for flag in access`) and counting them
   (`((uint)access).countOnes()` counts); a set in a signature of C, in plain data read out of bytes, in raw
   memory or in an `atomic` value (its bits go, and come back through `fromValue`); `match` and `is` on a set;

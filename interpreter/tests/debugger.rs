@@ -445,6 +445,8 @@ void main(List<string> args) {
     var good = half(8)
     var bad = half(7)
     var fine = check(1)
+    (int quotient, int remainder) pair = (3, 1)
+    var deep = ("one", (1, 2.5), Point { x = 5, y = 6 }, 'ş')
     var owner = new shared Team { name = "shared", members = List<string>() }
     var second = share owner
     var size = measure(read word, read many, null, many[1..4])
@@ -462,6 +464,8 @@ void main(List<string> args) {
     show(shape)
     show(circle)
     show(blank)
+    print(pair)
+    print(deep.0.length() + deep.2.x)
 }
 "#;
 
@@ -796,6 +800,12 @@ fn the_formatters_show_the_values_of_sg() {
     shown_as(main, "good", "Ok(4)", "Ok(4)");
     shown_as(main, "bad", "Error(\"odd\")", "Error(\"odd\")");
     shown_as(main, "fine", "Ok", "Ok");
+    // A tuple: its items as `print` writes them, and lldb names its type as SG does (choice 2776).
+    shown_as(main, "pair", "(3, 1)", "(3, 1)");
+    shown_as(main, "deep", "(\"one\", (1, 2.5), {x = 5, y = 6}, 'ş')", "(\"one\", (1, 2.5), {x = 5, y = 6}, 'ş')");
+    if lldb {
+        assert!(main.contains("((int, int)) v_pair") && main.contains("((string, (int, double), Point, char)) v_deep"), "the types of the tuples:\n{main}");
+    }
     // A `char` by itself, which a debug build names (2495).
     shown_as(main, "letter", "'ş'", "'ş'");
     // A `shared` value, which a debug build names too: its owners, and those that look at it.
