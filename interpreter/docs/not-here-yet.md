@@ -5,14 +5,13 @@
   a tuple in a signature of C or in plain data read out of bytes, where a struct with a name is written (2781, not
   taken). In a debugger the type of a tuple keeps the name of its struct of C, `S__attuple0`, but in lldb with
   the formatters loaded; `sg.natvis` shows a tuple as the C has it.
-- **Of flags enums (2715-2731)**: going over the flags of a set (`for flag in access`) and counting them
-  (`((uint)access).countOnes()` counts); a set in a signature of C, in plain data read out of bytes, in raw
-  memory or in an `atomic` value (its bits go, and come back through `fromValue`); `match` and `is` on a set;
-  a variant of several bits written by its own name (`All` prints its flags); a set from a number with the
-  bits that are no flag dropped (Rust's `from_bits_truncate`); a set through a `T*` on either side of `|`
-  (`Mode* boxed`: `has` and the methods read through it); the names of the flags in a debugger, which shows
-  the number; a `flags enum` whose integer type is a distinct type; interfaces of its own, `Comparable` among
-  them; a flag written as `Access.Read` inside its own enum (it is `Read` there).
+- **Of flags enums (2715-2787)**: a count of the flags of a set (`((uint)access).countOnes()` counts); a set in a
+  signature of C, in plain data read out of bytes, in raw memory or in an `atomic` value (its bits go, and come
+  back through `fromValue`, 2785, not taken); `match` and `is` on a set, a variant of several bits written by its
+  own name, a `flags enum` whose integer type is a distinct type, interfaces of its own (2787, not taken); a set
+  from a number with the bits that are no flag dropped by a function of its own, Rust's `from_bits_truncate`
+  (2786, not taken: `Access.fromValue(n & (uint)~Access.none()) ?? Access.none()`); the names of the flags in a
+  debugger, which shows the number (2792, after the preview).
 - **Of distinct types (2705-2714)**: a distinct type of anything but a number type (a text, a `bool`, a
   `char`, a struct: a struct of one field does it); methods of its own, and the methods and members of its
   base (`id.abs()`, `UserId.MaxValue`, `UserId.parse(text)`: written on the base, with a cast); units, so

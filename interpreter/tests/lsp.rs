@@ -2024,6 +2024,31 @@ fn renames_the_name_of_an_item_of_a_tuple() {
     assert_eq!(client.finish(), 0);
 }
 
+/// A flag written by the name of its enum inside the enum (choice 2784): the enum and the flag
+/// are renamed there too, and the program still checks.
+#[test]
+fn renames_a_flag_written_by_the_name_of_its_enum() {
+    let dir = folder("renames_a_flag_by_its_enum");
+    let text = "flags enum Access : uint {\n    Read\n    Write\n    Both = Access.Read | Access.Write\n}\n\nvoid main() {\n    print(Access.Both.has(Access.Read))\n}\n";
+    let path = dir.join("main.sg");
+    std::fs::write(&path, text).unwrap();
+    let uri = sg::lsp::path_to_uri(&path);
+    let mut client = Client::start();
+    client.open(&uri, text);
+    assert_eq!(client.diagnostics(&uri), Vec::<Json>::new());
+    let edit = client.rename(&uri, text, "Access.Read", 0, "Rights").unwrap();
+    let renamed = make_edit(&edit).into_iter().find(|(edited, _)| *edited == uri).unwrap().1;
+    assert!(renamed.contains("Both = Rights.Read | Rights.Write") && !renamed.contains("Access"), "{renamed}");
+    assert_eq!(checks(&dir), Ok(()), "{renamed}");
+    client.change(&uri, &renamed);
+    assert!(client.diagnostics(&uri).is_empty());
+    let edit = client.rename(&uri, &renamed, "Read |", 0, "Look").unwrap();
+    let renamed = make_edit(&edit).into_iter().find(|(edited, _)| *edited == uri).unwrap().1;
+    assert!(renamed.contains("    Look\n") && renamed.contains("Both = Rights.Look | Rights.Write") && renamed.contains("has(Rights.Look)"), "{renamed}");
+    assert_eq!(checks(&dir), Ok(()), "{renamed}");
+    assert_eq!(client.finish(), 0);
+}
+
 /// A name against the naming rule has a fix that renames it as the rule writes it, everywhere
 /// the program writes it; the file and the program have one that renames every such name, and
 /// leaves out a name whose rename would not check (choice 2485).

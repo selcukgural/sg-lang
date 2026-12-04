@@ -2161,10 +2161,13 @@ fn declared(prog: &mut Program, src: &str, tests: bool, names: &mut Names) -> Re
     }
     // For the const of each flag of a `flags enum`: the enum, and the flags from it on.
     let mut below: HashMap<String, (String, Vec<String>)> = HashMap::new();
+    let mut flag_of: HashMap<String, String> = HashMap::new();
     for decl in prog.enums.iter().filter(|decl| decl.flags.is_some()) {
         for (at, variant) in decl.variants.iter().enumerate() {
             let rest = decl.variants[at..].iter().map(|variant| variant.name.clone()).collect();
-            below.insert(variant.number.clone().expect("every flag has a const"), (short_name(&decl.name).to_string(), rest));
+            let number = variant.number.clone().expect("every flag has a const");
+            flag_of.insert(number.clone(), decl.name.clone());
+            below.insert(number, (short_name(&decl.name).to_string(), rest));
         }
     }
     // The consts the parser made for the numbers of variants.
@@ -2175,6 +2178,9 @@ fn declared(prog: &mut Program, src: &str, tests: bool, names: &mut Names) -> Re
         let first = Scope { consts: decl.visible.clone(), ..Scope::default() };
         let mut checker = Checker { in_const: true, ..Checker::new(&sets, &const_table, &structs, &enums, &sigs, first, decl.name.clone(), names.module(decl.name_span)) };
         let default_of = defaults.get(&decl.name).copied();
+        if let Some(owner) = flag_of.get(&decl.name) {
+            by_own_name(&mut decl.init, owner, names);
+        }
         checker.typed(&mut decl.init, &ty).map_err(|diag| match (diag.msg.starts_with("there is no variable named"), default_of) {
             (true, Some(what)) => diag.note(default_note(what)),
             // `All = Read | Write` above `Read`: a flag is made of the flags above it.
@@ -8852,6 +8858,12 @@ impl<'a> Checker<'a> {
                             }
                         })?;
                     }
+                    // `access |= boxed`: a set a `T*` owns, as on either side of `|` (choice 2783).
+                    (Some(BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor), _) if self.flags_of(&target_ty).is_some() => {
+                        let mut found = self.operand(value, Some(&target_ty))?;
+                        look_through_boxes(value, &mut found);
+                        self.coerce(value, found, &target_ty)?;
+                    }
                     _ => {
                         self.typed(value, &target_ty)?;
                     }
@@ -9152,6 +9164,27 @@ impl<'a> Checker<'a> {
                     self.borrows.loops.pop();
                     self.after_loop(result?, true);
                     return Ok(());
+                }
+                // `for flag in access`: each flag of one bit the set has, in the order the enum
+                // writes them (choice 2782). The set is copied for the loop, through any box.
+                let mut set = found.strip_borrow();
+                while let Ty::Ptr(behind) = set {
+                    set = behind.strip_borrow();
+                }
+                if let Ty::Enum(owner) = set.clone() {
+                    if self.flags_of(set).is_some() {
+                        let mut found = found;
+                        look_through_boxes(iter, &mut found);
+                        self.coerce(iter, found, &Ty::Enum(owner.clone()))?;
+                        *by = None;
+                        self.borrows.binds.clear();
+                        let node = self.node();
+                        self.borrows.loops.push(node);
+                        let result = self.loop_body(body, &[], vec![(var.clone(), Ty::Enum(owner), *var_span)], label.as_ref(), None);
+                        self.borrows.loops.pop();
+                        self.after_loop(result?, true);
+                        return Ok(());
+                    }
                 }
                 let mut mode = None;
                 let mut inner = &found;
@@ -12100,7 +12133,15 @@ impl<'a> Checker<'a> {
             }
             ExprKind::Unary(UnOp::BitNot, operand) => {
                 let like = expected.filter(|ty| matches!(ty, Ty::Int(_) | Ty::Distinct(_, Num::Int(_))));
-                let found = self.operand(operand, like)?;
+                let mut found = self.operand(operand, like)?;
+                // `~boxed`: the set a `T*` owns (choice 2783).
+                let mut inner = found.strip_borrow();
+                while let Ty::Ptr(behind) = inner {
+                    inner = behind.strip_borrow();
+                }
+                if !std::ptr::eq(inner, found.strip_borrow()) && self.flags_of(inner).is_some() {
+                    look_through_boxes(operand, &mut found);
+                }
                 let own = found.strip_borrow().clone();
                 match own.based() {
                     Ty::Int(ty) if ty.is_c() => Err(c_arithmetic(self.src, "~", ty, &[(&**operand, ty)], span)),
@@ -14584,19 +14625,18 @@ impl<'a> Checker<'a> {
         let (mut left_ty, mut right_ty) = (left_ty, right_ty);
         // A `T*?` beside it is compared as a `T?` (choice 2131), whose values are then looked through.
         let nullable_side = matches!(peel(&left_ty), Ty::Nullable(_)) || matches!(peel(&right_ty), Ty::Nullable(_));
-        if op.is_comparison() && left_ty != Ty::Null && right_ty != Ty::Null && !nullable_side {
-            for (side, ty) in [(&mut *left, &mut left_ty), (&mut *right, &mut right_ty)] {
-                while let Ty::Ptr(inner) = ty.strip_borrow() {
-                    let inner = (**inner).clone();
-                    if !ty.is_borrow() {
-                        wrap(side, |held| ExprKind::Borrow { mutable: false, expr: held });
-                        side.ty = Ty::Read(Box::new(ty.clone()));
-                    }
-                    wrap(side, ExprKind::Unbox);
-                    side.ty = Ty::Read(Box::new(inner));
-                    *ty = side.ty.clone();
-                }
+        // So do `|`, `&` and `^` between sets of flags (choice 2783): `boxed | Access.Write`.
+        let boxed_flags = |ty: &Ty| {
+            let mut inner = ty.strip_borrow();
+            while let Ty::Ptr(behind) = inner {
+                inner = behind.strip_borrow();
             }
+            self.flags_of(inner).is_some()
+        };
+        let set_op = matches!(op, BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor) && (boxed_flags(&left_ty) || boxed_flags(&right_ty));
+        if (op.is_comparison() || set_op) && left_ty != Ty::Null && right_ty != Ty::Null && !nullable_side {
+            look_through_boxes(left, &mut left_ty);
+            look_through_boxes(right, &mut right_ty);
         }
         // A number written on the left of a distinct type takes that type, as one on the right
         // did when it was read (choice 2707): `2 * distance`.
@@ -19998,6 +20038,39 @@ fn top_variants(pattern: &Pattern) -> Vec<i128> {
         PatternKind::Variant { index, .. } => vec![*index as i128],
         PatternKind::Or(alternatives) => alternatives.iter().flat_map(top_variants).collect(),
         _ => Vec::new(),
+    }
+}
+
+/// `All = Access.Read | Access.Write` is `All = Read | Write`: in the value of a flag the flags
+/// of its own enum are their consts, also by the enum's name (choice 2784). The name of the
+/// enum is noted where it is written, for the editors.
+fn by_own_name(expr: &mut Expr, owner: &str, names: &Names) {
+    match &mut expr.kind {
+        ExprKind::Field { recv, name, name_span, .. } if matches!(&recv.kind, ExprKind::Var(written) if written == short_name(owner)) => {
+            names.note(recv.span, || Meant::Global(owner.to_string()));
+            *expr = Expr { ty: Ty::Void, moved: false, kind: ExprKind::Var(name.clone()), span: *name_span };
+        }
+        ExprKind::Binary(_, left, right) => {
+            by_own_name(left, owner, names);
+            by_own_name(right, owner, names);
+        }
+        ExprKind::Unary(_, operand) => by_own_name(operand, owner, names),
+        _ => {}
+    }
+}
+
+/// A side of an operator that is a `T*` (or a borrow of one) lent as a `read` of the value it
+/// owns, through every box: what `==`, the order and the operators of a set look at.
+fn look_through_boxes(side: &mut Expr, ty: &mut Ty) {
+    while let Ty::Ptr(inner) = ty.strip_borrow() {
+        let inner = (**inner).clone();
+        if !ty.is_borrow() {
+            wrap(side, |held| ExprKind::Borrow { mutable: false, expr: held });
+            side.ty = Ty::Read(Box::new(ty.clone()));
+        }
+        wrap(side, ExprKind::Unbox);
+        side.ty = Ty::Read(Box::new(inner));
+        *ty = side.ty.clone();
     }
 }
 
