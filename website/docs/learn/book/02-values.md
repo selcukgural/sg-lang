@@ -572,7 +572,8 @@ Integers also have `countOnes`, `leadingZeros`, `trailingZeros`, `rotateLeft`, `
 ## The order of the operators
 
 An expression with several operators is read by the table below, from the row that binds tightest to the one that
-binds loosest; the operators of one row bind alike. Parentheses group first, whatever stands around them, and
+binds loosest; the operators of one row bind alike. The same table is in the reference, and in a terminal:
+`sg help operators`. Parentheses group first, whatever stands around them, and
 they may always be written: `(a + b) * c`.
 
 | Operators | What they are | A row of them groups |
