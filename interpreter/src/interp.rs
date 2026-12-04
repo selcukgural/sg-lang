@@ -7276,10 +7276,10 @@ impl<'a, 'e> Interp<'a, 'e> {
     #[inline(never)]
     fn match_value(&mut self, expr: &'a Expr, frame: &mut Frame) -> Res<Value> {
         let ExprKind::Match { subject, arms, borrowed } = &expr.kind else { unreachable!() };
-        let subject = Subject(Some(cell(self.expr(subject, frame)?)));
-        let Some(held) = &subject.0 else { unreachable!("it was just given") };
+        let mut subject = Subject(Some(cell(self.expr(subject, frame)?)));
         let depth = frame.scopes.len();
         for arm in arms {
+            let Some(held) = &subject.0 else { unreachable!("it is let go only once an arm is chosen") };
             frame.scopes.push(Scope::default());
             // `var other` takes the value as it was given; any other pattern looks inside.
             let mut binds = Vec::new();
@@ -7306,6 +7306,15 @@ impl<'a, 'e> Interp<'a, 'e> {
                     None => true,
                 };
             if chosen {
+                // An owned value is taken apart as the arm starts: the names hold what they
+                // took, and what the pattern passed over is let go now, before the body, as in
+                // compiled code. A borrowed one stays: the names point into it.
+                if !*borrowed {
+                    if let Some(held) = subject.0.take() {
+                        let_go_cell(held);
+                        self.disposals()?;
+                    }
+                }
                 for stmt in &arm.body {
                     match self.stmt(stmt, frame)? {
                         Flow::Next => {}
