@@ -1,0 +1,5 @@
+// A distinct type is made of a number type (choice 2706), also one nothing uses.
+distinct Name = string
+
+void main() {
+}

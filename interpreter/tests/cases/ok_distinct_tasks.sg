@@ -1,0 +1,30 @@
+// A distinct type goes where a number goes between tasks: what a task gives, what a channel
+// carries, what is locked.
+distinct Cents = long
+
+async Cents later(Cents c) {
+    return c + 1
+}
+
+Cents doubled(Cents c) {
+    return c * 2
+}
+
+void main() {
+    var task = later(41)
+    print(task.wait())
+    var worked = Task.run(doubled, (Cents)21)
+    print(worked.wait())
+    var channel = Channel<Cents>(2)
+    var sender = channel.sender()
+    _ = sender.send(5)
+    _ = sender.send(6)
+    print((channel.receive() ?? 0) + (channel.receive() ?? 0))
+    var total = new shared locked (Cents)10
+    lock total as held {
+        held += 5
+    }
+    lock total as held {
+        print(held)
+    }
+}

@@ -1,0 +1,6 @@
+// The members of the base are written on the base.
+distinct UserId = long
+
+void main() {
+    print(UserId.MaxValue)
+}

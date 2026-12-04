@@ -1,0 +1,6 @@
+error: type `Meters` has no method `sqrt`
+  a distinct type has the operators of its base, `double`, and none of its methods
+  --> error_distinct_method_float.sg:6:13
+ 6 |     print(m.sqrt())
+   |             ^^^^
+  hint: call it on the `double`: `((double)m).sqrt(...)`, and cast what it gives where a `Meters` is wanted

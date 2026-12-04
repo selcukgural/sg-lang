@@ -269,7 +269,7 @@ error: expected a type name, found `interface`
   --> example.sg:1:1
  1 | interface Shape {
    | ^^^^^^^^^
-  hint: only `use` lines, structs, enums, aliases, consts, statics, functions, `extern` blocks and tests are written at the top level: `void main() { ... }`
+  hint: only `use` lines, structs, enums, aliases, distinct types, consts, statics, functions, `extern` blocks and tests are written at the top level: `void main() { ... }`
 ```
 
 A program cannot write an interface of its own, so `interface` starts nothing. A method that every

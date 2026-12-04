@@ -1,0 +1,4 @@
+error: `300` does not fit in byte
+  --> error_distinct_does_not_fit.sg:5:15
+ 5 |     Small s = 300
+   |               ^^^

@@ -1,0 +1,10 @@
+// What a function gives is of the type it says.
+distinct UserId = long
+
+UserId make(long n) {
+    return n
+}
+
+void main() {
+    print(make(5))
+}

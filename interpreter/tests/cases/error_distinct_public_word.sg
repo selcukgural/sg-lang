@@ -1,0 +1,5 @@
+// `private` is no word, in front of a distinct type either.
+private distinct UserId = long
+
+void main() {
+}

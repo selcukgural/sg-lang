@@ -1,0 +1,6 @@
+// One name, one type.
+distinct UserId = long
+distinct UserId = int
+
+void main() {
+}

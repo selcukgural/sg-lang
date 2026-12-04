@@ -1,0 +1,7 @@
+// Also beside an operator.
+distinct Small = byte
+
+void main() {
+    Small s = 3
+    print(s - 300)
+}

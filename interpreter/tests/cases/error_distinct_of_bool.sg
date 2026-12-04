@@ -1,0 +1,5 @@
+// `bool` and `char` are not number types.
+distinct Flag = bool
+
+void main() {
+}

@@ -1,0 +1,5 @@
+error: operator `-` is not defined for `Count`: a `Count` is never negative
+  --> error_distinct_negate_unsigned.sg:6:11
+ 6 |     print(-c)
+   |           ^^
+  hint: convert first: `-(long)c`

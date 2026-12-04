@@ -1,0 +1,114 @@
+// Where an integer of any type goes, one of a distinct type goes: an index, the ends of a slice,
+// the count of a shift. A range of a distinct type counts values of it. In a list, a set, a map,
+// an array and behind `new` it is held as its base is.
+distinct Slot = int
+distinct Row = nint
+distinct Tick = ulong
+distinct Mask = uint
+distinct Cents = long
+
+Cents sum(read List<Cents> all) {
+    Cents found = 0
+    for cents in read all {
+        found += cents
+    }
+    return found
+}
+
+int largestFirst(Cents a, Cents b) {
+    return a > b ? -1 : a < b ? 1 : 0
+}
+
+void main() {
+    var names = List<string> { "a", "b", "c", "d", "e" }
+    Slot at = 2
+    print(names[at])
+    print(names[at + 1])
+    names[at] = "z"
+    print(names[at..])
+    print(names[..at])
+    print(names[^1])
+    Slot first = 1
+    Slot last = 4
+    for s in first..last {
+        print(names[s])
+    }
+    for s in 0..last {
+        print(s * 10)
+    }
+    for s in first..4 {
+        print(s + first)
+    }
+    for s in (first..last).reversed() {
+        print(s)
+    }
+    Slot total = 0
+    for s in 0..last {
+        total += s
+    }
+    print(total)
+    Row r = 3
+    var grid = int[4] { 5, 6, 7, 8 }
+    print(grid[r])
+    grid[r] = 1
+    print(grid[r])
+    var text = "hello"
+    print(text[at..])
+    // Shifts: a distinct type stays itself, and the count is an integer of any type.
+    Tick t = 3
+    print(t << at)
+    print(t << 2)
+    print(1 << at)
+    Mask m = 0x0F
+    m = m | 0x30
+    m |= 0x100
+    m = m & ~(Mask)0x01
+    m ^= 2
+    m <<= 1
+    m >>= at
+    print($"{m:X4}")
+    // Collections of a distinct type.
+    var four = Cents[4] { 1, 2, 3, 4 }
+    four[2] = 30
+    print(four[0] + four[1] + four[2] + four[3])
+    print(four)
+    List<Cents> all = List<Cents> { 9, 3, 7 }
+    all.add(1)
+    all.sort()
+    print(all)
+    print(all.contains(7))
+    print(all.indexOf(9) ?? -1)
+    print(sum(read all))
+    print(all[1..3])
+    print(all.binarySearch(7) ?? -1)
+    print(all.lowerBound(4))
+    all.sortBy(largestFirst)
+    print(all)
+    all.reverse()
+    print(all.get(0) ?? 0)
+    HashSet<Cents> seen = HashSet<Cents>()
+    print(seen.add(3))
+    print(seen.add(3))
+    print(seen.contains(3))
+    HashMap<Slot, string> bySlot = HashMap<Slot, string>()
+    bySlot.add(at, "two")
+    bySlot.add(7, "seven")
+    print(bySlot.get(2) ?? "none")
+    print(bySlot.get(first) ?? "none")
+    HashMap<string, Cents> prices = HashMap<string, Cents>()
+    prices.add("tea", 250)
+    print((prices.get("tea") ?? 0) + 50)
+    var boxed = new (Cents)9
+    print(boxed)
+    var held = new shared checked (Slot)4
+    ref held as n {
+        n += 1
+    }
+    read held as n {
+        print(n)
+    }
+    Cents? none = null
+    print(none ?? 7)
+    List<Cents?> some = List<Cents?> { 1, null, 3 }
+    print(some)
+}

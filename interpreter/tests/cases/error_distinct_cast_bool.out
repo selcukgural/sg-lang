@@ -1,0 +1,4 @@
+error: a `bool` value cannot be converted to `UserId`
+  --> error_distinct_cast_bool.sg:6:11
+ 6 |     print((UserId)yes)
+   |           ^^^^^^^^^^^

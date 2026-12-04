@@ -1,0 +1,7 @@
+// A distinct type has none of the methods of its base (choice 2710).
+distinct UserId = long
+
+void main() {
+    UserId u = -7
+    print(u.abs())
+}

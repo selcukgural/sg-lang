@@ -1,0 +1,5 @@
+error: expected `long`, found `UserId`
+  --> error_distinct_to_base.sg:6:14
+ 6 |     long n = u
+   |              ^
+  hint: `UserId` is a type of its own, which no other number becomes without a cast: `(long)u`

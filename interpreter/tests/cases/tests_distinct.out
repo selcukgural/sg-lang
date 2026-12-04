@@ -1,0 +1,9 @@
+ok    tax is a fifth
+FAIL  a wrong sum is shown
+panic: assert failed: withTax(100) == wanted
+  left:  120
+  right: 121
+  --> tests_distinct.sg:14:5
+ 14 |     assert(withTax(100) == wanted)
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+1 of 2 test(s) failed

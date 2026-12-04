@@ -1,0 +1,5 @@
+error: `UserId<...>`: generic types are not in the interpreter yet
+  the types written with `<` and `>` for now are `Result<T, E>`, `List<T>`, `HashMap<K, V>`, `HashSet<T>`, `Func<A, R>`, `Task<R>`, `Channel<T>` and `Sender<T>`
+  --> error_distinct_with_types.sg:5:5
+ 5 |     UserId<int> u = 5
+   |     ^^^^^^^^^^^

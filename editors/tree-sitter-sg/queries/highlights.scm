@@ -73,6 +73,7 @@
   "atomic"
   "checked"
   "const"
+  "distinct"
   "enum"
   "export"
   "extern"

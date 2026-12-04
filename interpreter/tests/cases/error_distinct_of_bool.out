@@ -1,0 +1,6 @@
+error: a distinct type is made of a number type, and `bool` is not one
+  the whole and the fractional types are: `int`, `long`, `byte`, `double` and the others
+  --> error_distinct_of_bool.sg:2:17
+ 2 | distinct Flag = bool
+   |                 ^^^^
+  hint: a struct of one field keeps any type under a name of its own: `struct Flag { bool value }`

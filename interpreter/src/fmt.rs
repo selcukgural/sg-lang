@@ -348,7 +348,7 @@ fn is_keyword(tok: &Tok) -> bool {
 
 /// Words the parser reads where they stand besides `parser::WORDS`, after which `(` may start
 /// what they take: `when (a ?? 0) > 0`, `as (x)`.
-const WORDS_READ_WHERE_THEY_STAND: &[&str] = &["when", "as", "not", "from", "select", "with", "and", "cancelled", "ended", "align", "packed", "union", "alias", "test", "embed"];
+const WORDS_READ_WHERE_THEY_STAND: &[&str] = &["when", "as", "not", "from", "select", "with", "and", "cancelled", "ended", "align", "packed", "union", "alias", "distinct", "test", "embed"];
 
 /// A token a value ends with: after it, `-` takes two values and `(` calls.
 fn ends_value(tok: &Tok, role: Role) -> bool {

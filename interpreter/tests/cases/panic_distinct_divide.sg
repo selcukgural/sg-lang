@@ -1,0 +1,11 @@
+// Division by zero in a distinct type panics as it does in its base.
+distinct Cents = long
+
+Cents each(Cents all, Cents people) {
+    return all / people
+}
+
+void main() {
+    print(each(100, 4))
+    print(each(100, 0))
+}

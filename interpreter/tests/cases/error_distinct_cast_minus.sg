@@ -1,0 +1,6 @@
+// In front of `-` a name in parentheses is a value, not a cast.
+distinct Cents = long
+
+void main() {
+    print((Cents)-5)
+}

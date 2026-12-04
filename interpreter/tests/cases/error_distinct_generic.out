@@ -1,0 +1,5 @@
+error: a distinct type takes no type parameters
+  it is a number type under a name of its own: `distinct UserId = long`
+  --> error_distinct_generic.sg:2:14
+ 2 | distinct Pair<T> = long
+   |              ^

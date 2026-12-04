@@ -1,0 +1,5 @@
+error: there is no type named `distinct`
+  a distinct type is written at the top of a file, outside every function: `distinct X = int`
+  --> error_distinct_in_function.sg:3:5
+ 3 |     distinct Local = int
+   |     ^^^^^^^^

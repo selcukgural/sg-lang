@@ -11,6 +11,11 @@
 #                       ^^^^^^ storage.type.primitive.sg
 #                               ^^^ storage.type.primitive.sg
 #                                  ^ keyword.operator.comparison.sg
+>distinct UserId = long
+#^^^^^^^^ storage.type.sg
+#         ^^^^^^ entity.name.type.sg
+#                ^ keyword.operator.assignment.sg
+#                  ^^^^ storage.type.primitive.sg
 >
 >const int Limit = 1_000
 #^^^^^ storage.type.sg

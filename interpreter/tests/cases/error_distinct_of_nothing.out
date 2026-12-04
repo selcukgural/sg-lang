@@ -1,0 +1,5 @@
+error: there is no type named `Nothing`
+  a distinct type is made of a number type: `int`, `long`, `byte`, `double` and the others
+  --> error_distinct_of_nothing.sg:2:19
+ 2 | distinct Scores = Nothing
+   |                   ^^^^^^^

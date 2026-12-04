@@ -1,0 +1,9 @@
+// A number is not a condition.
+distinct UserId = long
+
+void main() {
+    UserId u = 7
+    if u {
+        print(1)
+    }
+}

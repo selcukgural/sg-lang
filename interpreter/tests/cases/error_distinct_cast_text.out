@@ -1,0 +1,4 @@
+error: a `string` value cannot be converted to `UserId`
+  --> error_distinct_cast_text.sg:6:11
+ 6 |     print((UserId)s)
+   |           ^^^^^^^^^

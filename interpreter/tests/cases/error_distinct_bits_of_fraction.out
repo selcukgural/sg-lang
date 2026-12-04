@@ -1,0 +1,5 @@
+error: operator `&` is not defined for `Meters` and `Meters`
+  the bit operators work on integers
+  --> error_distinct_bits_of_fraction.sg:6:11
+ 6 |     print(m & m)
+   |           ^^^^^

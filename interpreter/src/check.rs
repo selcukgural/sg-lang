@@ -16,7 +16,7 @@ use crate::ast::*;
 use crate::diag::{nearest, nearest_or_start, Diag, Diags, Span};
 use crate::exhaust;
 use crate::source::{std_types, STD_MODULE, STD_STREAM_CALLS};
-use crate::types::{FloatTy, IntTy, Net, TextIter, Ty};
+use crate::types::{FloatTy, IntTy, Net, Num, TextIter, Ty};
 
 type Res<T> = Result<T, Diag>;
 
@@ -157,8 +157,11 @@ struct Names {
     /// written (`Token<from source> : Copyable`), and whether it names an interface: an
     /// interface it lacks is added there (choice 2526).
     heads: HashMap<String, (Span, bool)>,
-    /// What each alias names, by full name: `alias NodeRef = shared Node`.
+    /// What each alias names, by full name: `alias NodeRef = shared Node`. A distinct type is
+    /// kept here too, with what it is made of.
     aliases: HashMap<String, TypeExpr>,
+    /// The aliases written with `distinct`, by full name (choice 2705).
+    distinct: HashSet<String>,
     /// The types of C declared in `extern` blocks (`struct sqlite3`), by full name: they are
     /// written only behind a raw pointer.
     opaque: HashSet<String>,
@@ -501,7 +504,7 @@ fn std_makers(short: &str) -> &'static str {
 /// The first type in `ty` that other modules cannot see.
 fn closed_in<'t>(ty: &'t Ty, names: &Names) -> Option<&'t str> {
     match ty {
-        Ty::Struct(name) | Ty::Enum(name) => (!names.public.contains(name)).then_some(name.as_str()),
+        Ty::Struct(name) | Ty::Enum(name) | Ty::Distinct(name, _) => (!names.public.contains(name)).then_some(name.as_str()),
         Ty::Ptr(inner) | Ty::Shared(inner, _) | Ty::Weak(inner, _) | Ty::Nullable(inner) | Ty::List(inner) | Ty::Set(inner) | Ty::Read(inner) | Ty::Ref(inner) => closed_in(inner, names),
         Ty::Result(a, b) | Ty::Map(a, b) | Ty::Entry(a, b) => closed_in(a, names).or_else(|| closed_in(b, names)),
         Ty::Func(params, ret) => params.iter().find_map(|param| closed_in(param, names)).or_else(|| closed_in(ret, names)),
@@ -1301,7 +1304,14 @@ pub fn check_or_back<T, F: FnOnce(&Program, &Decls) -> T>(prog: &mut Program, sr
         Ok(decls) => decls,
         Err(wrong) => return Err((wrong, then)),
     };
-    let found = bodies(prog, &decls, src, tests);
+    let mut found = bodies(prog, &decls, src, tests);
+    // A distinct type is one to the checker alone (choices 2705-2712): what runs the program
+    // takes it as its base. A place of the tree that still names one is a mistake of `sg`, told
+    // here and not by what the interpreter or the C would do with it.
+    crate::erase::program(prog);
+    if let (true, Some(span)) = (found.is_empty(), crate::erase::left(prog)) {
+        found.push(Diag::error(span, "a distinct type was left on this value after the check, which is a mistake of `sg` itself").note("please report it, with the program it was checking"));
+    }
     let seen = then(prog, &decls);
     match found.is_empty() {
         true => Ok((Ok(()), seen)),
@@ -1472,6 +1482,9 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
                 .hint(format!("name the type alone and write `{word}` where the borrow is: `{word} {}`", short_name(&alias.name))));
         }
         names.aliases.insert(alias.name.clone(), alias.ty.clone());
+        if alias.distinct {
+            names.distinct.insert(alias.name.clone());
+        }
     }
     for (name, kind) in [(TEXT_ERROR, TypeKind::Struct), (CANCELLED, TypeKind::Struct), (NUMBER_ERROR, TypeKind::Enum), (IO_ERROR, TypeKind::Enum)] {
         names.kinds.insert(name.to_string(), kind);
@@ -1834,7 +1847,11 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
 
     // Every alias names a type, also one that nothing uses yet.
     for alias in &prog.aliases {
-        let ty = resolve_type(&alias.ty, &names, false).map_err(alias_names_nothing)?;
+        let ty = resolve_type(&alias.ty, &names, false).map_err(|diag| if alias.distinct { distinct_of_nothing(diag) } else { alias_names_nothing(diag) })?;
+        let ty = match alias.distinct {
+            true => distinct_of(&alias.name, ty, &alias.ty)?,
+            false => ty,
+        };
         if alias.public && !module_of(&alias.name).is_empty() {
             exposes(short_name(&alias.name), alias.name_span, &ty, &names)?;
         }
@@ -2088,6 +2105,10 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
             diag
         })?;
     }
+    // What finds the values takes a distinct type as the number it is.
+    if !names.distinct.is_empty() {
+        prog.consts.iter_mut().for_each(|decl| crate::erase::expr(&mut decl.init));
+    }
     // Every const is found now, before any body: none calls a function (choice 1606).
     let all: HashSet<String> = prog.consts.iter().map(|decl| decl.name.clone()).collect();
     for (name, value) in crate::interp::find_consts(prog, src, &all)? {
@@ -2179,6 +2200,10 @@ fn bodies(prog: &mut Program, decls: &Decls, src: &str, tests: bool) -> Vec<Diag
             checker.unclosed(0, None)?;
         }
         checker.borrow_conflicts()?;
+        // What reads the body from here on takes a distinct type as the number it is.
+        if !names.distinct.is_empty() {
+            crate::erase::block(&mut func.body);
+        }
         crate::opening::open(&mut func.body, &|ty: &Ty| lends(ty, names), src)?;
         if sig.ret != Ty::Void && !leaves(&func.body, false) {
             let diag = Diag::error(
@@ -2525,8 +2550,8 @@ fn holds_disposable(ty: &Ty, structs: &HashMap<String, StructInfo>, enums: &Hash
 /// A type whose value a const can hold, atomic values of numbers and of `bool` inside it too.
 fn const_able(ty: &Ty, structs: &HashMap<String, StructInfo>, enums: &HashMap<String, EnumInfo>, seen: &mut Vec<String>) -> bool {
     match ty {
-        Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char => true,
-        Ty::Atomic(inner) => matches!(**inner, Ty::Int(_) | Ty::Float(_) | Ty::Bool),
+        Ty::Int(_) | Ty::Float(_) | Ty::Distinct(..) | Ty::Bool | Ty::Char => true,
+        Ty::Atomic(inner) => matches!(**inner, Ty::Int(_) | Ty::Float(_) | Ty::Distinct(..) | Ty::Bool),
         Ty::Array(item, _) => const_able(item, structs, enums, seen),
         Ty::Struct(name) | Ty::Enum(name) => {
             if seen.contains(name) {
@@ -2656,6 +2681,7 @@ pub const VALUE_BYTES: u64 = (1 << 60) - 1;
 /// on the heap (a text, a list, a `shared T`) counts as the handle a value keeps.
 pub(crate) fn value_layout(ty: &Ty, layouts: &HashMap<String, (u64, u64)>) -> Option<(u64, u64)> {
     let found = match ty {
+        Ty::Distinct(_, num) => return value_layout(&num.ty(), layouts),
         Ty::Int(int) if int.is_c() => (8, 8),
         Ty::Int(int) => (u64::from(int.bits() / 8), u64::from(int.bits() / 8)),
         Ty::Float(FloatTy::Float) | Ty::Char => (4, 4),
@@ -2833,6 +2859,7 @@ fn value_layouts(prog: &Program, structs: &HashMap<String, StructInfo>, enums: &
 /// How many bytes a value of the type of a const takes in the program, a text not counted.
 fn type_bytes(ty: &Ty, structs: &HashMap<String, StructInfo>, enums: &HashMap<String, EnumInfo>) -> u64 {
     match ty {
+        Ty::Distinct(_, num) => type_bytes(&num.ty(), structs, enums),
         Ty::Int(int) => u64::from(int.bits() / 8),
         Ty::Float(FloatTy::Float) | Ty::Char => 4,
         Ty::Float(_) => 8,
@@ -3187,6 +3214,9 @@ fn check_tests(
         checker.declare_streams(test_span)?;
         checker.block(&mut prog.tests[position].body, &[])?;
         checker.borrow_conflicts()?;
+        if !names.distinct.is_empty() {
+            crate::erase::block(&mut prog.tests[position].body);
+        }
         crate::opening::open(&mut prog.tests[position].body, &|ty: &Ty| lends(ty, names), src)?;
         Ok(checker.seen)
     };
@@ -3212,6 +3242,12 @@ fn vector_of(item: Ty, count: usize, span: Span) -> Res<Ty> {
         Ty::Int(int) if !int.is_c() => u64::from(int.bits() / 8),
         Ty::Float(FloatTy::Float) => 4,
         Ty::Float(_) => 8,
+        // A vector is cast to and from an array of its items, which a distinct type has no way
+        // to say yet.
+        Ty::Distinct(_, num) => {
+            return Err(Diag::error(span, format!("a `vector` holds the number types of the language, and `{item}` is a distinct type"))
+                .hint(format!("`vector {}[{count}]`, or an array: `{item}[{count}]`", num.name())))
+        }
         _ => {
             return Err(Diag::error(span, format!("a `vector` holds numbers, and `{item}` is not one"))
                 .note("its items are integers of a size of their own, `float` or `double`; `CLong` and `CULong` change size from system to system")
@@ -3397,7 +3433,8 @@ fn resolve_type(ty: &TypeExpr, names: &Names, allow_void: bool) -> Res<Ty> {
             Some((full, TypeKind::Enum)) => Ty::Enum(full),
             Some((full, TypeKind::Alias)) => {
                 if !ty.args.is_empty() {
-                    return Err(Diag::error(ty.span, format!("`{}` is an alias and takes no types between `<` and `>`", ty.name)));
+                    let what = if names.distinct.contains(&full) { "a distinct type" } else { "an alias" };
+                    return Err(Diag::error(ty.span, format!("`{}` is {what} and takes no types between `<` and `>`", ty.name)));
                 }
                 let target = &names.aliases[&full];
                 let known = names.resolved_aliases.borrow().get(&full).cloned();
@@ -3406,12 +3443,24 @@ fn resolve_type(ty: &TypeExpr, names: &Names, allow_void: bool) -> Res<Ty> {
                     None => RESOLVING.with(|stack| {
                         let stack = stack.borrow();
                         match stack.1.contains(&full) {
-                            true => stack.0.iter().position(|name| *name == full).map(|at| stack.0[at..].iter().map(|name| format!("`{}`", short_name(name))).collect::<Vec<_>>()),
+                            true => stack.0.iter().position(|name| *name == full).map(|at| {
+                                let distinct = stack.0[at..].iter().any(|name| names.distinct.contains(name));
+                                (stack.0[at..].iter().map(|name| format!("`{}`", short_name(name))).collect::<Vec<_>>(), distinct)
+                            }),
                             false => None,
                         }
                     }),
                 };
-                if let Some(circle) = circle {
+                // A circle with a distinct type in it has no number type at its end (choice 2706).
+                if let Some((circle, true)) = &circle {
+                    let msg = match circle.len() {
+                        1 => format!("the distinct type {} is made of itself", circle[0]),
+                        2 => format!("the types {} and {} are made of each other", circle[0], circle[1]),
+                        _ => format!("the types {} are made of each other in a circle", circle.join(", ")),
+                    };
+                    return Err(Diag::error(target.span, msg).note("a distinct type is made of a number type: `distinct UserId = long`"));
+                }
+                if let Some((circle, _)) = circle {
                     let msg = match circle.len() {
                         1 => format!("the alias {} names itself", circle[0]),
                         2 => format!("the aliases {} and {} name each other", circle[0], circle[1]),
@@ -3427,13 +3476,19 @@ fn resolve_type(ty: &TypeExpr, names: &Names, allow_void: bool) -> Res<Ty> {
                             stack.0.push(full.clone());
                             stack.1.insert(full.clone());
                         });
-                        let resolved = resolve_type(target, names, false).map_err(alias_names_nothing);
+                        let resolved = resolve_type(target, names, false).map_err(|diag| if names.distinct.contains(&full) { distinct_of_nothing(diag) } else { alias_names_nothing(diag) });
                         RESOLVING.with(|stack| {
                             let mut stack = stack.borrow_mut();
                             stack.0.pop();
                             stack.1.remove(&full);
                         });
                         let resolved = resolved?;
+                        // `distinct UserId = long` (choices 2705, 2706): a number type, under a
+                        // name that is a type of its own.
+                        let resolved = match names.distinct.contains(&full) {
+                            true => distinct_of(&full, resolved, target)?,
+                            false => resolved,
+                        };
                         names.resolved_aliases.borrow_mut().insert(full.clone(), resolved.clone());
                         resolved
                     }
@@ -3461,6 +3516,9 @@ fn resolve_type(ty: &TypeExpr, names: &Names, allow_void: bool) -> Res<Ty> {
             // `alias X = int` inside a function reads as a variable `X` of a type `alias`.
             if ty.name == "alias" {
                 return Err(diag.note("a type alias is written at the top of a file, outside every function: `alias X = int`"));
+            }
+            if ty.name == "distinct" {
+                return Err(diag.note("a distinct type is written at the top of a file, outside every function: `distinct X = int`"));
             }
             if let Some(hint) = names.use_hint(&ty.name, ty.span) {
                 return Err(diag.hint(hint));
@@ -3805,7 +3863,7 @@ fn default_note(what: &str) -> String {
 /// text may be.
 fn not_const_type(ty: &Ty, top: bool, structs: &HashMap<String, StructInfo>, enums: &HashMap<String, EnumInfo>, copyable: &HashSet<String>) -> Option<String> {
     match ty {
-        Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char => None,
+        Ty::Int(_) | Ty::Float(_) | Ty::Distinct(..) | Ty::Bool | Ty::Char => None,
         Ty::Str if top => None,
         Ty::Str => Some("a text inside an array, a struct or an enum is not in a const yet".to_string()),
         Ty::Array(item, _) => not_const_type(item, false, structs, enums, copyable),
@@ -3883,6 +3941,8 @@ const CONST_MADE_OF: &str = "a const is made of numbers, texts, other consts, op
 /// `the_type` is whether `span` is a type written as `atomic` and a name, and nothing else.
 fn atomic_of(inner: Ty, span: Span, the_type: bool) -> Res<Ty> {
     match inner {
+        // A distinct type is atomic where its base is.
+        Ty::Distinct(_, num) => atomic_of(num.ty(), span, false).map(|_| Ty::Atomic(Box::new(inner))),
         Ty::Int(int) if int.is_c() => {
             let diag = Diag::error(span, format!("an atomic value is changed with arithmetic, and C's `{}` has none", c_spelling(int)));
             let written = format!("atomic {}", c_partner(int).name());
@@ -3905,6 +3965,7 @@ const ATOMIC_METHODS: &[&str] = &[
 
 /// Whether an `atomic T` of this `T` has the method.
 fn atomic_takes(item: &Ty, method: &str) -> bool {
+    let item = &item.based();
     match method {
         "load" | "store" | "exchange" | "compareExchange" | "compareExchangeWeak" => true,
         "fetchAdd" | "fetchSub" => matches!(item, Ty::Int(_) | Ty::Float(_)),
@@ -4616,7 +4677,7 @@ fn not_a_key(span: Span, ty: &Ty, what: &str) -> Diag {
         return Diag::error(span, format!("`{ty}` cannot be {what}: it is not `Hashable`"))
             .hint("keep something that tells the values apart instead, such as an `id` field: `HashSet<int>`");
     }
-    if let Ty::Float(_) = ty {
+    if let Ty::Float(_) | Ty::Distinct(_, Num::Float(_)) = ty {
         return Diag::error(span, format!("`{ty}` cannot be {what}: it is not `Hashable`"))
             .note("a fractional number is not `Hashable`: `0.0` and `-0.0` are equal and have different bits, and a sum seldom gives the exact key back");
     }
@@ -4798,7 +4859,7 @@ where
 /// array of those.
 fn can_clone(ty: &Ty, clonable: &HashSet<String>, copyable: &HashSet<String>) -> bool {
     match ty {
-        Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char | Ty::Str => true,
+        Ty::Int(_) | Ty::Float(_) | Ty::Distinct(..) | Ty::Bool | Ty::Char | Ty::Str => true,
         Ty::Struct(name) | Ty::Enum(name) => clonable.contains(name) || ty.is_copyable(copyable),
         Ty::Shared(..) | Ty::Weak(..) => true,
         Ty::Ptr(inner) | Ty::Nullable(inner) | Ty::List(inner) | Ty::Set(inner) | Ty::Array(inner, _) => can_clone(inner, clonable, copyable),
@@ -4855,8 +4916,8 @@ fn all_copyable<'d>(name: &str, fields: impl Iterator<Item = (&'d FieldDecl, &'d
 /// `equals` calls the same, `0.0` and `-0.0`, have different bits.
 fn has(ty: &Ty, declared: &HashSet<String>, collections: bool) -> bool {
     match ty {
-        Ty::Int(_) | Ty::Bool | Ty::Char | Ty::Str => true,
-        Ty::Float(_) => collections,
+        Ty::Int(_) | Ty::Distinct(_, Num::Int(_)) | Ty::Bool | Ty::Char | Ty::Str => true,
+        Ty::Float(_) | Ty::Distinct(_, Num::Float(_)) => collections,
         Ty::Struct(name) | Ty::Enum(name) => declared.contains(name),
         Ty::Ptr(inner) | Ty::Nullable(inner) | Ty::Read(inner) | Ty::Ref(inner) => has(inner, declared, collections),
         // `==` looks at what a `shared` value points to; a key it is not, as a collection is not.
@@ -4890,7 +4951,7 @@ fn all_have<'d>(name: &str, fields: impl Iterator<Item = (&'d FieldDecl, &'d (St
             (Ty::Set(_) | Ty::Map(..), _) if word == "Hashable" => diag.note("a set or a map can be compared with `==`, but it is not a key; a `List` is"),
             (Ty::Shared(..), _) if word == "Hashable" => diag.note("a `shared` value can be compared with `==`, but it is not a key"),
             (Ty::Weak(..), _) => diag.note("a `weak` value may point to nothing any more, so it has no content to compare; `same(share a, share b)` tells whether two point to one object"),
-            (Ty::Float(_), _) => diag.note("a fractional number is not `Hashable`"),
+            (Ty::Float(_) | Ty::Distinct(_, Num::Float(_)), _) => diag.note("a fractional number is not `Hashable`"),
             (_, Some(inner)) => diag.hint(format!("make `{inner}` `{word}` too")),
             _ => diag,
         });
@@ -4934,7 +4995,7 @@ fn all_formattable<'d>(name: &str, fields: impl Iterator<Item = (&'d FieldDecl, 
 /// Whether a value of this type can be written as text, on its own or inside another value.
 fn can_format(ty: &Ty, formattable: &HashSet<String>) -> bool {
     match ty {
-        Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char | Ty::Str | Ty::Void => true,
+        Ty::Int(_) | Ty::Float(_) | Ty::Distinct(..) | Ty::Bool | Ty::Char | Ty::Str | Ty::Void => true,
         Ty::Struct(_) | Ty::Enum(_) => unformattable(ty, formattable).is_none(),
         Ty::Ptr(inner) | Ty::Shared(inner, _) | Ty::Nullable(inner) | Ty::Read(inner) | Ty::Ref(inner) => can_format(inner, formattable),
         Ty::Result(ok, error) | Ty::Map(ok, error) => can_format(ok, formattable) && can_format(error, formattable),
@@ -5877,7 +5938,7 @@ impl<'a> Checker<'a> {
                 .hint(format!("`lock {text} as name {{ ... }}`")));
         }
         Ok(match &self.names.static_types[full] {
-            ty @ (Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char | Ty::Func(..) | Ty::CFunc(..)) => ty.clone(),
+            ty @ (Ty::Int(_) | Ty::Float(_) | Ty::Distinct(..) | Ty::Bool | Ty::Char | Ty::Func(..) | Ty::CFunc(..)) => ty.clone(),
             ty => Ty::Read(Box::new(ty.clone())),
         })
     }
@@ -6414,6 +6475,27 @@ impl<'a> Checker<'a> {
                     let empty = !is_var && after_name(&self.src[span.start..span.end]).trim() == "()";
                     return Err(if empty { diag.hint_fix(span, format!("{other}()")) } else { diag.hint(format!("`{other}()`")) });
                 }
+                // A distinct type has the operators of its base and none of its members (choice
+                // 2710); a value becomes one with a cast (2708).
+                Ty::Distinct(_, num) => {
+                    let (written, base) = (short_name(name).to_string(), num.name());
+                    return Err(match is_var && as_recv {
+                        true => Diag::error(span, format!("`{written}` is a distinct type, which has the operators of `{base}` and none of its members"))
+                            .hint(format!("name `{base}` in front of the dot, and cast what it gives: `({written})...`")),
+                        false => {
+                            let rest = after_name(&self.src[span.start..span.end]).trim();
+                            let diag = Diag::error(span, format!("`{written}` is a distinct type, and a value becomes one with a cast"));
+                            match (is_var, rest.strip_prefix('(').and_then(|rest| rest.strip_suffix(')'))) {
+                                (false, Some(value)) if !value.trim().is_empty() && !value.contains(',') => {
+                                    let value = value.trim();
+                                    let simple = value.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.');
+                                    diag.hint_fix(span, if simple { format!("({written}){value}") } else { format!("({written})({value})") })
+                                }
+                                _ => diag.hint(format!("`({written})value`, with a value that starts with `-` in parentheses: `({written})(-5)`; a number written in the program needs no cast: `{written} id = 5`")),
+                            }
+                        }
+                    });
+                }
                 other => {
                     let diag = Diag::error(span, format!("`{}` is `{other}`, which is not built this way", short_name(name)));
                     let rest = after_name(&self.src[span.start..span.end]);
@@ -6635,7 +6717,15 @@ impl<'a> Checker<'a> {
     /// What an alias names, if `name` is one.
     fn alias_target(&self, name: &str, span: Span) -> Res<Option<Ty>> {
         match self.names.kinds.get(name) {
-            Some(TypeKind::Alias) => Ok(Some(resolve_type(&self.names.aliases[name], self.names, false)?)),
+            Some(TypeKind::Alias) => {
+                let written = &self.names.aliases[name];
+                let target = resolve_type(written, self.names, false)?;
+                // A distinct type is itself, not what it is made of.
+                match self.names.distinct.contains(name) {
+                    true => distinct_of(name, target, written).map(Some),
+                    false => Ok(Some(target)),
+                }
+            }
             _ => Ok(None),
         }
         .map_err(|diag: Diag| diag.related(span, "the alias is used here"))
@@ -8366,7 +8456,7 @@ impl<'a> Checker<'a> {
                         });
                     }
                 }
-                if let (Some(op), Ty::Float(_)) = (*op, &target_ty) {
+                if let (Some(op), Ty::Float(_) | Ty::Distinct(_, Num::Float(_))) = (*op, &target_ty) {
                     if !matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Rem) {
                         return Err(Diag::error(stmt_span, format!("`{}=` needs an integer on the left, found `{target_ty}`", op.symbol()))
                             .note("the bit operators work on integers"));
@@ -8375,7 +8465,7 @@ impl<'a> Checker<'a> {
                     let text = &self.src[target.span.start..target.span.end];
                     return Err(Diag::error(stmt_span, "`+=` needs a number on the left, found `string`")
                         .hint(format!("a text grows with `write`: `{text}.write(...)`")));
-                } else if let (Some(op), Ty::Int(ty)) = (*op, &target_ty) {
+                } else if let (Some(op), Ty::Int(ty) | Ty::Distinct(_, Num::Int(ty))) = (*op, &target_ty) {
                     if ty.is_c() {
                         let text = &self.src[target.span.start..target.span.end];
                         let value_text = &self.src[value.span.start..value.span.end];
@@ -8397,7 +8487,7 @@ impl<'a> Checker<'a> {
                     };
                     return Err(Diag::error(stmt_span, format!("`{}=` needs an integer on the left, found `bool`", op.symbol()))
                         .hint(format!("for two `bool`s write `{text} = {text} {own} {value_text}`")));
-                } else if op.is_some() && !matches!(target_ty, Ty::Int(_)) {
+                } else if op.is_some() && !matches!(target_ty, Ty::Int(_) | Ty::Distinct(_, Num::Int(_))) {
                     let diag = Diag::error(
                         stmt_span,
                         match op.expect("checked") {
@@ -8426,8 +8516,8 @@ impl<'a> Checker<'a> {
                 }
                 match (*op, &target_ty) {
                     // `x <<= n`: the count is any integer, as in `x << n`.
-                    (Some(op), Ty::Int(ty)) if op.is_shift() => {
-                        self.int_operand(value, None, "a shift count")?;
+                    (Some(op), Ty::Int(ty) | Ty::Distinct(_, Num::Int(ty))) if op.is_shift() => {
+                        self.any_int_operand(value, None, "a shift count")?;
                         shift_count(*ty, value)?;
                     }
                     // `count = 2` on an `atomic int` is meant as `count.store(2)`.
@@ -8659,7 +8749,9 @@ impl<'a> Checker<'a> {
                 self.forget_narrowing_of_assigned(body, None);
                 let src = self.src;
                 // `for c in 'a'..'e'`: a `for` counts integers, the codes of the characters.
-                let from_ty = self.int_operand(from, None, "the start of the range").map_err(|diag| match diag.msg.ends_with("found `char`") {
+                let from_found = self.operand(from, None)?;
+                let from_own = from_found.strip_borrow().clone();
+                let from_ty = self.int_found(from, from_found, "the start of the range", true).map_err(|diag| match diag.msg.ends_with("found `char`") {
                     true => {
                         let (a, b) = (&src[from.span.start..from.span.end], &src[to.span.start..to.span.end]);
                         match var.as_str() {
@@ -8669,8 +8761,32 @@ impl<'a> Checker<'a> {
                     }
                     false => diag,
                 })?;
-                let to_ty = self.int_operand(to, Some(from_ty), "the end of the range")?;
-                let common = self.common_int(from, Ty::Int(from_ty), to, Ty::Int(to_ty))?;
+                let like = if matches!(from_own, Ty::Distinct(..)) { from_own.clone() } else { Ty::Int(from_ty) };
+                let to_found = self.operand(to, Some(&like))?;
+                let to_own = to_found.strip_borrow().clone();
+                let to_ty = self.int_found(to, to_found, "the end of the range", true)?;
+                // A range of a distinct type counts values of it: both ends are of the one type,
+                // a number written in the program taking it (choices 2707, 2709).
+                let own = match (&from_own, &to_own) {
+                    (Ty::Distinct(..), _) if from_own == to_own => Some(from_own.clone()),
+                    (Ty::Distinct(_, num), _) | (_, Ty::Distinct(_, num)) => {
+                        let first = matches!(from_own, Ty::Distinct(..));
+                        let (own, other) = if first { (&from_own, &to_own) } else { (&to_own, &from_own) };
+                        let side = if first { &mut *to } else { &mut *from };
+                        if !self.number_takes(side, *num)? {
+                            let cast = cast_of(&own.to_string(), side, &self.src[side.span.start..side.span.end]);
+                            return Err(Diag::error(from.span.to(to.span), format!("the ends of the range are a `{from_own}` and a `{to_own}`, which do not mix: `{own}` is a type of its own"))
+                                .hint(format!("convert one end to the type of the other: `{cast}`"))
+                                .note(format!("`{other}` does not become a `{own}` without a cast")));
+                        }
+                        Some(own.clone())
+                    }
+                    _ => None,
+                };
+                let common = match &own {
+                    Some(Ty::Distinct(_, Num::Int(base))) => *base,
+                    _ => self.common_int(from, Ty::Int(from_ty), to, Ty::Int(to_ty))?,
+                };
                 // The counter of a range is added to, which C's `long` is not.
                 if common.is_c() {
                     let partner = c_partner(common).name();
@@ -8679,7 +8795,7 @@ impl<'a> Checker<'a> {
                     return Err(Diag::error(from.span.to(to.span), format!("a range of `{}` is not counted: C's `{}` has no arithmetic", common.name(), c_spelling(common)))
                         .hint(format!("count in `{partner}`: `{}..{}`", wrap(a), wrap(b))));
                 }
-                let ty = Ty::Int(common);
+                let ty = own.unwrap_or(Ty::Int(common));
                 let node = self.node();
                 self.borrows.loops.push(node);
                 self.scopes.push(Scope::default());
@@ -9785,6 +9901,17 @@ impl<'a> Checker<'a> {
             (_, Ty::Atomic(inner)) if found.strip_borrow() == &**inner || matches!((found.strip_borrow(), &**inner), (Ty::Int(_), Ty::Int(_) | Ty::Float(_)) | (Ty::Null, Ty::Raw(_))) => {
                 mismatch(Some(format!("make it atomic: `atomic {text}`")))
             }
+            // A distinct type mixes with no other number, its base among them (choice 2707): a
+            // cast says the change where it is made (2708).
+            // `UserId id = 1.5`: a number written in the program that the base cannot be.
+            (Ty::Float(_), Ty::Distinct(_, Num::Int(base))) if written_as_number(expr) => {
+                Err(Diag::error(expr.span, format!("`{text}` is not a whole number, and a `{expected}` is one: a `{}`", base.name())))
+            }
+            (Ty::Int(_) | Ty::Float(_) | Ty::Distinct(..), Ty::Distinct(..)) | (Ty::Distinct(..), Ty::Int(_) | Ty::Float(_)) => {
+                let cast = cast_of(&expected.to_string(), expr, text);
+                let own = if matches!(expected, Ty::Distinct(..)) { expected } else { &found };
+                mismatch(Some(format!("`{own}` is a type of its own, which no other number becomes without a cast: `{cast}`"))).map_err(|diag| diag.fix(expr.span, cast))
+            }
             (Ty::Int(from), Ty::Int(to)) if from.widens_to(*to) => {
                 wrap(expr, |inner| ExprKind::Widen(Ty::Int(*to), inner));
                 expr.ty = Ty::Int(*to);
@@ -9868,7 +9995,7 @@ impl<'a> Checker<'a> {
                 mismatch(Some(format!("a character is written in single quotes: `'{written}'`")))
             }
             // The habit from C: `if flags & 2 {`.
-            (Ty::Int(_) | Ty::Float(_), Ty::Bool) => {
+            (Ty::Int(_) | Ty::Float(_) | Ty::Distinct(..), Ty::Bool) => {
                 let (hint, written) = number_as_bool(expr, text, false);
                 fixed(hint, written)
             }
@@ -10592,10 +10719,28 @@ impl<'a> Checker<'a> {
     fn int_operand(&mut self, expr: &mut Expr, like: Option<IntTy>, what: &str) -> Res<IntTy> {
         let expected = like.map(Ty::Int);
         let found = self.operand(expr, expected.as_ref())?;
+        self.int_found(expr, found, what, false)
+    }
+
+    /// An integer of any type, one of a distinct type too: an index, the count of a shift, an
+    /// end of a range. The type it gives is the base, which is what is counted with.
+    fn any_int_operand(&mut self, expr: &mut Expr, like: Option<IntTy>, what: &str) -> Res<IntTy> {
+        let expected = like.map(Ty::Int);
+        let found = self.operand(expr, expected.as_ref())?;
+        self.int_found(expr, found, what, true)
+    }
+
+    /// The integer type of an operand that was read, with a borrow of it opened.
+    fn int_found(&mut self, expr: &mut Expr, found: Ty, what: &str, distinct: bool) -> Res<IntTy> {
         match found.strip_borrow() {
             Ty::Int(ty) => {
                 let ty = *ty;
                 self.coerce(expr, found, &Ty::Int(ty))?;
+                Ok(ty)
+            }
+            own @ Ty::Distinct(_, Num::Int(ty)) if distinct => {
+                let (own, ty) = (own.clone(), *ty);
+                self.coerce(expr, found, &own)?;
                 Ok(ty)
             }
             other => Err(Diag::error(expr.span, format!("{what} must be an integer, found `{other}`"))),
@@ -11037,6 +11182,19 @@ impl<'a> Checker<'a> {
 
     fn expr_untyped(&mut self, expr: &mut Expr, expected: Option<&Ty>) -> Res<Ty> {
         let span = expr.span;
+        // A number written in the program takes a distinct type where one is expected (choice
+        // 2707): `UserId id = 5`, `id + 1`, `-1`. It is read as a number of the base, which says
+        // whether it fits.
+        let distinct = expected.and_then(|ty| match ty.strip_borrow() {
+            own @ Ty::Distinct(..) => Some(own),
+            Ty::Nullable(inner) if matches!(**inner, Ty::Distinct(..)) => Some(&**inner),
+            _ => None,
+        });
+        if let (Some(own), true) = (distinct, written_as_number(expr)) {
+            let base = own.based();
+            let found = self.expr_untyped(expr, Some(&base))?;
+            return Ok(if found == base { own.clone() } else { found });
+        }
         // `(Block)items` with `alias Block = vector byte[16]`: the cast of a vector below.
         if let ExprKind::Cast { ty: ty @ Ty::Struct(_), .. } = &mut expr.kind {
             let Ty::Struct(written) = &*ty else { unreachable!("matched") };
@@ -11521,25 +11679,25 @@ impl<'a> Checker<'a> {
                 Ok(Ty::Fmt)
             }
             ExprKind::Unary(UnOp::Neg, operand) => {
-                let like = expected.filter(|ty| ty.is_number());
+                let like = expected.filter(|ty| ty.is_number() || matches!(ty, Ty::Distinct(..)));
                 let found = self.operand(operand, like)?;
-                match found.strip_borrow() {
-                    Ty::Float(ty) => {
-                        let ty = Ty::Float(*ty);
-                        self.coerce(operand, found, &ty)?;
-                        Ok(ty)
+                // A distinct type is negated as its base is and stays itself (choice 2709).
+                let own = found.strip_borrow().clone();
+                match own.based() {
+                    Ty::Float(_) => {
+                        self.coerce(operand, found, &own)?;
+                        Ok(own)
                     }
-                    Ty::Int(ty) if ty.is_c() => Err(c_arithmetic(self.src, "-", *ty, &[(&**operand, *ty)], span)),
+                    Ty::Int(ty) if ty.is_c() => Err(c_arithmetic(self.src, "-", ty, &[(&**operand, ty)], span)),
                     Ty::Int(ty) if !ty.signed() => {
                         let text = &self.src[operand.span.start..operand.span.end];
-                        let (name, to) = (ty.name(), signed_holding(*ty));
-                        Err(Diag::error(span, format!("operator `-` is not defined for `{name}`: a `{name}` is never negative"))
+                        let to = signed_holding(ty);
+                        Err(Diag::error(span, format!("operator `-` is not defined for `{own}`: a `{own}` is never negative"))
                             .hint(format!("convert first: `-({to}){text}`")))
                     }
-                    Ty::Int(ty) => {
-                        let ty = Ty::Int(*ty);
-                        self.coerce(operand, found, &ty)?;
-                        Ok(ty)
+                    Ty::Int(_) => {
+                        self.coerce(operand, found, &own)?;
+                        Ok(own)
                     }
                     other => Err(Diag::error(span, format!("operator `-` is not defined for `{other}`"))),
                 }
@@ -11563,17 +11721,14 @@ impl<'a> Checker<'a> {
                 Ok(Ty::Bool)
             }
             ExprKind::Unary(UnOp::BitNot, operand) => {
-                let like = expected.and_then(|ty| match ty {
-                    Ty::Int(ty) => Some(*ty),
-                    _ => None,
-                });
-                let found = self.operand(operand, like.map(Ty::Int).as_ref())?;
-                match found.strip_borrow() {
-                    Ty::Int(ty) if ty.is_c() => Err(c_arithmetic(self.src, "~", *ty, &[(&**operand, *ty)], span)),
-                    Ty::Int(ty) => {
-                        let ty = Ty::Int(*ty);
-                        self.coerce(operand, found, &ty)?;
-                        Ok(ty)
+                let like = expected.filter(|ty| matches!(ty, Ty::Int(_) | Ty::Distinct(_, Num::Int(_))));
+                let found = self.operand(operand, like)?;
+                let own = found.strip_borrow().clone();
+                match own.based() {
+                    Ty::Int(ty) if ty.is_c() => Err(c_arithmetic(self.src, "~", ty, &[(&**operand, ty)], span)),
+                    Ty::Int(_) => {
+                        self.coerce(operand, found, &own)?;
+                        Ok(own)
                     }
                     Ty::Bool => Err(Diag::error(span, "operator `~` is not defined for `bool`: it turns over the bits of an integer")
                         .hint("a `bool` is turned over with `!`")),
@@ -11621,7 +11776,9 @@ impl<'a> Checker<'a> {
                     let cast_span = Span::new(span.start, close);
                     let full = self.names.full(&written, cast_span)?.unwrap_or_else(|| written.clone());
                     match self.alias_target(&full, cast_span)? {
-                        Some(target) if target.is_number() || target == Ty::Char => *ty = target,
+                        // A distinct type is cast to as its base is, and from as its base is
+                        // (choice 2708).
+                        Some(target) if target.is_number() || target == Ty::Char || matches!(target, Ty::Distinct(..)) => *ty = target,
                         _ => {
                             let text = self.src[operand.span.start..operand.span.end].trim();
                             let diag = Diag::error(cast_span, format!("a value is cast to a number type or to `char`, and `{written}` is neither"));
@@ -11658,10 +11815,11 @@ impl<'a> Checker<'a> {
                     return Ok(ty.clone());
                 }
                 // A `char` is converted to and from integers only: its code.
-                let fits = match (&from, &*ty) {
+                let to = ty.based();
+                let fits = match (&from.based(), &to) {
                     (Ty::Char, Ty::Int(_) | Ty::Char) | (Ty::Int(_), Ty::Char) => true,
                     (Ty::Char, _) | (_, Ty::Char) | (_, Ty::Bool) => false,
-                    _ => from.is_number(),
+                    (based, _) => based.is_number(),
                 };
                 if !fits {
                     let diag = Diag::error(span, format!("a `{from}` value cannot be converted to `{ty}`"));
@@ -11681,14 +11839,14 @@ impl<'a> Checker<'a> {
                     });
                 }
                 self.coerce(operand, found, &from)?;
-                if let (ExprKind::Int(value, _), Ty::Char) = (&operand.kind, &*ty) {
+                if let (ExprKind::Int(value, _), Ty::Char) = (&operand.kind, &to) {
                     if char_of(*value).is_none() {
                         return Err(Diag::error(span, format!("`{}` is not the code of a character", &self.src[operand.span.start..operand.span.end]))
                             .note("a character is from 0 to 0x10FFFF, and not from 0xD800 to 0xDFFF"));
                     }
                 }
                 // A value that is known here and does not fit is not left to run time.
-                if let (ExprKind::Int(value, _), Ty::Int(to)) = (&operand.kind, &*ty) {
+                if let (ExprKind::Int(value, _), Ty::Int(to)) = (&operand.kind, &to) {
                     let (value, to) = (*value, *to);
                     if !to.fits_everywhere(value) {
                         let diag = Diag::error(span, format!("{} does not fit in {}", written_number(&self.src[operand.span.start..operand.span.end], value), to.name()));
@@ -11699,7 +11857,7 @@ impl<'a> Checker<'a> {
                         });
                     }
                 }
-                if let (ExprKind::Float(text, _), Ty::Int(to)) = (&operand.kind, &*ty) {
+                if let (ExprKind::Float(text, _), Ty::Int(to)) = (&operand.kind, &to) {
                     let value: f64 = text.parse().expect("the lexer read it");
                     if !float_fits(value, *to) {
                         return Err(Diag::error(span, format!("`{text}` does not fit in {}", to.name())));
@@ -12296,7 +12454,7 @@ impl<'a> Checker<'a> {
                 return Ok(());
             }
         }
-        let ty = self.int_operand(expr, Some(IntTy::Nint), what)?;
+        let ty = self.any_int_operand(expr, Some(IntTy::Nint), what)?;
         self.coerce(expr, Ty::Int(ty), &Ty::Int(IntTy::Nint))
     }
 
@@ -12733,7 +12891,7 @@ impl<'a> Checker<'a> {
                 };
             }
             PatternKind::Range(..) => {
-                return match ty.strip_borrow() {
+                return match &ty.strip_borrow().based() {
                     Ty::Int(int) => self.int_pattern(pattern, *int, ty).map(drop),
                     Ty::Char => char_pattern(pattern, ty).map(drop),
                     _ => Err(Diag::error(span, format!("this value is a `{ty}`, and `{written}` is a range of numbers or characters"))),
@@ -12787,7 +12945,7 @@ impl<'a> Checker<'a> {
                     _ => "a text",
                 };
                 let mismatch = || Diag::error(span, format!("this value is a `{ty}`, and `{written}` is {kind}"));
-                match (ty.strip_borrow(), &pattern.kind) {
+                match (&ty.strip_borrow().based(), &pattern.kind) {
                     (Ty::Int(int), PatternKind::Int(_) | PatternKind::Char(_)) => {
                         self.int_pattern(pattern, *int, ty)?;
                     }
@@ -12835,7 +12993,7 @@ impl<'a> Checker<'a> {
             };
         }
         let number = |low: i128, high: i128| {
-            let of = match peel(core) {
+            let of = match &peel(core).based() {
                 // C's `long` as wide as it is anywhere, so that a `match` covers it on every system.
                 Ty::Int(int) => {
                     let widest = if int.is_c() { c_partner(*int) } else { *int };
@@ -13027,7 +13185,7 @@ impl<'a> Checker<'a> {
         // `bool` or a `T?` patterns as inside a pattern; on anything else, the variants of an
         // enum.
         let number = match subject_ty.strip_borrow() {
-            Ty::Int(ty) => Some(Literal::Int(*ty)),
+            Ty::Int(ty) | Ty::Distinct(_, Num::Int(ty)) => Some(Literal::Int(*ty)),
             Ty::Char => Some(Literal::Char),
             Ty::Str => Some(Literal::Text),
             Ty::Bool | Ty::Nullable(_) => Some(Literal::Other),
@@ -13796,7 +13954,7 @@ impl<'a> Checker<'a> {
         if op.is_shift() {
             return self.shift(op, left, right, expected, span);
         }
-        let wanted = if op.is_comparison() { None } else { expected.filter(|ty| ty.is_number()) };
+        let wanted = if op.is_comparison() { None } else { expected.filter(|ty| ty.is_number() || matches!(ty, Ty::Distinct(..))) };
         // A number beside a `T?` of numbers takes the type of its values: `count == 4` with a
         // `byte? count`.
         let like = |ty: &Ty| {
@@ -13805,7 +13963,7 @@ impl<'a> Checker<'a> {
                 other => other,
             };
             match base {
-                Ty::Int(_) | Ty::Float(_) | Ty::Char => Some(base.clone()),
+                Ty::Int(_) | Ty::Float(_) | Ty::Distinct(..) | Ty::Char => Some(base.clone()),
                 _ => None,
             }
         };
@@ -13816,7 +13974,7 @@ impl<'a> Checker<'a> {
             ExprKind::Int(value, _) if !IntTy::Long.fits(*value) && !matches!(right.kind, ExprKind::Int(..)) => {
                 let value = *value;
                 let right_ty = self.operand(right, wanted)?;
-                let fitting = like(&right_ty).filter(|ty| matches!(ty, Ty::Int(ty) if ty.fits(value)));
+                let fitting = like(&right_ty).filter(|ty| matches!(ty.based(), Ty::Int(ty) if ty.fits(value)));
                 (self.operand(left, fitting.as_ref().or(wanted))?, right_ty)
             }
             // `'a' == c`: the character takes its type from the right, as a number would.
@@ -13909,6 +14067,13 @@ impl<'a> Checker<'a> {
                 }
             }
         }
+        // A number written on the left of a distinct type takes that type, as one on the right
+        // did when it was read (choice 2707): `2 * distance`.
+        if let (Ty::Distinct(_, num), false) = (right_ty.strip_borrow(), matches!(left_ty.strip_borrow(), Ty::Distinct(..))) {
+            if self.number_takes(left, *num)? {
+                left_ty = right_ty.strip_borrow().clone();
+            }
+        }
         let undefined = || Diag::error(span, format!("operator `{}` is not defined for `{left_ty}` and `{right_ty}`", op.symbol()));
         // `a == b` with a `T?` on a side (choice 2131): equal when both are `null` or both hold
         // equal values, as a `T?` field compares; the other side is a `T?` or a `T` of the same
@@ -13979,6 +14144,11 @@ impl<'a> Checker<'a> {
                 Some(inner) => add_to_definition(diag, self.names, self.src, inner, "Equatable"),
                 None => diag,
             });
+        }
+        // A distinct type has the operators of its base, between two values of the one type
+        // (choice 2709), and mixes with no other number (2707).
+        if let (Ty::Distinct(..), _) | (_, Ty::Distinct(..)) = (left_ty.strip_borrow(), right_ty.strip_borrow()) {
+            return self.distinct_binary(op, left, &left_ty, right, &right_ty, span);
         }
         match (left_ty.strip_borrow(), right_ty.strip_borrow()) {
             (Ty::Int(_), Ty::Int(_)) => {
@@ -14215,22 +14385,122 @@ impl<'a> Checker<'a> {
 
     /// `a << n`, `a >> n`: the result has the type of `a`, and the count is any integer. The
     /// expected type reaches `a` alone: `long x = 1 << 40` shifts a `long`.
+    /// A number written in the program, typed already as a number of the language, made one of
+    /// the base of a distinct type that stands on the other side of an operator. Whether it was
+    /// one: anything else is left as it is, for the operator to refuse.
+    fn number_takes(&mut self, side: &mut Expr, num: Num) -> Res<bool> {
+        let span = side.span;
+        let found = match &mut side.kind {
+            ExprKind::Unary(UnOp::Neg, inner) => self.number_typed(inner, num, true, span)?,
+            _ => self.number_typed(side, num, false, span)?,
+        };
+        if let Some(ty) = &found {
+            side.ty = ty.clone();
+        }
+        Ok(found.is_some())
+    }
+
+    /// The number itself, without the `-` that may stand in front of it (`negated`); `span` is
+    /// the whole of what is written.
+    fn number_typed(&self, number: &mut Expr, num: Num, negated: bool, span: Span) -> Res<Option<Ty>> {
+        let ty = match (&mut number.kind, num) {
+            (ExprKind::Int(value, ty), Num::Int(to)) => {
+                let signed = if negated { -*value } else { *value };
+                if !to.fits_everywhere(signed) || (negated && !to.signed()) {
+                    let written = &self.src[span.start..span.end];
+                    let diag = Diag::error(span, format!("{} does not fit in {}", written_number(written, signed), to.name()));
+                    return Err(match negated && !to.signed() {
+                        true => diag.note(format!("a `{}` is never negative", to.name())),
+                        false => diag,
+                    });
+                }
+                *ty = to;
+                Ty::Int(to)
+            }
+            (ExprKind::Int(value, _), Num::Float(to)) => {
+                let value = *value;
+                if !to.exact(value) {
+                    return Err(inexact(number.span, &self.src[number.span.start..number.span.end], value, to));
+                }
+                number.kind = ExprKind::Float(value.to_string(), to);
+                Ty::Float(to)
+            }
+            (ExprKind::Float(_, ty), Num::Float(to)) => {
+                *ty = to;
+                Ty::Float(to)
+            }
+            _ => return Ok(None),
+        };
+        number.ty = ty.clone();
+        Ok(Some(ty))
+    }
+
+    /// `a + b`, `a < b` with a distinct type on a side: both sides are of the one type, and the
+    /// operator is the one its base has (choice 2709). The result of arithmetic is of the type.
+    fn distinct_binary(&mut self, op: BinOp, left: &mut Expr, left_ty: &Ty, right: &mut Expr, right_ty: &Ty, span: Span) -> Res<Ty> {
+        let (a, b) = (left_ty.strip_borrow().clone(), right_ty.strip_borrow().clone());
+        let undefined = || Diag::error(span, format!("operator `{}` is not defined for `{a}` and `{b}`", op.symbol()));
+        let own = match (&a, &b) {
+            (Ty::Distinct(_, num), _) if a == b => (a.clone(), *num),
+            _ => {
+                // The side that is not of the type is the one a cast changes, where it is a number.
+                let (other, own) = if matches!(a, Ty::Distinct(..)) { (&*right, &a) } else { (&*left, &b) };
+                let other_ty = if matches!(a, Ty::Distinct(..)) { &b } else { &a };
+                if !matches!(other_ty, Ty::Int(_) | Ty::Float(_) | Ty::Distinct(..)) {
+                    return Err(undefined());
+                }
+                // `id + 1.5`: a number written in the program that the base cannot be.
+                if let (true, Ty::Distinct(_, Num::Int(base))) = (written_as_number(other), own) {
+                    let text = &self.src[other.span.start..other.span.end];
+                    return Err(Diag::error(other.span, format!("`{text}` is not a whole number, and a `{own}` is one: a `{}`", base.name())));
+                }
+                let cast = cast_of(&own.to_string(), other, &self.src[other.span.start..other.span.end]);
+                return Err(Diag::error(span, format!("`{a}` and `{b}` do not mix: `{own}` is a type of its own"))
+                    .hint(format!("convert one side to the type of the other: `{cast}`"))
+                    .note("a distinct type takes a number written in the program, and no other number without a cast"));
+            }
+        };
+        let (own, num) = own;
+        let (left_found, right_found) = (left_ty.erased(), right_ty.erased());
+        match num {
+            Num::Int(_) => {
+                let common = self.common_int(left, left_found.clone(), right, right_found.clone())?;
+                if common.is_c() && !op.is_comparison() {
+                    let sides = [(&*left, int_of(&left_found)), (&*right, int_of(&right_found))];
+                    return Err(c_arithmetic(self.src, op.symbol(), common, &sides, span));
+                }
+                self.known_arithmetic(op, common, left, right, span)?;
+                self.never_negative(op, common, left, right, span)?;
+            }
+            Num::Float(_) => {
+                if matches!(op, BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor) {
+                    return Err(undefined().note("the bit operators work on integers"));
+                }
+                self.not_with_nan(op, left, right, span)?;
+                self.common_float(left, left_found, right, right_found)?;
+            }
+        }
+        Ok(if op.is_comparison() { Ty::Bool } else { own })
+    }
+
     fn shift(&mut self, op: BinOp, left: &mut Expr, right: &mut Expr, expected: Option<&Ty>, span: Span) -> Res<Ty> {
-        let wanted = expected.filter(|ty| matches!(ty, Ty::Int(_)));
+        let wanted = expected.filter(|ty| matches!(ty, Ty::Int(_) | Ty::Distinct(_, Num::Int(_))));
         let left_ty = self.operand(left, wanted)?;
         let right_ty = self.operand(right, None)?;
-        let (Ty::Int(ty), Ty::Int(count)) = (left_ty.strip_borrow(), right_ty.strip_borrow()) else {
+        // A distinct type shifts as its base does and stays itself (choice 2709); the count is an
+        // integer of any type.
+        let (own, counted) = (left_ty.strip_borrow().clone(), right_ty.strip_borrow().clone());
+        let (Ty::Int(ty), Ty::Int(count)) = (own.based(), counted.based()) else {
             return Err(Diag::error(span, format!("operator `{}` is not defined for `{left_ty}` and `{right_ty}`", op.symbol()))
                 .note("it shifts the bits of an integer by a count that is an integer"));
         };
-        let (ty, count) = (*ty, *count);
         if ty.is_c() {
             return Err(c_arithmetic(self.src, op.symbol(), ty, &[(&*left, ty), (&*right, count)], span));
         }
-        self.coerce(left, left_ty, &Ty::Int(ty))?;
-        self.coerce(right, right_ty, &Ty::Int(count))?;
+        self.coerce(left, left_ty, &own)?;
+        self.coerce(right, right_ty, &counted)?;
         shift_count(ty, right)?;
-        Ok(Ty::Int(ty))
+        Ok(own)
     }
 
     /// What `print`, `$"..."` and `f.write` accept: numbers, `bool`, text, a struct or an enum
@@ -14243,6 +14513,7 @@ impl<'a> Checker<'a> {
         while let Ty::Ptr(behind) | Ty::Shared(behind, _) = inner {
             inner = behind.strip_borrow();
         }
+        let inner = &inner.based();
         let text = &self.src[value.span.start..value.span.end];
         // A cast is put in front of the whole value: `(double)(cents / 100)`, not `(double)cents / 100`.
         let operand = as_operand(value, text);
@@ -14279,7 +14550,7 @@ impl<'a> Checker<'a> {
             Ty::Locked(_) => Err(self.locked_outside(span)),
             Ty::Task(_) => Err(Diag::error(span, format!("a `{inner}` cannot be written as text")).hint("wait for it and write what it gives: `print(task.wait())`")),
             Ty::Group => Err(Diag::error(span, "a `TaskGroup` cannot be written as text").hint("`group.count()` is how many of its tasks run")),
-            Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char | Ty::Str | Ty::Fmt => Ok(()),
+            Ty::Int(_) | Ty::Float(_) | Ty::Distinct(..) | Ty::Bool | Ty::Char | Ty::Str | Ty::Fmt => Ok(()),
             Ty::Struct(name) | Ty::Enum(name) if self.formattable.contains(name) => Ok(()),
             Ty::Struct(name) | Ty::Enum(name) => Err(lacks(Diag::error(span, format!("`{name}` cannot be written as text: it is not `Formattable`")), self.names, self.src, name, "Formattable")),
             Ty::Void => Err(Diag::error(span, "this call does not return a value, and one is needed here")),
@@ -14645,7 +14916,7 @@ impl<'a> Checker<'a> {
         self.extern_arg = false;
         let ty = ty?;
         let structs = self.structs;
-        let fine = match &ty {
+        let fine = match &ty.based() {
             Ty::Int(int) => !matches!(int, IntTy::Sbyte | IntTy::Byte | IntTy::Short | IntTy::Ushort),
             Ty::Float(float) => *float == FloatTy::Double,
             Ty::Raw(_) | Ty::CFunc(..) => true,
@@ -18013,6 +18284,16 @@ impl<'a> Checker<'a> {
             }
             _ => {
                 let diag = Diag::error(name_span, format!("type `{target}` has no method `{name}`"));
+                // A distinct type has the operators of its base and none of its methods (choice
+                // 2710).
+                if let Ty::Distinct(_, num) = target {
+                    let (base, text) = (num.name(), &self.src[recv.span.start..recv.span.end]);
+                    let diag = diag.note(format!("a distinct type has the operators of its base, `{base}`, and none of its methods"));
+                    return Err(match name {
+                        "toString" => diag.hint(format!("`$\"{{{text}}}\"` writes it as `print` does, and `.toString()` after that makes the text")),
+                        _ => diag.hint(format!("call it on the `{base}`: `({}).{name}(...)`, and cast what it gives where a `{target}` is wanted", cast_of(base, recv, text))),
+                    });
+                }
                 if let Ty::Vector(..) = target {
                     return Err(vector_hint(diag, target, &self.src[recv.span.start..recv.span.end]));
                 }
@@ -18175,7 +18456,7 @@ impl<'a> Checker<'a> {
         let can_equal = item.is_some_and(|item| has(item, self.equatable, true));
         // A list of borrows (1732) orders by what its items point at.
         let can_order = item.is_some_and(|item| match item.strip_borrow() {
-            Ty::Int(_) | Ty::Float(_) | Ty::Char | Ty::Str => true,
+            Ty::Int(_) | Ty::Float(_) | Ty::Distinct(..) | Ty::Char | Ty::Str => true,
             Ty::Struct(name) | Ty::Enum(name) => self.comparable.contains(name),
             _ => false,
         });
@@ -19293,7 +19574,7 @@ fn foreign_sig(func: &Func, sig: &FuncSig, structs: &HashMap<String, StructInfo>
     }
     for ((param, ty), written) in func.params.iter().zip(&sig.params).zip(&func.params) {
         let fine = match ty {
-            Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Raw(_) | Ty::CFunc(..) => true,
+            Ty::Int(_) | Ty::Float(_) | Ty::Distinct(..) | Ty::Bool | Ty::Raw(_) | Ty::CFunc(..) => true,
             Ty::Read(inner) if **inner == Ty::CString => true,
             Ty::Read(inner) | Ty::Ref(inner) => not_plain(inner, structs).is_none() && !matches!(**inner, Ty::Array(..)),
             Ty::Struct(_) => not_plain(ty, structs).is_none(),
@@ -19323,7 +19604,7 @@ fn foreign_sig(func: &Func, sig: &FuncSig, structs: &HashMap<String, StructInfo>
         };
         return Err(diag);
     }
-    let fine = matches!(sig.ret, Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Void | Ty::Raw(_) | Ty::CFunc(..) | Ty::Vector(..)) || (matches!(sig.ret, Ty::Struct(_)) && not_plain(&sig.ret, structs).is_none());
+    let fine = matches!(sig.ret, Ty::Int(_) | Ty::Float(_) | Ty::Distinct(..) | Ty::Bool | Ty::Void | Ty::Raw(_) | Ty::CFunc(..) | Ty::Vector(..)) || (matches!(sig.ret, Ty::Struct(_)) && not_plain(&sig.ret, structs).is_none());
     if !fine {
         let diag = Diag::error(func.ret.span, format!("the C function `{c_name}` cannot give a `{}`", sig.ret));
         return Err(match &sig.ret {
@@ -19344,7 +19625,7 @@ fn foreign_sig(func: &Func, sig: &FuncSig, structs: &HashMap<String, StructInfo>
 /// `bool`, a raw pointer, a pointer to a function of C, or a struct of plain data.
 fn c_value(ty: &Ty, structs: &HashMap<String, StructInfo>) -> bool {
     match ty {
-        Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Raw(_) | Ty::CFunc(..) | Ty::Vector(..) => true,
+        Ty::Int(_) | Ty::Float(_) | Ty::Distinct(..) | Ty::Bool | Ty::Raw(_) | Ty::CFunc(..) | Ty::Vector(..) => true,
         Ty::Struct(_) => not_plain(ty, structs).is_none(),
         _ => false,
     }
@@ -19469,7 +19750,7 @@ fn c_value_error(diag: Diag, ty: &Ty, structs: &HashMap<String, StructInfo>) -> 
 /// is numbers, `bool`, `char`, raw pointers, and arrays and structs of them.
 fn not_plain(ty: &Ty, structs: &HashMap<String, StructInfo>) -> Option<Ty> {
     match ty {
-        Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char | Ty::Raw(_) | Ty::CFunc(..) | Ty::Vector(..) => None,
+        Ty::Int(_) | Ty::Float(_) | Ty::Distinct(..) | Ty::Bool | Ty::Char | Ty::Raw(_) | Ty::CFunc(..) | Ty::Vector(..) => None,
         Ty::Array(item, _) | Ty::Atomic(item) => not_plain(item, structs),
         Ty::Struct(name) if structs.get(name).is_some_and(|info| info.disposable || info.opaque) => Some(ty.clone()),
         Ty::Struct(name) => {
@@ -19485,8 +19766,10 @@ fn plain_types(structs: &HashMap<String, StructInfo>) -> crate::raw::PlainTypes 
     let mut plain = crate::raw::PlainTypes::new();
     for (name, info) in structs {
         if not_plain(&Ty::Struct(name.clone()), structs).is_none() {
-            let fields = info.fields.iter().map(|(_, ty)| ty.clone()).collect();
-            plain.insert(name.clone(), crate::raw::Plain { fields, ..info.shape.clone() });
+            // What lays the values out and reads them takes a distinct type as its base.
+            let fields = info.fields.iter().map(|(_, ty)| ty.erased()).collect();
+            let gaps = info.shape.gaps.iter().map(|(before, ty, bits)| (*before, ty.erased(), *bits)).collect();
+            plain.insert(name.clone(), crate::raw::Plain { fields, gaps, ..info.shape.clone() });
         }
     }
     plain
@@ -19572,7 +19855,7 @@ fn layout_rules(prog: &Program, structs: &HashMap<String, StructInfo>) -> Res<()
         let fields = decl.fields.iter().zip(&info.fields).filter_map(|(field, (_, ty))| field.bits.map(|(width, span)| (true, ty.clone(), width, span)));
         let gaps = decl.layout.gaps.iter().zip(&info.shape.gaps).map(|(gap, (_, ty, _))| (false, ty.clone(), gap.bits, gap.span));
         for (named, ty, width, span) in fields.chain(gaps) {
-            let most = match &ty {
+            let most = match &ty.based() {
                 // Its unit is 32 bits on Windows and 64 elsewhere, so the bits would lie apart.
                 Ty::Int(int) if int.is_c() => {
                     return Err(Diag::error(span, format!("a bit field of `{}` is laid out by units of 32 bits on Windows and of 64 elsewhere", int.name()))
@@ -19643,7 +19926,7 @@ fn layout_rules(prog: &Program, structs: &HashMap<String, StructInfo>) -> Res<()
 /// `bool` (but a bit field of one), a `char`, a raw pointer or a `CFunc`.
 fn not_any_bits(ty: &Ty, structs: &HashMap<String, StructInfo>) -> Option<Ty> {
     match ty {
-        Ty::Int(_) | Ty::Float(_) | Ty::Vector(..) => None,
+        Ty::Int(_) | Ty::Float(_) | Ty::Distinct(..) | Ty::Vector(..) => None,
         Ty::Array(item, _) => not_any_bits(item, structs),
         Ty::Struct(name) => {
             let info = &structs[name];
@@ -19688,7 +19971,7 @@ fn fits_bits(value: &Expr, ty: &Ty, width: u32) -> Res<()> {
         },
         _ => return Ok(()),
     };
-    let Ty::Int(int) = ty else { return Ok(()) };
+    let Ty::Int(int) = ty.based() else { return Ok(()) };
     let (low, high) = if int.signed() { (-(1i128 << (width - 1)), (1i128 << (width - 1)) - 1) } else { (0, (1i128 << width) - 1) };
     if number < low || number > high {
         return Err(Diag::error(value.span, format!("{number} does not fit in a bit field of {width} bit(s), which holds {low} to {high}")));
@@ -19835,6 +20118,46 @@ fn alias_names_nothing(mut diag: Diag) -> Diag {
         return diag.note("an alias names a type that is there: a built-in one such as `int` or `string`, a struct, an enum, or another alias");
     }
     diag
+}
+
+/// `distinct X = Nothing`: the note says what a distinct type is made of.
+fn distinct_of_nothing(mut diag: Diag) -> Diag {
+    if diag.msg.starts_with("there is no type named") && diag.hint.is_none() {
+        diag.notes.clear();
+        return diag.note("a distinct type is made of a number type: `int`, `long`, `byte`, `double` and the others");
+    }
+    diag
+}
+
+/// A number as the program writes it, with a `-` in front or not: what takes the type of the
+/// place it stands in.
+fn written_as_number(expr: &Expr) -> bool {
+    match &expr.kind {
+        ExprKind::Int(..) | ExprKind::Float(..) => true,
+        ExprKind::Unary(UnOp::Neg, inner) => matches!(inner.kind, ExprKind::Int(..) | ExprKind::Float(..)),
+        _ => false,
+    }
+}
+
+/// The distinct type `full` made of `base`, which has to be a number type (choice 2706): a whole
+/// or a fractional one, or a distinct type, whose own base it then takes.
+fn distinct_of(full: &str, base: Ty, written: &TypeExpr) -> Res<Ty> {
+    let num = match base {
+        Ty::Int(ty) => Num::Int(ty),
+        Ty::Float(ty) => Num::Float(ty),
+        Ty::Distinct(_, num) => num,
+        other => {
+            let short = short_name(full);
+            let diag = Diag::error(written.span, format!("a distinct type is made of a number type, and `{other}` is not one"))
+                .note("the whole and the fractional types are: `int`, `long`, `byte`, `double` and the others");
+            return Err(match other {
+                Ty::Struct(_) | Ty::Enum(_) => diag,
+                Ty::Bool | Ty::Char | Ty::Str => diag.hint(format!("a struct of one field keeps any type under a name of its own: `struct {short} {{ {other} value }}`")),
+                _ => diag.hint(format!("a struct of one field keeps any type under a name of its own: `struct {short} {{ ... }}`; another name for the same type is `alias {short} = ...`")),
+            });
+        }
+    };
+    Ok(Ty::Distinct(full.to_string(), num))
 }
 
 /// What is written after the name a value is built by: `(0)` of `Grid(0)`, ` { }` of `Node { }`.

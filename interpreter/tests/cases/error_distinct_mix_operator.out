@@ -1,0 +1,6 @@
+error: `UserId` and `long` do not mix: `UserId` is a type of its own
+  a distinct type takes a number written in the program, and no other number without a cast
+  --> error_distinct_mix_operator.sg:7:11
+ 7 |     print(u + n)
+   |           ^^^^^
+  hint: convert one side to the type of the other: `(UserId)n`

@@ -1,0 +1,11 @@
+// Two distinct types do not make a range.
+distinct Slot = int
+distinct Row = int
+
+void main() {
+    Slot first = 1
+    Row last = 4
+    for s in first..last {
+        print(s)
+    }
+}

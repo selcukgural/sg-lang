@@ -1,0 +1,6 @@
+error: type `UserId` has no method `abs`
+  a distinct type has the operators of its base, `long`, and none of its methods
+  --> error_distinct_method.sg:6:13
+ 6 |     print(u.abs())
+   |             ^^^
+  hint: call it on the `long`: `((long)u).abs(...)`, and cast what it gives where a `UserId` is wanted

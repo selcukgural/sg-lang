@@ -1,0 +1,5 @@
+error: `UserId` is a distinct type, which has the operators of `long` and none of its members
+  --> error_distinct_parse.sg:5:13
+ 5 |     var u = UserId.parse("5")
+   |             ^^^^^^
+  hint: name `long` in front of the dot, and cast what it gives: `(UserId)...`

@@ -1,0 +1,5 @@
+error: a `vector` holds the number types of the language, and `Meters` is a distinct type
+  --> error_distinct_vector.sg:5:5
+ 5 |     vector Meters[4] gusts
+   |     ^^^^^^^^^^^^^^^^
+  hint: `vector float[4]`, or an array: `Meters[4]`

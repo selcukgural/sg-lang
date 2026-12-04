@@ -1,0 +1,5 @@
+error: operator `+` is not defined for `CLong`: C's `long` is 32 bits on Windows and 64 elsewhere, so the same sum would overflow on one system only
+  --> error_distinct_c_long.sg:7:11
+ 7 |     print(a + b)
+   |           ^^^^^
+  hint: compute in `long`: `(long)a + (long)b`

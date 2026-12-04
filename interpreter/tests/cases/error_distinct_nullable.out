@@ -1,0 +1,6 @@
+error: operator `+` is not defined for `UserId?` and `int`
+  `u` may be `null`
+  --> error_distinct_nullable.sg:6:11
+ 6 |     print(u + 1)
+   |           ^^^^^
+  hint: test it first: `if u is not null { ... }`; or give a fallback with `??`

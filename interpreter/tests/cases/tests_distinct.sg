@@ -1,0 +1,15 @@
+// A distinct type in tests: `assert` compares two values of it, and shows both when they differ.
+distinct Cents = long
+
+Cents withTax(Cents price) {
+    return price + price / 5
+}
+
+test "tax is a fifth" {
+    assert(withTax(100) == 120)
+}
+
+test "a wrong sum is shown" {
+    Cents wanted = 121
+    assert(withTax(100) == wanted)
+}

@@ -372,6 +372,90 @@ the number. The other way can fail, so `Block.fromValue(b)` gives a `Block?`: th
 no variant has. `Comparable` on such an enum orders by the numbers, with no `compare` to write. An enum without
 numbers has none to give: `(int)Shape.Empty` is a compile error, since the order of the lines is not a number.
 
+## Distinct types: `distinct`
+
+Two numbers that mean different things are still two numbers to the compiler: an id of a user is given where
+an id of an order is taken, and nothing says so. `distinct Name = Type` makes a number type under a name of its
+own, which mixes with no other number:
+
+```sg
+distinct UserId = long
+distinct OrderId = long
+distinct Cents = long
+
+struct Order {
+    OrderId id
+    UserId buyer
+    Cents total
+}
+
+Cents withTax(Cents price) {
+    return price + price / 5
+}
+
+void cancel(OrderId order) {
+    print($"order {order} cancelled")
+}
+
+void main() {
+    var order = Order { id = 1007, buyer = 42, total = withTax(1500) }
+    print(order.total)
+    cancel(order.id)
+
+    long paid = 2000
+    Cents change = (Cents)paid - order.total
+    print(change)
+    print((long)change * 2)
+}
+```
+
+It prints:
+
+```text
+1800
+order 1007 cancelled
+200
+400
+```
+
+A number written in the program takes the type where one is expected: `1007`, `42`, `1500` and the `5` of
+`price / 5`. Between two values of the one type a distinct type has the operators of its base, and the result
+is of the type again. Any other number needs a cast, to the type or from it: `(Cents)paid`, `(long)change`. The
+cast follows the rules of the base, so a value that does not fit panics as it would there. What is cast may be
+a value in parentheses: `(Cents)(paid * 2)`.
+
+Given the wrong id, the program does not compile:
+
+```sg error
+distinct UserId = long
+distinct OrderId = long
+
+void cancel(OrderId order) {
+    print($"order {order} cancelled")
+}
+
+void main() {
+    UserId buyer = 42
+    cancel(buyer)
+}
+```
+
+```text
+error: expected `OrderId`, found `UserId`
+  --> example.sg:10:12
+ 10 |     cancel(buyer)
+    |            ^^^^^
+  hint: `OrderId` is a type of its own, which no other number becomes without a cast: `(OrderId)buyer`
+```
+
+A distinct type is made of an integer type or a fractional one, and nothing else: a text under a name of its
+own is a struct of one field. It is written, compared, ordered and hashed as its base is, so it prints as the
+number and is the key of a `HashMap`; an integer one is an index and counts a range, `for slot in 0..last`. It
+has none of the methods of its base: `((long)change).abs()` calls one. In compiled code it is its base, with
+nothing added, also in a signature of C. `sg help distinct` has the rest. An
+[`alias`](09-modules.md#type-aliases-alias) is the other choice: a second name for the same type, which mixes
+freely.
+
 ## `match`
 
 `match` looks at a value and runs the first arm whose pattern fits. It must cover every variant, so adding a

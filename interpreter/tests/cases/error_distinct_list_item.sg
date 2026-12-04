@@ -1,0 +1,9 @@
+// An item of a list of a distinct type is of that type.
+distinct UserId = long
+
+void main() {
+    long n = 3
+    var ids = List<UserId> { 1, 2 }
+    ids.add(n)
+    print(ids)
+}

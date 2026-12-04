@@ -1,0 +1,8 @@
+// An index is an integer: a distinct type of a fractional base is none.
+distinct Meters = double
+
+void main() {
+    var names = List<string> { "a" }
+    Meters m = 0
+    print(names[m])
+}

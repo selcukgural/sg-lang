@@ -1,0 +1,63 @@
+// A distinct type of every number type: the smallest and the largest number of each are written
+// as they are for the base, the operators are the base's, and a cast between two of them follows
+// the casts of their bases.
+distinct S8 = sbyte
+distinct U8 = byte
+distinct S16 = short
+distinct U16 = ushort
+distinct S32 = int
+distinct U32 = uint
+distinct S64 = long
+distinct U64 = ulong
+distinct Size = nint
+distinct Count = nuint
+distinct Single = float
+distinct Real = double
+
+void main() {
+    S8 a = -128
+    S8 b = 127
+    print($"{a} {b} {a + 1} {b - 1}")
+    U8 c = 255
+    print($"{c} {c / 2} {c % 7} {c & 0x0F} {c | 0} {c ^ 0xFF} {~c} {c >> 4} {c << 0}")
+    S16 d = -32768
+    U16 e = 65535
+    print($"{d} {e} {e - 1}")
+    S32 f = -2147483648
+    U32 g = 4294967295
+    print($"{f} {g} {g / 2}")
+    S64 h = -9223372036854775808
+    S64 i = 9223372036854775807
+    U64 j = 0xFFFF_FFFF_FFFF_FFFF
+    print($"{h} {i} {j}")
+    print(j == 0xFFFF_FFFF_FFFF_FFFF)
+    print(0xFFFF_FFFF_FFFF_FFFF == j)
+    Size k = -5
+    Count l = 5
+    print($"{k * 2} {l * 2}")
+    Single m = 1.5
+    Single n = m * 2.5 + 1
+    print($"{n} {n:F3} {-n} {n > m} {n / 2}")
+    Real o = 1e300
+    Real p = o * 10 / 4
+    print($"{p} {p:E2} {o < p}")
+    Real whole = 3
+    print(whole / 2)
+    // In hex and in binary, and in a width, as the base is written.
+    U16 mask = 0xBEEF
+    print($"{mask:X} {mask:x6} {mask:b} {mask,8}|{mask,-8}|")
+    // A cast between two distinct types is the cast of their bases.
+    print((U8)(S32)200)
+    print((S8)(U8)100)
+    print((Real)(S32)7 / 2)
+    print((S32)(Real)7.9)
+    print((U64)(S64)5 + (j - j))
+    print((Single)(Real)0.1 == (Single)0.1)
+    // A comparison gives a `bool`, and the order is the base's.
+    U32 small = 1
+    U32 large = 4000000000
+    print($"{small < large} {small <= large} {small > large} {small >= large} {small == large} {small != large}")
+    S32 low = -1
+    S32 high = 1
+    print(low < high)
+}

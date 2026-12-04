@@ -3,4 +3,4 @@ error: expected a type name, found `interface`
   --> error_not_yet.sg:1:1
  1 | interface Shape {
    | ^^^^^^^^^
-  hint: only `use` lines, structs, enums, aliases, consts, statics, functions, `extern` blocks and tests are written at the top level: `void main() { ... }`
+  hint: only `use` lines, structs, enums, aliases, distinct types, consts, statics, functions, `extern` blocks and tests are written at the top level: `void main() { ... }`

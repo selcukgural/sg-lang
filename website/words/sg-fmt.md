@@ -101,7 +101,7 @@ line and column and the name the rule writes:
 | Named in | What |
 |---|---|
 | camelCase: `readLine`, `count` | functions, methods, parameters, variables, fields, and the names a pattern binds |
-| PascalCase: `Point`, `MaxSize` | structs, unions, enums, variants, aliases, consts and statics |
+| PascalCase: `Point`, `MaxSize` | structs, unions, enums, variants, aliases, distinct types, consts and statics |
 
 `_` is a name only alone, for a value let go; it is not written inside a name or at its start. A word of
 capitals is written as a word, `IoError` and `fromUtf8`, and `NaN` alone keeps its capitals; this one part of

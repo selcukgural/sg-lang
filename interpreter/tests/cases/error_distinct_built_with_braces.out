@@ -1,0 +1,5 @@
+error: `UserId` is a distinct type, and a value becomes one with a cast
+  --> error_distinct_built_with_braces.sg:5:13
+ 5 |     var u = UserId { }
+   |             ^^^^^^^^^^
+  hint: `(UserId)value`, with a value that starts with `-` in parentheses: `(UserId)(-5)`; a number written in the program needs no cast: `UserId id = 5`

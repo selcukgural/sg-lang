@@ -1,0 +1,4 @@
+error: an index must be an integer, found `Meters`
+  --> error_distinct_index_fraction.sg:7:17
+ 7 |     print(names[m])
+   |                 ^

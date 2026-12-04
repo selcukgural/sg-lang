@@ -1,0 +1,10 @@
+// The ends of a range are of one type.
+distinct Slot = int
+
+void main() {
+    Slot last = 4
+    int first = 1
+    for s in first..last {
+        print(s)
+    }
+}

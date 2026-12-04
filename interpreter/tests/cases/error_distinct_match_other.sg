@@ -1,0 +1,10 @@
+// The arms of a `match` on a distinct integer are numbers.
+distinct Level = byte
+
+void main() {
+    Level level = 3
+    match level {
+        "low" => print(1)
+        _ => print(2)
+    }
+}

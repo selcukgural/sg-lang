@@ -1,0 +1,7 @@
+// And a text is not cast to one.
+distinct UserId = long
+
+void main() {
+    var s = "7"
+    print((UserId)s)
+}

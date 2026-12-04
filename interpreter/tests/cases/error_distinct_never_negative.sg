@@ -1,0 +1,7 @@
+// What the checker knows of the base it knows of the distinct type.
+distinct Count = uint
+
+void main() {
+    Count c = 3
+    print(c >= 0)
+}

@@ -1,0 +1,7 @@
+// And so is `parse`.
+distinct UserId = long
+
+void main() {
+    var u = UserId.parse("5")
+    print(u is Ok(_))
+}

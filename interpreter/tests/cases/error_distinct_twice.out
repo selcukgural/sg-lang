@@ -1,0 +1,4 @@
+error: type `UserId` is defined twice
+  --> error_distinct_twice.sg:3:10
+ 3 | distinct UserId = int
+   |          ^^^^^^

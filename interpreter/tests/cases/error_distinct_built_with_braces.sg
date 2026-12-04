@@ -1,0 +1,7 @@
+// And not with braces.
+distinct UserId = long
+
+void main() {
+    var u = UserId { }
+    print(u)
+}

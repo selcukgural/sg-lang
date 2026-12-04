@@ -3,6 +3,12 @@
 The design rules the checker, the interpreter and compiled code already hold a program to. Each choice
 behind them is in [`design/decisions/`](../../design/decisions/README.md).
 
+- A distinct type (`distinct UserId = long`) is made of a number type only, and mixes with no other number:
+  not its base, not another distinct type of the same base, and nothing widens into it or out of it. A
+  number written in the program takes it where it fits the base; any other number needs a cast, which follows
+  the rules of a cast to and from the base. Between two values of the one type it has the operators of its
+  base and what the checker knows of them (a sum known not to fit, `n >= 0` on an unsigned base); it has none
+  of the methods and members of its base. A `public` name cannot show a distinct type that is not `public`.
 - Integer overflow panics in the interpreter, in tests and in a debug build; a release build wraps (Rust's
   way). `wrappingAdd` wraps in every build, `tryAdd` is checked in every build. An operation on numbers all
   known when the program is compiled that overflows or divides by zero is a compile error.

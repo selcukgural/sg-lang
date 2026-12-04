@@ -1,0 +1,8 @@
+// A distinct type of C's `long` has no arithmetic, as its base has none.
+distinct Offset = CLong
+
+void main() {
+    Offset a = 1
+    Offset b = 2
+    print(a + b)
+}

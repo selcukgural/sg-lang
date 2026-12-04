@@ -1,0 +1,4 @@
+// `distinct` is a word at the top of a file only.
+void main() {
+    distinct Local = int
+}

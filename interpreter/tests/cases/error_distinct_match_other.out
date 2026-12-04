@@ -1,0 +1,4 @@
+error: this `match` looks at a `byte`, and a text is not a number
+  --> error_distinct_match_other.sg:7:9
+ 7 |         "low" => print(1)
+   |         ^^^^^

@@ -458,4 +458,5 @@ It prints:
 
 `best` takes a `read Scores` and is given a `HashMap<string, int>`: they are one type. An alias is private to
 its module unless it is written `public alias`. A collection is still built by the name of its type:
-`Scores()` is an error whose hint is `HashMap<string, int>()`.
+`Scores()` is an error whose hint is `HashMap<string, int>()`. A number type that must not mix with its base,
+an id or a unit, is a [distinct type](05-structs-and-enums.md#distinct-types-distinct).

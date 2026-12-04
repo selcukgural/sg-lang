@@ -1,0 +1,7 @@
+// `-` on an unsigned base.
+distinct Count = uint
+
+void main() {
+    Count c = 3
+    print(-c)
+}

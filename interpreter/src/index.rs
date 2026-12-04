@@ -396,7 +396,7 @@ impl<'a> Builder<'a> {
             let name = short_name(&decl.name);
             let written = self.text(decl.ty.span).unwrap_or("...").to_string();
             let words = if decl.public { "public " } else { "" };
-            if let Some(id) = self.symbol(SymbolKind::Alias, &decl.name, name, decl.name_span, None, format!("{words}alias {name} = {written}"), self.decls.alias_type(&decl.name), decl.public) {
+            if let Some(id) = self.symbol(SymbolKind::Alias, &decl.name, name, decl.name_span, None, format!("{words}{} {name} = {written}", if decl.distinct { "distinct" } else { "alias" }), self.decls.alias_type(&decl.name), decl.public) {
                 self.index.globals.insert(decl.name.clone(), id);
                 outlined(self, id);
             }
@@ -635,7 +635,7 @@ impl Index {
     /// lends it: `read List<Point>?` is of `Point`.
     pub fn type_symbol(&self, ty: &Ty) -> Option<usize> {
         match ty {
-            Ty::Struct(full) | Ty::Enum(full) => self.globals.get(full).copied(),
+            Ty::Struct(full) | Ty::Enum(full) | Ty::Distinct(full, _) => self.globals.get(full).copied(),
             Ty::Ptr(inner) | Ty::Nullable(inner) | Ty::List(inner) | Ty::Set(inner) | Ty::Array(inner, _) | Ty::Vector(inner, _) | Ty::Slice(inner) | Ty::Shared(inner, _) | Ty::Weak(inner, _) | Ty::Locked(inner) | Ty::Task(inner) | Ty::Channel(inner) | Ty::Sender(inner) | Ty::Atomic(inner) | Ty::Raw(inner) | Ty::Read(inner) | Ty::Ref(inner) => self.type_symbol(inner),
             _ => None,
         }

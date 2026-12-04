@@ -1,0 +1,6 @@
+error: this `match` does not handle every `byte` value
+  no arm takes `201..=255`
+  --> error_distinct_match_not_whole.sg:6:11
+ 6 |     match level {
+   |           ^^^^^
+  hint: add `_ => ...` for everything else

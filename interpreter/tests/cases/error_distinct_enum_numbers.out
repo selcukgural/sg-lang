@@ -1,0 +1,5 @@
+error: a variant has a number only in an enum that names the integer type of its numbers
+  --> error_distinct_enum_numbers.sg:5:11
+ 5 |     Image = 1
+   |           ^
+  hint: `enum Block : int`

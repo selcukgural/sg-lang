@@ -1,0 +1,5 @@
+// A distinct type is not made of itself.
+distinct A = A
+
+void main() {
+}

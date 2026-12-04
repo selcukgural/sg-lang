@@ -1,0 +1,8 @@
+// No number widens into a distinct type: an `int` beside a distinct `long`.
+distinct UserId = long
+
+void main() {
+    UserId u = 7
+    int small = 2
+    u += small
+}

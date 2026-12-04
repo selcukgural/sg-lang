@@ -1,0 +1,10 @@
+public   distinct UserId=long
+distinct    Meters   =   double   // a length
+distinct AdminId = UserId
+void main() {
+    UserId u=5
+    var distinct = 3
+    print( u+(UserId)distinct )
+    print((Meters)( 2.5 )+(Meters)2.5)
+    print((UserId)(distinct*2)  ,  -(UserId)5)
+}

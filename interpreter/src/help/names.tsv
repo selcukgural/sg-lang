@@ -10,6 +10,7 @@ break	keyword	Keywords	leaves the loop it is in, or the loop it names, at once	b
 checked	keyword	Keywords	shared checked T: a shared value changed through any owner, each borrow of it checked while the program runs	checked	https://sg-lang.org/reference/checked
 const	keyword	Keywords	a value fixed when the program is compiled	const	https://sg-lang.org/reference/const
 continue	keyword	Keywords	ends this round of the loop and goes on with the next	continue	https://sg-lang.org/reference/continue
+distinct	keyword	Keywords	makes a number type under a name of its own, which mixes with no other number without a cast	distinct	https://sg-lang.org/reference/distinct
 else	keyword	Keywords	the block that runs when the condition of an if is false	else	https://sg-lang.org/reference/else
 embed	keyword	Keywords	embed("logo.gif"): the bytes of a file beside the source, read when the program is compiled and kept in it	embed	https://sg-lang.org/reference/embed
 enum	keyword	Keywords	declares a type whose value is one of several variants, each with values of its own	enum	https://sg-lang.org/reference/enum

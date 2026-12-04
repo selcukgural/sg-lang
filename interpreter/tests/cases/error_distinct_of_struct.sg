@@ -1,0 +1,9 @@
+// Nor is a struct.
+struct Point {
+    int x
+}
+
+distinct Place = Point
+
+void main() {
+}

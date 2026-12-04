@@ -1,0 +1,7 @@
+// A number written in the program has to fit the base.
+distinct Small = byte
+
+void main() {
+    Small s = 300
+    print(s)
+}
