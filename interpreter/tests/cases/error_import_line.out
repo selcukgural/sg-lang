@@ -1,0 +1,6 @@
+error: a module is named with `use`, not `import`
+  `std`, the language's own module, needs no line: its types are seen from every module
+  --> error_import_line.sg:1:1
+ 1 | import units.wind
+   | ^^^^^^
+  hint: `use units.wind`

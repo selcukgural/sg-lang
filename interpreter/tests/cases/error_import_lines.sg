@@ -1,0 +1,7 @@
+void main() {
+    print(1)
+}
+
+import std
+import units.
+import time as t

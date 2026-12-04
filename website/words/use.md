@@ -32,7 +32,9 @@ the bare name is an error where it is used, and the full name settles it. A name
 variable, the file's own module, the names brought in by `use`, then the types of the language. So a type added
 to the library never breaks a program that has a name of its own like it.
 
-The library, the module `std`, needs no `use`: its types are seen from every module, and `use std` is an error.
+The library, the module `std`, is always there and needs no `use`: its types are seen from every module, and
+`use std`, like `use std.time`, is an error whose hint is to take the line away. `use` is for the modules of your
+own program and for packages.
 A type of your own with the name of one of its types comes first, and the library's is then written with the
 module in front: `std.Duration`, `std.Path`, `std.List<int>`, `std.File.readText(path)`. This holds for every
 type of the library, `List`, `HashMap`, `File`, `IoError` and `TcpStream` among them, and a function, a const or
@@ -350,6 +352,49 @@ error: `std` is the language's own module, and its types are seen from every mod
    |     ^^^
   hint: take the line away: `Duration`, `Instant` and `DateTime` need no `use`
 ```
+
+A name after `std` gets the same answer: `use std.time` and `use std.io` look for nothing inside the library,
+because the library is one module and no folder of a program is named `std`.
+
+```sg error
+use std.time
+
+void main() {
+    print(Duration.fromSeconds(3))
+}
+```
+
+```text
+error: `std` is the language's own module, and its types are seen from every module
+  --> example.sg:1:5
+ 1 | use std.time
+   |     ^^^^^^^^
+  hint: take the line away: `Duration`, `Instant` and `DateTime` need no `use`
+```
+
+### `import`
+
+```sg error
+import stock
+
+void main() {
+    print("inventory")
+}
+```
+
+```text
+error: a module is named with `use`, not `import`
+  `std`, the language's own module, needs no line: its types are seen from every module
+  --> example.sg:1:1
+ 1 | import stock
+   | ^^^^^^
+  hint: `use stock`
+```
+
+SG has no `import`: a line that starts with `import` and a name, the line of another language, is told that a
+module is named with `use` and that the library needs no line at all. `import std` and `import std.time` are
+told what `use std` is told. `import` is not a word of the language, so a type, a function or a variable may
+have that name.
 
 ### One name in two modules
 

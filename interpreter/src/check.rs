@@ -1342,9 +1342,10 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
     names.modules = prog.files.iter().filter(|file| !file.module.is_empty()).map(|file| file.module.clone()).collect();
     for file in &prog.files {
         for (module, span) in &file.uses {
-            if module == STD_MODULE && file.module != STD_MODULE {
-                return Err(Diag::error(*span, "`std` is the language's own module, and its types are seen from every module")
-                    .hint("take the line away: `Duration`, `Instant` and `DateTime` need no `use`"));
+            // `use std.time` is told as `use std` is (choice 2696): no folder of a program is
+            // named `std`, so the line can only mean the language's own module.
+            if crate::source::names_std(module) && file.module != STD_MODULE {
+                return Err(crate::source::use_of_std(*span));
             }
             let map = &file.map;
             if names.modules.contains(module) && map.reaches(module) {

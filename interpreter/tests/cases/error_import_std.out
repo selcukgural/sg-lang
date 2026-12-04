@@ -1,0 +1,5 @@
+error: `std` is the language's own module, and its types are seen from every module
+  --> error_import_std.sg:1:8
+ 1 | import std.time
+   |        ^^^^^^^^
+  hint: take the line away: `Duration`, `Instant` and `DateTime` need no `use`

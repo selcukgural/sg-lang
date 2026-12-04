@@ -104,6 +104,11 @@ false
 `sg build main.sg` compiles the same program, with its modules, into one executable. Only the modules the
 program names are read: a folder nobody names is not looked at.
 
+`use` is for the modules of your own program and for [packages](#packages). The library, the module `std`, is
+always there: `List`, `File`, `Duration` and the rest are seen from every file with no line, and `use std`, like
+`use std.time`, is an error whose hint is to take the line away. There is no `import`; a line `import stock` is
+told to write `use stock`.
+
 ## `public`
 
 Without `public`, a name stays inside its module. `public` goes on a struct, an enum, a function, a field, a

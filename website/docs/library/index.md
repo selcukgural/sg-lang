@@ -19,7 +19,7 @@ it can say, for example, that `name.trim()` alone does nothing.
 SHA-256 and HMAC (`Sha256`, `Hmac`), a log (`Log`), the general category of a character (`UnicodeCategory`),
 folders and paths (`Directory`, `DirectoryWatcher`, `Path`, `FileInfo`), other programs (`Command`, `Process`, `Pipeline`), `Terminal`, `Environment`, `Signals`, `MemoryOrder`, and the network
 beyond a TCP connection. It comes with the compiler. A program gets it by naming one of its types, from every
-module, with nothing written: `use std` is an error whose hint is to take the line away. Only `std` itself can
+module, with nothing written: `use std`, like `use std.time`, is an error whose hint is to take the line away. Only `std` itself can
 reach the calls of the system under it, so a program always goes through a type that gives the call its
 meaning.
 
