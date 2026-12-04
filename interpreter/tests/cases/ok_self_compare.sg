@@ -1,0 +1,39 @@
+// A value compared with itself (choice 2699): the C written for it has the same comparison,
+// which the C compiler has a warning for. The warning is off in the C that sg writes, so
+// `sg build` says nothing of it, and the tests' `-Werror` passes.
+struct Point : Copyable, Equatable {
+    int x
+    int y
+}
+
+void main() {
+    int n = 3
+    bool b = true
+    double d = 1.5
+    uint u = 7
+    var p = Point { x = 1, y = 2 }
+    var s = "abc".clone()
+    print(n == n)
+    print(n != n)
+    print(n < n)
+    print(n <= n)
+    print(b == b)
+    print(b != b)
+    print(d == d)
+    print(u >= u)
+    print(u > u)
+    print(p.x == p.x)
+    print(p == p)
+    print(s == s)
+    print(n == n ? 1 : 2)
+    if n == n {
+        print("same")
+    }
+    while n > n {
+        n += 1
+    }
+    double nan = double.NaN
+    print(nan == nan)
+    print(nan != nan)
+    print(n)
+}

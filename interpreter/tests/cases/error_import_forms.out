@@ -1,0 +1,25 @@
+error: `std` is the language's own module, and its types are seen from every module
+  --> error_import_forms.sg:5:6
+ 5 | from std.time import Duration
+   |      ^^^^^^^^
+  hint: take the line away: `Duration`, `Instant` and `DateTime` need no `use`
+
+error: `std` is the language's own module, and its types are seen from every module
+  --> error_import_forms.sg:6:8
+ 6 | import "std/time"
+   |        ^^^^^^^^^^
+  hint: take the line away: `Duration`, `Instant` and `DateTime` need no `use`
+
+error: a module is named with `use`, not `import`
+  `std`, the language's own module, needs no line: its types are seen from every module
+  --> error_import_forms.sg:7:1
+ 7 | import "./util.js"
+   | ^^^^^^
+  hint: `use stock` names the folder `stock/` beside the program, or a package of `sg.project`
+
+error: a module is named with `use`, not `import`
+  `std`, the language's own module, needs no line: its types are seen from every module
+  --> error_import_forms.sg:8:12
+ 8 | from stock import *
+   |            ^^^^^^
+  hint: `use stock`

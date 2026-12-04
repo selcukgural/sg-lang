@@ -977,6 +977,10 @@ moved before a version is first locked is not seen, and a `local` line needs its
 not held against the folder. The page of `sg add` shows each with a mirror, run by the site's check. Nothing of
 `sg` changes.
 
+`from os import path` and `import "fmt"` are told what `import os` is told (2698). `sg build` no longer shows
+the C compiler's warning for a program that compares a value with itself: the C sg writes turns it off, and the
+program's own C files keep it (2699). A `local` line alone stays an error (2700).
+
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site
 (1394), the rest of the third stage of the generator of programs, which moves, and the preview (942) with

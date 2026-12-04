@@ -1,0 +1,5 @@
+import "net/http"
+
+void main() {
+    print(1)
+}
