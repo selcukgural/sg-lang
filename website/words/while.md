@@ -155,7 +155,7 @@ leaves both. `continue search` would go on with the outer loop's next round.
 ### As long as a pattern fits
 
 ```sg
-enum Shape : Formattable {
+union Shape : Formattable {
     Circle(int radius)
     Square(int side)
 }

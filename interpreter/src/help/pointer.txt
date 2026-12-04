@@ -159,7 +159,7 @@ EXAMPLES
      back, and the frame is freed when pop ends.
 
    A type that holds itself
-         enum Expr {
+         union Expr {
              Number(double value)
              Add(Expr* left, Expr* right)
              Times(Expr* left, Expr* right)
@@ -212,7 +212,7 @@ EXAMPLES
 
 WHAT THE COMPILER REFUSES
    A type that holds itself, not behind a pointer
-         enum Expr {
+         union Expr {
              Number(double value)
              Add(Expr left, Expr right)
          }
@@ -222,7 +222,7 @@ WHAT THE COMPILER REFUSES
              print(e is Number)
          }
 
-         error: enum `Expr` contains itself, so it has no finite size
+         error: union `Expr` contains itself, so it has no finite size
            --> example.sg:3:9
           3 |     Add(Expr left, Expr right)
             |         ^^^^

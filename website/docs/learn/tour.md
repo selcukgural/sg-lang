@@ -59,7 +59,7 @@ struct Point : Copyable, Formattable {
     }
 }
 
-enum Shape : Formattable {
+union Shape : Formattable {
     Circle(int radius)
     Rect(int width, int height)
     Empty
@@ -88,8 +88,8 @@ Point { x = 4, y = 5 } 41
 10
 ```
 
-A method says how it uses the value it is called on: `read this` looks at it, `ref this` may change it. An
-enum's variants carry values, and `match` must cover every variant: the compiler says which one is missing.
+A method says how it uses the value it is called on: `read this` looks at it, `ref this` may change it. A
+union's variants carry values, and `match` must cover every variant: the compiler says which one is missing.
 `Copyable` copies a value where another would be moved, and `Formattable` lets `print` write it.
 
 ## `null` and errors

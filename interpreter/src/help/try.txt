@@ -57,7 +57,7 @@ EXAMPLES
      Invalid(1) says the text stopped being a number at byte 1.
 
    An error of your own
-         enum ConfigError : Formattable {
+         union ConfigError : Formattable {
              BadNumber(NumberError cause)
              OutOfRange(int value)
          }
@@ -178,7 +178,7 @@ WHAT THE COMPILER REFUSES
            hint: make `twice` return a `Result<..., string>`, or handle the error here with `match` or `??`
 
    An error no variant carries
-         enum AppError {
+         union AppError {
              Disk(int code)
          }
 
@@ -197,7 +197,7 @@ WHAT THE COMPILER REFUSES
            hint: add a variant to `AppError` that carries it: `Name(NumberError cause)`
 
    An error two variants carry
-         enum AppError {
+         union AppError {
              First(NumberError cause)
              Second(NumberError cause)
          }

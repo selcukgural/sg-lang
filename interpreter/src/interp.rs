@@ -12754,7 +12754,7 @@ mod let_go_tests {
     /// overflow (choice 2686).
     #[test]
     fn a_deep_value_a_match_took_is_let_go_without_a_deep_stack() {
-        const PROGRAM: &str = "enum Tree {\n    Leaf\n    Node(List<Tree> children)\n}\n\n\
+        const PROGRAM: &str = "union Tree {\n    Leaf\n    Node(List<Tree> children)\n}\n\n\
             Tree deep(nint levels) {\n    var t = Tree.Leaf\n    for _ in 0..levels {\n        var children = List<Tree>()\n        children.add(t)\n        t = Tree.Node(children)\n    }\n    return t\n}\n\n\
             nint returned(Tree t) {\n    match t {\n        Leaf => return 0\n        Node(children) => return children.length()\n    }\n}\n\n\
             void main() {\n    var n = match deep(200000) {\n        Leaf => (nint)0\n        Node(children) => children.length()\n    }\n    print(n + returned(deep(200000)))\n}\n";

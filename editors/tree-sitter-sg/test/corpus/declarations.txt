@@ -385,10 +385,10 @@ public align(8) union Wide {
         name: (field_identifier)))))
 
 ================================================================================
-Enums: variants, values, numbers and methods
+Unions and enums: variants, values, numbers and methods
 ================================================================================
 
-public enum Shape : Copyable {
+public union Shape : Copyable {
     Empty
     Circle(int radius)
     Rect(int width, int height)
@@ -404,7 +404,7 @@ enum Block : byte, Copyable, Equatable {
     Trailer = 0x3B
 }
 
-enum Slice<from source> {
+union Slice<from source> {
     Part(read string text)
     Rest
 }
@@ -412,7 +412,7 @@ enum Slice<from source> {
 --------------------------------------------------------------------------------
 
 (source_file
-  (enum_declaration
+  (union_declaration
     name: (type_identifier)
     interfaces: (interface_list
       (type_identifier))
@@ -459,7 +459,7 @@ enum Slice<from source> {
       (enum_variant
         name: (identifier)
         value: (integer_literal))))
-  (enum_declaration
+  (union_declaration
     name: (type_identifier)
     sources: (source_parameters
       (source_parameter

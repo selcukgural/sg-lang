@@ -141,7 +141,7 @@ The file has no `main`, since it holds only tests. The line the third test print
 ### Testing an error
 
 ```sg test
-enum PortError : Formattable, Equatable {
+union PortError : Formattable, Equatable {
     Empty
     NotANumber(string text)
     OutOfRange(int value)
@@ -189,7 +189,7 @@ ok    each wrong text gives its own error
 ### What a failing test prints
 
 ```sg file title="ports.sg"
-enum PortError : Formattable {
+union PortError : Formattable {
     Empty
     NotANumber(string text)
 }

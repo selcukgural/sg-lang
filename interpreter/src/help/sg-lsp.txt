@@ -114,7 +114,7 @@ DESCRIPTION
      program, open or not, a file of a module, or a file of a package, in its
      folder or in the cache; a function or a type of C, its line of the extern
      block. And it can ask where the type of what is under the cursor is
-     declared: the struct or the enum of a variable, of this, of an
+     declared: the struct, the union or the enum of a variable, of this, of an
      expression; the alias, when the variable was declared with one. A name
      the language's own module declares (Path.join) is in a copy of its file,
      written once into the cache, in a folder named by the SHA-256 of the
@@ -185,11 +185,11 @@ DESCRIPTION
      fraction being written), nor where a name is being declared. Each item is
      only the name, written over the part of the word before the cursor, with
      what it is (int row, Seat seat) and the comment above its declaration or
-     its line of the library. What the language makes for a struct or an enum
-     of the program is offered by what it says it is (clone of a Clonable one,
-     fromValue of an enum with numbers), with the line of the library of every
-     struct or enum; and take of a T?, replace, and makeUnique of a shared T.
-     A name in the value of a const is not offered.
+     its line of the library. What the language makes for a struct, a union or
+     an enum of the program is offered by what it says it is (clone of a
+     Clonable one, fromValue of an enum with numbers), with the line of the
+     library of every struct, union or enum; and take of a T?, replace, and
+     makeUnique of a shared T. A name in the value of a const is not offered.
 
      The editor can ask for the parameters of the call the cursor is in, as (
      and , are typed. The server finds the ( the cursor is in from what is
@@ -211,8 +211,8 @@ DESCRIPTION
      The editor can ask for the colours of the names of a file, which it shows
      over those of its grammar. The server gives each name the last check
      knew, with what it is in the words of the protocol: a module is a
-     namespace, an alias a type, a struct a struct, an enum an enum and its
-     variant an enumMember, a field a property, then function, method,
+     namespace, an alias a type, a struct a struct, a union or an enum an enum
+     and its variant an enumMember, a field a property, then function, method,
      parameter, and variable for a variable, a static and a variable of C.
      What is said of a name besides: declaration where it is declared,
      readonly for a const, static for a static and a method that takes no
@@ -291,12 +291,12 @@ DESCRIPTION
      The editor can ask where the name under the cursor is made real
      (textDocument/implementation). From an interface of the language after :
      in the head of a type (struct Point : Equatable), the server goes to the
-     structs and enums of the program and its packages that say it. From a
-     method an interface asks for (format, equals, hash, compare, clone,
-     dispose, close), of a type that says that interface, or one the language
-     makes for it, it goes to the methods of that name of those types, or to
-     the type where the language makes the method. From anything else,
-     nowhere.
+     structs, unions and enums of the program and its packages that say it.
+     From a method an interface asks for (format, equals, hash, compare,
+     clone, dispose, close), of a type that says that interface, or one the
+     language makes for it, it goes to the methods of that name of those
+     types, or to the type where the language makes the method. From anything
+     else, nowhere.
 
      The editor can ask for a file to be laid out, the whole of it or the
      lines picked, and the server answers with what sg fmt would write, with

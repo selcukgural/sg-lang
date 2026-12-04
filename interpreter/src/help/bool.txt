@@ -139,7 +139,7 @@ EXAMPLES
      its own.
 
    From is, and in a match
-         enum Reply {
+         union Reply {
              Yes
              No
              Later(int days)

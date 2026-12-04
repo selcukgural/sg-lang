@@ -1,0 +1,87 @@
+// A union of variants knows which one it holds; one of fields is C's, beside it (choices 2732-2735).
+
+union Shape : Copyable, Equatable, Formattable {
+    Circle(int radius)
+    Rect(int width, int height)
+    Empty
+
+    Shape square(int side) {
+        return Shape.Rect(side, side)
+    }
+
+    int area(read this) {
+        return match this {
+            Circle(r) => 3 * r * r
+            Rect(w, h) => w * h
+            Empty => 0
+        }
+    }
+}
+
+union Expr {                                     // a union that holds itself, behind a pointer
+    Number(int value)
+    Add(Expr* left, Expr* right)
+}
+
+union Bits {                                     // a union of fields: one at a time, in the same bytes
+    uint word
+    float number
+}
+
+enum Light : Copyable, Formattable {
+    Red
+    Green
+}
+
+union ParseError : Formattable {
+    Empty
+    BadDigit(int position)
+}
+
+int eval(read Expr e) {
+    return match e {
+        Number(v) => v
+        Add(left, right) => eval(left) + eval(right)
+    }
+}
+
+Result<int, ParseError> parse(read string text) {
+    if text.length() == 0 {
+        return Error(ParseError.Empty)
+    }
+    var total = 0
+    var at = 0
+    for c in text.chars() {
+        if c < '0' || c > '9' {
+            return Error(ParseError.BadDigit(at))
+        }
+        total = total * 10 + (int)c - (int)'0'
+        at += 1
+    }
+    return Ok(total)
+}
+
+void main() {
+    var shapes = List<Shape> { Shape.Circle(2), Shape.square(3), Shape.Empty }
+    for shape in read shapes {
+        print($"{shape}: {shape.area()}")
+    }
+    print(shapes[1] == Shape.Rect(3, 3))
+    var e = new Expr.Add(new Expr.Number(1), new Expr.Number(2))
+    print(eval(read e))
+    var bits = Bits { number = 1.0 }
+    print($"{unsafe bits.word:x8}")
+    var light = Light.Green
+    print(light)
+    for text in (List<string> { "42", "", "4x" }) {
+        match parse(read text) {
+            Ok(n) => print(n)
+            Error(cause) => print(cause)
+        }
+    }
+    var union = 3                                // a name anywhere but in front of a type
+    print(union + 1)
+    if shapes[0] is Circle(r) {
+        print(r)
+    }
+}

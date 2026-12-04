@@ -242,7 +242,7 @@ more about it. `try x` gives the value of `x`, or returns its error from the fun
 error is of another type, `try` puts it in the variant whose only value is of that type:
 
 ```sg
-enum ConfigError : Formattable {
+union ConfigError : Formattable {
     Missing(string key)
     BadNumber(NumberError cause)
     OutOfRange(int value)
@@ -326,7 +326,7 @@ printed after `error: ` and the program exits with code 1; the error type must b
 writes its own text. The second `check` fails:
 
 ```sg panic
-enum CopyError : Formattable {
+union CopyError : Formattable {
     TooLarge(long size, long limit)
     Empty
 

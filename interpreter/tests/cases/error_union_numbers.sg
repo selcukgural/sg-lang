@@ -1,0 +1,7 @@
+union Block : byte {
+    Image(int size)
+    Trailer
+}
+
+void main() {
+}

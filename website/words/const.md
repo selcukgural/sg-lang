@@ -22,7 +22,7 @@ learn: ../docs/learn/book/02-values.md#consts
 ## What it means
 
 A `const` is a value the compiler finds before the program runs. Its type is always written. It holds a number,
-a `bool`, a `char` or a text, or an array, a `Copyable` struct or a `Copyable` enum of them. A `List`, an owned
+a `bool`, a `char` or a text, or an array, a `Copyable` struct, union or enum of them. A `List`, an owned
 `string`, a pointer and a `shared` value cannot be one.
 
 Its value is made of numbers, texts, other consts, operators and casts, `MinValue`, `MaxValue`, `Pi` and their
@@ -317,7 +317,7 @@ void main() {
 
 ```text
 error: a const calls no function
-  a const is made of numbers, texts, other consts, operators and casts, and arrays, structs and enums of them
+  a const is made of numbers, texts, other consts, operators and casts, and arrays, structs, unions and enums of them
   --> example.sg:5:18
  5 | const int Size = twice(32)
    |                  ^^^^^
@@ -491,7 +491,7 @@ void main() {
 
 ```text
 error: a const cannot hold a `List<int>`: a `List<int>` is not known when the program is compiled
-  a const holds numbers, `bool`, `char`, a text, and arrays, structs and enums of them
+  a const holds numbers, `bool`, `char`, a text, and arrays, structs, unions and enums of them
   --> example.sg:1:7
  1 | const List<int> Sizes = List<int> { 1, 2 }
    |       ^^^^^^^^^

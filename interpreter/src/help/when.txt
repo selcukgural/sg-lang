@@ -55,7 +55,7 @@ DESCRIPTION
 
 EXAMPLES
    A condition on an arm
-         enum Shape {
+         union Shape {
              Circle(int radius)
              Rect(int width, int height)
              Empty
@@ -159,7 +159,7 @@ EXAMPLES
      length().
 
    when after or
-         enum Shape {
+         union Shape {
              Circle(int radius)
              Square(int side)
              Empty
@@ -187,7 +187,7 @@ EXAMPLES
      take it.
 
    The first pattern that fits
-         enum Pair {
+         union Pair {
              Two(int a, int b)
          }
 
@@ -209,7 +209,7 @@ EXAMPLES
      never sees the x of the second.
 
    Looking in the condition, taking in the arm
-         enum Message {
+         union Message {
              Text(string body)
              Quit
          }
@@ -285,7 +285,7 @@ WHAT STOPS THE PROGRAM
 
 WHAT THE COMPILER REFUSES
    An arm with when as the only arm of a variant
-         enum Shape {
+         union Shape {
              Circle(int radius)
              Empty
          }
@@ -309,7 +309,7 @@ WHAT THE COMPILER REFUSES
            hint: add an arm for each, or `_ => ...` for everything else
 
    An arm below one that takes all its values
-         enum Shape {
+         union Shape {
              Circle(int radius)
              Empty
          }
@@ -331,7 +331,7 @@ WHAT THE COMPILER REFUSES
      The arm with the condition goes first.
 
    Moving a value in the condition
-         enum Message {
+         union Message {
              Text(string body)
              Quit
          }
@@ -380,7 +380,7 @@ WHAT THE COMPILER REFUSES
      => 0 makes n a read string.
 
    when after is
-         enum Shape {
+         union Shape {
              Circle(int radius)
              Empty
          }

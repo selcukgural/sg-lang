@@ -1,0 +1,6 @@
+error: a union holds variants or fields, not both
+  a union of variants knows which one it holds; a union of fields is laid out as C lays it out, and each line of it is a field
+  --> error_union_field_then_variant.sg:2:10
+ 2 |     uint word
+   |          ^^^^
+  hint: a value every variant carries is written in each variant: `Name(uint word)`

@@ -73,7 +73,7 @@ const PLACES = {
   field_public: 'struct A {\n    public readonly Foo W = 1\n    int other\n}\n',
   field_init: 'void main() {\n    var a = A { W = 1 }\n}\n',
   with_field: 'void main() {\n    var a = b with { W = 1 }\n}\n',
-  variant_field: 'enum E {\n    V(int W)\n}\n',
+  variant_field: 'union E {\n    V(int W)\n}\n',
   property: 'void main() {\n    var y = a.W\n}\n',
   property_call: 'void main() {\n    a.W(1)\n}\n',
   property_assign: 'void main() {\n    a.W = 1\n}\n',

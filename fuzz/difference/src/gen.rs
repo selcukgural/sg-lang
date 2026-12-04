@@ -1038,8 +1038,10 @@ impl Gen {
             lines.push(Node::line(line));
             variants.push((variant, carried));
         }
+        // A variant that carries data makes it a union; a list of names is an enum (choice 2732).
+        let word = if variants.iter().any(|(_, carried)| !carried.is_empty()) { "union" } else { "enum" };
         self.enums.push((name.clone(), variants));
-        Node::block(format!("enum {name} : Copyable, Formattable, Equatable {{"), lines)
+        Node::block(format!("{word} {name} : Copyable, Formattable, Equatable {{"), lines)
     }
 
     /// `Result<T, int> g(...)`: an error under a condition, and a value otherwise.

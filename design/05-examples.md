@@ -11,7 +11,7 @@ source text; variable names are borrowed from the input.
 ### Lexer
 
 ```
-public enum Token<from source> : Copyable {
+public union Token<from source> : Copyable {
     Number(int value)
     Name(read string text)           // part of the input, not a copy
     Plus
@@ -23,7 +23,7 @@ public enum Token<from source> : Copyable {
     End
 }
 
-public enum SyntaxError : Formattable {
+public union SyntaxError : Formattable {
     BadCharacter(int position)
     NumberTooLarge(int position)
     Unexpected(int position)
@@ -109,7 +109,7 @@ public enum Operator : Copyable {
     Divide
 }
 
-public enum Expr<from source> {
+public union Expr<from source> {
     Number(int value)
     Variable(read string name)
     Negate(Expr* operand)
@@ -194,7 +194,7 @@ public Result<Expr*, SyntaxError> parse(read string input) from input {
 ### Evaluator
 
 ```
-public enum EvalError : Formattable {
+public union EvalError : Formattable {
     UnknownName(string name)             // owned: so the error can outlive the input
     DivideByZero
     Overflow
@@ -227,7 +227,7 @@ public Result<int, EvalError> eval(read Expr e, read HashMap<string, int> vars) 
 ### Program
 
 ```
-public enum AppError : Formattable {
+public union AppError : Formattable {
     Syntax(SyntaxError cause)
     Eval(EvalError cause)
     Io(IoError cause)
@@ -422,7 +422,7 @@ Reads the file `app.log` line by line and writes the line count and total durati
 An input line: `ERROR 350 could not connect to the database`.
 
 ```
-enum LogError : Formattable {
+union LogError : Formattable {
     Io(IoError cause)
     BadLine(long number, string text)    // owned: the error outlives the line
 }
@@ -702,11 +702,11 @@ panic: Folder could not be opened for writing, it is being read at line 12
 hint: loop over a copy, for child in folder.children.clone()
 ```
 
-## Order rules: function values, `enum`
+## Order rules: function values, `union`
 
 Filters and sums a list of orders, and checks it with rules added at run time. Until 12 November 2026 this example was
 written with lambdas that captured their data; lambdas were removed, and it is written with what remains: a `for`
-loop, a named function as a value, and an `enum` for a rule that carries data.
+loop, a named function as a value, and a `union` for a rule that carries data.
 
 ```
 struct Order {
@@ -721,7 +721,7 @@ bool isPaid(read Order o) {
 }
 
 // A rule that carries data is a variant: the data is in the value, where the owner is clear.
-enum OrderRule {
+union OrderRule {
     Check(Func<read Order, bool> test)
     MinAmount(long limit)
     CustomerIs(string name)
@@ -997,7 +997,7 @@ public struct Product {
     }
 }
 
-public enum StockError : Formattable, Equatable {    // the variants are visible together with the enum
+public union StockError : Formattable, Equatable {   // the variants are visible together with the union
     UnknownProduct(string code)
     NotEnough(string code, int wanted, int available)
 }
@@ -1199,7 +1199,7 @@ A byte slice is written `read byte[]`: a window onto someone else's bytes, a poi
 for text, `read byte[]` is for raw data.
 
 ```
-public enum HttpError : Formattable {
+public union HttpError : Formattable {
     Incomplete                               // the data has not ended, reading must continue
     BadRequestLine
     BadHeader(int line)
@@ -1499,7 +1499,7 @@ test "nothing ships when stock is short" {
 }
 ```
 
-To be able to write `e == ...`, `StockError` is now `Equatable`: `public enum StockError : Formattable, Equatable`. The
+To be able to write `e == ...`, `StockError` is now `Equatable`: `public union StockError : Formattable, Equatable`. The
 compiler generates the body. This was the only change the test required in the code under test.
 
 The `billing/tests` file is in another module. It sees `stock` as a real user would, only through its `public` names:

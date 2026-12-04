@@ -12,6 +12,8 @@
 | `Box<T>` | `T*` |
 | `Box::new(x)` | `new x` |
 | `Option<T>` | `T?` |
+| `enum` whose variants carry data | `union` |
+| `enum` of names, `#[repr(u8)]` | `enum`, `enum Name : byte` |
 | `&T` | `read T` |
 | `&mut T` | `ref T` |
 | `'a` | `from x` |
@@ -375,12 +377,12 @@ The row ["Waiting on several channels"](rules/concurrency.md#waiting-on-several-
 > **Deferred on 12 November 2026.** Generics of your own, `where` and your own `interface` are not in the first
 > version; this section is kept as the record of what was designed. What stays: the built-in generic types
 > (`Result<T, E>`, `T?`, `List<T>`, `HashMap<K, V>`, `HashSet<T>`), the built-in interfaces written after `:`
-> (`Copyable`, `Formattable`, `Equatable`, `Hashable`, `Comparable`), methods in the body of a struct or an enum, and the rule that
+> (`Copyable`, `Formattable`, `Equatable`, `Hashable`, `Comparable`), methods in the body of a struct, a union or an enum, and the rule that
 > `==` is `equals` and `<` is `compare`. A container of your own is written for the type it holds.
 
 Generic code is compiled separately for each type (monomorphization): as fast as C, at the cost of a larger binary.
 
-A method is written in the body of its struct or enum. `this` is the first parameter and, like the other parameters, states how it is
+A method is written in the body of its struct, union or enum. `this` is the first parameter and, like the other parameters, states how it is
 passed. A function without `this` is called on the type. Fields are accessed with `this.x`.
 
 ```
@@ -547,20 +549,23 @@ Left for later:
 - Using an interface as a type: `read Shape`, `Shape*`, the counterpart of Rust's `dyn Shape`.
 - Associated types, default method bodies, operator definitions, constant parameters such as `<int N>`.
 
-### Enum and match
+### Union, enum and match
 
-Variants carry data. It resembles the C# pattern of an `abstract record` with derived `record`s, but the value does not
-go to the heap: it takes the tag plus the size of the largest variant. Full examples are in the
-[example programs](05-examples.md) file.
+A `union` is one of its variants, and knows which: variants carry data. It resembles the C# pattern of an `abstract
+record` with derived `record`s, but the value does not go to the heap: it takes the tag plus the size of the largest
+variant. An `enum` is a list of names, which carry nothing; it can stand for numbers, or be a set of flags (below).
+Each is written one way: an enum with a variant that carries data is a compile error whose hint is `union`, and a
+union none of whose variants carries data is one whose hint is `enum`. A union of fields, without variants, is
+C's (see [raw memory](#raw-memory-and-calling-c)). Full examples are in the [example programs](05-examples.md) file.
 
 ```
-public enum Shape {
+public union Shape {
     Circle(int radius)
     Rect(int width, int height)
     Empty
 }
 
-public enum Expr {                               // an enum that contains itself needs T*
+public union Expr {                              // a union that contains itself needs T*
     Number(int value)
     Add(Expr* left, Expr* right)
 }
@@ -597,7 +602,7 @@ a block; in a block the last line is the value, and `return` exits the function.
 
 A pattern can stand where a name stands: inside the parentheses go a variant with its own parentheses, a variant that
 carries nothing, a number, a character, a text, `_` or a name. Inside the parentheses a name alone is the variant when the
-enum there has a variant of that name, otherwise it takes the value; a capitalised name that is not a variant is an error,
+union or enum there has a variant of that name, otherwise it takes the value; a capitalised name that is not a variant is an error,
 so a mistyped variant never takes everything. A `match` that misses a value is a compile error that names one, and so is
 an arm the arms above already cover. A `match` on text has texts as its patterns and needs `_` or `var name`. A `match`
 on a number or a character needs no `_` when its arms take every value.
@@ -617,7 +622,7 @@ int kind(char c) {
     }
 }
 
-public enum Tree {
+public union Tree {
     Leaf(string label)
     Node(Tree*? left, Tree*? right)
 }
@@ -639,10 +644,11 @@ nint size(string? name) {
 }
 ```
 
-An enum has methods, written after or between its variants as in a struct; with `match this` it looks at itself.
+A union and an enum have methods, written after or between their variants as in a struct; with `match this` one
+looks at itself.
 
 ```
-public enum Expr {
+public union Expr {
     Number(int value)
     Negate(Expr* inner)
     Add(Expr* left, Expr* right)
@@ -842,12 +848,12 @@ go on on the next one, and cannot start with either. Compiled, `?:` is the `if` 
 Panic is for programmer errors. Conditions expected from the environment are returned as values with `Result`:
 
 ```
-public enum Result<T, E> {                       // in the standard library
+union Result<T, E> {                             // built into the language, as `T?` and `List<T>` are
     Ok(T value)
     Error(E cause)
 }
 
-public enum ParseError {
+public union ParseError {
     Empty
     BadDigit(int position)
 }
@@ -881,7 +887,7 @@ match parse(s) {
 With different error types, `try` itself finds the variant in the target type whose single field is the source type:
 
 ```
-public enum AppError {
+public union AppError {
     Parse(ParseError cause)
     Io(IoError cause)
 }
@@ -1357,7 +1363,7 @@ public struct Version : Formattable {
     }
 }
 
-public enum LogError : Formattable {             // if the body is not written, the compiler generates it
+public union LogError : Formattable {            // if the body is not written, the compiler generates it
     Io(IoError cause)
     BadLine(long number, string text)
 }
@@ -1545,7 +1551,7 @@ each call gives a `Result` whose error is the built-in `IoError`. The words of t
 line into one text:
 
 ```
-public enum IoError : Formattable, Equatable {   // built in; owns the path it names, e.path()
+public union IoError : Formattable, Equatable {  // built in; owns the path it names, e.path()
     NotFound
     PermissionDenied
     IsDirectory
@@ -1792,11 +1798,11 @@ print(count(read orders, isPaid))                // the name of the function is 
 Func<read Order, bool> rule = isPaid             // kept in a variable or a field, copied freely
 ```
 
-What a function needs comes in as a parameter. A rule that carries data of its own is a variant of an `enum`, and the
+What a function needs comes in as a parameter. A rule that carries data of its own is a variant of a `union`, and the
 `match` does what the lambda body did:
 
 ```
-enum OrderRule {
+union OrderRule {
     Check(Func<read Order, bool> test)
     MinAmount(long limit)
 }
@@ -1928,7 +1934,7 @@ var copy = Masks                                         // a copy, which can be
 Masks[0] = 1                                             // error: `Masks` is a const
 ```
 
-A const holds numbers, `bool`, `char`, a text, and arrays, structs and enums of numbers, `bool` and `char`;
+A const holds numbers, `bool`, `char`, a text, and arrays, structs, unions and enums of numbers, `bool` and `char`;
 not a `List`, an owned text or a pointer. Its value is made of numbers, texts, other consts, operators,
 casts, arrays, structs and variants, as in C# and Go; an overflow there is a compile error. A const calls no
 function: the compiler runs none of the program's code. A value a function finds is a static (below), and a
@@ -2593,8 +2599,8 @@ not (C#'s `volatile` is an acquire and a release, which SG writes as orders of `
 
 A folder of SG is built into a library a program of C links: `sg build calclib --library` gives `libcalclib.a`,
 `--shared` gives `libcalclib.so` (`.dylib` on macOS), and each comes with `calclib.h`, the header of its `export`
-functions. A library has no `main`. What C cannot see into, a struct of SG that holds a list, a text or a map, or an
-enum, goes to C by its address:
+functions. A library has no `main`. What C cannot see into, a struct of SG that holds a list, a text or a map, or a
+union, goes to C by its address:
 
 ```
 struct Calculator : Disposable {                    // C sees: typedef struct Calculator Calculator;

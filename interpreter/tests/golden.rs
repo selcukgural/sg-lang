@@ -3226,7 +3226,7 @@ fn official_packages_are_as_the_compiler_says() {
             let writes_unsafe = text.split(|c: char| !c.is_alphanumeric()).any(|word| word == "unsafe");
             assert_eq!(writes_unsafe, *name == "netoptions", "{} writes `unsafe`: {writes_unsafe}", path.display());
             for line in text.lines() {
-                let Some(rest) = line.strip_prefix("public struct ").or_else(|| line.strip_prefix("public enum ")) else { continue };
+                let Some(rest) = line.strip_prefix("public struct ").or_else(|| line.strip_prefix("public enum ")).or_else(|| line.strip_prefix("public union ")) else { continue };
                 public.push(rest.split(|c: char| !c.is_alphanumeric()).next().unwrap().to_string());
             }
         }

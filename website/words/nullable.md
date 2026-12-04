@@ -431,7 +431,7 @@ error: expected `bool`, found `string?`
 ### A `match` with no arm for `null`
 
 ```sg error
-enum Shape {
+union Shape {
     Circle(int radius)
     Square(int side)
 }

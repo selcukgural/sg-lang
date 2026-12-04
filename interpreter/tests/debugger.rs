@@ -365,7 +365,7 @@ struct Team {
     List<string> members
 }
 
-enum Shape {
+union Shape {
     Empty
     Circle(int radius)
     Label(string text, Point at)
@@ -474,7 +474,7 @@ const HARD: &str = r#"struct Point : Copyable {
     int y
 }
 
-enum Shape {
+union Shape {
     Empty
     Circle(int radius)
     Label(string text, Point at)

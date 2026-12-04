@@ -12,7 +12,7 @@ and so is a name given twice in one object, which the RFC leaves to the reader. 
 text never get two different values.
 
 ```sg nocheck
-enum JsonValue {
+union JsonValue {
     Null
     Bool(bool value)
     Integer(long value)    // a whole number that fits a long

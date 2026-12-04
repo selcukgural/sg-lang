@@ -1,0 +1,7 @@
+enum Reply {
+    Found(string name)
+    Missing
+}
+
+void main() {
+}

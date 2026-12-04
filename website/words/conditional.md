@@ -187,7 +187,7 @@ last line the parentheses end the `?:`, and `:X4` after them is the format.
 ### With `is`
 
 ```sg
-enum Shape {
+union Shape {
     Circle(double r)
     Square(double side)
 }
@@ -433,7 +433,7 @@ error: `c ? a : b` inside `{ }` is written in parentheses
 ### A name of `is` in the second arm
 
 ```sg error
-enum Shape {
+union Shape {
     Circle(double r)
     Square(double side)
 }

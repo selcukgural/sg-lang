@@ -217,7 +217,8 @@ the word in brackets picks that form alone.
 | `method` | inside a struct or an enum, a method that takes `read this`, `ref this` or `this` |
 | `create` | the constructor of a struct, `Name create(...)` |
 | `format`, `compare` | the methods a `Formattable` and a `Comparable` type write themselves |
-| `enum` | an enum; with variants that carry values (`enumvalues`); with numbers (`enumnumbers`) |
+| `enum` | an enum, a list of names; with numbers (`enumnumbers`) |
+| `union` | a union, whose variants carry values |
 | `match` | a `match` with an arm for `_`; on a `Result`, with `Ok` and `Error` (`matchresult`) |
 | `if` | `if`; with `else` (`ifelse`); `if value is not null` (`ifnotnull`); `if result is Ok(value)` (`ifis`) |
 | `for` | over a range `0..count`; the last first (`forreversed`); over a collection with `read` (`forread`) or `ref` (`forref`); over the entries of a `HashMap` (`formap`) |

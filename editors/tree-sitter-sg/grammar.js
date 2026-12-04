@@ -108,6 +108,9 @@ module.exports = grammar({
   // place where the compiler itself reads ahead before it decides (`type_len`, `at_array`,
   // `at_collection`, `at_select`, `struct_literals` in its parser).
   conflicts: $ => [
+    // A union's body holds fields or variants, and `{` with a name does not say which at once:
+    // `Empty` is a variant and `Empty e` a field.
+    [$.field_declaration_list, $.enum_variant_list],
     // A name is a value or a type, and what follows it does not say which at once:
     // `a < b` and `List<int>`, `xs[i]` and `Point[4] ps = ...`, `a * b` and `Node* p = ...`,
     // `c ? a : b` and `Node? n = ...`, `(x) - y` and `(Block)code`. It is also where
@@ -233,6 +236,8 @@ module.exports = grammar({
       field('body', $.field_declaration_list),
     ),
 
+    // `union Shape { Circle(int radius)` / `Empty }` holds variants and knows which one it holds;
+    // `union Address { uint value` / `byte[4] octets }` holds fields, laid out as C lays them out.
     union_declaration: $ => seq(
       optional('public'),
       repeat(choice($.packed_modifier, $.align_modifier)),
@@ -240,7 +245,7 @@ module.exports = grammar({
       field('name', $._type_identifier),
       optional(field('sources', $.source_parameters)),
       optional(field('interfaces', $.interface_list)),
-      field('body', $.field_declaration_list),
+      field('body', choice($.field_declaration_list, $.enum_variant_list)),
     ),
 
     packed_modifier: $ => seq('packed', optional(seq('(', $.integer_literal, ')'))),

@@ -152,7 +152,7 @@ EXAMPLES
      has a length(). On the right of &&, and in the block, city is a string.
 
    A variant, with is
-         enum Command {
+         union Command {
              Move(int steps)
              Turn(string direction)
              Stop

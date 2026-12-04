@@ -188,7 +188,7 @@ Last brought up to date: 28 November 2026, the hundred-and-sixty-sixth slice (`d
 | `for (k, v) in &m` | `for e in read map` with `e.key`, `e.value` | built | |
 | `v.iter().map(...).filter(...)` | a `for` loop | not in SG | There are no closures |
 
-## Structs, enums and methods
+## Structs, unions, enums and methods
 
 | Rust | SG | Status | Note |
 |---|---|---|---|
@@ -200,7 +200,9 @@ Last brought up to date: 28 November 2026, the hundred-and-sixty-sixth slice (`d
 | `Point { x: 3, ..p }` | `p with { x = 3 }` | built | C#'s notation. `p` is moved, or copied when it is `Copyable`; what the fields written held is dropped there. A struct with a field another module does not see is not copied with `with` there, as in Rust. `..*b` of a `Box` is `b.clone() with { ... }`: `with` takes a struct, not a `T*` or a `shared T` (2212) |
 | `&mut self`, `self` | `ref this`, `this` | built | |
 | `P::new(1)` | `P.create(1)`, or `P(1)` for short | built | A function without `this` is called on the type |
-| `enum Shape { Circle(i32) }` | `enum Shape { Circle(int radius) }` | built | What a variant carries has a name |
+| `enum Shape { Circle(i32), Empty }` | `union Shape { Circle(int radius)` / `Empty }` | built | A type whose variants carry data is a `union`, as it is one: what a variant carries has a name. An `enum` is a list of names, whose variants carry nothing; one with a variant that carries data is an error whose hint is `union` |
+| `enum Light { Red, Green }` | `enum Light { Red` / `Green }` | built | |
+| `#[repr(C)] union Bits { word: u32, number: f32 }` | `union Bits { uint word` / `float number }` | built | A union whose lines are fields is C's; a field is read inside `unsafe`. A union holds variants or fields, not both |
 | `#[repr(u8)] enum Block { Image = 0x2C, Trailer = 0x3B }` | `enum Block : byte { Image = 0x2C` / `Trailer = 0x3B }` | built | Its variants carry nothing; without a number a variant has one more than the one above, as in Rust. An enum that names no type has no numbers (Rust gives every enum without data some) |
 | `bitflags! { struct Access: u32 { const READ = 1; const WRITE = 2; } }` (the `bitflags` crate) | `flags enum Access : uint { Read` / `Write }` | built | In the language, with no crate and no macro, and the bits are given unless written. `a.contains(b)` is `a.has(b)`, `Access::empty()` is `Access.none()`, `a.is_empty()` is `a.isEmpty()`, `a.bits()` is `(uint)a`, `Access::from_bits(n)` is `Access.fromValue(n)`, `a.insert(b)` and `a.remove(b)` are `a \|= b` and `a &= ~b`, `!a` is `~a`. Written `Read \| Write`, as `{:?}` writes it. A value holds only flags: there is no `from_bits_retain` and no `from_bits_truncate`. No `match` on it, and no interface is written (2715-2731) |
 | `block as u8` | `(byte)block` | built | Reads the number where the value is, without moving it |

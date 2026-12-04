@@ -40,9 +40,10 @@ const PER_PROGRAM: usize = 8;
 /// value of a parameter, which is a const too (`ok_flags_tasks`, two places), an item of a
 /// `static` array of variants, an arm of a `select` or a `match` and a `when` cut before its
 /// `=>`, a `lock` and a `select` cut inside the token they take, a raw text of three quotes, a
-/// type named in a field of the struct being declared, a variant made with `new` and a field of a
-/// value cut before the next line. Each one closed lowers it.
-const KNOWN: usize = 27;
+/// type named in a field of the struct being declared, a variant made with `new`, a field of a
+/// value cut before the next line, and the return type of a method of a union or an enum cut after
+/// it, which alone on its line is read as a variant (`ok_union_kinds`). Each one closed lowers it.
+const KNOWN: usize = 28;
 
 /// What kind of place a name is written in, for what is told of a miss.
 fn kind_of(index: &Index, target: &Target, after_dot: bool) -> String {

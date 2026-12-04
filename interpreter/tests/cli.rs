@@ -5099,12 +5099,12 @@ fn what_stands_for_much_costs_what_is_written() {
     let limit = std::time::Duration::from_secs(10);
     let can = " : Copyable, Equatable, Formattable, Hashable";
     let (structs, enums) = (56, 48);
-    let mut deep = format!("struct P0{can} {{\n    byte x\n}}\nenum E0{can} {{\n    None\n    One(byte x)\n}}\n");
+    let mut deep = format!("struct P0{can} {{\n    byte x\n}}\nunion E0{can} {{\n    None\n    One(byte x)\n}}\n");
     for at in 1..=structs {
         deep.push_str(&format!("struct P{at}{can} {{\n    P{below} a\n    P{below} b\n}}\n", below = at - 1));
     }
     for at in 1..=enums {
-        deep.push_str(&format!("enum E{at}{can} {{\n    None\n    Two(E{below} a, E{below} b)\n}}\n", below = at - 1));
+        deep.push_str(&format!("union E{at}{can} {{\n    None\n    Two(E{below} a, E{below} b)\n}}\n", below = at - 1));
     }
     let (first, last) = (".a".repeat(structs), ".b".repeat(structs));
     deep.push_str(&format!(

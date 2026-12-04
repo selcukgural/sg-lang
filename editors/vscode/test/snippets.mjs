@@ -35,7 +35,7 @@ const cases = {
   'compare method': { ...inStruct, tail: '\n}\n\nvoid main() {\n    print(Name { value = 1 } < Name { value = 2 })\n}\n', prints: 'true\n' },
   'Struct': { tail: '\n\nvoid main() {\n    print(Name { value = 3 }.value)\n}\n', prints: '3\n' },
   'Enum': { tail: '\n\nvoid main() {\n    if Name.First is not Second {\n        print("first")\n    }\n}\n', prints: 'first\n' },
-  'Enum with values': { tail: '\n\nvoid main() {\n    print(Name.NotFound("a.txt"))\n    print(Name.Empty)\n}\n', prints: 'NotFound("a.txt")\nEmpty\n' },
+  'Union': { tail: '\n\nvoid main() {\n    print(Name.NotFound("a.txt"))\n    print(Name.Empty)\n}\n', prints: 'NotFound("a.txt")\nEmpty\n' },
   'Enum with numbers': { tail: '\n\nvoid main() {\n    print((byte)Name.Second)\n}\n', prints: '2\n' },
   'match': { ...inMain(['var value = 0']), typed: { 3: 'print("none")', 0: 'print("some")' }, prints: 'none\n' },
   'match on a Result': { ...inMain(['var result = int.parse("12")']), typed: { 3: 'print(value)', 0: 'print(error)' }, prints: '12\n' },

@@ -581,7 +581,7 @@ impl<'a> Parser<'a> {
         match self.peek() {
             // An interface of one's own was put off with generics (12 November), in the language.
             Tok::Ident(name) if name == "interface" => diag.note(
-                "an `interface` of your own is not in the language yet: it was put off with generics; the built-in ones are written after the name of a struct or an enum: `struct Label : Formattable`",
+                "an `interface` of your own is not in the language yet: it was put off with generics; the built-in ones are written after the name of a struct, an enum or a union: `struct Label : Formattable`",
             ),
             Tok::Ident(name) if WORDS.contains(&name.as_str()) => {
                 diag.note(format!("`{name}` is a word of the language, not a name"))
@@ -706,6 +706,66 @@ impl<'a> Parser<'a> {
     /// `enum`, as `packed` is one in front of `struct`, and a name everywhere else.
     fn at_flags(&self) -> bool {
         self.at_word("flags") && *self.peek_at(1) == Tok::Enum
+    }
+
+    /// Whether the body of the type whose first word is `at` tokens ahead holds variants: a
+    /// line that is a name alone or a name and `(` (choice 2735). A union of variants knows which
+    /// one it holds, and a union of fields (`uint value`) is laid out as C lays it out.
+    fn variant_body(&self, at: usize) -> bool {
+        let mut n = at;
+        loop {
+            match self.peek_at(n) {
+                Tok::LBrace => break,
+                Tok::Eof | Tok::RBrace => return false,
+                _ => n += 1,
+            }
+        }
+        let mut depth = 0usize;
+        let mut line_start = true;
+        loop {
+            n += 1;
+            match self.peek_at(n) {
+                Tok::Eof => return false,
+                Tok::LBrace => depth += 1,
+                Tok::RBrace if depth == 0 => return false,
+                Tok::RBrace => depth -= 1,
+                Tok::Newline => {
+                    line_start = true;
+                    continue;
+                }
+                Tok::Ident(_) if line_start && depth == 0 => {
+                    if matches!(self.peek_at(n + 1), Tok::Assign | Tok::Newline | Tok::RBrace | Tok::Comma | Tok::Eof) {
+                        return true;
+                    }
+                    // `Circle(int radius)` ends its line; `align(32) byte tag` is a field.
+                    if *self.peek_at(n + 1) == Tok::LParen {
+                        let mut inner = 0usize;
+                        let mut k = n + 1;
+                        loop {
+                            match self.peek_at(k) {
+                                Tok::LParen => inner += 1,
+                                Tok::RParen if inner == 1 => break,
+                                Tok::RParen => inner -= 1,
+                                Tok::Eof => return false,
+                                _ => {}
+                            }
+                            k += 1;
+                        }
+                        if matches!(self.peek_at(k + 1), Tok::Newline | Tok::RBrace | Tok::Comma | Tok::Eof) {
+                            return true;
+                        }
+                    }
+                }
+                _ => {}
+            }
+            line_start = false;
+        }
+    }
+
+    /// Whether a union of variants starts here: `union Shape { Circle(int radius)` / `Empty }`
+    /// (choice 2732). It is read as an enum is.
+    fn at_tagged_union(&self) -> bool {
+        self.at_word("union") && matches!(self.peek_at(1), Tok::Ident(_)) && self.variant_body(0)
     }
 
     fn expect(&mut self, tok: Tok, wanted: &str) -> Res<Span> {
@@ -1289,6 +1349,11 @@ impl<'a> Parser<'a> {
             }
         } else if self.at_word("align") && *self.peek_at(1) == Tok::LParen && !self.at_layout() {
             return Err(self.misplaced_align());
+        } else if self.at_tagged_union() {
+            let mut decl = self.enum_decl(None)?;
+            decl.public = public;
+            self.extent(decl.name_span, public_span.start);
+            program.enums.push(decl);
         } else if *self.peek() == Tok::Struct || self.at_layout() {
             let mut decl = self.struct_decl()?;
             decl.public = public;
@@ -1326,7 +1391,7 @@ impl<'a> Parser<'a> {
             let started = matches!(self.peek(), Tok::Ident(_)) && matches!(self.peek_at(1), Tok::QuestionQuestion);
             let ret = self.type_expr().map_err(|d| match started {
                 true => d,
-                false => d.hint("only `use` lines, structs, enums, aliases, distinct types, consts, statics, functions, `extern` blocks and tests are written at the top level: `void main() { ... }`"),
+                false => d.hint("only `use` lines, structs, unions, enums, aliases, distinct types, consts, statics, functions, `extern` blocks and tests are written at the top level: `void main() { ... }`"),
             })?;
             let (name, name_span) = self.ident("a function name")?;
             // C calls an exported function by this name (2473).
@@ -1579,6 +1644,13 @@ impl<'a> Parser<'a> {
                 }));
         }
         if self.at_word("union") {
+            // `packed union Shape { Circle(int radius) }`: a union of variants has a tag the
+            // compiler lays out, as an enum has.
+            if self.variant_body(0) {
+                let what = if layout.packed.is_some() { "`packed`" } else { "`align`" };
+                return Err(Diag::error(self.span(), format!("{what} is written in front of a union of fields, and a union of variants is laid out by the compiler"))
+                    .hint("a union of variants aligned for C is held by a struct: `align(N) struct ... { ... }`"));
+            }
             layout.union = true;
             self.bump();
         } else if *self.peek() == Tok::Struct {
@@ -1794,12 +1866,13 @@ impl<'a> Parser<'a> {
         Ok(list)
     }
 
-    /// `enum Shape { Circle(int radius)` / `Empty }`: one variant per line.
+    /// `union Shape { Circle(int radius)` / `Empty }`: one variant per line.
     /// `flags enum Access : uint { Read` / `Write }`: `flags` is where the word is written.
     fn enum_decl(&mut self, flags: Option<Span>) -> Res<EnumDecl> {
-        self.bump();
-        let (name, name_span) = self.ident("an enum name")?;
-        self.declares(name_span, Named::Enum);
+        let union = self.at_word("union");
+        let keyword = self.bump().span;
+        let (name, name_span) = self.ident(if union { "a union name" } else { "an enum name" })?;
+        self.declares(name_span, if union { Named::Union } else { Named::Enum });
         let sources = self.sources()?;
         // `enum Block : byte, Copyable`: the integer type of its numbers comes first.
         let mut numbers = None;
@@ -1808,6 +1881,10 @@ impl<'a> Parser<'a> {
                 if let Some(ty) = IntTy::from_name(&word) {
                     self.bump();
                     let span = self.bump().span;
+                    if union {
+                        return Err(Diag::error(span, "a union has no numbers: its variants carry data, and an enum's variants stand for numbers")
+                            .hint(format!("`enum {name} : {word}`, whose variants carry nothing")));
+                    }
                     if ty.is_c() {
                         return Err(Diag::error(span, format!("the numbers of an enum are of a type with one size on every system, and C's `{word}` has a size of its own on each"))
                             .hint(if flags.is_some() { "`uint` or `ulong`" } else { "`int` or `long`" }));
@@ -1850,12 +1927,28 @@ impl<'a> Parser<'a> {
         // Where `: int` goes when a variant has a number and the enum names no type of them: right
         // after a name with nothing written after it (choice 2526).
         let int_at = (sources.is_empty() && interfaces.is_empty()).then(|| Span::new(name_span.end, name_span.end));
-        self.lines(open, |parser| parser.enum_member(&name, numbers, flags.is_some(), int_at, &mut variants, &mut methods))?;
+        self.lines(open, |parser| parser.enum_member(&name, numbers, flags.is_some(), union, int_at, &mut variants, &mut methods))?;
+        // An enum is a list of names, and a union of variants carries data (choice 2736): each
+        // is written one way.
+        if union && variants.iter().all(|variant| variant.fields.is_empty()) {
+            return Err(Diag::error(name_span, format!("a union holds variants that carry data, and no variant of `{name}` carries any"))
+                .hint("a list of names is an enum")
+                .fix(keyword, "enum"));
+        }
+        if !union && flags.is_none() && numbers.is_none() {
+            if let Some(variant) = variants.iter().find(|variant| !variant.fields.is_empty()) {
+                return Err(Diag::error(variant.span, format!("an enum is a list of names, and `{}` carries data", variant.name))
+                    .note("a type whose variants carry data is a union")
+                    .hint(format!("`union {name} {{`"))
+                    .fix(keyword, "union"));
+            }
+        }
         Ok(EnumDecl { public: false, name, name_span, sources, interfaces, numbers, flags, variants, methods })
     }
 
-    /// A line of an enum: a variant or a method, with the end of its line.
-    fn enum_member(&mut self, name: &str, numbers: Option<(IntTy, Span)>, flags: bool, int_at: Option<Span>, variants: &mut Vec<VariantDecl>, methods: &mut Vec<Func>) -> Res<()> {
+    /// A line of an enum or a union of variants: a variant or a method, with the end of its line.
+    #[allow(clippy::too_many_arguments)]
+    fn enum_member(&mut self, name: &str, numbers: Option<(IntTy, Span)>, flags: bool, union: bool, int_at: Option<Span>, variants: &mut Vec<VariantDecl>, methods: &mut Vec<Func>) -> Res<()> {
         // A variant is a name alone on its line or followed by `(`; anything else is a
         // function: a type, then its name.
         let variant_line = matches!(self.peek(), Tok::Ident(_))
@@ -1868,6 +1961,11 @@ impl<'a> Parser<'a> {
             let ty = self.type_expr()?;
             let (member, span) = self.ident("a method name")?;
             self.declares(span, Named::Method);
+            if *self.peek() != Tok::LParen && union {
+                return Err(Diag::error(span, "a union holds variants or fields, not both")
+                    .note("a union of variants knows which one it holds; a union of fields is laid out as C lays it out, and each line of it is a field")
+                    .hint(format!("a value every variant carries is written in each variant: `Name({} {member})`", &self.src[ty.span.start..ty.span.end])));
+            }
             if *self.peek() != Tok::LParen {
                 return Err(Diag::error(span, "an enum holds variants and functions, not fields")
                     .hint(format!("a value every variant carries is written in each variant: `Name({} {member})`", &self.src[ty.span.start..ty.span.end])));
@@ -1929,6 +2027,9 @@ impl<'a> Parser<'a> {
             };
             self.consts_found.push(ConstDecl { public: false, name: full.clone(), name_span: span, ty, init, local: Some(format!("{name}.{variant}")), visible, assert: None });
             number = Some(full);
+        } else if *self.peek() == Tok::Assign && union {
+            return Err(Diag::error(self.span(), "a union has no numbers: its variants carry data, and an enum's variants stand for numbers")
+                .hint(format!("`enum {name} : int`, whose variants carry nothing")));
         } else if *self.peek() == Tok::Assign {
             let assign = self.bump().span;
             let Some((ty, ty_span)) = numbers else {
@@ -2015,7 +2116,7 @@ impl<'a> Parser<'a> {
                 let span = start.to(self.bump().span);
                 if !in_struct {
                     return Err(Diag::error(span, "`this` can only be a parameter of a method")
-                        .hint("a method is written inside the body of its struct or enum"));
+                        .hint("a method is written inside the body of its struct, enum or union"));
                 }
                 if this.is_some() || !params.is_empty() {
                     return Err(Diag::error(span, "`this` must be the first parameter"));
@@ -2028,7 +2129,7 @@ impl<'a> Parser<'a> {
                     let span = start.to(self.bump().span);
                     if !in_struct {
                         return Err(Diag::error(span, "`this` can only be a parameter of a method")
-                            .hint("a method is written inside the body of its struct or enum"));
+                            .hint("a method is written inside the body of its struct, enum or union"));
                     }
                     if this.is_some() || !params.is_empty() {
                         return Err(Diag::error(span, "`this` must be the first parameter"));
@@ -3161,7 +3262,7 @@ impl<'a> Parser<'a> {
                         .note(format!("a constant such as `{name}.{constant}` is not an end of a range yet; write its number")));
                 }
                 if *self.peek() == Tok::Dot {
-                    let diag = Diag::error(start.to(self.span()), "a pattern names the variant alone, without its enum");
+                    let diag = Diag::error(start.to(self.span()), "a pattern names the variant alone, without its type");
                     return Err(match self.peek_at(1) {
                         Tok::Ident(variant) => diag.hint(format!("`{variant}`")).fix(start.to(self.span()), ""),
                         _ => diag,
@@ -3377,7 +3478,7 @@ impl<'a> Parser<'a> {
                 let pattern = self.pattern(true)?;
                 ExprKind::IsVariant { expr, negated, pattern, by_ref: false }
             }
-            _ => return Err(self.unexpected("`null` or a variant name").note("`is` tests for `null` or for one variant of an enum")),
+            _ => return Err(self.unexpected("`null` or a variant name").note("`is` tests for `null` or for one variant of an enum or a union")),
         };
         Ok(Expr { ty: Ty::Void, moved: false, kind, span: Span::new(start, self.prev_end()) })
     }

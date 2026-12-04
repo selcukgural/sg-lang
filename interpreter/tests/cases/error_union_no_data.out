@@ -1,0 +1,5 @@
+error: a union holds variants that carry data, and no variant of `Light` carries any
+  --> error_union_no_data.sg:1:7
+ 1 | union Light {
+   |       ^^^^^
+  hint: a list of names is an enum

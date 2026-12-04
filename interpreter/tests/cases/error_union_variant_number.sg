@@ -1,0 +1,7 @@
+union Block {
+    Image(int size)
+    Trailer = 0x3B
+}
+
+void main() {
+}

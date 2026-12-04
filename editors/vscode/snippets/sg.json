@@ -47,7 +47,7 @@
     },
     "Method": {
         "prefix": "method",
-        "description": "A method, inside a struct or an enum: `read this` looks, `ref this` changes, `this` takes the value",
+        "description": "A method, inside a struct, an enum or a union: `read this` looks, `ref this` changes, `this` takes the value",
         "body": [
             "${1:int} ${2:name}(${3|read this,ref this,this|}) {",
             "\treturn $0",
@@ -92,7 +92,7 @@
     },
     "Enum": {
         "prefix": "enum",
-        "description": "A type that is one of several variants",
+        "description": "A type that is one of a list of names",
         "body": [
             "enum ${1:Name} {",
             "\t${2:First}",
@@ -100,11 +100,11 @@
             "}"
         ]
     },
-    "Enum with values": {
-        "prefix": ["enum", "enumvalues"],
-        "description": "An enum whose variants carry values, as the errors of a program do",
+    "Union": {
+        "prefix": "union",
+        "description": "A type that is one of several variants, which carry values, as the errors of a program do",
         "body": [
-            "enum ${1:Name} : Formattable {",
+            "union ${1:Name} : Formattable {",
             "\t${2:NotFound}(${3:string name})",
             "\t${4:Empty}",
             "}"

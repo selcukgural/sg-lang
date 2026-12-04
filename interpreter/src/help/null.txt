@@ -91,7 +91,7 @@ EXAMPLES
      none and is given null by hand.
 
    null in a match
-         enum Command {
+         union Command {
              Go(string? target)
              Stop
          }

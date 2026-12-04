@@ -1,5 +1,5 @@
-error: `match` needs a value of an enum, found `double`
-  a `match` looks at an enum, an integer, a `char` or a text
+error: `match` needs a value of an enum or a union, found `double`
+  a `match` looks at an enum, a union, an integer, a `char` or a text
   --> error_match_not_enum.sg:3:11
  3 |     match ratio {
    |           ^^^^^

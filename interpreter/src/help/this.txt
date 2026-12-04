@@ -18,7 +18,7 @@ SYNOPSIS
             a field of the value, and another method called on it
 
      match this, this is Red
-            in a method of an enum, the variant it was called on
+            in a method of a union or an enum, the variant it was called on
 
      return this, this with { ... }
             in a method that takes this, the value given back, as it is or
@@ -53,9 +53,9 @@ DESCRIPTION
      value and leave another in its place.
 
      A method is called through a T* as on the value itself; one that takes
-     this uses the pointer up. Methods of an enum take this the same three
-     ways, and match this or this is Red says which variant the method was
-     called on.
+     this uses the pointer up. Methods of a union or an enum take this the
+     same three ways, and match this or this is Red says which variant the
+     method was called on.
 
 EXAMPLES
    The three ways
@@ -432,7 +432,7 @@ WHAT THE COMPILER REFUSES
      this too, or spend takes read this and gives read string back.
 
 SEE ALSO
-     sg help read, sg help ref, sg help struct, sg help enum, sg help with, sg
-     help share, sg help pointer
+     sg help read, sg help ref, sg help struct, sg help union, sg help enum,
+     sg help with, sg help share, sg help pointer
 
      https://sg-lang.org/reference/this.html

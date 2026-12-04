@@ -47,7 +47,7 @@ Elsewhere it is a name like any other: `var when = DateTime.fromUnixSeconds(0)` 
 ### A condition on an arm
 
 ```sg
-enum Shape {
+union Shape {
     Circle(int radius)
     Rect(int width, int height)
     Empty
@@ -170,7 +170,7 @@ Below the arm `null`, `n` is a `read string`, so the condition can ask for its `
 ### `when` after `or`
 
 ```sg
-enum Shape {
+union Shape {
     Circle(int radius)
     Square(int side)
     Empty
@@ -202,7 +202,7 @@ The condition is on the whole arm: a big circle and a big square both take it.
 ### The first pattern that fits
 
 ```sg
-enum Pair {
+union Pair {
     Two(int a, int b)
 }
 
@@ -227,7 +227,7 @@ by its first pattern, and the condition never sees the `x` of the second.
 ### Looking in the condition, taking in the arm
 
 ```sg
-enum Message {
+union Message {
     Text(string body)
     Quit
 }
@@ -318,7 +318,7 @@ No other task holds `box`, so `ready` could never change. A task that has no mor
 ### An arm with `when` as the only arm of a variant
 
 ```sg error
-enum Shape {
+union Shape {
     Circle(int radius)
     Empty
 }
@@ -347,7 +347,7 @@ error: this `match` does not handle `Circle`
 ### An arm below one that takes all its values
 
 ```sg error
-enum Shape {
+union Shape {
     Circle(int radius)
     Empty
 }
@@ -374,7 +374,7 @@ The arm with the condition goes first.
 ### Moving a value in the condition
 
 ```sg error
-enum Message {
+union Message {
     Text(string body)
     Quit
 }
@@ -433,7 +433,7 @@ The arm `null` has a condition, so `null` may still reach `var n`. A plain `null
 ### `when` after `is`
 
 ```sg error
-enum Shape {
+union Shape {
     Circle(int radius)
     Empty
 }

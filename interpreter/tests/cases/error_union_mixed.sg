@@ -1,0 +1,7 @@
+union Shape {
+    Circle(int radius)
+    string label
+}
+
+void main() {
+}

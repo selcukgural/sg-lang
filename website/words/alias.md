@@ -28,7 +28,7 @@ itself (``expected `List<int>`, found `string` ``). A number type that is to be 
 id or a unit, is a `distinct` type.
 
 An alias builds what its type builds. For a struct that is `P { ... }`, `P(args)` when the struct has a
-`create` function, and its other functions, `P.origin()`; for an enum its variants, `Why.Empty`; for a
+`create` function, and its other functions, `P.origin()`; for a union or an enum its variants, `Why.Empty`; for a
 `shared` type, `new NodeRef { ... }` or `new NodeRef(args)`. A collection is the exception: it is built by the
 name of its type, `List<int> { 1, 2 }`, not by its alias. In a pattern a variant is named alone, as always.
 An alias of a number type, `char`, `bool` or `string` is that type in a cast and in front of a dot: `(Big)n`,
@@ -226,10 +226,10 @@ void main() {
 the line that declares it: the order of the lines does not matter. `last` is a `NodeRef`, and is given where a
 `read Link` goes, as a `shared Node` is given where a `read shared Node?` goes.
 
-### An enum and a `Result`
+### A union and a `Result`
 
 ```sg
-enum Problem : Formattable {
+union Problem : Formattable {
     Empty
     NotANumber(string text)
     OutOfRange(int value)

@@ -64,7 +64,7 @@ A test fails when an `assert` is false, when it panics, or when a `try` in it me
 run, and the command ends with exit code 1, so a script or a CI job sees it:
 
 ```sg nocheck
-enum ParseError : Formattable {
+union ParseError : Formattable {
     Empty
     NotANumber(string text)
 }
@@ -135,7 +135,7 @@ and fails the test with it, as above. This keeps tests short: the happy path is 
 `match` is needed only where the test is about the error itself.
 
 ```sg test
-enum ParseError : Formattable {
+union ParseError : Formattable {
     Empty
     NotANumber(string text)
 }

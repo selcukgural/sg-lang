@@ -1,0 +1,7 @@
+union Shape {
+    uint word
+    Circle(int radius)
+}
+
+void main() {
+}

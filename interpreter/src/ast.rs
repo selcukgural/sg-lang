@@ -552,6 +552,14 @@ pub struct EnumDecl {
     pub methods: Vec<Func>,
 }
 
+impl EnumDecl {
+    /// The word it is declared with: `union` when its variants carry data, `enum` when they are a
+    /// list of names (choice 2732).
+    pub fn word(&self) -> &'static str {
+        if self.variants.iter().any(|variant| !variant.fields.is_empty()) { "union" } else { "enum" }
+    }
+}
+
 /// `Circle(int radius)` or `Empty`
 pub struct VariantDecl {
     pub name: String,

@@ -645,8 +645,17 @@
           "type": "FIELD",
           "name": "body",
           "content": {
-            "type": "SYMBOL",
-            "name": "field_declaration_list"
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "SYMBOL",
+                "name": "field_declaration_list"
+              },
+              {
+                "type": "SYMBOL",
+                "name": "enum_variant_list"
+              }
+            ]
           }
         }
       ]
@@ -6466,6 +6475,10 @@
     }
   ],
   "conflicts": [
+    [
+      "field_declaration_list",
+      "enum_variant_list"
+    ],
     [
       "_type_identifier",
       "_identifier"
