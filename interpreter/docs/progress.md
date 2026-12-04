@@ -954,6 +954,9 @@ starting a program may hold for a moment the end it let go (2688).
 The interpreter lends C the items of a list kept as their bytes by `pointer()` as a copy of those bytes, where
 it made them cells for good: sixteen million bytes lent once took 1,699 MB and take 41 MB, and 64 KB lent ten
 thousand times took 9.6 s and takes 0.12 s (2689).
+A round of a loop in the interpreter keeps the cell of its name from round to round, two integers go straight
+to the arithmetic, and an empty list of what waits for `dispose` is not taken: a round of `total += i & 1` takes
+76 ns where it took 129, a `for` in a `for` 4.03 s where it took 6.79, and no program measured is slower (2690).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site

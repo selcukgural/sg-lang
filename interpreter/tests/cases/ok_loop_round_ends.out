@@ -1,0 +1,62 @@
+round a0
+a0 ends
+round a1
+a1 ends
+round a2
+a2 ends
+after a
+round b0
+b0 ends
+b1 ends
+round b2
+b2 ends
+after b
+round c0
+c0 ends
+c1 ends
+c2 ends
+after c
+round d00
+d00 ends
+round d01
+d01 ends
+round d02
+d02 ends
+after inner 0
+round d10
+d10 ends
+d11 ends
+d12 ends
+after d
+round e0
+e0 ends
+keep e1
+e1 ends
+round e2
+e2 ends
+after e
+round f0 with inner of f0
+inner of f0 ends
+f0 ends
+round f1 with inner of f1
+inner of f1 ends
+f1 ends
+round f2 with inner of f2
+inner of f2 ends
+f2 ends
+after f
+look g0
+g0 ends
+look g1
+g1 ends
+g2 ends
+found 1
+after g
+try h0
+h0 ends
+try h1
+h1 ends
+h2 ends
+tried: stop
+after h
+total 48
