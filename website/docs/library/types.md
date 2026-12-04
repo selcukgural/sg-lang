@@ -1,6 +1,6 @@
 ---
 title: What every type has
-description: The methods the language gives a struct, a union, an enum, a T?, a shared T and any value, the variants of Result, and the functions of the language.
+description: The methods the language gives a struct, a union, an enum, a T?, a bool, a shared T and any value, the variants of Result, and the functions of the language.
 sidebar_position: 15
 ---
 
@@ -102,6 +102,15 @@ Read | Write: true false true
 | Signature | What it does |
 |---|---|
 | `T replace(ref this, T value)` | Puts `value` in the place, of a variable or a field, and gives the old one |
+
+## `bool`
+
+What the methods of `bool` are short for, as on the other values of the language.
+
+| Signature | What it does |
+|---|---|
+| `string toString(read this)` | `true` or `false`, as a new `string` |
+| `bool equals(read this, bool other)` | What `==` is short for |
 
 ## `shared T`
 

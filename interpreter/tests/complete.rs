@@ -2,7 +2,8 @@
 //! the programs of the repository, a name written in a program is among what is offered at its
 //! place, with the name taken away as if it were being written: once with the rest of the line
 //! still there, and once with the line cut where the name starts. A name that is not offered is a
-//! place the completion does not know of: no more than `KNOWN` of them are allowed.
+//! place the completion does not know of, and none is allowed: a shape found missed is closed, and held by
+//! `what_is_offered_in_the_shapes_once_missed`.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -34,14 +35,6 @@ fn programs() -> Vec<PathBuf> {
 /// How many names of each program are looked for: spread over what it writes, so that a large
 /// program costs no more than a few small ones.
 const PER_PROGRAM: usize = 8;
-
-/// The places known to be missed, of shapes the completion does not read yet: an item of a
-/// `static` array of variants, the count of an array named by a const of a block, an arm of a
-/// `select` or a `match` and a `when` cut before its `=>`, a `lock` and a `select` cut inside the
-/// token they take, a raw text of three quotes, a type named in a field of the struct being
-/// declared, a variant made with `new`, and a field of a value cut before the next line. Each
-/// one closed lowers it.
-const KNOWN: usize = 15;
 
 /// What kind of place a name is written in, for what is told of a miss.
 fn kind_of(index: &Index, target: &Target, after_dot: bool) -> String {
@@ -123,7 +116,8 @@ fn a_name_written_is_offered_where_it_is_written() {
                     for (way, written) in [("whole line", text.to_string()), ("line cut", format!("{}{}", &text[..at], &text[line_end..]))] {
                         asked.fetch_add(1, Ordering::Relaxed);
                         let texts = HashMap::from([(path.clone(), written.clone())]);
-                        let found = sg::complete::offered(program, program.is_dir(), texts, &path, &path, at, &[]);
+                        // Read as the program was read above, with the modules beside it.
+                        let found = sg::complete::offered(program, true, texts, &path, &path, at, &[]);
                         let offered = found.as_ref().is_some_and(|(_, items)| items.iter().any(|item| item.label == name));
                         if !offered && unwritten {
                             no_row.lock().unwrap().insert(match &target {
@@ -152,7 +146,10 @@ fn a_name_written_is_offered_where_it_is_written() {
     for each in missed.iter().take(if std::env::var_os("SG_COMPLETE_SHOW").is_some() { usize::MAX } else { 400 }) {
         eprintln!("  {each}");
     }
-    assert!(missed.len() <= KNOWN, "{} names were not offered where they are written, {KNOWN} known", missed.len());
+    assert!(missed.is_empty(), "{} names were not offered where they are written", missed.len());
+    // A member of the language is offered from its row in the pages of the library: one with no row
+    // is a gap of the pages (website/docs/library/).
+    assert!(no_row.is_empty(), "members of the language with no row in the pages of the library: {no_row:?}");
 }
 
 /// What is offered where a declaration being written is wrong for the checker as long as the
@@ -193,6 +190,72 @@ fn what_is_offered_in_a_const_and_a_default_value() {
     }
     // A variant being written, with no body below it, is a name being declared: nothing is offered.
     assert!(offered("Circle(int radius)\n    ", "Empty", true).is_empty(), "a variant being named");
+    std::fs::remove_file(&path).unwrap();
+}
+
+/// What is offered in the shapes the completion once missed (choice 2793): the count of an array
+/// named by a const of a block, a type in the one field of a struct that names a source, the
+/// parameter after `from`, a name in a pattern of an `or` after the first, a `when` and an arm of a
+/// `select` cut before their `=>`, an item of a value over several lines cut before its comma, a
+/// dot after a `{...}` of an interpolated text in the head of an `if`, the `clone` of a box, a
+/// function of an alias of a number, the `compare` the language makes for an enum, a raw text with
+/// values, a loop with a label, a range in brackets, a `match` inside a call, a value that goes
+/// on below after an operator, the token and the place of a `lock`, a type inside `<>` in a
+/// variant, the type a method of a union gives, the head of an `if` over two lines, an item of a
+/// `HashMap`, the `fromBytes` of a struct of structs of numbers, and the `toString` of a `bool` and the
+/// `position` of a `TextError`, which had no row in the pages of the library.
+#[test]
+fn what_is_offered_in_the_shapes_once_missed() {
+    sg::fetch::fetch_nothing();
+    let text = "alias Count = int\n\nstruct Label {\n    string text\n}\n\nstruct Point : Copyable {\n    int x\n}\n\nstruct Cursor<from source> {\n    read Label label\n}\n\nread Label labelOf(read Cursor c) from c.source {\n    return c.label\n}\n\nenum Level : sbyte, Copyable, Comparable {\n    High = 1\n    Low = -1\n}\n\nunion Shape {\n    Rect(int width, int height)\n    Square(int side, int same)\n    Many(List<Shape> parts)\n\n    Shape unit() {\n        return Shape.Rect(1, 1)\n    }\n}\n\nstruct Queue {\n    List<int> items\n    bool done\n}\n\nstruct Bits {\n    byte low\n    ushort high\n}\n\nstruct Header {\n    Bits bits\n    uint size\n}\n\nint? take(shared locked Queue queue, CancellationToken token) {\n    int? item = null\n    lock (read token) queue as q when q.items.length() > 0 || q.done {\n        if q.items.length() > 0 {\n            item = q.items.removeLast()\n        }\n    } cancelled {\n        print(\"gave up\")\n    }\n    return item\n}\n\nstruct Pair {\n    string left\n    string right\n}\n\nint area(Shape s) {\n    return match s {\n        Rect(w, h) or Square(w, h) when w > 0 => w * h\n        Many(parts) => (int)parts.length()\n        _ => 0\n    }\n}\n\nvoid main() {\n    const int Cells = 3\n    int[Cells] grid = int[Cells](1)\n    var label = Label { text = \"a\".clone() }\n    var cursor = Cursor { label = read label }\n    var p = Pair {\n        left = label.text.clone(),\n        right = \"R\".clone(),\n    }\n    var path = \"a/b\".clone()\n    if path.startsWith(read $\"{p.left}/\".toString()) || path.endsWith(\"b\") {\n        print(path)\n    }\n    var boxed = new Point { x = 1 }\n    var copy = boxed.clone()\n    print(copy.x + (Count.parse(\"2\") ?? 0) + Level.High.compare(read Level.Low))\n    print($\"\"\"{path} done\"\"\")\n    rows: for cell in grid {\n        for again in grid {\n            if again > cell {\n                continue rows\n            }\n        }\n        print(cell)\n    }\n    for i in (0..grid.length()).reversed() {\n        print(i)\n    }\n    print(match labelOf(read cursor).text.length() {\n        0 => \"empty\"\n        _ => \"full\"\n    })\n    var mixed = area(Shape.Rect(grid[0], 1)) ^\n        grid[1]\n    print(mixed)\n    if grid[0] == 1 && grid[1] == 1 &&\n        grid[2] == 1 {\n        print(\"ones\")\n    }\n    var names = HashMap<int, string> { {grid[0], \"one\"} }\n    print(names.length())\n    var packed = byte[8](0)\n    var header = Header.fromBytes(read packed)\n    print(header.size)\n    print((grid[0] == 1).toString())\n    match string.fromUtf8(packed[..1]) {\n        Ok(text) => print(text.length())\n        Error(cause) => print(cause.position)\n    }\n    var numbers = Channel<int>(1)\n    var tx = numbers.sender()\n    _ = tx.send(grid[0])\n    select {\n        numbers.receive() as n => print(n)\n        ended => print(\"ended\")\n    }\n    print(area(Shape.Rect(2, 3)) + cursor.label.text.length())\n}\n";
+    let path = std::env::temp_dir().join(format!("sg-complete-shapes-{}.sg", std::process::id()));
+    std::fs::write(&path, text).unwrap();
+    let offered = |before: &str, name: &str, cut: bool| -> bool {
+        let at = text.find(before).unwrap_or_else(|| panic!("`{before}` is in the program")) + before.len();
+        assert!(text[at..].starts_with(name), "`{name}` follows `{before}`");
+        let line_end = text[at..].find('\n').map_or(text.len(), |end| at + end);
+        let written = match cut {
+            true => format!("{}{}", &text[..at], &text[line_end..]),
+            false => format!("{}{}", &text[..at], &text[at + name.len()..]),
+        };
+        let found = sg::complete::offered(&path, false, HashMap::from([(path.clone(), written)]), &path, &path, at, &[]);
+        found.is_some_and(|(_, items)| items.iter().any(|item| item.label == name))
+    };
+    let places = [
+        ("    int[", "Cells"),
+        ("= int[", "Cells"),
+        ("    read ", "Label"),
+        (") from ", "c"),
+        ("or Square(", "w"),
+        ("Square(w, h) when ", "w"),
+        ("        left = ", "label"),
+        ("|| path.", "endsWith"),
+        ("boxed.", "clone"),
+        ("(Count.", "parse"),
+        ("Level.High.", "compare"),
+        ("print($\"\"\"{", "path"),
+        ("rows: for cell in ", "grid"),
+        ("(0..", "grid"),
+        ("print(match labelOf(read ", "cursor"),
+        ("area(Shape.Rect(", "grid"),
+        ("    select {\n        ", "numbers"),
+        ("        numbers.", "receive"),
+        ("    lock (read ", "token"),
+        ("(read token) ", "queue"),
+        ("    Many(List<", "Shape"),
+        ("parts)\n\n    ", "Shape"),
+        ("    if grid[0] == 1 && ", "grid"),
+        ("== 1 &&\n        ", "grid"),
+        ("HashMap<int, string> { {", "grid"),
+        ("Header.", "fromBytes"),
+        ("== 1).", "toString"),
+        ("print(cause.", "position"),
+    ];
+    for cut in [false, true] {
+        for (before, name) in places {
+            assert!(offered(before, name, cut), "`{name}` after `{before}`, {}", if cut { "the line cut" } else { "the whole line" });
+        }
+    }
     std::fs::remove_file(&path).unwrap();
 }
 

@@ -3,7 +3,8 @@
 //! right after the last of its own commas, what is shown is what the call calls, and the parameter
 //! being written is the one the commas count: once with the rest of the line still there, and once
 //! with the line cut at the cursor. A call where it is not is a place the signature help does not
-//! know of: no more than `KNOWN` of them are allowed.
+//! know of, and none is allowed: the line being written is closed the way completion closes it
+//! (choice 2793).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -37,13 +38,6 @@ fn programs() -> Vec<PathBuf> {
 /// How many calls of each program are asked about: spread over what it writes, so that a large
 /// program costs no more than a few small ones.
 const PER_PROGRAM: usize = 6;
-
-/// The places known to be missed, of shapes the signature help does not read yet: the value of a
-/// `const` and a `const assert` (read by the evaluator of consts, not the checker), a line of a
-/// value, of arguments or of an expression written over several lines cut before the next line,
-/// a range in the parentheses of a `for` cut there, a variant in a pattern after `is` cut there,
-/// as an arm is, and a call whose argument is a text of three quotes. Each one closed lowers it.
-const KNOWN: usize = 16;
 
 /// Where the cursor is put in the call whose `(` starts at `paren`: right after the `(`, and
 /// right after the last comma of the call itself, with the number of commas before each.
@@ -170,5 +164,5 @@ fn a_call_written_shows_what_it_calls() {
     for each in missed.iter().take(if std::env::var_os("SG_SIGNATURE_SHOW").is_some() { usize::MAX } else { 400 }) {
         eprintln!("  {each}");
     }
-    assert!(missed.len() <= KNOWN, "{} calls did not show what they call, {KNOWN} known", missed.len());
+    assert!(missed.is_empty(), "{} calls did not show what they call", missed.len());
 }

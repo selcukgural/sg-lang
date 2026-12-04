@@ -31,6 +31,8 @@ fn values(owner: &str) -> &'static [&'static str] {
         "CancellationToken" => &["read CancellationToken"],
         "IoError" => &["read IoError"],
         "NumberError" => &["read NumberError"],
+        "TextError" => &["read TextError"],
+        "bool" => &["bool"],
         "Result" => &["read Result<int, int>"],
         "T?" => &["ref int?"],
         "T" => &["ref int"],
@@ -115,6 +117,8 @@ fn every_row_is_a_member_the_checker_knows() {
             // A function of the language's own, of no type (choice 2544).
             _ if row.owner.is_empty() => vec![format!("() {{\n    {}()\n}}\n", row.name)],
             true => written(row.owner).iter().map(|ty| format!("() {{\n    {ty}.{}()\n}}\n", row.name)).collect(),
+            // A field, `position` of a `TextError`: a row of its name alone, read.
+            false if !row.signature.contains('(') && row.signature == row.name => values(row.owner).iter().map(|ty| format!("({ty} v) {{\n    _ = v.{}\n}}\n", row.name)).collect(),
             false => values(row.owner)
                 .iter()
                 .map(|ty| match ty.strip_prefix("= ") {

@@ -2046,7 +2046,12 @@ impl<'a> Parser<'a> {
             let open = self.bump().span;
             while *self.peek() != Tok::RParen {
                 let ty = self.type_expr()?;
-                let (field, span) = self.ident("a field name")?;
+                // The language server asks what type may be written at `HOLE` (choice 2527), and
+                // the name is not written yet.
+                let (field, span) = match self.src[ty.span.start..ty.span.end].contains(crate::check::HOLE) && matches!(self.peek(), Tok::Comma | Tok::RParen) {
+                    true => (format!("{}Name", crate::check::HOLE), Span::new(ty.span.end, ty.span.end)),
+                    false => self.ident("a field name")?,
+                };
                 self.declares(span, Named::Field);
                 fields.push(FieldDecl { public: true, readonly: false, ty, name: field, span, bits: None, align: None, default: None });
                 if !self.eat(&Tok::Comma) {
@@ -2211,7 +2216,7 @@ impl<'a> Parser<'a> {
                     }
                     // The language server asks what type may be written at `HOLE` (choice 2527),
                     // and the name is not written yet.
-                    let (name, span) = match ty.name == crate::check::HOLE && matches!(self.peek(), Tok::Comma | Tok::RParen) {
+                    let (name, span) = match self.src[ty.span.start..ty.span.end].contains(crate::check::HOLE) && matches!(self.peek(), Tok::Comma | Tok::RParen) {
                         true => (format!("{}Name", crate::check::HOLE), Span::new(ty.span.end, ty.span.end)),
                         false => self.ident("a parameter name")?,
                     };
@@ -3004,6 +3009,11 @@ impl<'a> Parser<'a> {
         let open = self.span();
         self.expect(Tok::RParen, "`)`")?;
         let reversed = *self.peek() == Tok::Dot && matches!(self.peek_at(1), Tok::Ident(word) if word == "reversed") && *self.peek_at(2) == Tok::LParen && *self.peek_at(3) == Tok::RParen;
+        // A range being written where the language server asks what goes there (choice 2527)
+        // is read before its `.reversed()` is.
+        if !reversed && self.src[from.span.start..to.span.end].contains(crate::check::HOLE) {
+            return Ok(Some((from, to)));
+        }
         if !reversed {
             return Err(Diag::error(open.to(self.span()), "a range in brackets is gone over with `.reversed()`")
                 .hint("`for i in (0..n).reversed()` goes from `n - 1` down to `0`; `for i in 0..n` goes up, with no brackets"));
@@ -3390,6 +3400,11 @@ impl<'a> Parser<'a> {
                 }
                 self.expect(Tok::RParen, "`,` or `)`")?;
                 let span = Span::new(start.start, self.prev_end());
+                // The first item being written, where the language server asks what goes
+                // there (choice 2527), is read as the pattern it is, for the names around it.
+                if items.len() == 1 && self.src[span.start..span.end].contains(crate::check::HOLE) {
+                    return Ok(items.pop().expect("one item"));
+                }
                 if items.len() == 1 {
                     return Err(Diag::error(span, "a tuple has two items or more, and these parentheses hold one pattern")
                         .hint("a pattern is written without parentheses around it"));

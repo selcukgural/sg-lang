@@ -78,10 +78,7 @@
   itself, told only once every body is right; what is shown over the `write` of a `Formatter`, a constant of
   the language (`int.MaxValue`) and a field of an error of the language (`TextError.position`); a
   rename while the program has a mistake, and of a name the index does not know of (a loop's label, a borrow
-  source that is not a parameter), which the check after the edits refuses; and in completion and the
-  parameters of a call, the count of an array named by a const of a block, an arm of a `select` or a `match`
-  cut before its `=>`, a variant in a pattern after `is` cut there, a raw text of three quotes; `fromBytes` is offered only for
-  a struct of numbers and arrays of them, not one that holds another such struct. The hints of the lexer and the parser that
+  source that is not a parameter), which the check after the edits refuses. The hints of the lexer and the parser that
   are certain have a fix (2526), and a name not known its nearest as a guess (2525); the checker's most met
   have theirs too, and those whose code goes in another place (the definition, the signature); a hint that is
   an example or names two ways stays a hint. The colours of the names are asked for a whole file only (no

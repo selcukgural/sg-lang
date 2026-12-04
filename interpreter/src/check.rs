@@ -1209,6 +1209,15 @@ fn func_sig(func: &Func, names: &Names, owner: Option<&str>) -> Res<FuncSig> {
                     Some((ty, source)) => {
                         return Err(Diag::error(span, format!("`{ty}` has no source named `{field}`")).hint(format!("`from {name}.{source}`")).fix(span, format!("{name}.{source}")));
                     }
+                    // Asked what may be written at `HOLE` (choice 2527): the parameters whose
+                    // types carry a borrow.
+                    None if name == HOLE && names.record.is_some() => {
+                        let carrying = param_names.iter().zip(&params).filter(|(_, ty)| carrier(ty, names).is_some()).map(|(param, ty)| (param.clone(), ty.clone()));
+                        if let Some(record) = names.record.as_ref() {
+                            record.borrow_mut().scope = Some(carrying.collect());
+                        }
+                        continue;
+                    }
                     None => {
                         return Err(Diag::error(span, format!("`{name}` is not a parameter whose type carries a borrow"))
                             .note("`from x.source` names the source of the type of `x`"));
@@ -1296,6 +1305,13 @@ impl Decls {
     /// The modules of the program besides the root.
     pub fn modules(&self) -> impl Iterator<Item = &str> {
         self.names.modules.iter().map(String::as_str)
+    }
+
+    /// Whether `fromBytes` of the struct reads it: plain data that every pattern of bits is a
+    /// value of.
+    pub fn reads_from_bytes(&self, owner: &str) -> bool {
+        let ty = Ty::Struct(owner.to_string());
+        self.structs.get(owner).is_some_and(|info| !info.fields.is_empty()) && not_plain(&ty, &self.structs).is_none() && not_any_bits(&ty, &self.structs).is_none()
     }
 
     /// The fields of a struct, each with its type.
@@ -1809,9 +1825,13 @@ fn declared(prog: &mut Program, src: &str, tests: bool, names: &mut Names) -> Re
             let types = enums[&decl.name].variants.iter().flat_map(|(_, fields)| fields);
             (&decl.name, decl.name_span, decl.word(), written.zip(types).collect::<Vec<_>>())
         }));
+    // Where the language server asked what may be written (choice 2527), the field being written
+    // is left out of a type found wrong for it (choice 2523), and it may be the one that borrows.
+    let writing = |name_span: Span| names.hole().is_some_and(|hole| prog.extents.get(&name_span.start).is_some_and(|extent| extent.start <= hole && hole <= extent.end));
     for (name, name_span, kind, fields) in held {
         let lender = fields.iter().find(|(_, (_, ty))| lends(ty, names));
         match (lender, names.carriers.contains_key(name)) {
+            (None, true) if writing(name_span) => {}
             (Some((field, (_, ty))), false) => {
                 let diag = Diag::error(field.ty.span, format!("`{}` is a `{ty}`, which carries a borrow, so `{name}` names where the borrow comes from", field.name));
                 return Err(name_a_source(diag, src, kind, name_span));
@@ -1949,6 +1969,8 @@ fn declared(prog: &mut Program, src: &str, tests: bool, names: &mut Names) -> Re
             true => distinct_of(&alias.name, ty, &alias.ty)?,
             false => ty,
         };
+        // Kept as a use of it would keep it: the editor shows and offers what is behind it.
+        names.resolved_aliases.borrow_mut().entry(alias.name.clone()).or_insert_with(|| ty.clone());
         if alias.public && !module_of(&alias.name).is_empty() {
             exposes(short_name(&alias.name), alias.name_span, &ty, names)?;
         }
@@ -6497,6 +6519,16 @@ impl<'a> Checker<'a> {
         record.scope_globals = globals;
     }
 
+    /// Notes what is seen here when `HOLE` is the count of an array in a type written in a body,
+    /// `int[HOLE]`: the consts of the blocks are there to be counted by (choice 2527).
+    fn hole_in_count(&self, ty: &TypeExpr) {
+        for suffix in &ty.suffixes {
+            if let Suffix::Named(written, _) = suffix {
+                self.at_hole(written);
+            }
+        }
+    }
+
     /// Asked what may be written at `HOLE` (choice 2527) in an argument of a call: the argument
     /// is read first, on a copy, since a call cut short where it is being written has too few
     /// arguments, and is refused before they are read.
@@ -8535,6 +8567,7 @@ impl<'a> Checker<'a> {
                             return Err(Diag::error(written.span, "a local variable is not declared with `read` or `ref`")
                                 .hint(format!("let `var` find the type: `var {name} = ...`")));
                         }
+                        self.hole_in_count(written);
                         let ty = resolve_type(written, self.names, false)?;
                         self.typed(init, &ty).map_err(|diag| self.declared_hint(diag, name, Some(&ty), init))?;
                         ty
@@ -11981,6 +12014,7 @@ impl<'a> Checker<'a> {
                 Ok(Ty::Int(IntTy::Byte))
             }
             ExprKind::Collection { ty, args, items } => {
+                self.hole_in_count(ty);
                 let built = resolve_type(ty, self.names, false)?;
                 // `std.List<int>()` is written as the interpreter and the back end read it: a
                 // type of the program never takes types between `<` and `>` (choice 2251).
@@ -12029,6 +12063,7 @@ impl<'a> Checker<'a> {
             }
             ExprKind::Slice { recv, from, to } => Ok(self.range(recv, from, to)?.0),
             ExprKind::Array { ty, args, items } => {
+                self.hole_in_count(ty);
                 // `ys?[0]` with a variable `ys` reads like an array of `ys?` (`int?[4]`).
                 if let ([Suffix::Nullable, Suffix::Array(_) | Suffix::Named(..)], true, None, true) = (ty.suffixes.as_slice(), args.is_empty(), items.as_ref(), self.var_named(&ty.name).is_some()) {
                     let (name, written) = (ty.name.clone(), self.src[ty.span.start..ty.span.end].to_string());
@@ -13316,6 +13351,17 @@ impl<'a> Checker<'a> {
 
     /// A name of a later pattern of an `or` is the variable the first pattern declares.
     fn note_alternatives(&self, all: &[Binds]) {
+        // A name being written in a pattern after the first of an `or` is one the first names
+        // (choice 2527): those are seen there, before the variables around it.
+        if all.iter().skip(1).flatten().any(|(name, _, _)| name == HOLE) {
+            self.at_hole(HOLE);
+            if let Some(record) = self.names.record.as_ref() {
+                let mut record = record.borrow_mut();
+                let around = record.scope.take().unwrap_or_default();
+                let first: Vec<(String, Ty)> = all[0].iter().map(|(name, ty, _)| (name.clone(), ty.clone())).collect();
+                record.scope = Some(first.iter().cloned().chain(around.into_iter().filter(|(name, _)| !first.iter().any(|(other, _)| other == name))).collect());
+            }
+        }
         for later in all.iter().skip(1) {
             for (name, _, span) in later {
                 if let Some((_, _, first)) = all[0].iter().find(|(declared, _, _)| declared == name) {
@@ -13362,6 +13408,12 @@ impl<'a> Checker<'a> {
         if fields.is_empty() {
             return Err(Diag::error(span, format!("`{name}` carries nothing, so it is written without parentheses"))
                 .hint(format!("`{name}`")));
+        }
+        // A pattern being written where the language server asks what goes there (choice 2527)
+        // is read with `_` for the values not written yet.
+        if args.len() < fields.len() && self.names.hole().is_some_and(|hole| span.start <= hole && hole <= span.end) {
+            let end = Span::new(span.end, span.end);
+            args.resize_with(fields.len(), || Pattern { kind: PatternKind::Wildcard, span: end });
         }
         if args.len() != fields.len() {
             return Err(Diag::error(span, format!("`{name}` carries {} value(s), the pattern has {}", fields.len(), args.len()))

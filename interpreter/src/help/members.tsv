@@ -8,6 +8,7 @@ string	clear	method	void clear(ref this)	Empties the text and keeps its memory	h
 string	length	method	nint length(read this)	The length in bytes	https://sg-lang.org/library/string#bytes-and-views
 string	asBytes	method	read byte[] asBytes(read this)	The bytes, to look at	https://sg-lang.org/library/string#bytes-and-views
 string	fromUtf8	static	Result<read string, TextError> string.fromUtf8(read byte[] bytes)	The bytes as text, or the place of the first byte that is not UTF-8 (cause.position)	https://sg-lang.org/library/string#bytes-and-views
+TextError	position	method	position	A readonly nint: the place of the first byte that is not UTF-8, or of the zero byte inside a text CString.from was given	https://sg-lang.org/library/string#texterror
 string	indexOf	method	nint? indexOf(read this, x)	The place of the first x, a char, a read string or a byte, or null	https://sg-lang.org/library/string#looking-inside
 string	lastIndexOf	method	nint? lastIndexOf(read this, x)	The place of the last one	https://sg-lang.org/library/string#looking-inside
 string	contains	method	bool contains(read this, x)	Whether x (a char or a read string) is in the text	https://sg-lang.org/library/string#looking-inside
@@ -522,6 +523,8 @@ enum	isEmpty	method	bool isEmpty(this)	For a flags enum: whether the set has no 
 enum	none	static	T T.none()	For a flags enum: the set with no flag	https://sg-lang.org/library/types#union-and-enum
 T?	take	method	T? take(ref this)	Gives the value and leaves null in its place, of a variable or a field	https://sg-lang.org/library/types#t
 T	replace	method	T replace(ref this, T value)	Puts value in the place, of a variable or a field, and gives the old one	https://sg-lang.org/library/types#any-value
+bool	toString	method	string toString(read this)	true or false, as a new string	https://sg-lang.org/library/types#bool
+bool	equals	method	bool equals(read this, bool other)	What == is short for	https://sg-lang.org/library/types#bool
 shared	makeUnique	method	ref T makeUnique(ref this)	For a Clonable value that is only read: the value itself when this is its only owner and nothing looks at it, otherwise a copy this owns alone from then on	https://sg-lang.org/library/types#shared-t
 Result	Ok	variant	Ok(T value)	The value; Ok() alone in a Result<void, E>	https://sg-lang.org/library/types#resultt-e
 Result	Error	variant	Error(E cause)	What went wrong	https://sg-lang.org/library/types#resultt-e
