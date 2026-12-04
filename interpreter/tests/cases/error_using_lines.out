@@ -1,0 +1,25 @@
+error: a module is named with `use`, not `using`
+  `std`, the language's own module, needs no line: its types are seen from every module
+  --> error_using_lines.sg:5:1
+ 5 | using System
+   | ^^^^^
+  hint: `use System`
+
+error: a module is named with `use`, not `using`
+  `std`, the language's own module, needs no line: its types are seen from every module
+  --> error_using_lines.sg:6:1
+ 6 | using static System.Math;
+   | ^^^^^
+  hint: `use System.Math`
+
+error: `std` is the language's own module, and its types are seen from every module
+  --> error_using_lines.sg:7:7
+ 7 | using std.time
+   |       ^^^^^^^^
+  hint: take the line away: `Duration`, `Instant` and `DateTime` need no `use`
+
+error: a type alias is written with `alias`
+  --> error_using_lines.sg:8:1
+ 8 | using Meters = double
+   | ^^^^^
+  hint: `alias Meters = double`

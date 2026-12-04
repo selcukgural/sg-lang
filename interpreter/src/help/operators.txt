@@ -1,5 +1,5 @@
 NAME
-     operators - the order in which the operators of an expression are
+     a + b * c - the order in which the operators of an expression are
      applied, from the tightest to the loosest, and how parentheses change it
 
 SYNOPSIS

@@ -982,6 +982,10 @@ the C compiler's warning for a program that compares a value with itself: the C 
 program's own C files keep it (2699). A `local` line alone stays an error (2700). The table of the operators
 has a page of the reference, `sg help operators` (2701).
 
+`using System` and `#include <stdio.h>` are told that a module is named with `use` and that `std` needs no
+line, where the first was answered as an alias badly written and the second as a character that cannot be read
+(2702, 2703); a line of this kind with a `;` at its end is told of the line, not of the `;`.
+
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site
 (1394), the rest of the third stage of the generator of programs, which moves, and the preview (942) with

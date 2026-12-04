@@ -1,0 +1,6 @@
+error: a module is named with `use`, not `#include`
+  `std`, the language's own module, needs no line: its types are seen from every module
+  --> error_include.sg:1:1
+ 1 | #include <stdio.h>
+   | ^^^^^^^^
+  hint: take the line away: `print`, `File` and `List` need no line, and a function of C is declared in an `extern` block, `extern { int abs(int value) }`

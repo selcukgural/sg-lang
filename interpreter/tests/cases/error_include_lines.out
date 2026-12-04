@@ -1,0 +1,18 @@
+error: a module is named with `use`, not `#include`
+  `std`, the language's own module, needs no line: its types are seen from every module
+  --> error_include_lines.sg:5:1
+ 5 | #include "stock.h"
+   | ^^^^^^^^
+  hint: `use stock`
+
+error: a module is named with `use`, not `#include`
+  `std`, the language's own module, needs no line: its types are seen from every module
+  --> error_include_lines.sg:6:1
+ 6 | #include "lib/stock.h"
+   | ^^^^^^^^
+  hint: take the line away: `print`, `File` and `List` need no line, and a function of C is declared in an `extern` block, `extern { int abs(int value) }`
+
+error: unexpected character `#`
+  --> error_include_lines.sg:7:1
+ 7 | #define Count 3
+   | ^

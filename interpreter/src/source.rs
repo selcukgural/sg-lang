@@ -65,6 +65,10 @@ pub fn use_of_std(span: Span) -> crate::diag::Diag {
         .hint("take the line away: `Duration`, `Instant` and `DateTime` need no `use`")
 }
 
+/// What a line that names a module as another language does is told beside its mistake (choices
+/// 2697, 2698, 2702, 2703).
+pub const STD_NEEDS_NO_LINE: &str = "`std`, the language's own module, needs no line: its types are seen from every module";
+
 /// How a file of the language's own module writes the names of modules: it reaches its own
 /// alone, whatever the program and its packages name (choice 2604).
 fn std_map() -> Arc<ModuleMap> {

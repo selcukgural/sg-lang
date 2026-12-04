@@ -1,0 +1,6 @@
+error: a module is named with `use`, not `using`
+  `std`, the language's own module, needs no line: its types are seen from every module
+  --> error_using_module.sg:1:1
+ 1 | using System.IO;
+   | ^^^^^
+  hint: `use System.IO`

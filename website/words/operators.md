@@ -1,5 +1,5 @@
 ---
-name: operators
+name: a + b * c
 kind: sign
 summary: The order in which the operators of an expression are applied, from the tightest to the loosest, and how parentheses change it.
 see: c ? a : b, x ?? y, x?.y, with, is, try, await, bool, int, a..b
