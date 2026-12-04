@@ -2929,6 +2929,29 @@ fn large_frames_touch_their_stack() {
     }
 }
 
+/// A value nested a million deep, of each kind of type that holds itself (a list in an enum, a
+/// tree of two links, a chain whose link is its first field, `shared`, a map, a `List?`, an
+/// array, a `Result`), is dropped on a stack of 1 MB (choice 2692): past 256 calls of its drops,
+/// from a list on the heap. By the recursion alone each of them ended at the guard of the stack.
+#[test]
+fn deep_values_are_dropped_on_a_small_stack() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let work = root.join("target").join("deep-drop");
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(&work).unwrap();
+    let source = std::fs::read_to_string(root.join("tests/deep/drop.sg")).unwrap();
+    let c_file = work.join("drop.c");
+    std::fs::write(&c_file, sg::emit_c(&source, "drop.sg", false).unwrap()).unwrap();
+    let binary = program_at(&work, "drop");
+    let small = ["-DSG_MAIN_STACK=((size_t)1<<20)", "-DSG_THREAD_STACK=((size_t)1<<20)"];
+    let cc = c_command().args(["-std=c11", "-O2"]).args(small).arg("-o").arg(&binary).args(c_input(&c_file)).args(system_libs(&work)).output().unwrap();
+    assert!(cc.status.success(), "{}", String::from_utf8_lossy(&cc.stderr));
+    let run = output_within(&mut std::process::Command::new(&binary), "drop");
+    let said = String::from_utf8_lossy(&run.stdout).into_owned();
+    let expected = "a list in an enum\ntwo links\ndispose 0\ndispose 250000\ndispose 500000\ndispose 750000\na link first\nshared\na map\nan optional list\nan array\na result\n";
+    assert!(run.status.success() && said == expected, "{said}{}", String::from_utf8_lossy(&run.stderr));
+}
+
 /// A frame above the mark of its thread is not touched (choice 1836), and one below it still is: a
 /// recursion whose function holds 100 KB in a branch that never runs goes down a stack of 8 MB
 /// untouched, and is touched near the bottom, where it ends at the guard and is told as a stack

@@ -86,7 +86,8 @@ Another optimisation level is a flag of C (below). Deep recursion ends in a pani
 when the stack of 1 GB is full. The interpreter looks at what is left before each call and names the call;
 compiled code, which would pay for a look on every call, runs on to the guard page of its stack, as C does,
 and says so there. A call takes the interpreter about 2.5 KB of its stack, so it goes about 380,000 calls
-deep, where compiled code goes past a million.
+deep, where compiled code goes past a million. Dropping a value nested deep (a long chain, a tree, JSON) has no such
+bound in either: past 256 calls, compiled code drops what is left from a list on the heap, in the same order.
 
 ## The C that SG writes
 
