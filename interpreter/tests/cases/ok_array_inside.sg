@@ -1,5 +1,5 @@
 // Arrays inside enums, structs and collections, and methods that give a window onto a field.
-enum Shape : Formattable {
+union Shape : Formattable {
     Dots(int[2] at)
     Named(string[2] names)
     None

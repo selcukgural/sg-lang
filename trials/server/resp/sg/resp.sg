@@ -60,7 +60,7 @@ void putText(ref List<byte> out, read string text) {
 
 // A number written in decimal and ended by CRLF at `at`: the number and where the line ends, or
 // `Incomplete` when the line is not whole yet, or `Wrong`.
-enum Line {
+union Line {
     Whole(long value, nint next)
     Incomplete
     Wrong

@@ -1,6 +1,6 @@
 // The names of an `is` with alternatives (`Named(name) or Label(name)`) borrow for the whole
 // `if` too, so the value cannot be changed inside it.
-enum Shape {
+union Shape {
     Circle(long radius)
     Named(string name)
     Label(string name)

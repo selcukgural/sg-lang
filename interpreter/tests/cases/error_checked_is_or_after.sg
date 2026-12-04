@@ -1,6 +1,6 @@
 // The names an `is` with alternatives gives (`Circle(size) or Square(size)`) borrow what a
 // `shared checked` value holds as one name does: they cannot be used after their `if`.
-enum Shape {
+union Shape {
     Circle(long size)
     Square(long size)
     Empty

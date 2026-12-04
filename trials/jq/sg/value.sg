@@ -13,7 +13,7 @@ struct JvObject : Clonable {
 
 const nint ObjectIndexAfter = 16
 
-enum Jv : Clonable, Comparable {
+union Jv : Clonable, Comparable {
     Null
     False
     True

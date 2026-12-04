@@ -1,4 +1,4 @@
-enum Shape {
+union Shape {
     Circle(int radius)
     Shape unit() {
         return Shape.Circle(1)

@@ -35,7 +35,7 @@
 // formats need (no preset dictionary, no strategies, no flushing in the middle of a stream).
 
 // Why compressed data could not be opened.
-public enum CompressError : Equatable, Formattable {
+public union CompressError : Equatable, Formattable {
     // The data is not what the format says, at this byte of the compressed input (counted from 0).
     Corrupt(long position)
     // The data ends before the stream does.

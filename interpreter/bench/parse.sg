@@ -1,6 +1,6 @@
 // Errors as values: numbers are read out of a line of text. An error is found three calls
 // deep and travels back up with `try`; the caller looks at it with `match` or drops it with `??`.
-enum ParseError {
+union ParseError {
     Empty
     BadDigit(byte found)
     TooLarge

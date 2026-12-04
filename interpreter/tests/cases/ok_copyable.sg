@@ -8,7 +8,7 @@ struct Point : Copyable {
     }
 }
 
-enum Color : Copyable {
+union Color : Copyable {
     Red
     Mix(int red, int blue)
 }

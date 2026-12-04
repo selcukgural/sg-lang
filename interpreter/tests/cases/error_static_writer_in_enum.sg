@@ -1,5 +1,5 @@
 // A variant of an enum that carries a map of results that hold a writer.
-enum Sink {
+union Sink {
     Nowhere
     Files(HashMap<string, Result<int, StreamWriter>> byName)
 }

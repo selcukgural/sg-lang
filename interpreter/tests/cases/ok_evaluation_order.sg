@@ -5,7 +5,7 @@ struct Pair {
     int second
 }
 
-enum Shape {
+union Shape {
     Rect(int width, int height)
     Named(string name, int size)
 }

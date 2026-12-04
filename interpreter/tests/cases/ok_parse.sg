@@ -13,7 +13,7 @@ Result<Point, NumberError> point(read string text) {
     return Ok(Point { x = x, y = y })
 }
 
-enum Problem : Formattable {
+union Problem : Formattable {
     BadNumber(NumberError cause)
     Negative
 }

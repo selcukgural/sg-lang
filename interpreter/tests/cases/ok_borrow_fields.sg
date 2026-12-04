@@ -14,7 +14,7 @@ struct View<from source> : Formattable {
     }
 }
 
-enum Token<from source> : Formattable, Equatable {
+union Token<from source> : Formattable, Equatable {
     Name(read string text)
     Number(int value)
     End

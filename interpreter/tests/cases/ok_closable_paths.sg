@@ -1,6 +1,6 @@
 // The ways a `StreamWriter` kept in a local variable is closed, or let go, before it ends.
 
-enum SaveError : Formattable {
+union SaveError : Formattable {
     Empty
     Io(IoError cause)
 }

@@ -19,7 +19,7 @@ public enum Operator : Copyable, Formattable {
     }
 }
 
-public enum Expr {
+public union Expr {
     Number(double value)
     Variable(string name)
     Negate(Expr* operand)

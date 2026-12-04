@@ -76,7 +76,7 @@ const int RegexLastFolded = 0x1E943
 const int RegexNotText = 0x110000
 
 // Why a pattern is not a regular expression.
-public enum RegexErrorKind : Equatable, Formattable {
+public union RegexErrorKind : Equatable, Formattable {
     // A `(` that is never closed.
     MissingParenthesis
     // A `)` with no `(` before it.

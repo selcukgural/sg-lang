@@ -1,4 +1,4 @@
-enum LoadError : Formattable {
+union LoadError : Formattable {
     Empty
     NotText(TextError cause)
 }

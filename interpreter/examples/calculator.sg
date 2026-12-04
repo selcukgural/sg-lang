@@ -1,6 +1,6 @@
 // The calculator from the examples: lexer, parser and evaluator pass errors up with
 // `try`, and `main` ends with the error it could not handle.
-enum Token<from source> {
+union Token<from source> {
     Number(int value)
     Name(read string text)  // part of the input, not a copy
     Plus
@@ -12,7 +12,7 @@ enum Token<from source> {
     End
 }
 
-enum SyntaxError : Formattable {
+union SyntaxError : Formattable {
     BadCharacter(int position)
     NumberTooLarge(int position)
     Unexpected(int position)
@@ -94,7 +94,7 @@ enum Operator : Copyable {
     Divide
 }
 
-enum Expr {
+union Expr {
     Number(int value)
     Variable(string name)
     Negate(Expr* operand)
@@ -175,7 +175,7 @@ Result<Expr*, SyntaxError> parse(read string input) {
     return Ok(tree)
 }
 
-enum EvalError : Formattable {
+union EvalError : Formattable {
     UnknownName(string name)  // owned: the error can outlive the tree
     DivideByZero
     Overflow
@@ -204,7 +204,7 @@ Result<int, EvalError> eval(read Expr e, read HashMap<string, int> vars) {
     }
 }
 
-enum AppError : Formattable {
+union AppError : Formattable {
     Syntax(SyntaxError cause)
     Eval(EvalError cause)
 }

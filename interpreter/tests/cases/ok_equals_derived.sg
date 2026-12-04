@@ -5,7 +5,7 @@ struct Point : Equatable, Hashable {
     string name
 }
 
-enum Shape : Equatable {
+union Shape : Equatable {
     Circle(int radius)
     Dot
 }

@@ -1,15 +1,15 @@
-enum Token<from source> {
+union Token<from source> {
     Word(read string text)
     Number(int value)
     End
 }
 
-enum Inner {
+union Inner {
     Number(int value)
     Other
 }
 
-enum Pair {
+union Pair {
     Two(Inner* first, int count)
     None
 }

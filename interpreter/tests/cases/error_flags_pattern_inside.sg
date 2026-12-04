@@ -4,7 +4,7 @@ flags enum Access : uint {
     Write
 }
 
-enum Open {
+union Open {
     File(Access access)
     Nothing
 }

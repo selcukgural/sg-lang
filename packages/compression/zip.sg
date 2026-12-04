@@ -15,7 +15,7 @@
 use unicode
 
 // Why an archive could not be read or written.
-public enum ZipError : Equatable, Formattable {
+public union ZipError : Equatable, Formattable {
     // No end of a central directory: the bytes are not a zip archive.
     NotZip
     // The archive is not what the format says, at this byte of it (counted from 0).

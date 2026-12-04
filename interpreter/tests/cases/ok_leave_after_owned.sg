@@ -1,6 +1,6 @@
 // What can stand after a value that owns something and has no name: a `match` (also one whose
 // arm leaves the function), `try` and `?? return`. The value is freed on the way out.
-enum Shape {
+union Shape {
     Circle(int radius)
     Named(string name)
     Empty
@@ -12,7 +12,7 @@ struct Pair : Formattable {
     int size
 }
 
-enum Wrapped : Formattable {
+union Wrapped : Formattable {
     Both(string a, int n, string b)
 }
 

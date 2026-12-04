@@ -58,7 +58,7 @@ struct Node {
     Node*? next
 }
 
-enum Shape : Formattable {
+union Shape : Formattable {
     Circle(int r)
     Empty
 }

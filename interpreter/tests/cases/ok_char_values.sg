@@ -3,7 +3,7 @@ struct Key : Copyable, Formattable, Equatable, Hashable {
     int count
 }
 
-enum Token : Formattable {
+union Token : Formattable {
     Symbol(char c)
     Word(string text)
 }

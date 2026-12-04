@@ -9,7 +9,7 @@ struct Counter : Comparable {
     }
 }
 
-enum Size : Comparable {
+union Size : Comparable {
     Small
     Wide(int width)
 

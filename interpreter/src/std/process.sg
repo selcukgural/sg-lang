@@ -8,7 +8,7 @@
 // whether a file can be run) are the compiler's own, and only this module can call them.
 
 // How a program ended.
-public enum ExitStatus : Copyable, Equatable, Hashable, Formattable {
+public union ExitStatus : Copyable, Equatable, Hashable, Formattable {
     // It ended by itself, with this code: 0 says it did its work. From 0 to 255 on Linux and
     // macOS; on Windows a code of 32 bits, where one with its highest bit set (negative here)
     // is the system's (`0xC0000005` for memory read where there is none).
@@ -33,7 +33,7 @@ public enum ExitStatus : Copyable, Equatable, Hashable, Formattable {
 }
 
 // What became of a program that runs: `Process.waitChange` gives it, as a shell sees its jobs.
-public enum ProcessChange : Copyable, Equatable, Formattable {
+public union ProcessChange : Copyable, Equatable, Formattable {
     // A signal paused it: Ctrl-Z at the terminal (`Signal.TerminalStop`), a read of the terminal
     // while not in front (`TerminalInput`), or `SIGSTOP`. Its number, as `ExitStatus.Signal` has
     // one: 20 for Ctrl-Z on Linux, 18 on macOS.
@@ -54,7 +54,7 @@ public enum ProcessChange : Copyable, Equatable, Formattable {
 }
 
 // Why `run` or `output` did not give what the program did.
-public enum ProcessError : Equatable, Formattable {
+public union ProcessError : Equatable, Formattable {
     // The program could not be started (`NotFound`, `PermissionDenied`, `InvalidInput` for a word
     // with a zero byte in it), or what it wrote was not UTF-8 (`InvalidText`).
     Io(IoError cause)

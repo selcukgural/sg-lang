@@ -1,7 +1,7 @@
 // A `bool` reached through a borrow (`B(a)` in a `match` on a `read` value, a `bool` field of a
 // lent struct) is compared by its value with `==` and `!=`, in compiled code as in the
 // interpreter; compiled code once compared where the two values were.
-enum Flag {
+union Flag {
     On(bool value)
     Count(long value)
 }

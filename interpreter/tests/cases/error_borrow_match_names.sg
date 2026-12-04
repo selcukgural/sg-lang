@@ -1,4 +1,4 @@
-enum Shape {
+union Shape {
     Circle(string label)
     Empty
 }

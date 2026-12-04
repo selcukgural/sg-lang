@@ -15,7 +15,7 @@ struct Pair : Formattable {               // no body: written field by field
     int b
 }
 
-enum Shape : Formattable {
+union Shape : Formattable {
     Dot
     Circle(double radius)
 }

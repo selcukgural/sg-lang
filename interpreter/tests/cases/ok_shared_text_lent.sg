@@ -1,6 +1,6 @@
 // A `shared string`, and one a variant holds, lent where a `read string` goes: compiled code
 // lends the text where it lies (found by the trial of jq).
-enum Value {
+union Value {
     Text(shared string text)
     Nothing
 }

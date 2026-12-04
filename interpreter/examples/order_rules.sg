@@ -13,7 +13,7 @@ bool isPaid(read Order o) {
 }
 
 // A rule that carries data is a variant: the data is in the value, where the owner is clear.
-enum OrderRule {
+union OrderRule {
     Check(Func<read Order, bool> test)
     MinAmount(long limit)
     CustomerIs(string name)

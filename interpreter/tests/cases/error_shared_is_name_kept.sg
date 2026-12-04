@@ -1,5 +1,5 @@
 // The name an `is` gives out of a `shared` value is for its statement (choice 1592).
-enum Shape {
+union Shape {
     Named(string name)
     Empty
 }

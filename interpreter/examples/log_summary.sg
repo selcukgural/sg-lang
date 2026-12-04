@@ -13,7 +13,7 @@ struct Stats {
     int totalMs
 }
 
-enum LogError : Formattable {
+union LogError : Formattable {
     BadLine(int number, string text)
     Io(IoError cause)  // what `try` turns an `IoError` into
 }

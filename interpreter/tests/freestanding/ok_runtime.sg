@@ -17,7 +17,7 @@ struct Point : Formattable {
     }
 }
 
-enum Shape {
+union Shape {
     Circle(double r)
     Square(double side)
 }

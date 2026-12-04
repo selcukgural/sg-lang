@@ -1,6 +1,6 @@
 // Below an arm `Go(null, _)` that takes every other value of `Go`, a name in that place of `Go`
 // is not `null` (2132), owned or lent, as a name below `null` in a `match` on a `T?` is.
-enum Command {
+union Command {
     Go(string? target, int? speed)
     Stop
 }

@@ -1,6 +1,6 @@
 // A subject moved into the `match` is owned by the names of the arm, which end with it: the value
 // of the arm cannot borrow them (choice 2429).
-enum Answer {
+union Answer {
     Some(string text)
     None
 }

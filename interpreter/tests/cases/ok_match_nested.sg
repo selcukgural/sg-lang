@@ -11,7 +11,7 @@ Result<int, string> parse(read string t) {
     return Ok((int)t.length())
 }
 
-enum Shape {
+union Shape {
     Circle(int r)
     Empty
 }

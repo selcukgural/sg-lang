@@ -22,7 +22,7 @@ const int JsonRecursionDepth = 256
 const nint JsonIndexAfter = 16
 
 // A value of JSON.
-public enum JsonValue : Equatable, Formattable {
+public union JsonValue : Equatable, Formattable {
     Null
     Bool(bool value)
     // A number written without a fraction or an exponent that fits a `long`.
@@ -383,7 +383,7 @@ struct JsonMembers {
 }
 
 // Why a text is not JSON.
-public enum JsonErrorKind : Equatable, Formattable {
+public union JsonErrorKind : Equatable, Formattable {
     // The text ends before the value does.
     UnexpectedEnd
     // A character where JSON has none of its kind.
@@ -1364,7 +1364,7 @@ bool writeJsonOpens(ref string target, read JsonValue value, int level, int limi
 }
 
 // A token of a text of JSON, as `JsonReader.next` gives them.
-public enum JsonToken : Equatable, Formattable {
+public union JsonToken : Equatable, Formattable {
     BeginArray
     EndArray
     BeginObject

@@ -10,7 +10,7 @@ struct Label {
     Point at
 }
 
-enum Message {
+union Message {
     Quit
     Say(string text)
     Move(Point to)

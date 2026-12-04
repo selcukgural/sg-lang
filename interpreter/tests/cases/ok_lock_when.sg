@@ -76,7 +76,7 @@ void fill(shared locked Box box, int count) {
     }
 }
 
-enum Slot {
+union Slot {
     Full(int value)
     Empty
 }

@@ -1,4 +1,4 @@
-enum Token {
+union Token {
     Number(int value)
     Plus
     Minus

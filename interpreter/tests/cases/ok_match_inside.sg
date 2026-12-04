@@ -1,6 +1,6 @@
 // A `match` that gives a value inside a larger expression: as one side of an operator, as an
 // argument, and as the whole value of a `return`.
-enum Shape {
+union Shape {
     Circle(int radius)
     Square(int side)
     Empty

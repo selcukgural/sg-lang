@@ -1,10 +1,10 @@
-enum Expr {
+union Expr {
     Number(int value)
     Name(string text)
     Add(Expr* left, Expr* right)
     Empty
 }
-enum Slot {
+union Slot {
     Full(Expr item)
     Maybe(Expr? item)
     Nothing

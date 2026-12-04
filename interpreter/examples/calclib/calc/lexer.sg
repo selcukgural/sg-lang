@@ -1,7 +1,7 @@
 // The tokens of an expression. A name is a piece of the text it was read from, not a copy:
 // the token borrows the text (`from source`), and the checker sees that it does not outlive it.
 
-enum Token<from source> {
+union Token<from source> {
     Number(double value)
     Name(read string text)
     Plus

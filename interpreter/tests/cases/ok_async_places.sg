@@ -2,7 +2,7 @@
 // `while`, an `if`, the value of a `match`, an argument in place, an awaited call that awaits
 // another, two thousand tasks one after the other, a delay kept as a task, and `Task.run`.
 
-enum Shape {
+union Shape {
     Circle(int r)
     Square(int side)
 }

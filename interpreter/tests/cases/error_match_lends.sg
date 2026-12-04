@@ -1,5 +1,5 @@
 // A `match` that gives a borrow of what it looks at keeps it lent.
-enum Answer {
+union Answer {
     Text(string text)
     Nothing
 }

@@ -24,7 +24,7 @@ struct Holder {
     int count
 }
 
-enum Kind {
+union Kind {
     One(Res res)
     Two
 }

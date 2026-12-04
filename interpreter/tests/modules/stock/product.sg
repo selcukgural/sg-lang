@@ -20,7 +20,7 @@ public struct Product : Formattable {
     }
 }
 
-public enum Color : Formattable, Copyable {
+public union Color : Formattable, Copyable {
     Red
     Green
     Custom(int rgb)

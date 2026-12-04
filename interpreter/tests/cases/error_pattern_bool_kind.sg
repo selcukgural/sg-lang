@@ -1,4 +1,4 @@
-enum Token {
+union Token {
     Digit(byte value)
     Flag(bool on)
 }

@@ -1,4 +1,4 @@
-enum Light {
+union Light {
     Red
     Green()
 }

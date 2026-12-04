@@ -1,4 +1,4 @@
-enum Shape {
+union Shape {
     Circle(int r)
     Rect(int w, int h)
     Empty

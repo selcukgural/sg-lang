@@ -12,7 +12,7 @@ struct User : Equatable, Formattable {
     User*? manager
 }
 
-enum StockError : Equatable, Formattable {
+union StockError : Equatable, Formattable {
     NotFound(string code)
     Insufficient(int available, Point where)
     Closed

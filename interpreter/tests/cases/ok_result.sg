@@ -1,10 +1,10 @@
 // Result, Ok, Error, try, ?? and match on a Result.
-enum ParseError {
+union ParseError {
     Empty
     TooLong(int length)
 }
 
-enum AppError {
+union AppError {
     Parse(ParseError cause)
     Missing
 }

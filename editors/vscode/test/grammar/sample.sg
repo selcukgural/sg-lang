@@ -14,7 +14,7 @@ const byte Flags = 0b0000_0101
 const double Half = 0.5
 const double Large = 1e9
 
-enum Shape : Formattable {
+union Shape : Formattable {
     Circle(int radius)
     Rect(int width, int height)
     Empty

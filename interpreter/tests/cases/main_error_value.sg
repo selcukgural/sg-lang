@@ -3,7 +3,7 @@ struct Place : Formattable {
     string? file
 }
 
-enum LoadError : Formattable {
+union LoadError : Formattable {
     NotFound(Place where, int? code)
 }
 

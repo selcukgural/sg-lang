@@ -12,7 +12,7 @@ struct Box {
     }
 }
 
-enum Shape {
+union Shape {
     Circle(int radius)
     Empty
 

@@ -11,7 +11,7 @@ struct Point : Equatable, Formattable {
     }
 }
 
-enum Tree : Formattable {
+union Tree : Formattable {
     Leaf(int value)
     Pair(shared Tree left, shared Tree right)
 }

@@ -1,4 +1,4 @@
-enum Shape {
+union Shape {
     Circle(long radius)
     Named(string name)
 }

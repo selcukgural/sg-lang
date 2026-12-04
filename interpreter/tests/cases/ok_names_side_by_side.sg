@@ -1,6 +1,6 @@
 // One name may be used in blocks side by side, by loops one after another, by the arms of one
 // `match`, and after the block that held it has ended: it never means two things at one place.
-enum Shape {
+union Shape {
     Circle(int radius)
     Square(int side)
 }
