@@ -1,0 +1,5 @@
+error: expected `bool`, found `UserId`
+  --> error_distinct_condition.sg:6:8
+ 6 |     if u {
+   |        ^
+  hint: a number is not a condition; compare it: `u != 0`

@@ -1,0 +1,6 @@
+error: a distinct type is made of a number type, and `List<int>` is not one
+  the whole and the fractional types are: `int`, `long`, `byte`, `double` and the others
+  --> error_distinct_of_list.sg:3:19
+ 3 | distinct Scores = Numbers
+   |                   ^^^^^^^
+  hint: a struct of one field keeps any type under a name of its own: `struct Scores { ... }`; another name for the same type is `alias Scores = ...`

@@ -1,0 +1,6 @@
+error: the ends of the range are a `Slot` and a `Row`, which do not mix: `Slot` is a type of its own
+  `Row` does not become a `Slot` without a cast
+  --> error_distinct_range_two.sg:8:14
+ 8 |     for s in first..last {
+   |              ^^^^^^^^^^^
+  hint: convert one end to the type of the other: `(Slot)last`

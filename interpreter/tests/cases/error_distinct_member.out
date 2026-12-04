@@ -1,0 +1,5 @@
+error: `UserId` is a distinct type, which has the operators of `long` and none of its members
+  --> error_distinct_member.sg:5:11
+ 5 |     print(UserId.MaxValue)
+   |           ^^^^^^
+  hint: name `long` in front of the dot, and cast what it gives: `(UserId)...`

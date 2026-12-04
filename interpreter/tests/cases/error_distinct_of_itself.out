@@ -1,0 +1,5 @@
+error: the distinct type `A` is made of itself
+  a distinct type is made of a number type: `distinct UserId = long`
+  --> error_distinct_of_itself.sg:2:14
+ 2 | distinct A = A
+   |              ^

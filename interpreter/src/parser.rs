@@ -190,6 +190,7 @@ pub enum Named {
     Enum,
     Variant,
     Alias,
+    Distinct,
     Const,
     Static,
 }
@@ -197,7 +198,7 @@ pub enum Named {
 impl Named {
     /// Whether the name starts with a capital letter (PascalCase) or not (camelCase).
     pub fn pascal(self) -> bool {
-        matches!(self, Named::Struct | Named::Union | Named::Enum | Named::Variant | Named::Alias | Named::Const | Named::Static)
+        matches!(self, Named::Struct | Named::Union | Named::Enum | Named::Variant | Named::Alias | Named::Distinct | Named::Const | Named::Static)
     }
 
     pub fn word(self) -> &'static str {
@@ -212,6 +213,7 @@ impl Named {
             Named::Enum => "enum",
             Named::Variant => "variant",
             Named::Alias => "alias",
+            Named::Distinct => "distinct type",
             Named::Const => "const",
             Named::Static => "static",
         }
@@ -694,6 +696,12 @@ impl<'a> Parser<'a> {
         self.at_word("alias") && matches!(self.peek_at(1), Tok::Ident(_)) && *self.peek_at(2) != Tok::LParen
     }
 
+    /// Whether a distinct type starts here: `distinct UserId = long` (choice 2705). `distinct` is
+    /// a word where `alias` is one, and a name everywhere else.
+    fn at_distinct(&self) -> bool {
+        self.at_word("distinct") && matches!(self.peek_at(1), Tok::Ident(_)) && *self.peek_at(2) != Tok::LParen
+    }
+
     fn expect(&mut self, tok: Tok, wanted: &str) -> Res<Span> {
         if *self.peek() == tok {
             Ok(self.bump().span)
@@ -1001,18 +1009,25 @@ impl<'a> Parser<'a> {
         })
     }
 
-    /// `alias NodeRef = shared Node`
+    /// `alias NodeRef = shared Node`, or `distinct UserId = long`
     fn alias_decl(&mut self, public: bool) -> Res<AliasDecl> {
+        let distinct = self.at_word("distinct");
         self.bump();
-        let (name, name_span) = self.ident("the new name of the type")?;
-        self.declares(name_span, Named::Alias);
+        let (name, name_span) = self.ident(if distinct { "the name of the new type" } else { "the new name of the type" })?;
+        self.declares(name_span, if distinct { Named::Distinct } else { Named::Alias });
         if *self.peek() == Tok::Lt {
-            return Err(Diag::error(self.span(), "an alias with type parameters is not in the language yet")
-                .note("generics of your own are deferred: `alias Link<T> = ...` comes with them"));
+            return Err(match distinct {
+                true => Diag::error(self.span(), "a distinct type takes no type parameters").note("it is a number type under a name of its own: `distinct UserId = long`"),
+                false => Diag::error(self.span(), "an alias with type parameters is not in the language yet")
+                    .note("generics of your own are deferred: `alias Link<T> = ...` comes with them"),
+            });
         }
-        self.expect(Tok::Assign, "`=`").map_err(|d| d.note("an alias is written `alias NodeRef = shared Node`"))?;
+        self.expect(Tok::Assign, "`=`").map_err(|d| match distinct {
+            true => d.note("a distinct type is written `distinct UserId = long`"),
+            false => d.note("an alias is written `alias NodeRef = shared Node`"),
+        })?;
         let ty = self.type_expr()?;
-        Ok(AliasDecl { public, name, name_span, ty })
+        Ok(AliasDecl { public, distinct, name, name_span, ty })
     }
 
     /// What a line `import name` or `import "name"` is told: a module is named with `use`, and
@@ -1195,7 +1210,7 @@ impl<'a> Parser<'a> {
             return Err(diag);
         }
         *first = false;
-        self.no_private(matches!(self.peek_at(1), Tok::Struct | Tok::Enum) || matches!(self.peek_at(1), Tok::Ident(word) if word == "union" || word == "alias"))?;
+        self.no_private(matches!(self.peek_at(1), Tok::Struct | Tok::Enum) || matches!(self.peek_at(1), Tok::Ident(word) if word == "union" || word == "alias" || word == "distinct"))?;
         let public_span = self.span();
         let public = self.eat(&Tok::Public);
         let export_span = self.span();
@@ -1206,7 +1221,7 @@ impl<'a> Parser<'a> {
             if *self.peek() == Tok::Public {
                 return Err(Diag::error(self.span(), "`public` is written before `export`").hint("`public export int name(...) { ... }`"));
             }
-            if matches!(self.peek(), Tok::Struct | Tok::Enum) || self.at_alias() || self.at_word("extern") || (matches!(self.peek(), Tok::Ident(word) if word == "test") && matches!(self.peek_at(1), Tok::Str(_))) {
+            if matches!(self.peek(), Tok::Struct | Tok::Enum) || self.at_alias() || self.at_distinct() || self.at_word("extern") || (matches!(self.peek(), Tok::Ident(word) if word == "test") && matches!(self.peek_at(1), Tok::Str(_))) {
                 return Err(Diag::error(export_span, "`export` is written in front of a function that C calls").hint("`export int compare(raw void a, raw void b) { ... }`"));
             }
             if self.at_word("async") {
@@ -1217,7 +1232,7 @@ impl<'a> Parser<'a> {
         let is_async = self.at_word("async");
         if is_async {
             self.bump();
-            if matches!(self.peek(), Tok::Struct | Tok::Enum) || self.at_alias() || (matches!(self.peek(), Tok::Ident(word) if word == "test") && matches!(self.peek_at(1), Tok::Str(_))) {
+            if matches!(self.peek(), Tok::Struct | Tok::Enum) || self.at_alias() || self.at_distinct() || (matches!(self.peek(), Tok::Ident(word) if word == "test") && matches!(self.peek_at(1), Tok::Str(_))) {
                 return Err(Diag::error(async_span, "`async` is written in front of a function").hint("`async int count(string path) { ... }`"));
             }
         }
@@ -1256,7 +1271,7 @@ impl<'a> Parser<'a> {
             return Err(Diag::error(self.span(), "a type alias is written with `alias`")
                 .hint(format!("`{}alias{}`", if public { "public " } else { "" }, &line["using".len()..]))
                 .fix(self.span(), "alias"));
-        } else if self.at_alias() {
+        } else if self.at_alias() || self.at_distinct() {
             let decl = self.alias_decl(public)?;
             self.extent(decl.name_span, public_span.start);
             program.aliases.push(decl);
@@ -1302,7 +1317,7 @@ impl<'a> Parser<'a> {
             let started = matches!(self.peek(), Tok::Ident(_)) && matches!(self.peek_at(1), Tok::QuestionQuestion);
             let ret = self.type_expr().map_err(|d| match started {
                 true => d,
-                false => d.hint("only `use` lines, structs, enums, aliases, consts, statics, functions, `extern` blocks and tests are written at the top level: `void main() { ... }`"),
+                false => d.hint("only `use` lines, structs, enums, aliases, distinct types, consts, statics, functions, `extern` blocks and tests are written at the top level: `void main() { ... }`"),
             })?;
             let (name, name_span) = self.ident("a function name")?;
             // C calls an exported function by this name (2473).
@@ -3494,21 +3509,19 @@ impl<'a> Parser<'a> {
                     let span = start.to(operand.span);
                     Ok(Expr { ty: Ty::Void, moved: false, kind: ExprKind::Cast { ty, expr: Box::new(operand) }, span })
                 }
-                // `(Block)code`: a type of the program in parentheses, then a value.
-                None if matches!(self.peek_at(1), Tok::Ident(name) if name.starts_with(char::is_uppercase))
-                    && *self.peek_at(2) == Tok::RParen
-                    && matches!(self.peek_at(3), Tok::Ident(_) | Tok::Int(_)) =>
-                {
-                    // The checker tells an alias of a number type from anything else (choice 2214).
-                    let Tok::Ident(name) = self.peek_at(1).clone() else { unreachable!("tested above") };
-                    self.bump();
-                    self.bump();
-                    self.bump();
-                    let operand = self.nest(|parser| parser.unary())?;
-                    let span = start.to(operand.span);
-                    Ok(Expr { ty: Ty::Void, moved: false, kind: ExprKind::Cast { ty: Ty::Struct(name), expr: Box::new(operand) }, span })
-                }
-                None => self.postfix(),
+                // `(Block)code`, `(UserId)(a + b)`, `(stock.ItemId)n`: a type of the program in
+                // parentheses, then a value.
+                None => match self.named_cast() {
+                    // The checker tells an alias of a number type or a distinct type from
+                    // anything else (choices 2214, 2708).
+                    Some((name, tokens)) => {
+                        (0..tokens).for_each(|_| drop(self.bump()));
+                        let operand = self.nest(|parser| parser.unary())?;
+                        let span = start.to(operand.span);
+                        Ok(Expr { ty: Ty::Void, moved: false, kind: ExprKind::Cast { ty: Ty::Struct(name), expr: Box::new(operand) }, span })
+                    }
+                    None => self.postfix(),
+                },
             },
             _ => self.postfix(),
         }
@@ -3538,6 +3551,54 @@ impl<'a> Parser<'a> {
             return false;
         }
         *self.peek_at(1 + n) == Tok::RParen && matches!(self.peek_at(2 + n), Tok::Ident(_) | Tok::LParen)
+    }
+
+    /// Whether a cast to a type of the program starts at this `(`: the name of the type, with
+    /// its modules in front (`stock.ItemId`), and how many tokens the parentheses and the name
+    /// take. A name alone in parentheses whose last word starts with a capital letter is one when
+    /// a value follows that an expression in parentheses could not be followed by: a name, a
+    /// number or a character. `(` follows a cast too when it holds one value, as in C#
+    /// (`(UserId)(a + b)`); `(Name)()` and `(Name)(a, b)` stay calls, and `(Name) - 1` a
+    /// subtraction.
+    fn named_cast(&self) -> Option<(String, usize)> {
+        let Tok::Ident(first) = self.peek_at(1) else { return None };
+        let (mut name, mut at) = (first.clone(), 2);
+        while *self.peek_at(at) == Tok::Dot {
+            let Tok::Ident(part) = self.peek_at(at + 1) else { return None };
+            name = format!("{name}.{part}");
+            at += 2;
+        }
+        let last = name.rsplit('.').next().unwrap_or(&name);
+        if !last.starts_with(char::is_uppercase) || *self.peek_at(at) != Tok::RParen {
+            return None;
+        }
+        let follows = match self.peek_at(at + 1) {
+            Tok::Ident(_) | Tok::Int(_) | Tok::Float(_) | Tok::Char(_) => true,
+            Tok::LParen => self.one_value_in_parentheses(at + 1),
+            _ => false,
+        };
+        follows.then_some((name, at + 1))
+    }
+
+    /// Whether the `(` that is `n` tokens ahead closes around one value: something is written
+    /// in it, with no comma of its own.
+    fn one_value_in_parentheses(&self, n: usize) -> bool {
+        let (mut depth, mut at) = (0usize, n);
+        loop {
+            match self.peek_at(at) {
+                Tok::LParen | Tok::LBracket | Tok::LBrace => depth += 1,
+                Tok::RParen | Tok::RBracket | Tok::RBrace => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return at > n + 1;
+                    }
+                }
+                Tok::Comma if depth == 1 => return false,
+                Tok::Eof => return false,
+                _ => {}
+            }
+            at += 1;
+        }
     }
 
     fn cast_type(&self) -> Option<Ty> {

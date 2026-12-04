@@ -1,0 +1,9 @@
+// The numbers of an enum are of an integer type of the language, named after `:`.
+distinct Level = byte
+
+enum Block : Level {
+    Image = 1
+}
+
+void main() {
+}

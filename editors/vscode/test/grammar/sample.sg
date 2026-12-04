@@ -1,6 +1,7 @@
 // A program that writes each thing the grammar colours at least once. `node test/grammar.mjs`
 // compares its colours with `sample.sg.snap`, and `sg` must take it and lay it out the same.
 alias Scores = HashMap<string, int>
+distinct UserId = long
 
 const int Limit = 1_000
 const uint Mask = 0xFF_00

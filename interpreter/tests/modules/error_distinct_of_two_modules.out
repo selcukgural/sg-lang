@@ -1,0 +1,5 @@
+error: expected `ItemId`, found `ids.ItemId`
+  --> error_distinct_of_two_modules.sg:7:19
+ 7 |     ItemId mine = ids.first()
+   |                   ^^^^^^^^^^^
+  hint: `ItemId` is a type of its own, which no other number becomes without a cast: `(ItemId)ids.first()`

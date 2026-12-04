@@ -1,0 +1,4 @@
+error: expected `string`, found `UserId`
+  --> error_distinct_text.sg:6:16
+ 6 |     string s = u
+   |                ^

@@ -1,0 +1,11 @@
+// The arithmetic of a distinct type is its base's: a sum that does not fit panics.
+distinct Level = byte
+
+Level raise(Level level, Level by) {
+    return level + by
+}
+
+void main() {
+    print(raise(200, 50))
+    print(raise(200, 56))
+}

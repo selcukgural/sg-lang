@@ -1,0 +1,5 @@
+error: expected `UserId`, found `long`
+  --> error_distinct_return_other.sg:5:12
+ 5 |     return n
+   |            ^
+  hint: `UserId` is a type of its own, which no other number becomes without a cast: `(UserId)n`

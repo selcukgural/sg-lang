@@ -1,0 +1,6 @@
+// And is written with none.
+distinct UserId = long
+
+void main() {
+    UserId<int> u = 5
+}

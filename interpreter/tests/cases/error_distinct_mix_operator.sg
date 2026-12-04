@@ -1,0 +1,8 @@
+// An operator takes two values of the one type: the base is another type.
+distinct UserId = long
+
+void main() {
+    UserId u = 7
+    long n = 2
+    print(u + n)
+}

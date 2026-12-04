@@ -1,0 +1,6 @@
+error: type `UserId` has no method `toString`
+  a distinct type has the operators of its base, `long`, and none of its methods
+  --> error_distinct_to_string.sg:6:13
+ 6 |     print(u.toString())
+   |             ^^^^^^^^
+  hint: `$"{u}"` writes it as `print` does, and `.toString()` after that makes the text

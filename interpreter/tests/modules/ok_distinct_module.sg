@@ -1,0 +1,19 @@
+// A distinct type of a module is named with the module in front, in a cast too; one of the
+// program with the same name is another type.
+use ids
+
+distinct ItemId = long
+
+void main() {
+    ids.ItemId a = ids.first()
+    var b = ids.after(a)
+    print(b)
+    ItemId mine = 5
+    print(mine + 1)
+    var item = ids.Item { id = b, name = "pen" }
+    print(item.id == 2)
+    print((ItemId)item.id + mine)
+    print((ids.ItemId)(mine + 1) == b + 4)
+    ids.ItemId made = (ids.ItemId)7
+    print(made)
+}

@@ -2,7 +2,7 @@
 name: alias
 kind: keyword
 summary: Gives a type a second name: the same type, which builds what it builds.
-see: public, use, shared, new, struct, enum
+see: distinct, public, use, shared, new, struct, enum
 learn: ../docs/learn/book/09-modules.md#type-aliases-alias
 ---
 
@@ -24,7 +24,8 @@ learn: ../docs/learn/book/09-modules.md#type-aliases-alias
 `alias Name = Type` gives a type a second name. It is not a new type but the same one, so values pass between
 the two names freely: a function that takes a `read Scores` is given a `List<int>`. The alias is gone at
 compile time: a value prints as what its type prints, and a type the compiler names in a message is the type
-itself (``expected `List<int>`, found `string` ``).
+itself (``expected `List<int>`, found `string` ``). A number type that is to be kept apart from its base, an
+id or a unit, is a `distinct` type.
 
 An alias builds what its type builds. For a struct that is `P { ... }`, `P(args)` when the struct has a
 `create` function, and its other functions, `P.origin()`; for an enum its variants, `Why.Empty`; for a

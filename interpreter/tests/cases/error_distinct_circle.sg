@@ -1,0 +1,7 @@
+// Nor of a type that is made of it.
+distinct A = B
+alias B = C
+distinct C = A
+
+void main() {
+}

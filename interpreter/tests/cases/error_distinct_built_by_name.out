@@ -1,0 +1,5 @@
+error: `UserId` is a distinct type, and a value becomes one with a cast
+  --> error_distinct_built_by_name.sg:5:13
+ 5 |     var u = UserId(5)
+   |             ^^^^^^^^^
+  hint: `(UserId)5`

@@ -1,0 +1,8 @@
+// The base does not become the distinct type without a cast.
+distinct UserId = long
+
+void main() {
+    long n = 7
+    UserId u = n
+    print(u)
+}

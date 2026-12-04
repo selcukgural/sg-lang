@@ -1,0 +1,5 @@
+// It takes no type parameters.
+distinct Pair<T> = long
+
+void main() {
+}

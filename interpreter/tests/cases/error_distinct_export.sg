@@ -1,0 +1,5 @@
+// `export` is for a function.
+export distinct UserId = long
+
+void main() {
+}

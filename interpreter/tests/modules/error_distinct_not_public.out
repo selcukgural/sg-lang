@@ -1,0 +1,8 @@
+error: `Step` exists in the `ids` module but is not public
+  --> error_distinct_not_public.sg:5:5
+ 5 |     ids.Step step = 2
+   |     ^^^^^^^^
+  it is defined here, without `public`:
+  --> ids/ids.sg:3:10
+ 3 | distinct Step = int
+   |          ^^^^

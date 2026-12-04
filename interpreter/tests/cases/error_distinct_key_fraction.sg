@@ -1,0 +1,7 @@
+// A fractional number is not a key, under any name.
+distinct Meters = double
+
+void main() {
+    var seen = HashSet<Meters>()
+    print(seen.length())
+}

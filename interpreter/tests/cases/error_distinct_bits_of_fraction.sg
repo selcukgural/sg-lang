@@ -1,0 +1,7 @@
+// The bit operators are for integers, in a distinct type too.
+distinct Meters = double
+
+void main() {
+    Meters m = 2.5
+    print(m & m)
+}

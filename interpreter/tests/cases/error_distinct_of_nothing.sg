@@ -1,0 +1,5 @@
+// What it is made of has to be there.
+distinct Scores = Nothing
+
+void main() {
+}

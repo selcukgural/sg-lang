@@ -1184,6 +1184,28 @@ fn finds_the_declarations_of_every_program() {
     assert!(symbols_for(&mut client, "e").len() <= 200);
 }
 
+/// A distinct type (choices 2705-2712) is shown as the line that declares it, and a value of
+/// one by the name of the type, not by its base: the tree is given to the interpreter with the
+/// base on it, and what the server shows is what the checker saw.
+#[test]
+fn shows_a_distinct_type() {
+    const TEXT: &str = "public distinct UserId = long\n\nUserId next(UserId id) {\n    return id + 1\n}\n\nvoid main() {\n    var found = next(5)\n    print(found)\n}\n";
+    let dir = folder("shows_a_distinct_type");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("main.sg"), TEXT).unwrap();
+    let uri = sg::lsp::path_to_uri(&dir.join("main.sg"));
+    let mut client = Client::start();
+    client.open(&uri, TEXT);
+    assert!(client.diagnostics(&uri).is_empty());
+    let mut shown = |word: &str, nth: usize| client.shown(&uri, TEXT, word, nth).unwrap_or_else(|| panic!("nothing is shown for `{word}` ({nth})")).0;
+    assert_eq!(shown("UserId", 0), "public distinct UserId = long");
+    assert_eq!(shown("UserId", 1), "public distinct UserId = long");
+    assert_eq!(shown("found", 0), "UserId found");
+    assert_eq!(shown("found", 1), "UserId found");
+    assert_eq!(shown("id +", 0), "UserId id");
+    assert_eq!(shown("next", 0), "UserId next(UserId id)");
+}
+
 /// The type under the cursor: of each kind of name, as SG writes the line that declares it.
 #[test]
 fn shows_what_a_name_is() {

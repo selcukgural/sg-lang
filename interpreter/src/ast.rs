@@ -468,9 +468,14 @@ pub struct TestDecl {
     pub range: Span,
 }
 
-/// `alias NodeRef = shared Node`: a second name for a type, not a new type.
+/// `alias NodeRef = shared Node`: a second name for a type, not a new type. Or `distinct UserId =
+/// long` (choices 2705-2712): a number type of its own, which the checker keeps apart from its
+/// base and from every other; the interpreter and the C that is written take it as the alias of
+/// its base it is there.
 pub struct AliasDecl {
     pub public: bool,
+    /// Written with `distinct`, not `alias`.
+    pub distinct: bool,
     pub name: String,
     pub name_span: Span,
     pub ty: TypeExpr,

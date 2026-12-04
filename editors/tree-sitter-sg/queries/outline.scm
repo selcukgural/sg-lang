@@ -39,6 +39,11 @@
   "alias" @context
   name: (_) @name) @item
 
+(distinct_declaration
+  "public"? @context
+  "distinct" @context
+  name: (_) @name) @item
+
 ; Consts and statics of the file; those of a block are not part of its outline.
 (source_file
   (const_declaration

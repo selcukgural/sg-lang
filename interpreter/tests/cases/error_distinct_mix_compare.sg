@@ -1,0 +1,9 @@
+// Two distinct types of one base are not compared.
+distinct UserId = long
+distinct OrderId = long
+
+void main() {
+    UserId u = 7
+    OrderId o = 2
+    print(u == o)
+}

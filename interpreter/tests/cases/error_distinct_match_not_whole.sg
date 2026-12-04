@@ -1,0 +1,10 @@
+// And they cover every number of the base.
+distinct Level = byte
+
+void main() {
+    Level level = 3
+    match level {
+        0..=9 => print(1)
+        10..=200 => print(2)
+    }
+}

@@ -1,0 +1,12 @@
+// A distinct type is not given where another is taken (choice 2707).
+distinct UserId = long
+distinct OrderId = long
+
+void take(UserId id) {
+    print(id)
+}
+
+void main() {
+    OrderId o = 7
+    take(o)
+}

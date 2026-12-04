@@ -1,0 +1,8 @@
+// A distinct integer does not become a `double` on its own, as its base would.
+distinct UserId = int
+
+void main() {
+    UserId u = 7
+    double d = u
+    print(d)
+}

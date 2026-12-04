@@ -299,10 +299,37 @@ pub enum Net {
     Unix,
 }
 
+/// A number type, whole or fractional: what a distinct type is under its name.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Num {
+    Int(IntTy),
+    Float(FloatTy),
+}
+
+impl Num {
+    pub fn ty(self) -> Ty {
+        match self {
+            Num::Int(ty) => Ty::Int(ty),
+            Num::Float(ty) => Ty::Float(ty),
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Num::Int(ty) => ty.name(),
+            Num::Float(ty) => ty.name(),
+        }
+    }
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub enum Ty {
     Int(IntTy),
     Float(FloatTy),
+    /// `distinct UserId = long` (choices 2705-2712): a number type of its own, by its full name,
+    /// with the number type it is. Only the checker sees it: what it writes on the tree for the
+    /// interpreter and the C back end is the base (`erased`), as an alias would give it.
+    Distinct(String, Num),
     Bool,
     /// `char`: one Unicode character, 32 bits. Not a number: it is converted with a cast.
     Char,
@@ -411,6 +438,63 @@ impl Ty {
         matches!(self, Ty::Int(_) | Ty::Float(_))
     }
 
+    /// The number type a distinct type is, and any other type as it is: what it is made of,
+    /// where its name does not matter.
+    pub fn based(&self) -> Ty {
+        match self {
+            Ty::Distinct(_, num) => num.ty(),
+            other => other.clone(),
+        }
+    }
+
+    /// Whether a distinct type is named anywhere in the type.
+    pub fn has_distinct(&self) -> bool {
+        match self {
+            Ty::Distinct(..) => true,
+            Ty::Ptr(inner) | Ty::Nullable(inner) | Ty::List(inner) | Ty::Set(inner) | Ty::Array(inner, _) | Ty::Vector(inner, _) | Ty::Slice(inner) | Ty::Shared(inner, _) | Ty::Weak(inner, _) | Ty::Locked(inner) | Ty::Task(inner) | Ty::Channel(inner) | Ty::Sender(inner) | Ty::Atomic(inner) | Ty::Raw(inner) | Ty::Read(inner) | Ty::Ref(inner) => {
+                inner.has_distinct()
+            }
+            Ty::Result(a, b) | Ty::Map(a, b) | Ty::Entry(a, b) => a.has_distinct() || b.has_distinct(),
+            Ty::Func(params, ret) | Ty::CFunc(params, ret) => params.iter().any(Ty::has_distinct) || ret.has_distinct(),
+            Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char | Ty::Str | Ty::Fmt | Ty::Void | Ty::Never | Ty::Null | Ty::Struct(_) | Ty::Enum(_) | Ty::Formatter | Ty::TextIter(_) | Ty::Reader(_) | Ty::Writer | Ty::Group | Ty::Source | Ty::Token | Ty::Listener(_) | Ty::Socket(_) | Ty::CString => false,
+        }
+    }
+
+    /// The type with every distinct type in it as its base: what the interpreter and the C back
+    /// end are given, which run a distinct type as the number it is.
+    pub fn erased(&self) -> Ty {
+        if !self.has_distinct() {
+            return self.clone();
+        }
+        let on = |inner: &Ty| Box::new(inner.erased());
+        match self {
+            Ty::Distinct(_, num) => num.ty(),
+            Ty::Ptr(inner) => Ty::Ptr(on(inner)),
+            Ty::Nullable(inner) => Ty::Nullable(on(inner)),
+            Ty::List(inner) => Ty::List(on(inner)),
+            Ty::Set(inner) => Ty::Set(on(inner)),
+            Ty::Array(inner, length) => Ty::Array(on(inner), *length),
+            Ty::Vector(inner, length) => Ty::Vector(on(inner), *length),
+            Ty::Slice(inner) => Ty::Slice(on(inner)),
+            Ty::Shared(inner, checked) => Ty::Shared(on(inner), *checked),
+            Ty::Weak(inner, checked) => Ty::Weak(on(inner), *checked),
+            Ty::Locked(inner) => Ty::Locked(on(inner)),
+            Ty::Task(inner) => Ty::Task(on(inner)),
+            Ty::Channel(inner) => Ty::Channel(on(inner)),
+            Ty::Sender(inner) => Ty::Sender(on(inner)),
+            Ty::Atomic(inner) => Ty::Atomic(on(inner)),
+            Ty::Raw(inner) => Ty::Raw(on(inner)),
+            Ty::Read(inner) => Ty::Read(on(inner)),
+            Ty::Ref(inner) => Ty::Ref(on(inner)),
+            Ty::Result(a, b) => Ty::Result(on(a), on(b)),
+            Ty::Map(a, b) => Ty::Map(on(a), on(b)),
+            Ty::Entry(a, b) => Ty::Entry(on(a), on(b)),
+            Ty::Func(params, ret) => Ty::Func(params.iter().map(Ty::erased).collect(), on(ret)),
+            Ty::CFunc(params, ret) => Ty::CFunc(params.iter().map(Ty::erased).collect(), on(ret)),
+            other => other.clone(),
+        }
+    }
+
     pub fn from_name(name: &str) -> Option<Ty> {
         match name {
             "bool" => Some(Ty::Bool),
@@ -437,7 +521,7 @@ impl Ty {
     /// copyable until there is a borrow checker.
     pub fn is_copyable(&self, declared: &HashSet<String>) -> bool {
         match self {
-            Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char | Ty::Fmt | Ty::Void | Ty::Never | Ty::Null | Ty::Read(_) | Ty::Ref(_) | Ty::Func(..) | Ty::CFunc(..) | Ty::Raw(_) => true,
+            Ty::Int(_) | Ty::Float(_) | Ty::Distinct(..) | Ty::Bool | Ty::Char | Ty::Fmt | Ty::Void | Ty::Never | Ty::Null | Ty::Read(_) | Ty::Ref(_) | Ty::Func(..) | Ty::CFunc(..) | Ty::Raw(_) => true,
             Ty::Nullable(inner) | Ty::Array(inner, _) => inner.is_copyable(declared),
             Ty::Vector(..) => true,
             Ty::Result(ok, error) => ok.is_copyable(declared) && error.is_copyable(declared),
@@ -472,7 +556,7 @@ impl fmt::Display for Ty {
             Ty::Never => f.write_str("never"),
             Ty::Null => f.write_str("null"),
             // The types of the language's own module are named without it, as they are written.
-            Ty::Struct(name) | Ty::Enum(name) => f.write_str(name.strip_prefix("std.").unwrap_or(name)),
+            Ty::Struct(name) | Ty::Enum(name) | Ty::Distinct(name, _) => f.write_str(name.strip_prefix("std.").unwrap_or(name)),
             Ty::Formatter => f.write_str("Formatter"),
             Ty::Ptr(inner) => write!(f, "{inner}*"),
             Ty::Shared(inner, checked) => write!(f, "shared {}{inner}", if *checked { "checked " } else { "" }),

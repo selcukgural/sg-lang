@@ -27,7 +27,7 @@
 | `use stock::*` | `use stock` |
 
 Names (2470): camelCase for functions, methods, parameters, variables, fields and the names a pattern binds
-(`readLine`, `count`); PascalCase for structs, unions, enums, variants, aliases, consts and statics (`Point`,
+(`readLine`, `count`); PascalCase for structs, unions, enums, variants, aliases, distinct types, consts and statics (`Point`,
 `MaxSize`). `_` is a name only alone. A word of capitals is written as a word (`IoError`, `fromUtf8`), `NaN`
 alone keeping its capitals. Rust's `snake_case` and `SCREAMING_CASE` have no place: `sg fmt` tells of such a
 name with the name it would be, and `--check` fails for it (2471-2475).
@@ -215,6 +215,26 @@ public struct Folder {
 ```
 
 `read this` is short for `read Folder this`. The full example is in the [example programs](05-examples.md) file.
+
+A distinct type is the other way to name a type: a number type under a name of its own, which mixes with no
+other number, its base among them, without a cast. A number written in the program takes it, and between two
+values of the one type it has the operators of its base. In compiled code it is its base:
+
+```
+distinct UserId = long
+distinct Meters = double
+
+UserId next(UserId id) {
+    return id + 1                // a `UserId`; `id + n` with a `long n` is an error
+}
+
+void main() {
+    UserId id = 5
+    long plain = (long)next(id)  // a cast says the change, to the type and from it
+    Meters run = (Meters)(plain * 2) + 0.5
+    print(run)
+}
+```
 
 The result of `share` is a single `null`: `x is null` answers whether it is linked, `share x` answers whether it is
 alive. On a single `shared T`, `.clone()` is an error whose hint is `share x` (2304); `List<shared T>.clone()`

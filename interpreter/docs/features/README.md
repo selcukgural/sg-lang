@@ -7,7 +7,7 @@ is told in [The C back end](../c-back-end.md), the rules the checker holds a pro
 
 | Page | Areas |
 |---|---|
-| [The language](language.md) | Functions; Modules; Types; Type aliases; Structs; Methods; Enums; `match`; Interfaces; Consts; Statics; `is`; Errors; Null; Variables; Control flow; Operators; Function values; Built-ins; Comparing by name |
+| [The language](language.md) | Functions; Modules; Types; Type aliases; Distinct types; Structs; Methods; Enums; `match`; Interfaces; Consts; Statics; `is`; Errors; Null; Variables; Control flow; Operators; Function values; Built-ins; Comparing by name |
 | [Ownership and borrowing](ownership.md) | Types that carry a borrow; Ownership; Several owners; Changed through several owners |
 | [Collections](collections.md) | `List<T>`; `HashMap<K, V>`; Text of a collection; `HashSet<T>`; Arrays; Slices; `for` over a collection |
 | [Numbers and text](numbers-and-text.md) | Numbers; Text; Building text; Writing a number; Going over text; Characters; Unicode; Integer methods; Fractional methods; Numbers from text; Numbers as bytes; Constants |

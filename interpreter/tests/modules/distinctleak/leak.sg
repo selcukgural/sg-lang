@@ -1,0 +1,6 @@
+// A `public` function that gives a distinct type the other modules cannot name.
+distinct Hidden = int
+
+public Hidden leak() {
+    return 3
+}

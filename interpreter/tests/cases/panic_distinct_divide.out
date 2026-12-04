@@ -1,0 +1,6 @@
+25
+panic: division by zero: 100 / 0
+  --> panic_distinct_divide.sg:5:12
+ 5 |     return all / people
+   |            ^^^^^^^^^^^^
+  hint: `tryDivide` gives `null` instead

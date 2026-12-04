@@ -1,0 +1,7 @@
+// A fractional number is not a whole distinct type.
+distinct UserId = long
+
+void main() {
+    UserId u = 7
+    print(u + 1.5)
+}

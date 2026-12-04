@@ -1,0 +1,6 @@
+250
+panic: overflow: 200 + 56 does not fit in byte
+  --> panic_distinct_overflow.sg:5:12
+ 5 |     return level + by
+   |            ^^^^^^^^^^
+  hint: `tryAdd` gives `null` instead, and `wrappingAdd` wraps around

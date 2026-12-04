@@ -1,0 +1,7 @@
+// The same for a fractional base, and for `toString`.
+distinct Meters = double
+
+void main() {
+    Meters m = 2.5
+    print(m.sqrt())
+}

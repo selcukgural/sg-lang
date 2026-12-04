@@ -1,0 +1,9 @@
+// A struct and a distinct type of one name.
+struct UserId {
+    long value
+}
+
+distinct UserId = long
+
+void main() {
+}

@@ -1,0 +1,9 @@
+// A cast to a distinct type is the cast to its base: a value that does not fit panics.
+distinct Level = byte
+
+void main() {
+    int wide = 255
+    print((Level)wide)
+    wide += 1
+    print((Level)wide)
+}

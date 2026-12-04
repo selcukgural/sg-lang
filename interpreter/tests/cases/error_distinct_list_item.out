@@ -1,0 +1,5 @@
+error: expected `UserId`, found `long`
+  --> error_distinct_list_item.sg:7:13
+ 7 |     ids.add(n)
+   |             ^
+  hint: `UserId` is a type of its own, which no other number becomes without a cast: `(UserId)n`

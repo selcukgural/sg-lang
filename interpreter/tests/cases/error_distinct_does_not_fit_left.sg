@@ -1,0 +1,7 @@
+// And on its left.
+distinct Small = byte
+
+void main() {
+    Small s = 3
+    print(300 - s)
+}

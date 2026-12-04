@@ -1,0 +1,7 @@
+// A value becomes one of a distinct type with a cast, not by a call of its name.
+distinct UserId = long
+
+void main() {
+    var u = UserId(5)
+    print(u)
+}

@@ -64,6 +64,10 @@ alias Scores = List<int>
 // <- keyword
 //    ^ type
 //             ^ type
+distinct UserId = long
+// <- keyword
+//       ^ type
+//                ^ type.builtin
 extern "z" { int compress(raw byte dest, ...) }
 // <- keyword
 //     ^ string

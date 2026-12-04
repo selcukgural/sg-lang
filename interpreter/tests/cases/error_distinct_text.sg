@@ -1,0 +1,8 @@
+// A distinct type is not a text.
+distinct UserId = long
+
+void main() {
+    UserId u = 7
+    string s = u
+    print(s)
+}

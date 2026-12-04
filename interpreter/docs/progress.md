@@ -986,6 +986,14 @@ has a page of the reference, `sg help operators` (2701).
 line, where the first was answered as an alias badly written and the second as a character that cannot be read
 (2702, 2703); a line of this kind with a `;` at its end is told of the line, not of the `;`.
 
+`distinct UserId = long` makes a number type under a name of its own (2705-2714): it mixes with no other number
+without a cast, takes a number written in the program, has the operators of its base between two values of the
+one type and none of its methods, is an index and counts a range, and is its base in compiled code, in a
+signature of C too. The checker alone keeps it apart: the tree it hands on names the base (`src/erase.rs`), and
+the 719 programs of the tests that compiled before are written to the same C, byte for byte. With it a cast to
+a type of the program takes a value in parentheses, a fractional number and a type of a module: `(UserId)(a +
+b)`, `(Meters)2.5`, `(stock.ItemId)n`.
+
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site
 (1394), the rest of the third stage of the generator of programs, which moves, and the preview (942) with

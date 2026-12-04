@@ -1,0 +1,5 @@
+error: expected `UserId`, found `int`
+  --> error_distinct_mix_narrower.sg:7:10
+ 7 |     u += small
+   |          ^^^^^
+  hint: `UserId` is a type of its own, which no other number becomes without a cast: `(UserId)small`

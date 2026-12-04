@@ -1,0 +1,7 @@
+// A distinct type that may be `null` is tested first, as any `T?`.
+distinct UserId = long
+
+void main() {
+    UserId? u = 7
+    print(u + 1)
+}

@@ -168,6 +168,7 @@ module.exports = grammar({
       $.union_declaration,
       $.enum_declaration,
       $.alias_declaration,
+      $.distinct_declaration,
       $.const_declaration,
       $.const_assert_declaration,
       $.static_declaration,
@@ -305,6 +306,15 @@ module.exports = grammar({
     alias_declaration: $ => seq(
       optional('public'),
       'alias',
+      field('name', $._type_identifier),
+      '=',
+      field('type', $._type),
+    ),
+
+    // `distinct UserId = long`: a number type under a name of its own.
+    distinct_declaration: $ => seq(
+      optional('public'),
+      'distinct',
       field('name', $._type_identifier),
       '=',
       field('type', $._type),

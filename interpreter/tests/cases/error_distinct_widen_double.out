@@ -1,0 +1,5 @@
+error: expected `double`, found `UserId`
+  --> error_distinct_widen_double.sg:6:16
+ 6 |     double d = u
+   |                ^
+  hint: `UserId` is a type of its own, which no other number becomes without a cast: `(double)u`

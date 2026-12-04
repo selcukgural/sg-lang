@@ -1,0 +1,7 @@
+// A `bool` is no number, for a distinct type either.
+distinct UserId = long
+
+void main() {
+    var yes = true
+    print((UserId)yes)
+}

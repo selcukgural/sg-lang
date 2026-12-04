@@ -1,0 +1,4 @@
+error: type `UserId` is defined twice
+  --> error_distinct_same_as_struct.sg:6:10
+ 6 | distinct UserId = long
+   |          ^^^^^^

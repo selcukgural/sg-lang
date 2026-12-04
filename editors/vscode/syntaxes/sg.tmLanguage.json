@@ -168,6 +168,11 @@
           "match": "\\balias(?=[ \\t]+[A-Za-z_]\\w*[ \\t]*[=<])"
         },
         {
+          "comment": "`distinct` is a word only in front of the name of the type it makes: `distinct UserId = long`",
+          "name": "storage.type.sg",
+          "match": "\\bdistinct(?=[ \\t]+[A-Za-z_]\\w*[ \\t]*=)"
+        },
+        {
           "name": "storage.modifier.sg",
           "match": "\\b(?:public|readonly|read|ref|shared|weak|checked|locked|atomic|vector|raw|share|new)\\b"
         },

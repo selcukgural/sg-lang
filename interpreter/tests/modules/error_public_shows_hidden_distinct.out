@@ -1,0 +1,9 @@
+error: `leak` is public, but it shows `Hidden`, which is not
+  --> distinctleak/leak.sg:4:15
+ 4 | public Hidden leak() {
+   |               ^^^^
+  `Hidden` is defined here, without `public`:
+  --> distinctleak/leak.sg:2:10
+ 2 | distinct Hidden = int
+   |          ^^^^^^
+  hint: write `public` in front of `Hidden`, or take it off `leak`

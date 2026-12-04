@@ -1,0 +1,5 @@
+error: a distinct type is made of a number type, and `Point` is not one
+  the whole and the fractional types are: `int`, `long`, `byte`, `double` and the others
+  --> error_distinct_of_struct.sg:6:18
+ 6 | distinct Place = Point
+   |                  ^^^^^

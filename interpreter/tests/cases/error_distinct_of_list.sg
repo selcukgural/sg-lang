@@ -1,0 +1,6 @@
+// Nor a collection, also through an alias.
+alias Numbers = List<int>
+distinct Scores = Numbers
+
+void main() {
+}

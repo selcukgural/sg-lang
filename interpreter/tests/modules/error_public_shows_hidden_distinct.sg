@@ -1,0 +1,4 @@
+use distinctleak
+
+void main() {
+}

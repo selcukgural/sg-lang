@@ -1,0 +1,9 @@
+// A vector holds the number types of the language: a distinct type is not one of its items.
+distinct Meters = float
+
+struct Wind {
+    vector Meters[4] gusts
+}
+
+void main() {
+}

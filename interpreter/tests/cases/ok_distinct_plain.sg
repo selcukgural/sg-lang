@@ -1,0 +1,79 @@
+// A distinct type is plain data where its base is: in a signature of C, a packed struct, a bit
+// field, raw memory and an atomic value. In compiled code it is the base itself, so the sizes
+// are the base's.
+distinct Slot = int
+distinct Ticks = ulong
+distinct Ratio = double
+distinct Whole = long
+
+extern "m" {
+    Ratio fabs(Ratio x)
+    Ratio pow(Ratio x, double y)
+}
+
+extern {
+    Whole llabs(Whole n)
+    int snprintf(raw byte s, nuint n, read CString format, ...)
+}
+
+packed struct Header {
+    Slot slot
+    Ticks at
+    byte kind
+}
+
+struct Flags {
+    Slot low : 4
+    Slot high : 4
+}
+
+struct Pair {
+    Slot left
+    Ratio right
+}
+
+static atomic Ticks clock = atomic 0
+
+void main() {
+    Ratio r = -2.5
+    print(unsafe fabs(r))
+    print(unsafe llabs(-7))
+    print(unsafe pow(r, 2))
+    // After the `...` of a function of C a distinct type goes as its base goes.
+    var buffer = byte[64]
+    var format = CString.from("%d|%lld|%.2f") ?? panic("no zero byte")
+    Slot slot = 7
+    Whole whole = 5000000000
+    var count = unsafe snprintf(buffer.pointer(), 64, read format, slot, whole, r)
+    print(string.fromUtf8(buffer[..(nint)count]) ?? "not text")
+    var header = Header { slot = 1, at = 99, kind = 7 }
+    print(header.at)
+    print($"{Memory.sizeOf<Header>()} {Memory.sizeOf<Slot>()} {Memory.sizeOf<Ticks>()} {Memory.sizeOf<Pair>()} {Memory.alignOf<Pair>()}")
+    var flags = Flags { low = 3, high = 4 }
+    flags.low = 5
+    print(flags.low + flags.high)
+    print(Memory.sizeOf<Flags>())
+    _ = clock.fetchAdd(5)
+    clock.store(clock.load() + 1)
+    print(clock.load())
+    match clock.compareExchange(6, 60) {
+        Ok(before) => print(before + 1)
+        Error(found) => print(found)
+    }
+    print(clock.load())
+    var slots = Memory.allocate<Slot>(3)
+    unsafe {
+        slots[0] = 4
+        slots[1] = slots[0] * 2
+        slots[2] = slots[0] + slots[1]
+        print(slots[2])
+        Memory.free(slots)
+    }
+    var pairs = Memory.allocate<Pair>(1)
+    unsafe {
+        pairs[0] = Pair { left = 2, right = 0.5 }
+        print(pairs[0].left)
+        print(pairs[0].right * 4)
+        Memory.free(pairs)
+    }
+}

@@ -1,0 +1,6 @@
+255
+panic: value 256 does not fit in byte
+  --> panic_distinct_cast.sg:8:11
+ 8 |     print((Level)wide)
+   |           ^^^^^^^^^^^
+  hint: `tryToByte()` gives `null` when the value does not fit, and `wrappingToByte()` cuts it to size

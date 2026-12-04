@@ -1,0 +1,182 @@
+// A distinct type (choices 2705-2712): a number type under a name of its own. A number written
+// in the program takes it, it has the operators of its base between two values of the one type,
+// a cast goes to it and from it, and it is written, compared and hashed as its base is.
+distinct UserId = long
+distinct OrderId = long
+distinct Meters = double
+public distinct Port = ushort
+distinct Level = byte
+// A distinct type of a distinct type is one more type, of the same base.
+distinct AdminId = UserId
+// An alias of a distinct type is that type.
+alias Id = UserId
+
+struct Order {
+    OrderId id
+    UserId owner
+    Meters distance = 0
+}
+
+struct Reading : Copyable, Equatable, Hashable {
+    UserId who
+    Level level
+}
+
+enum Lookup {
+    Found(UserId id)
+    Missing
+}
+
+enum Fault : Formattable {
+    Unknown(UserId id)
+}
+
+const UserId Root = 1
+const UserId Next = Root + 1
+const UserId Far = (UserId)1000 * 2 - Root
+const Meters Half = 0.5
+const long Plain = (long)Far + 1
+const Level[3] Levels = Level[3] { 3, 1, 2 }
+static UserId lastId = Far + 100
+
+UserId next(UserId id) {
+    return id + 1
+}
+
+UserId zero() {
+    return 0
+}
+
+Meters twice(Meters m) {
+    return m * 2
+}
+
+UserId larger(UserId a, UserId b = Root) {
+    return a > b ? a : b
+}
+
+Result<UserId, Fault> find(UserId id) {
+    if id > 100 {
+        return Error(Fault.Unknown(id))
+    }
+    return Ok(id + 1)
+}
+
+string name(Level level) {
+    return match level {
+        0 => "off"
+        1..=9 => "low"
+        10 or 11 => "mid"
+        _ => "high"
+    }
+}
+
+void swapThem(ref UserId a, ref UserId b) {
+    swap(ref a, ref b)
+}
+
+Result<void, Fault> run() {
+    UserId u = 5
+    OrderId o = 7
+    var v = next(u)
+    print(v)
+    print(u == v)
+    print(u < v)
+    print(u != 5)
+    // A number takes the type on either side, with a `-` in front too.
+    print(1 + u)
+    print(-1 + u)
+    print(2 * u + 1)
+    print(u % 3)
+    print(u / 2)
+    print(-u)
+    Meters m = 2.5
+    Meters n = twice(m) + m
+    print(n)
+    print(-m)
+    print(2 * m)
+    print(m * Half)
+    print($"{u} and {o} and {n}")
+    // To the base and back, and from one distinct type to another, with a cast.
+    long plain = (long)u
+    UserId back = (UserId)plain
+    print(back + Root)
+    AdminId admin = 1
+    print((UserId)admin + u)
+    print((OrderId)u == o)
+    print((int)m + 1)
+    print((Meters)u / 2)
+    // What is cast may be a value in parentheses, a fractional number or a character.
+    print((UserId)(plain * 2 + 1))
+    print((Meters)2.5 + m)
+    print((UserId)(-5))
+    print(-(UserId)5)
+    print((Level)'a')
+    Id same = u
+    print(same == u)
+    var order = Order { id = o, owner = u }
+    print(order.owner)
+    print(order.distance)
+    var moved = order with { distance = 12.5 }
+    print(moved.distance)
+    var last = lastId + 1
+    last += 1
+    last -= Root
+    last *= 2
+    last /= 4
+    last %= 1000
+    print(last)
+    print(Next)
+    print(Far)
+    print(Plain)
+    print(Levels[0])
+    print(zero())
+    print(larger(3))
+    print(larger(3, 9))
+    Func<UserId, UserId> again = next
+    print(again(u))
+    print(name(0))
+    print(name(5))
+    print(name(11))
+    print(name(200))
+    UserId? maybe = null
+    print(maybe is null)
+    print(maybe == u)
+    maybe = u
+    print(maybe == u)
+    print(maybe == 5)
+    print(maybe ?? Root)
+    var chosen = u > 3 ? u : admin == 1 ? 7 : 8
+    print(chosen)
+    var r1 = Reading { who = 1, level = 2 }
+    var r2 = Reading { who = 1, level = 2 }
+    print(r1 == r2)
+    HashMap<Reading, int> counts = HashMap<Reading, int>()
+    counts.add(r1, 5)
+    print(counts.get(r2) ?? 0)
+    var hit = Lookup.Found(u)
+    match hit {
+        Found(id) => print(id + 1)
+        Missing => print("none")
+    }
+    UserId a = 1
+    UserId b = 2
+    swapThem(ref a, ref b)
+    print(a)
+    Port p = 8080
+    print(p)
+    UserId found = try find(4)
+    print(found)
+    match find(500) {
+        Ok(id) => print(id)
+        Error(fault) => print(fault)
+    }
+    return Ok()
+}
+
+void main() {
+    match run() {
+        Ok() => print("done")
+        Error(fault) => print(fault)
+    }
+}

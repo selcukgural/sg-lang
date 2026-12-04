@@ -1,0 +1,4 @@
+error: `300` does not fit in byte
+  --> error_distinct_does_not_fit_operator.sg:6:15
+ 6 |     print(s - 300)
+   |               ^^^

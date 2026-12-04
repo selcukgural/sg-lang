@@ -1,0 +1,6 @@
+error: the ends of the range are an `int` and a `Slot`, which do not mix: `Slot` is a type of its own
+  `int` does not become a `Slot` without a cast
+  --> error_distinct_range_mix.sg:7:14
+ 7 |     for s in first..last {
+   |              ^^^^^^^^^^^
+  hint: convert one end to the type of the other: `(Slot)first`

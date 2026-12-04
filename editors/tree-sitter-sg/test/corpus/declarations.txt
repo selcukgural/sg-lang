@@ -476,6 +476,56 @@ enum Slice<from source> {
         name: (identifier)))))
 
 ================================================================================
+Distinct types
+================================================================================
+
+distinct UserId = long
+public distinct Meters = double
+distinct AdminId = UserId
+
+void main() {
+    var distinct = 1
+    UserId id = (UserId)(distinct + 1)
+    print((Meters)2.5)
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (distinct_declaration
+    (type_identifier)
+    (primitive_type))
+  (distinct_declaration
+    (type_identifier)
+    (primitive_type))
+  (distinct_declaration
+    (type_identifier)
+    (type_identifier))
+  (function_declaration
+    (primitive_type)
+    (identifier)
+    (parameter_list)
+    (block
+      (variable_declaration
+        (identifier)
+        (integer_literal))
+      (variable_declaration
+        (type_identifier)
+        (identifier)
+        (cast_expression
+          (type_identifier)
+          (parenthesized_expression
+            (binary_expression
+              (identifier)
+              (integer_literal)))))
+      (call_expression
+        (identifier)
+        (argument_list
+          (cast_expression
+            (type_identifier)
+            (float_literal)))))))
+
+================================================================================
 Aliases
 ================================================================================
 

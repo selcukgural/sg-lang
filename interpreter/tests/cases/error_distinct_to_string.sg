@@ -1,0 +1,7 @@
+// `toString` is a method of the base too: a distinct type is written with `$"..."`.
+distinct UserId = long
+
+void main() {
+    UserId u = 7
+    print(u.toString())
+}

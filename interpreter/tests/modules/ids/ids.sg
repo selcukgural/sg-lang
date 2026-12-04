@@ -1,0 +1,21 @@
+// A module with distinct types: one the other modules see, one they do not.
+public distinct ItemId = int
+distinct Step = int
+
+public struct Item {
+    public ItemId id
+    public string name
+}
+
+public ItemId first() {
+    return 1
+}
+
+public ItemId after(ItemId id) {
+    Step step = 1
+    return id + (ItemId)step
+}
+
+test "the id after the first" {
+    assert(after(first()) == 2)
+}

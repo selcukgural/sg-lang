@@ -1,0 +1,7 @@
+// A distinct type without `public` stays inside its module.
+use ids
+
+void main() {
+    ids.Step step = 2
+    print(step)
+}

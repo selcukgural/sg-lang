@@ -1,0 +1,9 @@
+// Two distinct types of one name, in two modules, are two types.
+use ids
+
+distinct ItemId = int
+
+void main() {
+    ItemId mine = ids.first()
+    print(mine)
+}

@@ -1,0 +1,5 @@
+error: the types `B`, `C`, `A` are made of each other in a circle
+  a distinct type is made of a number type: `distinct UserId = long`
+  --> error_distinct_circle.sg:3:11
+ 3 | alias B = C
+   |           ^

@@ -1,0 +1,7 @@
+// Nor where it is declared.
+distinct UserId = long
+
+void main() {
+    UserId u = 1.5
+    print(u)
+}
