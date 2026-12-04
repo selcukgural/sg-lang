@@ -1,0 +1,5 @@
+[true, false, false]
+panic: raw memory holds 2 where a `bool` is read, and a `bool` is 0 or 1
+  --> panic_unsafe_pointer_bad_bool.sg:11:9
+ 11 |     _ = unsafe memset((raw void)truths.pointer(), 2, 3)
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

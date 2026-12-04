@@ -1,0 +1,13 @@
+// C writes 0xFFFFFFFF into a `char` of a list it was lent: the call panics, as when a `char` is read
+// from raw memory (choice 2689).
+extern {
+    raw void memset(raw void target, int value, nuint count)
+}
+
+void main() {
+    var letters = List<char> { 'a', 'b' }
+    _ = unsafe memset((raw void)letters.pointer(), 0, 4)
+    print(letters)
+    _ = unsafe memset((raw void)letters.pointer(), 255, 8)
+    print(letters)
+}

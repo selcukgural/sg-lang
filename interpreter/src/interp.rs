@@ -324,6 +324,36 @@ impl Items {
         }
     }
 
+    /// Writes `given`, the bytes of items of `kind`, over the first items, of a store of bytes
+    /// of that kind that holds at least as many. `false`, with nothing written, for any other:
+    /// the store was changed while C held the copy (a function given to C as `export` can).
+    fn put_items(&self, kind: Kind, given: &[u8]) -> bool {
+        let into = |of: Kind, bytes: &mut [u8], from: usize| match of == kind && bytes.len() >= from + given.len() {
+            true => {
+                bytes[from..from + given.len()].copy_from_slice(given);
+                true
+            }
+            false => false,
+        };
+        match &mut *self.kept.borrow_mut() {
+            Kept::Bytes(of, bytes) => into(*of, bytes, 0),
+            Kept::Part(store, from, _) => match &mut *store.kept.borrow_mut() {
+                Kept::Bytes(of, bytes) => into(*of, bytes, *from * kind.size()),
+                _ => false,
+            },
+            Kept::Cells(_) => false,
+        }
+    }
+
+    /// How many of the items are there now: a part of a store that has fewer items than when
+    /// the part was taken has those it still reaches.
+    fn there(&self) -> usize {
+        match &*self.kept.borrow() {
+            Kept::Part(store, from, to) => store.len().saturating_sub(*from).min(to - from),
+            _ => self.len(),
+        }
+    }
+
     /// The item at `at` as it is now; `None` past the last.
     fn get(&self, at: usize) -> Option<Value> {
         match &*self.kept.borrow() {
@@ -8253,6 +8283,9 @@ impl<'a, 'e> Interp<'a, 'e> {
         }
         // Memory lent for the call: where it is, what lies there, and the cells to write back.
         let mut lent: Vec<(raw::Scratch, Ty, Vec<Cell>)> = Vec::new();
+        // Items kept as their bytes, lent as a copy of those bytes: the copy, the kind and the
+        // number of the items, and the store to write them back into.
+        let mut lent_bytes: Vec<(raw::Scratch, Kind, usize, Rc<Items>)> = Vec::new();
         for ((arg, param), slot) in args.iter().zip(&params).zip(slots.iter_mut()) {
             let at = (slot as *mut crate::ffi::Slot).cast::<u8>();
             let pointer_of = |inner: &'a Expr| match &inner.kind {
@@ -8269,6 +8302,24 @@ impl<'a, 'e> Interp<'a, 'e> {
                 let Ty::Raw(item) = &arg_pointer_type(arg) else { unreachable!("`pointer()` gives a raw pointer") };
                 let item = (**item).clone();
                 let (size, align) = raw::layout(&item, self.plain);
+                // Items kept as their bytes are those C reads: they are copied as they are, and
+                // the store is not made cells.
+                if let Some(kind) = Kind::of(&item) {
+                    let copied = items.bytes(|of, bytes| {
+                        (of == kind).then(|| {
+                            let scratch = raw::Scratch::new(bytes.len(), align);
+                            // SAFETY: the scratch holds as many bytes, and is memory of its own.
+                            unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), scratch.addr() as *mut u8, bytes.len()) };
+                            (scratch, bytes.len() / size)
+                        })
+                    });
+                    if let Some(Some((scratch, count))) = copied {
+                        // SAFETY: a slot holds eight bytes, and an address takes as many.
+                        unsafe { at.cast::<usize>().write(scratch.addr()) };
+                        lent_bytes.push((scratch, kind, count, items));
+                        continue;
+                    }
+                }
                 let scratch = raw::Scratch::new(items.len() * size, align);
                 for (position, held) in items.cells().iter().enumerate() {
                     store(scratch.addr() + position * size, &item, &held.borrow(), self.plain);
@@ -8348,6 +8399,32 @@ impl<'a, 'e> Interp<'a, 'e> {
         self.c_back(left)?;
         windows_in(self.plain, expr.span)?;
         self.errno = errno;
+        for (scratch, kind, count, items) in &lent_bytes {
+            let size = kind.size();
+            // SAFETY: the scratch holds the bytes of `count` items, which C may have written.
+            let given = unsafe { std::slice::from_raw_parts(scratch.addr() as *const u8, count * size) };
+            // A `bool` or a `char` C wrote is checked as one read from raw memory is: the items
+            // before a wrong one are written back, and that one panics.
+            let item = match kind {
+                Kind::Bool => Some(Ty::Bool),
+                Kind::Char => Some(Ty::Char),
+                _ => None,
+            };
+            let mut good = *count;
+            if let Some(item) = &item {
+                if let Some(wrong) = given.chunks_exact(size).position(|bytes| load(bytes.as_ptr() as usize, item, self.plain, expr.span).is_err()) {
+                    good = wrong;
+                }
+            }
+            if !items.put_items(*kind, &given[..good * size]) {
+                for (position, bytes) in given[..good * size].chunks_exact(size).enumerate().take(items.there()) {
+                    items.set(position, kind.read(bytes));
+                }
+            }
+            if let Some(item) = item.filter(|_| good < *count) {
+                load(scratch.addr() + good * size, &item, self.plain, expr.span)?;
+            }
+        }
         for (scratch, item, cells) in &lent {
             let (size, _) = raw::layout(item, self.plain);
             for (position, held) in cells.iter().enumerate() {

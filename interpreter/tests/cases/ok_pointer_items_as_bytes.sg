@@ -1,0 +1,52 @@
+// The items of a list, an array or a slice of numbers, truths and characters are lent to C for
+// the time of the call, and what C wrote is in them after it, whatever the interpreter keeps
+// them as (choice 2689).
+extern {
+    raw void memset(raw void target, int value, nuint count)
+    raw void memcpy(raw void target, raw void source, nuint count)
+}
+
+void main() {
+    var bytes = List<byte>.repeat(0, 6)
+    _ = unsafe memset((raw void)bytes.pointer(), 5, 4)
+    print(bytes)
+    bytes.add(9)
+    print(bytes)
+
+    // An `int` takes four bytes, each written 1: 16843009.
+    var ints = List<int> { 1, 2, 3 }
+    _ = unsafe memset((raw void)ints.pointer(), 1, 8)
+    print(ints)
+
+    var doubles = List<double> { 1.5, 2.5 }
+    var halves = List<double> { 0.25, 0.75 }
+    _ = unsafe memcpy((raw void)doubles.pointer(), (raw void)halves.pointer(), 16)
+    print(doubles)
+
+    var truths = List<bool> { false, false, false }
+    _ = unsafe memset((raw void)truths.pointer(), 1, 2)
+    print(truths)
+
+    var letters = List<char> { 'a', 'b', 'c' }
+    var others = List<char> { 'x', 'y' }
+    _ = unsafe memcpy((raw void)letters.pointer(), (raw void)others.pointer(), 8)
+    print(letters)
+
+    var fixed = long[3](7)
+    _ = unsafe memset((raw void)fixed.pointer(), 0, 16)
+    print(fixed)
+
+    // A slice lends its own items, which are those of the list.
+    var row = List<ushort> { 1, 2, 3, 4, 5 }
+    clear(ref row[1..4])
+    print(row)
+
+    // A list with no items lends no bytes.
+    var none = List<byte>()
+    _ = unsafe memset((raw void)none.pointer(), 3, 0)
+    print(none.length())
+}
+
+void clear(ref ushort[] window) {
+    _ = unsafe memset((raw void)window.pointer(), 0, (nuint)window.length() * 2)
+}
