@@ -1055,6 +1055,57 @@ var steps = size.log2()                          // rounded down; 0 panics in ev
 var odd = count.isPowerOfTwo()                   // error on an `int`. Hint: `((uint)count).isPowerOfTwo()`
 ```
 
+### The order of the operators
+
+One table of what the sections above say each in its place: the operators from the row that binds tightest to the
+one that binds loosest, the operators of one row binding alike. Parentheses group first. The levels of the
+operators between two values are those of C# but for `&`, `^` and `|`, which bind tighter than a comparison
+(choice 114); `with` stands between a prefix and `*` (choice 1204); `??` and `?:` are the two loosest and group
+to the right.
+
+| Operators | What they are | A row of them groups |
+|---|---|---|
+| `x.f` `x.m()` `f(x)` `x[i]` `x[a..b]` `x?.f` | a field, a call, an item, a range of items, a field of what may be `null` | from the left |
+| `-x` `!x` `~x` `(int)x` `try` `await` `read` `ref` `new` `share` `weak` `atomic` `unsafe` | what is written in front of a value | from the right |
+| `x with { ... }` | a copy of a struct with fields changed | from the left |
+| `*` `/` `%` | multiplying, dividing, the remainder | from the left |
+| `+` `-` | adding, subtracting | from the left |
+| `<<` `>>` | shifts | from the left |
+| `&` | the bits both have | from the left |
+| `^` | the bits one has | from the left |
+| `\|` | the bits either has | from the left |
+| `<` `<=` `>` `>=` `is` `is not` | comparing, testing for `null` or a variant | from the left |
+| `==` `!=` | equal, not equal | from the left |
+| `&&` | and | from the left |
+| `\|\|` | or | from the left |
+| `??` | the value on the right where the left has none | from the right |
+| `c ? a : b` | a value picked by a condition | from the right |
+
+```
+2 + 3 * 4                                        // 14: 2 + (3 * 4)
+10 - 4 - 3                                       // 3: (10 - 4) - 3
+1 << 2 + 1                                       // 8: 1 << (2 + 1)
+flags & 4 == 4                                   // (flags & 4) == 4
+a || b && c                                      // a || (b && c)
+-n.abs()                                         // -(n.abs()): what is after a value comes first
+(int)d * 2                                       // ((int)d) * 2
+try parse(s) + 1                                 // (try parse(s)) + 1; `try a().b()` tries the whole chain
+q == p with { x = 3 }                            // q == (p with { x = 3 })
+x is null || done                                // (x is null) || done
+a ?? b ?? 3                                      // a ?? (b ?? 3)
+n ?? 1 + 2                                       // n ?? (1 + 2)
+c ? 1 : 2 + 10                                   // c ? 1 : (2 + 10)
+a ?? b ? x : y                                   // (a ?? b) ? x : y
+1 < 2 < 3                                        // error: `<` is not defined for `bool` and `int`. Hint: 1 < 2 && 2 < 3
+x = y = 3                                        // error: an assignment is a statement and has no value
+for i in 0..1 << n { }                           // a bound of a range at the head of a `for` takes what is tighter than a comparison
+xs[n - 1..n + 2]                                 // between brackets a bound is any expression
+```
+
+An assignment (`=`, `+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=`, `>>=`) is a statement, not an operator,
+and a range `a..b` is not a value: neither has a row. The table is held by the test `ok_operator_order`, a line
+for each two rows next to each other, as written and with each grouping in parentheses, interpreted and compiled.
+
 ### Mixing integer types
 
 The integer types are `sbyte`, `byte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `nint` and `nuint`. A type
