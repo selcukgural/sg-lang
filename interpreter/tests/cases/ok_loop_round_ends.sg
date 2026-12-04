@@ -1,0 +1,118 @@
+// The name of a round of a loop ends with its round, however the round ends: at the end
+// of its block, by `continue`, by `break`, by a `break` to a loop around it, by `return`,
+// by `try`, and when the body moved it away. The interpreter keeps the cell of the name from
+// round to round (choice 2690); what ends, and when, is as in compiled code.
+struct Res : Disposable {
+    string name
+
+    void dispose(ref this) {
+        print($"{this.name} ends")
+    }
+}
+
+List<Res> three(read string name) {
+    var items = List<Res>()
+    for i in 0..3 {
+        items.add(Res { name = $"{name}{i}".toString() })
+    }
+    return items
+}
+
+void keep(Res r) {
+    print($"keep {r.name}")
+}
+
+int found(read string name) {
+    for item in three(read name) {
+        print($"look {item.name}")
+        if item.name == $"{name}1".toString() {
+            return 1
+        }
+    }
+    return 0
+}
+
+Result<int, string> failing(read string name) {
+    for item in three(read name) {
+        print($"try {item.name}")
+        if item.name == $"{name}1".toString() {
+            return Error("stop")
+        }
+    }
+    return Ok(0)
+}
+
+Result<int, string> tried(read string name) {
+    var n = try failing(read name)
+    return Ok(n)
+}
+
+void main() {
+    for item in three("a") {
+        print($"round {item.name}")
+    }
+    print("after a")
+
+    for item in three("b") {
+        if item.name == "b1" {
+            continue
+        }
+        print($"round {item.name}")
+    }
+    print("after b")
+
+    for item in three("c") {
+        if item.name == "c1" {
+            break
+        }
+        print($"round {item.name}")
+    }
+    print("after c")
+
+    outer: for i in 0..2 {
+        var name = $"d{i}".toString()
+        for item in three(read name) {
+            if item.name == "d11" {
+                break outer
+            }
+            print($"round {item.name}")
+        }
+        print($"after inner {i}")
+    }
+    print("after d")
+
+    for item in three("e") {
+        if item.name == "e1" {
+            keep(item)
+        } else {
+            print($"round {item.name}")
+        }
+    }
+    print("after e")
+
+    for item in three("f") {
+        var inner = Res { name = $"inner of {item.name}".toString() }
+        print($"round {item.name} with {inner.name}")
+    }
+    print("after f")
+
+    print($"found {found("g")}")
+    print("after g")
+
+    if tried("h") is Error(message) {
+        print($"tried: {message}")
+    }
+    print("after h")
+
+    var total = 0
+    for i in (0..10).reversed() {
+        total += i
+    }
+    for i in 0..5 {
+        if i == 3 {
+            break
+        }
+        total += i
+    }
+    print($"total {total}")
+}

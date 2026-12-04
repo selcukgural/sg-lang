@@ -556,6 +556,10 @@ without one has not been looked at since 27 November 2026.
 - **A turn of a loop in the interpreter takes 138 ns** (measured on 3 December 2026, macOS, an M3 Max, built
   for release): `for i in 0..N { total += i & 1 }` with N of 16,777,216 takes 2.31 s and 5 MB, and reading an
   item of a list in the turn adds about 10 ns, so what a program of loops takes there is the loop's, not the
-  list's. This touches programs run by the interpreter, not compiled ones. Not looked into yet. Candidate:
-  what a turn does besides the statement (a scope made and let go, the variable of the loop declared by its
-  name, a name looked for by its text in each scope).
+  list's. This touches programs run by the interpreter, not compiled ones. Done in part on 4 December 2026
+  ([a round of a loop](../design/decisions/2026-12-04.md#a-round-of-a-loop), 2690): the cell of the variable
+  of the loop is kept from round to round, two integers go straight to the arithmetic, and an empty list of
+  what waits for `dispose` is not taken; `for i in 0..80000000 { total += i & 1 }` takes 6.08 s where it took
+  10.36 s, 76 ns a turn where it took 129 on the same day (138 above). What is left is
+  spread out; the largest part, about a tenth, is a name looked for by its text in each open scope, which a
+  number the checker gives each name would find at once, a change to the whole interpreter.

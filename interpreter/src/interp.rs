@@ -3554,6 +3554,29 @@ impl Scope {
     fn pop(&mut self) -> Option<Cell> {
         self.0.pop().map(|(_, slot)| slot)
     }
+
+    /// The name of a round of a loop, given the value of this round: in the cell of the round
+    /// before, which `end_round` left empty, or in one of its own the first time.
+    fn start_round(&mut self, name: &str, value: Value) {
+        match self.0.last() {
+            Some((_, slot)) => *slot.borrow_mut() = value,
+            None => self.0.push((name.to_string(), cell(value))),
+        }
+    }
+
+    /// The value of the name of a round ends where the scope of the round would end, by
+    /// `let_go`. Its cell is kept for the next round when no one else holds it (no borrow
+    /// outlives the round), so that a round does not make a name and a cell anew and give
+    /// back their memory.
+    fn end_round(&mut self) {
+        let Some((_, slot)) = self.0.last() else { return };
+        if Rc::strong_count(slot) == 1 && Rc::weak_count(slot) == 0 {
+            let value = slot.replace(Value::Null);
+            let_go(value);
+        } else if let Some(slot) = self.pop() {
+            let_go_cell(slot);
+        }
+    }
 }
 
 impl Drop for Scope {
@@ -5900,6 +5923,9 @@ impl<'a, 'e> Interp<'a, 'e> {
     /// the order it did. What one of them holds ends after its `dispose`, before the next
     /// value: the order of compiled code, which drops a value field by field.
     fn disposals(&mut self) -> Res<()> {
+        if PENDING.with(|pending| pending.borrow().is_empty()) {
+            return Ok(());
+        }
         loop {
             let batch = PENDING.with(|pending| std::mem::take(&mut *pending.borrow_mut()));
             if batch.is_empty() {
@@ -6126,17 +6152,23 @@ impl<'a, 'e> Interp<'a, 'e> {
         self.settle(frame, temps)?;
         let depth = frame.scopes.len();
         let rounds: Box<dyn Iterator<Item = _>> = if *reversed { Box::new((start..end).rev()) } else { Box::new(start..end) };
+        // One scope holds the name of every round, its cell kept from round to round.
+        frame.scopes.push(Scope::default());
         for i in rounds {
-            frame.scopes.push(Scope::default());
-            frame.declare(var, Value::Int(ty, i));
+            frame.scopes[depth].start_round(var, Value::Int(ty, i));
             let flow = loop_flow(self.block(body, frame))?;
-            frame.scopes.truncate(depth);
+            frame.scopes.truncate(depth + 1);
+            frame.scopes[depth].end_round();
             match round(flow, label.as_ref()) {
                 Round::Next => {}
                 Round::Stop => break,
-                Round::Leave(flow) => return Ok(flow),
+                Round::Leave(flow) => {
+                    frame.scopes.truncate(depth);
+                    return Ok(flow);
+                }
             }
         }
+        frame.scopes.truncate(depth);
         Ok(Flow::Next)
     }
 
@@ -6166,6 +6198,8 @@ impl<'a, 'e> Interp<'a, 'e> {
             _ => None,
         };
         let depth = frame.scopes.len();
+        // One scope holds the name of every round, its cell kept from round to round.
+        frame.scopes.push(Scope::default());
         let mut next = 0;
         loop {
             let item = match (&collection, &snapshot) {
@@ -6193,16 +6227,20 @@ impl<'a, 'e> Interp<'a, 'e> {
                 (None, false) if constant => fresh(&item.borrow()),
                 (None, false) => item.borrow().clone(),
             };
-            frame.scopes.push(Scope::default());
-            frame.declare(var, bound);
+            frame.scopes[depth].start_round(var, bound);
             let flow = loop_flow(self.block(body, frame))?;
-            frame.scopes.truncate(depth);
+            frame.scopes.truncate(depth + 1);
+            frame.scopes[depth].end_round();
             match round(flow, label.as_ref()) {
                 Round::Next => {}
                 Round::Stop => break,
-                Round::Leave(flow) => return Ok(flow),
+                Round::Leave(flow) => {
+                    frame.scopes.truncate(depth);
+                    return Ok(flow);
+                }
             }
         }
+        frame.scopes.truncate(depth);
         Ok(Flow::Next)
     }
 
@@ -6496,6 +6534,10 @@ impl<'a, 'e> Interp<'a, 'e> {
             ExprKind::Binary(op, left, right) => {
                 let left = strip(self.expr(left, frame)?);
                 let right = strip(self.expr(right, frame)?);
+                // Two integers, the most common, go straight to the arithmetic.
+                if let (Value::Int(..), Value::Int(..)) = (&left, &right) {
+                    return Ok(binary(*op, left, right, expr.span)?);
+                }
                 self.binary(*op, left, right, expr.span)
             }
             ExprKind::Char(value) => Ok(Value::Char(*value)),
