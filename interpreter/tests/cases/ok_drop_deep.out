@@ -1,0 +1,41 @@
+a list in an enum:
+dispose 0
+dispose 500
+dispose 1000
+  a tree dropped in a dispose
+dispose 1500
+two links:
+dispose 0
+dispose 500
+dispose 1000
+  a tree dropped in a dispose
+dispose 1500
+a link first:
+dispose 0
+dispose 500
+dispose 1000
+  a tree dropped in a dispose
+dispose 1500
+shared, the first owner:
+shared, the last owner:
+dispose 0
+dispose 500
+dispose 1000
+  a tree dropped in a dispose
+dispose 1500
+a map
+an optional list:
+dispose 0
+dispose 500
+dispose 1000
+  a tree dropped in a dispose
+dispose 1500
+an array:
+dispose 0
+dispose 500
+dispose 1000
+  a tree dropped in a dispose
+dispose 1500
+a result
+a tree dropped in a task
+the end

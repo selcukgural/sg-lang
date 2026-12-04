@@ -49,6 +49,7 @@ carries it, byte for byte, comments too. So a note about a whole file goes into 
 | `freestanding_division.c` | `FREESTANDING_DIVISION` | The division of 128 bits | a program built with `--freestanding` |
 | `shared.c` | `SHARED_RUNTIME` | `shared`, `weak`, `shared checked` and `shared locked` values, and the leak report | a program with shared values |
 | `when_told.c` | `WHEN_TOLD_RUNTIME` | `lock (read token) ... when` | a program that waits so |
+| `deep.c` | `DEEP_RUNTIME` | The list on the heap that drops a value of a type that holds itself past 256 calls of its drops, in the order of the recursion (choice 2692) | a program with a type that holds itself |
 | `table.c` | `TABLE` | The hash table of a `HashMap` or a `HashSet`: a template, written once for each type of table, whose `@` marks `emit_c.rs` fills in | a program with a map or a set, where its types are written |
 | `test_runner.c` | `TEST_RUNNER` | Each `test` block run in a process of its own | a program of tests, last |
 

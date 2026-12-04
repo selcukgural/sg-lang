@@ -1,0 +1,159 @@
+// A value nested deeper than 256 calls of its drops, of each kind of type that holds itself, is
+// dropped the rest of the way from a list on the heap in compiled code (choice 2692), in the
+// order the recursion drops it: each `dispose` deep inside runs where it did, the items of a
+// list in their order, the fields of a struct in theirs. A link whose next link is its first
+// field drops that link before its other fields (choice 2693). A `dispose` run from the list
+// may drop a deep value of its own; a task of a `TaskGroup`, in a program that unwinds a panic,
+// drops one too. The interpreter lets go with a list of its own (choice 1820): the same lines.
+
+struct Noisy : Disposable {
+    int id
+    void dispose(ref this) {
+        if this.id % 500 == 0 {
+            print($"dispose {this.id}")
+        }
+        if this.id == 1000 {
+            _ = tree(1000)
+            print("  a tree dropped in a dispose")
+        }
+    }
+}
+
+enum Tree {
+    Leaf
+    Node(List<Tree> children)
+}
+
+Tree tree(int depth) {
+    var t = Tree.Leaf
+    for _ in 0..depth {
+        var children = List<Tree>()
+        children.add(t)
+        t = Tree.Node(children)
+    }
+    return t
+}
+
+// Each level holds the levels below it first and a noisy leaf after them.
+enum Loud {
+    Quiet(Noisy noisy)
+    Level(List<Loud> items)
+}
+
+struct Bin {
+    Bin*? left
+    Bin*? right
+    Noisy noisy
+}
+
+struct Link {
+    Link*? next
+    Noisy noisy
+}
+
+struct Cell {
+    shared Cell? next
+    Noisy noisy
+}
+
+enum Json {
+    Number(int n)
+    Object(HashMap<string, Json> fields)
+}
+
+struct More {
+    List<More>? more
+    Noisy noisy
+}
+
+struct Pair {
+    Pair*?[2] sides
+    Noisy noisy
+}
+
+enum Either {
+    Done
+    Next(Result<Either*, string> next)
+}
+
+async void dropInTask(int depth) {
+    _ = tree(depth)
+    print("a tree dropped in a task")
+}
+
+async void main() {
+    var depth = 2000
+
+    var loud = Loud.Level(List<Loud>())
+    for i in 0..depth {
+        var items = List<Loud>()
+        items.add(loud)
+        items.add(Loud.Quiet(Noisy { id = i }))
+        loud = Loud.Level(items)
+    }
+    print("a list in an enum:")
+    loud = Loud.Level(List<Loud>())
+
+    Bin*? b = null
+    for i in 0..depth {
+        b = new Bin { left = b, right = new Bin { left = null, right = null, noisy = Noisy { id = 1 } }, noisy = Noisy { id = i } }
+    }
+    print("two links:")
+    b = null
+
+    Link*? l = null
+    for i in 0..depth {
+        l = new Link { next = l, noisy = Noisy { id = i } }
+    }
+    print("a link first:")
+    l = null
+
+    shared Cell? c = null
+    for i in 0..depth {
+        c = new shared Cell { next = c, noisy = Noisy { id = i } }
+    }
+    // Owned twice: the second owner lets go of it all.
+    var kept = c
+    print("shared, the first owner:")
+    c = null
+    print("shared, the last owner:")
+    kept = null
+
+    var j = Json.Number(1)
+    for _ in 0..depth {
+        var fields = HashMap<string, Json>()
+        fields.add("a", j)
+        fields.add("b", Json.Number(2))
+        j = Json.Object(fields)
+    }
+    j = Json.Number(0)
+    print("a map")
+
+    var m = More { more = null, noisy = Noisy { id = 1 } }
+    for i in 0..depth {
+        var list = List<More>()
+        list.add(m)
+        m = More { more = list, noisy = Noisy { id = i } }
+    }
+    print("an optional list:")
+    m = More { more = null, noisy = Noisy { id = 1 } }
+
+    Pair*? p = null
+    for i in 0..depth {
+        p = new Pair { sides = Pair*?[2] { p, null }, noisy = Noisy { id = i } }
+    }
+    print("an array:")
+    p = null
+
+    var e = Either.Done
+    for _ in 0..depth {
+        e = Either.Next(Ok(new e))
+    }
+    e = Either.Done
+    print("a result")
+
+    var group = TaskGroup()
+    group.add(dropInTask(depth))
+    await group.whenAll()
+    print("the end")
+}

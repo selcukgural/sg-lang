@@ -346,8 +346,10 @@
 - **Of the log**: files and their rotation, structured fields (JSON lines, `key = value`), a level for each
   module (`RUST_LOG=my_crate=debug`), the file and line of the call, and a way to force colours on (1412,
   1455). A general lazy argument, of which `Log`'s is one case, would be a closure (1447).
-- Freeing a long linked list recurses in the interpreter, the open stack-depth question from the design; there it
-  runs on a 1 GB stack. Compiled code frees a chain of `T*` or of `shared` values in a loop (choice 2345).
+- Copying (`clone`), `==`, `compare`, `hash` and the writing of a value go by recursion in compiled code, one frame
+  or two for each level of a value that holds itself; the stack of 1 GB holds some thirty million levels (1821).
+  Dropping such a value goes on from a list on the heap past 256 calls (2692), as the interpreter lets go of one
+  with a list of its own (1820); the others are left for when a program needs them (2694).
 
 Words from the design that are not implemented produce "is not in the interpreter yet" instead of a confusing
 error.

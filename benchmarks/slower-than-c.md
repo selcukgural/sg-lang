@@ -326,21 +326,18 @@ without one has not been looked at since 27 November 2026.
 
 ## Tasks, async and signals
 
-- **A deep recursion in a program that unwinds a panic** (choices 2619, 2630, 2635, macOS, against the same
+- **A deep recursion in a program that unwinds a panic** (choices 2619, 2630, 2635, 2692, macOS, against the same
   program built before the change, the median of five runs): a program with a `TaskGroup` drops what each frame
-  holds as a panic unwinds, so its locals carry cleanups and it is compiled with `-fexceptions`. The jq trial
-  with a group added takes 0.91 s against 0.75 s on "nested ten million deep", and 1,605 MB of memory against
-  1,125 MB; it is 6 per cent larger, the three servers of the lane 10 to 16 per cent. The flag is not what costs:
-  the same C compiled without it takes as much. The drop of a value nested ten million deep is a recursion of the
-  functions that drop a value and a list, and with cleanups in place of the drops written at each way out (17
-  calls of the drop of a list where there were 51) Clang inlines that circle at another place, one frame more for
-  each level, 208 bytes against 144. A recursion of two million frames that each hold a text costs nothing
-  measurable, and the HTTP server answers as many requests under `wrk` (113,000 to 116,000 a second, against
-  107,000 to 116,000). Forcing the inlining, `nothrow` on the drops and the loop of a list written in place brought
-  the memory to 1,445 MB, not to the base. The candidate, taken up apart: a value nested deep is dropped without
-  recursion, with a list of what is left to drop, which every program would gain from (the base takes 1.1 GB of
-  stack for that drop). A program without a `TaskGroup` is compiled as before. **Why:** our compiler (the C it
-  writes) and Clang's inlining.
+  holds as a panic unwinds, so its locals carry cleanups and it is compiled with `-fexceptions`. It is 6 per cent
+  larger (the jq trial with a group added), the three servers of the lane 10 to 16 per cent. The flag is not what
+  costs: the same C compiled without it takes as much. A recursion of two million frames that each hold a text
+  costs nothing measurable, and the HTTP server answers as many requests under `wrk` (113,000 to 116,000 a
+  second, against 107,000 to 116,000). The drop of a value nested ten million deep took 0.91 s against 0.75 s and
+  1,605 MB against 1,125 MB, the frames of its recursion larger with cleanups (208 bytes a level against 144);
+  since 2692 such a value is dropped past 256 calls from a list on the heap, and the trial with a group takes
+  0.82 s and 1,074 MB, against 0.86 s and 1,530 MB just before (the same as the trial without a group, 0.71 s and
+  1,074 MB). A program without a `TaskGroup` is compiled as before. **Why:** our compiler (the C it writes) and
+  Clang's inlining.
 
 - **A hand-over through `wait` and `notifyOne`** (choices 2382-2388, against C on the system's own wait, best of
   five runs): two tasks that hand a number back and forth, each waiting for the other, take 3.48 µs a round on

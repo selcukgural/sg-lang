@@ -1,0 +1,117 @@
+// Values nested a million deep, of each kind of type that holds itself, dropped on a stack of
+// 1 MB: compiled code drops what is past 256 calls with a list on the heap (choice 2692).
+
+enum Tree {
+    Leaf
+    Node(List<Tree> children)
+}
+
+// Two links: not a chain, a tree whose left side is deep.
+struct Bin {
+    Bin*? left
+    Bin*? right
+    int n
+}
+
+struct Noisy : Disposable {
+    int id
+    void dispose(ref this) {
+        if this.id % 250000 == 0 {
+            print($"dispose {this.id}")
+        }
+    }
+}
+
+// The link first: the next link is dropped before the field after it (choice 2693).
+struct Link {
+    Link*? next
+    Noisy noisy
+}
+
+struct Cell {
+    shared Cell? next
+    string name
+}
+
+enum Json {
+    Number(int n)
+    Object(HashMap<string, Json> fields)
+}
+
+struct More {
+    List<More>? more
+}
+
+struct Pair {
+    Pair*?[2] sides
+}
+
+enum Either {
+    Done
+    Next(Result<Either*, string> next)
+}
+
+void main(List<string> args) {
+    var depth = (nint)1000000
+    var t = Tree.Leaf
+    for _ in 0..depth {
+        var children = List<Tree>()
+        children.add(t)
+        t = Tree.Node(children)
+    }
+    t = Tree.Leaf
+    print("a list in an enum")
+
+    Bin*? b = null
+    for i in 0..depth {
+        b = new Bin { left = b, right = new Bin { left = null, right = null, n = 1 }, n = (int)i }
+    }
+    b = null
+    print("two links")
+
+    Link*? l = null
+    for i in 0..depth {
+        l = new Link { next = l, noisy = Noisy { id = (int)i } }
+    }
+    l = null
+    print("a link first")
+
+    shared Cell? c = null
+    for _ in 0..depth {
+        c = new shared Cell { next = c, name = "a cell" }
+    }
+    c = null
+    print("shared")
+
+    var j = Json.Number(1)
+    for _ in 0..(nint)200000 {
+        var fields = HashMap<string, Json>()
+        fields.add("a", j)
+        j = Json.Object(fields)
+    }
+    j = Json.Number(0)
+    print("a map")
+
+    var m = More { more = null }
+    for _ in 0..depth {
+        var list = List<More>()
+        list.add(m)
+        m = More { more = list }
+    }
+    m = More { more = null }
+    print("an optional list")
+
+    Pair*? p = null
+    for _ in 0..depth {
+        p = new Pair { sides = Pair*?[2] { p, null } }
+    }
+    p = null
+    print("an array")
+
+    var e = Either.Done
+    for _ in 0..depth {
+        e = Either.Next(Ok(new e))
+    }
+    e = Either.Done
+    print("a result")
+}

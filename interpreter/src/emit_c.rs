@@ -336,6 +336,10 @@ pub fn vector_site(code: &str) -> Option<String> {
 /// and `@V}` are for a map only.
 const TABLE: &str = concat!("\n", include_str!("runtime/table.c"));
 
+/// What a program with a type that holds values of its own type needs: the list on the heap that
+/// drops such a value past `SG_DEEP` calls of its drops (choice 2692, see `Emitter::deep`).
+const DEEP_RUNTIME: &str = concat!("\n", include_str!("runtime/deep.c"));
+
 /// What a program with a static found where it is first used needs. `state` is 0 before, 1
 /// while a thread finds the value, 2 after; once a thread reads 2 with an acquire load, the
 /// value is there, so a static found already costs a load and a branch. A thread that finds
@@ -1041,6 +1045,9 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
     }
     if emitter.made.contains("when told") {
         out.push_str(WHEN_TOLD_RUNTIME);
+    }
+    if emitter.made.contains("deep") {
+        out.push_str(DEEP_RUNTIME);
     }
     out.push('\n');
     if checked {
@@ -2241,6 +2248,37 @@ fn is_option(ty: &Ty) -> bool {
     matches!(ty, Ty::Nullable(inner) if !matches!(**inner, Ty::Ptr(_) | Ty::Shared(..) | Ty::Weak(..)))
 }
 
+/// A `T*?`, a `shared T?` or a `weak T?` is the pointer, null for nothing: the type it is.
+fn unpointed(ty: &Ty) -> &Ty {
+    match ty {
+        Ty::Nullable(inner) if !is_option(ty) => inner,
+        _ => ty,
+    }
+}
+
+/// The body of a step of the list that drops a deep value (`runtime/deep.c`), which goes on
+/// from its part `i`: a part `(false, statement)` runs where it is; a part `(true, statement)`
+/// goes into a value whose type holds itself and gives back what is to be dropped next (see
+/// `Emitter::step_part`), with the step `me` put back on the list at the part after it, unless
+/// nothing is after it. A `switch`, after which the step gives back nothing.
+fn staged(me: &str, parts: &[(bool, String)]) -> String {
+    let mut out = String::from("switch (i) {\n    case 0: ");
+    let mut stage = 0;
+    for (at, (deep, text)) in parts.iter().enumerate() {
+        if !deep {
+            out.push_str(text);
+            continue;
+        }
+        stage += 1;
+        if parts[at + 1..].iter().any(|(_, text)| !text.is_empty()) {
+            let _ = write!(out, "sg_deep_push(s, {me}, p, {stage}); ");
+        }
+        let _ = write!(out, "{text}\n    case {stage}: ");
+    }
+    out.push_str("break;\n    }");
+    out
+}
+
 /// A `T?` of text or of a slice, which a `read` lends as a window of length -1 for nothing.
 fn is_view_option(option: &Ty) -> bool {
     matches!(option, Ty::Nullable(inner) if matches!(**inner, Ty::Str | Ty::Slice(_)))
@@ -3260,17 +3298,24 @@ impl<'a> Emitter<'a> {
     }
 
     /// Whether the struct a `T*` or a `shared T` (`owner`) points at is a link of a chain: it
-    /// has one field of that same type, or of its `T?`. A chain is freed in a loop, link by link,
-    /// so a long list does not need a deep stack (choice 2345 for `shared T`). Gives the name of
-    /// the field, and what the loop does to each link `p` before it goes on to the next: its
-    /// `dispose`, when it has one, and the drops of its other fields. The next link is read
-    /// after that, since `dispose` may change it.
-    fn chain_link(&mut self, owner: &Ty, inner: &Ty) -> Res<Option<(String, String)>> {
+    /// has one field of that same type, or of its `T?`, and that field is the last it drops. A
+    /// chain is freed in a loop, link by link, so a long list does not need a deep stack (choice
+    /// 2345 for `shared T`). Gives the name of the field, and what the loop does to each link `p`
+    /// before it goes on to the next: its `dispose`, when it has one, and the drops of its other
+    /// fields, in the order the drop of the struct has them (choice 2693: a link with a field it
+    /// drops after the next link is dropped as any value that holds itself, see `deep`). The next
+    /// link is read after that, since `dispose` may change it. In the drop that counts how deep
+    /// it is (`deep`), a field whose type holds itself is dropped one call deeper.
+    fn chain_link(&mut self, owner: &Ty, inner: &Ty, deep: bool) -> Res<Option<(String, String)>> {
         let Ty::Struct(of) = inner else { return Ok(None) };
         let decl: &'a StructDecl = self.structs[of.as_str()];
         let is_link = |field: &FieldDecl| self.written(&field.ty).is_ok_and(|field| field == *owner || field == Ty::Nullable(Box::new(owner.clone())));
         let mut links = decl.fields.iter().filter(|field| is_link(field));
         let (Some(link), None) = (links.next(), links.next()) else { return Ok(None) };
+        let after = decl.fields.iter().skip_while(|field| field.name != link.name).skip(1);
+        if after.into_iter().any(|field| self.written(&field.ty).is_ok_and(|ty| self.droppable(&ty))) {
+            return Ok(None);
+        }
         let mut rest = String::new();
         // As the drop of the struct does: a value moved out of the link has nothing to dispose of.
         if decl.disposable() && !self.left_out.contains(&format!("{}.dispose", decl.name)) {
@@ -3279,7 +3324,9 @@ impl<'a> Emitter<'a> {
         for field in decl.fields.iter().filter(|field| field.name != link.name) {
             let field_ty = self.written(&field.ty)?;
             if self.droppable(&field_ty) {
-                let _ = write!(rest, "{} ", self.drop_of(&field_ty, &format!("p->m_{}", field.name)));
+                let place = format!("p->m_{}", field.name);
+                let drop = if deep { self.drop_deeper(&field_ty, &place) } else { self.drop_of(&field_ty, &place) };
+                let _ = write!(rest, "{drop} ");
             }
         }
         Ok(Some((link.name.clone(), rest)))
@@ -3307,7 +3354,31 @@ impl<'a> Emitter<'a> {
                     "static inline {target}* sg_new_{name}({target} value) {{\n    {target}* p = sg_alloc(sizeof({target}), _Alignof({target}));\n    if (!p) abort();\n    *p = value;\n    return p;\n}}"
                 );
                 let _ = writeln!(self.glue, "static inline {target}* sg_move_{name}({target}** v) {{ {target}* out = *v; *v = NULL; return out; }}");
-                let _ = match self.chain_link(ty, inner)? {
+                if self.deep(ty) {
+                    let drop_inner = match self.droppable(inner) {
+                        true => self.drop_deeper(inner, "(*p)"),
+                        false => String::new(),
+                    };
+                    let body = match self.chain_link(ty, inner, true)? {
+                        Some((link, rest)) => format!("{target}* p = *v;\n    while (p) {{ {rest}{target}* next = p->m_{link}; sg_free_as(p, {target}); p = next; }}"),
+                        None => format!("{target}* p = *v;\n    if (p) {{ {drop_inner} sg_free_as(p, {target}); }}"),
+                    };
+                    self.deep_protos(&name, &format!("{target}*"), false, "static inline");
+                    let _ = writeln!(
+                        self.glue,
+                        "static inline void sg_dropd_{name}({target}** v, int d) {{\n    if (__builtin_expect(d >= SG_DEEP, 0)) {{ sg_deep_run(sg_step_{name}, v, 0); return; }}\n    {body}\n}}"
+                    );
+                    let _ = writeln!(self.glue, "static inline void sg_drop_{name}({target}** v) {{ sg_dropd_{name}(v, 0); }}");
+                    // In the list, the block is freed after what it holds.
+                    let _ = writeln!(self.glue, "static sg_deep_next sg_freed_{name}(sg_deep* s, void* p, int64_t i) {{ (void)s; (void)i; sg_free_as(({target}*)p, {target}); return SG_DEEP_DONE; }}");
+                    let inner_step = self.deep_step_of(inner, "(*t)");
+                    let _ = writeln!(
+                        self.glue,
+                        "static sg_deep_next sg_step_{name}(sg_deep* s, void* p, int64_t i) {{ (void)i; {target}* t = *({target}**)p; if (!t) return SG_DEEP_DONE; sg_deep_push(s, sg_freed_{name}, t, 0); {inner_step} return SG_DEEP_DONE; }}"
+                    );
+                    return Ok(());
+                }
+                let _ = match self.chain_link(ty, inner, false)? {
                     Some((link, rest)) => writeln!(
                         self.glue,
                         "static inline void sg_drop_{name}({target}** v) {{\n    {target}* p = *v;\n    while (p) {{ {rest}{target}* next = p->m_{link}; sg_free_as(p, {target}); p = next; }}\n}}"
@@ -3343,7 +3414,33 @@ impl<'a> Emitter<'a> {
                     "static inline {target}* sg_new_{name}({target} value, const char* made) {{\n    {target}* p = sg_rc_new(sizeof({target}), {checked}, {kind}, made);\n    *p = value;\n    return p;\n}}"
                 );
                 let _ = writeln!(self.glue, "static inline {target}* sg_move_{name}({target}** v) {{ {target}* out = *v; *v = NULL; return out; }}");
-                let _ = match self.chain_link(ty, inner)? {
+                if self.deep(ty) {
+                    let drop_inner = match self.droppable(inner) {
+                        true => self.drop_deeper(inner, "(*p)"),
+                        false => String::new(),
+                    };
+                    let body = match self.chain_link(ty, inner, true)? {
+                        Some((link, rest)) => format!(
+                            "{target}* p = *v;\n    while (p && sg_rc_last(p, {checked})) {{ {rest}{target}* next = p->m_{link}; sg_rc_unweak(p, {checked}); p = next; }}"
+                        ),
+                        None => format!("{target}* p = *v;\n    if (p && sg_rc_last(p, {checked})) {{ {drop_inner} sg_rc_unweak(p, {checked}); }}"),
+                    };
+                    self.deep_protos(&name, &format!("{target}*"), false, "static inline");
+                    let _ = writeln!(
+                        self.glue,
+                        "static inline void sg_dropd_{name}({target}** v, int d) {{\n    if (__builtin_expect(d >= SG_DEEP, 0)) {{ sg_deep_run(sg_step_{name}, v, 0); return; }}\n    {body}\n}}"
+                    );
+                    let _ = writeln!(self.glue, "static inline void sg_drop_{name}({target}** v) {{ sg_dropd_{name}(v, 0); }}");
+                    // In the list, the last owner lets go of the block after what it holds.
+                    let _ = writeln!(self.glue, "static sg_deep_next sg_freed_{name}(sg_deep* s, void* p, int64_t i) {{ (void)s; (void)i; sg_rc_unweak(({target}*)p, {checked}); return SG_DEEP_DONE; }}");
+                    let inner_step = self.deep_step_of(inner, "(*t)");
+                    let _ = writeln!(
+                        self.glue,
+                        "static sg_deep_next sg_step_{name}(sg_deep* s, void* p, int64_t i) {{ (void)i; {target}* t = *({target}**)p; if (!t || !sg_rc_last(t, {checked})) return SG_DEEP_DONE; sg_deep_push(s, sg_freed_{name}, t, 0); {inner_step} return SG_DEEP_DONE; }}"
+                    );
+                    return Ok(());
+                }
+                let _ = match self.chain_link(ty, inner, false)? {
                     // The last owner of a link lets go of the next one too; the chain ends at a
                     // link someone else still owns.
                     Some((link, rest)) => writeln!(
@@ -3380,7 +3477,14 @@ impl<'a> Emitter<'a> {
                 // Taking the value out leaves `null`.
                 let _ = writeln!(self.glue_protos, "static inline sg_{name} sg_move_{name}(sg_{name}* v);");
                 let _ = writeln!(self.glue, "static inline sg_{name} sg_move_{name}(sg_{name}* v) {{ sg_{name} out = *v; v->has = false; return out; }}");
-                if self.droppable(inner) {
+                if self.deep(ty) {
+                    let (drop, step) = (self.drop_deeper(inner, "v->value"), self.deep_step_of(inner, "v->value"));
+                    self.deep_protos(&name, &format!("sg_{name}"), false, "SG_DEEP_PART");
+                    let _ = writeln!(self.glue_protos, "static inline void sg_drop_{name}(sg_{name}* v);");
+                    let _ = writeln!(self.glue, "SG_DEEP_PART void sg_dropd_{name}(sg_{name}* v, int d) {{ if (v->has) {drop} }}");
+                    let _ = writeln!(self.glue, "static inline void sg_drop_{name}(sg_{name}* v) {{ sg_dropd_{name}(v, 0); }}");
+                    let _ = writeln!(self.glue, "static sg_deep_next sg_step_{name}(sg_deep* s, void* p, int64_t i) {{ (void)s; (void)i; sg_{name}* v = p; if (v->has) {{ {step} }} return SG_DEEP_DONE; }}");
+                } else if self.droppable(inner) {
                     let inner = mangle(inner).expect("it has a C type");
                     let _ = writeln!(self.glue_protos, "static inline void sg_drop_{name}(sg_{name}* v);");
                     let _ = writeln!(self.glue, "static inline void sg_drop_{name}(sg_{name}* v) {{ if (v->has) sg_drop_{inner}(&v->value); }}");
@@ -3479,8 +3583,29 @@ impl<'a> Emitter<'a> {
                     _ => String::new(),
                 };
                 let mut lines = table_lines(value.is_some());
+                // A table whose keys or values hold the table: its entries are dropped one call
+                // deeper, and past `SG_DEEP` by the list (`@DROPD`, choice 2692).
+                let deep = self.deep(ty);
+                let mut marks = vec![("@DROPE(", format!("{} {drop_value}", drop_key.replace('$', "$.m_key"))), ("@DROPK(", drop_key.clone())];
+                if deep {
+                    const PLAIN: &str = "static void sg_drop_from_@N(sg_@N* m, int64_t from) {\n    for (int64_t i = from; i < m->len; i++) { @DROPE(m->entries[i]) }";
+                    const DEEP: &str = "static void sg_dropd_from_@N(sg_@N* m, int64_t from, int d) {\n    if (__builtin_expect(d >= SG_DEEP, 0)) { sg_deep_run(sg_step_@N, m, from); return; }\n    for (int64_t i = from; i < m->len; i++) { @DROPD(m->entries[i]) }";
+                    const WHOLE: &str = "static inline void sg_drop_@N(sg_@N* m) {";
+                    assert!(lines.contains(PLAIN) && lines.contains(WHOLE), "the template drops a table so");
+                    lines = lines.replacen(PLAIN, DEEP, 1).replacen(
+                        WHOLE,
+                        &format!("static void sg_drop_from_@N(sg_@N* m, int64_t from) {{ sg_dropd_from_@N(m, from, 0); }}\nSG_DEEP_PART void sg_dropd_@N(sg_@N* m, int d) {{ sg_dropd_from_@N(m, 0, d); }}\n{WHOLE}"),
+                        1,
+                    );
+                    let key_d = if self.droppable(key) { self.drop_deeper(key, "$.m_key") } else { String::new() };
+                    let value_d = match &value {
+                        Some(value) if self.droppable(value) => self.drop_deeper(value, "$.m_value"),
+                        _ => String::new(),
+                    };
+                    marks.push(("@DROPD(", format!("{key_d} {value_d}")));
+                }
                 // `@DROPE(x)` frees an entry, `@DROPK(x)` a key.
-                for (mark, drop) in [("@DROPE(", format!("{} {drop_value}", drop_key.replace('$', "$.m_key"))), ("@DROPK(", drop_key.clone())] {
+                for (mark, drop) in marks {
                     while let Some(at) = lines.find(mark) {
                         let end = at + lines[at..].find(')').expect("the mark is closed");
                         let place = lines[at + mark.len()..end].to_string();
@@ -3497,6 +3622,26 @@ impl<'a> Emitter<'a> {
                     self.glue_protos,
                     "static void sg_drop_from_{name}(sg_{name}* m, int64_t from);\nstatic inline void sg_drop_{name}(sg_{name}* m);\nstatic inline sg_{name} sg_move_{name}(sg_{name}* m);"
                 );
+                if deep {
+                    // The list goes on with a table at its next entry, and with an entry at its value.
+                    self.deep_protos(&name, &format!("sg_{name}"), true, "static");
+                    let mut parts = Vec::new();
+                    if self.droppable(key) {
+                        parts.push(self.step_part(key, "v->m_key"));
+                    }
+                    if let Some(value) = value.as_ref().filter(|value| self.droppable(value)) {
+                        parts.push(self.step_part(value, "v->m_value"));
+                    }
+                    let _ = writeln!(
+                        code,
+                        "static sg_deep_next sg_stepe_{name}(sg_deep* s, void* p, int64_t i) {{ (void)s; sg_E_{name}* v = p; {} return SG_DEEP_DONE; }}",
+                        staged(&format!("sg_stepe_{name}"), &parts)
+                    );
+                    let _ = writeln!(
+                        code,
+                        "static sg_deep_next sg_step_{name}(sg_deep* s, void* p, int64_t i) {{ sg_{name}* m = p; if (i < m->len) {{ sg_deep_push(s, sg_step_{name}, p, i + 1); return sg_stepe_{name}(s, &m->entries[i], 0); }} sg_free_as(m->entries, sg_E_{name}); free(m->ctrl); free(m->index); return SG_DEEP_DONE; }}"
+                    );
+                }
                 self.glue.push_str(&code);
             }
             // A task: what its thread fills in, the thread first (`sg_task`) and then what the
@@ -3571,12 +3716,29 @@ impl<'a> Emitter<'a> {
                     self.glue_protos,
                     "static void sg_drop_from_{name}({list}* v, int64_t from);\nstatic inline void sg_drop_{name}({list}* v);\nstatic inline {list} sg_move_{name}({list}* v);"
                 );
-                // What a `for` that was handed the list leaves behind: the items from `from` on.
-                let _ = writeln!(self.glue, "static void sg_drop_from_{name}({list}* v, int64_t from) {{ {}sg_free_as(v->ptr, __typeof__(*v->ptr)); }}", match drop_item.is_empty() {
-                    // Items that own nothing: there is nothing to drop from `from` on.
-                    true => "(void)from; ".to_string(),
-                    false => drop_items("from"),
-                });
+                if self.deep(ty) {
+                    // Items that hold the list: each one call deeper, and past `SG_DEEP` by the list
+                    // on the heap, which goes on with the list at its next item (choice 2692).
+                    self.deep_protos(&name, &list, true, "static");
+                    let (drop, step) = (self.drop_deeper(item, "v->ptr[i]"), self.deep_step_of(item, "v->ptr[i]"));
+                    let _ = writeln!(
+                        self.glue,
+                        "static void sg_dropd_from_{name}({list}* v, int64_t from, int d) {{\n    if (__builtin_expect(d >= SG_DEEP, 0)) {{ sg_deep_run(sg_step_{name}, v, from); return; }}\n    for (int64_t i = from; i < v->len; i++) {drop}\n    sg_free_as(v->ptr, __typeof__(*v->ptr));\n}}"
+                    );
+                    let _ = writeln!(self.glue, "static void sg_drop_from_{name}({list}* v, int64_t from) {{ sg_dropd_from_{name}(v, from, 0); }}");
+                    let _ = writeln!(self.glue, "SG_DEEP_PART void sg_dropd_{name}({list}* v, int d) {{ sg_dropd_from_{name}(v, 0, d); }}");
+                    let _ = writeln!(
+                        self.glue,
+                        "static sg_deep_next sg_step_{name}(sg_deep* s, void* p, int64_t i) {{ {list}* v = p; if (i < v->len) {{ sg_deep_push(s, sg_step_{name}, p, i + 1); {step} }} else sg_free_as(v->ptr, __typeof__(*v->ptr)); return SG_DEEP_DONE; }}"
+                    );
+                } else {
+                    // What a `for` that was handed the list leaves behind: the items from `from` on.
+                    let _ = writeln!(self.glue, "static void sg_drop_from_{name}({list}* v, int64_t from) {{ {}sg_free_as(v->ptr, __typeof__(*v->ptr)); }}", match drop_item.is_empty() {
+                        // Items that own nothing: there is nothing to drop from `from` on.
+                        true => "(void)from; ".to_string(),
+                        false => drop_items("from"),
+                    });
+                }
                 let _ = writeln!(self.glue, "static inline void sg_drop_{name}({list}* v) {{ sg_drop_from_{name}(v, 0); }}");
                 let _ = writeln!(self.glue, "static inline {list} sg_move_{name}({list}* v) {{ {list} out = *v; *v = ({list}){{ 0 }}; return out; }}");
                 let _ = writeln!(
@@ -3641,8 +3803,20 @@ impl<'a> Emitter<'a> {
                         self.glue_protos,
                         "static void sg_drop_from_{name}({array}* v, int64_t from);\nstatic inline void sg_drop_{name}({array}* v);\nstatic inline {array} sg_move_{name}({array}* v);"
                     );
-                    // What a `for` that was handed the array leaves behind: the items from `from` on.
-                    let _ = writeln!(self.glue, "static void sg_drop_from_{name}({array}* v, int64_t from) {{ for (int64_t i = from; i < {length}; i++) {drop} }}");
+                    if self.deep(ty) {
+                        self.deep_protos(&name, &array, true, "SG_DEEP_PART");
+                        let (drop, step) = (self.drop_deeper(item, "v->items[i]"), self.deep_step_of(item, "v->items[i]"));
+                        let _ = writeln!(self.glue, "SG_DEEP_PART void sg_dropd_from_{name}({array}* v, int64_t from, int d) {{ for (int64_t i = from; i < {length}; i++) {drop} }}");
+                        let _ = writeln!(self.glue, "SG_DEEP_PART void sg_dropd_{name}({array}* v, int d) {{ sg_dropd_from_{name}(v, 0, d); }}");
+                        let _ = writeln!(self.glue, "static void sg_drop_from_{name}({array}* v, int64_t from) {{ sg_dropd_from_{name}(v, from, 0); }}");
+                        let _ = writeln!(
+                            self.glue,
+                            "static sg_deep_next sg_step_{name}(sg_deep* s, void* p, int64_t i) {{ {array}* v = p; if (i < {length}) {{ sg_deep_push(s, sg_step_{name}, p, i + 1); {step} }} return SG_DEEP_DONE; }}"
+                        );
+                    } else {
+                        // What a `for` that was handed the array leaves behind: the items from `from` on.
+                        let _ = writeln!(self.glue, "static void sg_drop_from_{name}({array}* v, int64_t from) {{ for (int64_t i = from; i < {length}; i++) {drop} }}");
+                    }
                     let _ = writeln!(self.glue, "static inline void sg_drop_{name}({array}* v) {{ sg_drop_from_{name}(v, 0); }}");
                     let _ = writeln!(self.glue, "static inline {array} sg_move_{name}({array}* v) {{ {array} out = *v; for (int64_t i = 0; i < {length}; i++) (void){forget}; return out; }}");
                 }
@@ -3686,17 +3860,27 @@ impl<'a> Emitter<'a> {
                     return Ok(());
                 }
                 let (mut members, mut drops) = (String::new(), Vec::new());
+                let (mut deep_drops, mut steps) = (Vec::new(), Vec::new());
                 for (index, (field, held)) in [("value", ok), ("cause", error)].into_iter().enumerate() {
                     if **held == Ty::Void {
                         continue;
                     }
                     let _ = write!(members, "struct {{ {} m_{field}; }} v{index}; ", self.ctype(held, span)?);
                     if self.droppable(held) {
-                        drops.push(format!("if (v->tag == {index}) {{ {} }}", self.drop_of(held, &format!("v->u.v{index}.m_{field}"))));
+                        let place = format!("v->u.v{index}.m_{field}");
+                        drops.push(format!("if (v->tag == {index}) {{ {} }}", self.drop_of(held, &place)));
+                        deep_drops.push(format!("if (v->tag == {index}) {{ {} }}", self.drop_deeper(held, &place)));
+                        steps.push(format!("if (v->tag == {index}) {{ {} }}", self.deep_step_of(held, &place)));
                     }
                 }
                 let tag = if self.debug { "sg_result_tag" } else { "uint8_t" };
                 let _ = writeln!(self.types, "typedef struct {{ {tag} tag; union {{ {members}}} u; }} sg_{name};");
+                if self.deep(ty) {
+                    self.deep_protos(&name, &format!("sg_{name}"), false, "SG_DEEP_PART");
+                    let _ = writeln!(self.glue, "SG_DEEP_PART void sg_dropd_{name}(sg_{name}* v, int d) {{ {} }}", deep_drops.join(" else "));
+                    let _ = writeln!(self.glue, "static sg_deep_next sg_step_{name}(sg_deep* s, void* p, int64_t i) {{ (void)s; (void)i; sg_{name}* v = p; {} return SG_DEEP_DONE; }}", steps.join(" else "));
+                    drops = vec!["sg_dropd_{name}(v, 0);".replace("{name}", &name)];
+                }
                 if !drops.is_empty() {
                     let _ = writeln!(self.glue_protos, "static inline void sg_drop_{name}(sg_{name}* v);\nstatic inline sg_{name} sg_move_{name}(sg_{name}* v);");
                     let _ = writeln!(self.glue, "static inline void sg_drop_{name}(sg_{name}* v) {{ {} }}", drops.join(" else "));
@@ -4018,6 +4202,109 @@ impl<'a> Emitter<'a> {
                 fields.any(|field| self.written(&field.ty).is_ok_and(|ty| self.droppable(&ty)))
             }),
             _ => false,
+        }
+    }
+
+    /// Whether a value of this type can hold, through what it owns, another value of its own type
+    /// (a tree, a chain, a JSON value). Such a type has a drop that counts how deep it is,
+    /// `sg_dropd_...`, and a step, `sg_step_...`, of the list on the heap that drops what is left
+    /// of a value past `SG_DEEP` calls (choice 2692, `runtime/deep.c`); every other type is
+    /// dropped as before. What a `Task`, a channel or a `weak` value holds is not looked through.
+    fn deep(&self, ty: &Ty) -> bool {
+        let ty = unpointed(ty);
+        let Some(name) = mangle(ty) else { return false };
+        self.once("deep", &name, || self.droppable(ty) && self.reaches(ty, &name))
+    }
+
+    /// Whether a value of the type `from` owns, at some depth, a value of the type named `name`.
+    fn reaches(&self, from: &Ty, name: &str) -> bool {
+        let mut seen = HashSet::new();
+        let mut left = self.owned_parts(from);
+        while let Some(ty) = left.pop() {
+            let ty = unpointed(&ty).clone();
+            let Some(found) = mangle(&ty) else { continue };
+            if found == name {
+                return true;
+            }
+            if seen.insert(found) {
+                left.extend(self.owned_parts(&ty));
+            }
+        }
+        false
+    }
+
+    /// The types of the values a value of this type owns and drops with itself.
+    fn owned_parts(&self, ty: &Ty) -> Vec<Ty> {
+        match ty {
+            Ty::List(item) | Ty::Array(item, _) | Ty::Set(item) | Ty::Ptr(item) | Ty::Nullable(item) => vec![(**item).clone()],
+            Ty::Shared(inner, _) => match &**inner {
+                Ty::Locked(held) => vec![(**held).clone()],
+                inner => vec![inner.clone()],
+            },
+            Ty::Map(key, value) | Ty::Result(key, value) => vec![(**key).clone(), (**value).clone()],
+            Ty::Struct(name) => match self.structs.get(name.as_str()) {
+                Some(decl) if !decl.opaque => decl.fields.iter().filter_map(|field| self.written(&field.ty).ok()).collect(),
+                _ => Vec::new(),
+            },
+            Ty::Enum(name) => match self.enums.get(name.as_str()) {
+                Some(decl) => decl.variants.iter().flat_map(|variant| &variant.fields).filter_map(|field| self.written(&field.ty).ok()).collect(),
+                None => Vec::new(),
+            },
+            _ => Vec::new(),
+        }
+    }
+
+    /// The C statement that drops what is at `place` inside the drop of a type that holds itself:
+    /// a value of such a type one call deeper, any other as everywhere.
+    fn drop_deeper(&self, ty: &Ty, place: &str) -> String {
+        match self.deep(ty) {
+            true => format!("sg_dropd_{}(&{place}, d + 1);", mangle(ty).expect("what is dropped has a C type")),
+            false => self.drop_of(ty, place),
+        }
+    }
+
+    /// A part of a step of the list that drops a deep value (see `staged`): the value at `place`,
+    /// put on the list when its type holds itself, dropped at once when it does not.
+    fn step_part(&self, ty: &Ty, place: &str) -> (bool, String) {
+        if !self.deep(ty) {
+            return (false, format!("{} ", self.drop_of(ty, place)));
+        }
+        let name = mangle(ty).expect("what is dropped has a C type");
+        // A value held where it is (a struct, an enum, a `T?`, a `Result`, an array) is gone into
+        // by a call: no type holds itself without a block between, so these calls are as deep as
+        // the type is written. A value in a block of its own is given back to the loop.
+        match unpointed(ty) {
+            Ty::Struct(_) | Ty::Enum(_) | Ty::Nullable(_) | Ty::Result(..) | Ty::Array(..) => (true, format!("return sg_step_{name}(s, &{place}, 0);")),
+            _ => (true, format!("return (sg_deep_next){{ sg_step_{name}, &{place} }};")),
+        }
+    }
+
+    /// The C that drops the value at `place` inside a step of the list (see `staged`): given back
+    /// to be dropped next when its type holds itself, at once when it does not, nothing when it
+    /// owns nothing.
+    fn deep_step_of(&self, ty: &Ty, place: &str) -> String {
+        if !self.droppable(ty) {
+            return String::new();
+        }
+        match self.step_part(ty, place) {
+            (true, step) => step,
+            (false, drop) => drop,
+        }
+    }
+
+    /// Writes, once, the list that drops a deep value (`DEEP_RUNTIME`) and the prototypes of the
+    /// drop that counts and of the step of the type `name`, whose value is a `{ctype}`; `kind`
+    /// says how the drop is written (`static`, `static inline`, `SG_DEEP_PART`).
+    fn deep_protos(&mut self, name: &str, ctype: &str, from: bool, kind: &str) {
+        self.made.insert("deep".to_string());
+        let _ = writeln!(self.glue_protos, "static sg_deep_next sg_step_{name}(sg_deep* s, void* p, int64_t i);");
+        match from {
+            true => {
+                let _ = writeln!(self.glue_protos, "{kind} void sg_dropd_from_{name}({ctype}* v, int64_t from, int d);\nSG_DEEP_PART void sg_dropd_{name}({ctype}* v, int d);");
+            }
+            false => {
+                let _ = writeln!(self.glue_protos, "{kind} void sg_dropd_{name}({ctype}* v, int d);");
+            }
         }
     }
 
@@ -5560,6 +5847,9 @@ impl<'a> Emitter<'a> {
         }
         let name = &cname(&decl.name);
         let (mut fields, mut drops, mut forgets) = (String::new(), String::new(), String::new());
+        // The drop that counts how deep it is and the parts of its step, for a struct that holds
+        // itself (`deep`).
+        let (mut deep_drops, mut steps) = (String::new(), Vec::new());
         // A field that borrows is a pointer (or, for text, a pointer and a length) to what
         // someone else owns: it is never freed here. The checker has seen that it does not
         // outlive its owner.
@@ -5596,6 +5886,8 @@ impl<'a> Emitter<'a> {
             if self.droppable(&ty) {
                 let place = format!("v->m_{}", field.name);
                 let _ = writeln!(drops, "    {}", self.drop_of(&ty, &place));
+                let _ = writeln!(deep_drops, "    {}", self.drop_deeper(&ty, &place));
+                steps.push(self.step_part(&ty, &place));
                 let _ = writeln!(forgets, "    (void){};", self.move_of(&ty, &place));
             }
         }
@@ -5611,6 +5903,8 @@ impl<'a> Emitter<'a> {
                 false => format!("    f_{name}_dispose(v);\n"),
             };
             drops.insert_str(0, &format!("    if (v->sg_gone) return;\n    v->sg_gone = 1;\n{call}"));
+            deep_drops.insert_str(0, &format!("    if (v->sg_gone) return;\n    v->sg_gone = 1;\n{call}"));
+            steps.insert(0, (false, format!("if (v->sg_gone) return SG_DEEP_DONE; v->sg_gone = 1; {} ", call.trim())));
             let _ = writeln!(forgets, "    v->sg_gone = 1;");
         }
         fields.push_str(&gaps_before(decl.fields.len()));
@@ -5633,6 +5927,13 @@ impl<'a> Emitter<'a> {
             }
         }
         // What frees the struct, and what takes it out of a place and leaves that place empty.
+        let ty = Ty::Struct(decl.name.clone());
+        if self.deep(&ty) {
+            self.deep_protos(&format!("S_{name}"), &format!("S_{name}"), false, "SG_DEEP_PART");
+            let _ = writeln!(self.glue, "SG_DEEP_PART void sg_dropd_S_{name}(S_{name}* v, int d) {{\n{deep_drops}}}");
+            let _ = writeln!(self.glue, "static sg_deep_next sg_step_S_{name}(sg_deep* s, void* p, int64_t i) {{ (void)s; S_{name}* v = p; {} return SG_DEEP_DONE; }}", staged(&format!("sg_step_S_{name}"), &steps));
+            drops = format!("    sg_dropd_S_{name}(v, 0);\n");
+        }
         if !drops.is_empty() {
             let _ = writeln!(self.glue_protos, "static inline void sg_drop_S_{name}(S_{name}* v);\nstatic inline S_{name} sg_move_S_{name}(S_{name}* v);");
             let _ = writeln!(self.glue, "static inline void sg_drop_S_{name}(S_{name}* v) {{\n{drops}}}");
@@ -5702,8 +6003,11 @@ impl<'a> Emitter<'a> {
         }
         let name = &cname(&decl.name);
         let (mut members, mut cases) = (String::new(), String::new());
+        // The drop that counts how deep it is and the step, for an enum that holds itself (`deep`).
+        let (mut deep_cases, mut step_cases) = (String::new(), String::new());
         for (index, variant) in decl.variants.iter().enumerate() {
             let (mut fields, mut drops) = (String::new(), String::new());
+            let (mut deep_drops, mut steps) = (String::new(), Vec::new());
             for field in &variant.fields {
                 let ty = self.written(&field.ty)?;
                 let mut held = Vec::new();
@@ -5713,7 +6017,10 @@ impl<'a> Emitter<'a> {
                 }
                 let _ = write!(fields, "{} m_{}; ", self.ctype(&ty, field.ty.span)?, field.name);
                 if self.droppable(&ty) {
-                    let _ = write!(drops, "{} ", self.drop_of(&ty, &format!("v->u.v{index}.m_{}", field.name)));
+                    let place = format!("v->u.v{index}.m_{}", field.name);
+                    let _ = write!(drops, "{} ", self.drop_of(&ty, &place));
+                    let _ = write!(deep_drops, "{} ", self.drop_deeper(&ty, &place));
+                    steps.push(self.step_part(&ty, &place));
                 }
             }
             if !fields.is_empty() {
@@ -5721,6 +6028,8 @@ impl<'a> Emitter<'a> {
             }
             if !drops.is_empty() {
                 let _ = writeln!(cases, "    case {index}: {drops}break;");
+                let _ = writeln!(deep_cases, "    case {index}: {deep_drops}break;");
+                let _ = writeln!(step_cases, "    case {index}: {{ {} }} break;", staged(&format!("sg_step_E_{name}"), &steps));
             }
         }
         let union = if members.is_empty() { String::new() } else { format!("    union {{\n{members}    }} u;\n") };
@@ -5743,6 +6052,15 @@ impl<'a> Emitter<'a> {
         }
         // What frees the values of the variant it is, and what takes the enum out of a place:
         // the place is left with a tag that is no variant.
+        if !io && self.deep(&Ty::Enum(decl.name.clone())) {
+            self.deep_protos(&format!("E_{name}"), &format!("E_{name}"), false, "SG_DEEP_PART");
+            let _ = writeln!(self.glue, "SG_DEEP_PART void sg_dropd_E_{name}(E_{name}* v, int d) {{\n    switch (v->tag) {{\n{deep_cases}    default: break;\n    }}\n}}");
+            let _ = writeln!(self.glue, "static sg_deep_next sg_step_E_{name}(sg_deep* s, void* p, int64_t i) {{\n    (void)s;\n    E_{name}* v = p;\n    switch (v->tag) {{\n{step_cases}    default: break;\n    }}\n    return SG_DEEP_DONE;\n}}");
+            let _ = writeln!(self.glue_protos, "static void sg_drop_E_{name}(E_{name}* v);\nstatic inline E_{name} sg_move_E_{name}(E_{name}* v);");
+            let _ = writeln!(self.glue, "static void sg_drop_E_{name}(E_{name}* v) {{ sg_dropd_E_{name}(v, 0); }}");
+            let _ = writeln!(self.glue, "static inline E_{name} sg_move_E_{name}(E_{name}* v) {{ E_{name} out = *v; v->tag = {MOVED_TAG}; return out; }}");
+            return Ok(());
+        }
         if !cases.is_empty() || io {
             let (freed, emptied) = if io { ("free(v->path); v->path = NULL;\n    ", " v->path = NULL;") } else { ("", "") };
             let _ = writeln!(self.glue_protos, "static void sg_drop_E_{name}(E_{name}* v);\nstatic inline E_{name} sg_move_E_{name}(E_{name}* v);");
