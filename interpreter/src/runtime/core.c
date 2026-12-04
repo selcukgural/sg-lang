@@ -2161,6 +2161,9 @@ SG_INT(unsigned long, CULong, "CULong")
 typedef struct { const uint8_t* ptr; int64_t len; } sg_str;
 typedef struct { uint8_t* ptr; int64_t len; int64_t cap; } sg_string;
 #define SG_LIT(text, n) ((sg_string){ (uint8_t*)(text), (n), 0 })
+/* `p + n` for the bytes of a text or a list, which have no address when they hold nothing: nothing may be
+   added to a null pointer in C, not even zero (choice 2684). */
+#define SG_PAST(p, n) ((n) ? (p) + (n) : (p))
 #define SG_STR(text, n) ((sg_str){ (const uint8_t*)(text), (n) })
 /* A `read string?` with nothing in it: a window of length -1. */
 #define SG_NO_STR ((sg_str){ NULL, -1 })
@@ -2217,7 +2220,7 @@ static inline sg_str sg_slice(sg_str s, int64_t from, int64_t to, const char* lo
     if (__builtin_expect(from < 0 || to > s.len || from > to
             || (from < s.len && (s.ptr[from] & 0xC0) == 0x80) || (to < s.len && (s.ptr[to] & 0xC0) == 0x80), 0))
         sg_range_fail(s, from, to, loc);
-    return (sg_str){ s.ptr + from, to - from };
+    return (sg_str){ SG_PAST(s.ptr, from), to - from };
 }
 /* A range of items: its ends are checked in every build, like an index. */
 SG_COLD static _Noreturn void sg_span_fail(long long from, long long to, long long len, const char* loc) {
@@ -2303,7 +2306,7 @@ static inline sg_str sg_slices(sg_str s, int64_t from, int64_t to, const sg_sum*
         sg_sum_told(to, st);
         sg_range_fail(s, from, to, loc);
     }
-    return (sg_str){ s.ptr + from, to - from };
+    return (sg_str){ SG_PAST(s.ptr, from), to - from };
 }
 /* A number kept in bytes, the lowest byte first (little-endian) or the highest first
    (big-endian): one load or one store, turned around where the machine keeps its bytes the
@@ -3713,7 +3716,7 @@ static sg_str sg_trim_start(sg_str s) {
         if (!sg_is_space(sg_decode(s.ptr + at, &n))) break;
         at += n;
     }
-    return (sg_str){ s.ptr + at, s.len - at };
+    return (sg_str){ SG_PAST(s.ptr, at), s.len - at };
 }
 static sg_str sg_trim_end(sg_str s) {
     int64_t end = s.len;
@@ -3798,7 +3801,7 @@ static inline bool sg_chars_next(sg_iter* it, uint32_t* out) {
 }
 static bool sg_split_next(sg_iter* it, sg_str* out) {
     if (it->done) return false;
-    sg_str rest = { it->s.ptr + it->at, it->s.len - it->at };
+    sg_str rest = { SG_PAST(it->s.ptr, it->at), it->s.len - it->at };
     sg_str sep = it->sep.ptr ? it->sep : (sg_str){ it->mark, it->sep.len };
     int64_t end = sg_find(rest, sep);
     if (end < 0) { it->done = true; *out = rest; return true; }

@@ -19,13 +19,9 @@ export int sgFuzz(nint length) {
             cl.positional("input", "the file read")
             cl.rest("more", "the files after it")
             cl.version("1.0")
-            // The empty text gives no word here: split, the text of no bytes points nowhere, and the run
-            // time adds 0 to that, which C11 leaves undefined (choice 2684, until it is fixed).
             var words = List<string>()
-            if text.length() > 0 {
-                for word in text.split('\n') {
-                    words.add(word.clone())
-                }
+            for word in text.split('\n') {
+                words.add(word.clone())
             }
             match cl.parse(read words) {
                 Ok(a) => {
