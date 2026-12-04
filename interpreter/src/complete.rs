@@ -88,7 +88,7 @@ fn in_words(text: &str, at: usize) -> bool {
     // as the line reads up to the place.
     let line_start = text[..at].rfind('\n').map_or(0, |end| end + 1);
     let (open, comment) = line_state(&text[line_start..at]);
-    comment || matches!(open.last(), Some(Open::Text | Open::Interpolated | Open::Char))
+    comment || matches!(open.last(), Some(Open::Text | Open::Interpolated | Open::Char | Open::Raw(_) | Open::RawInterpolated(_)))
 }
 
 /// What may be written at the word from `start` to the cursor at `at`; `None` where nothing is
@@ -217,6 +217,14 @@ impl Offer<'_> {
                 }
             }
             self.made(owner, false);
+            // A box of a `Copyable` type is cloned into a box of its own.
+            let symbol = &index.symbols[owner];
+            if matches!(ty, Ty::Ptr(_)) && !symbol.made.contains(&"clone") && symbol.interfaces.iter().any(|(name, _)| name == "Copyable") {
+                let every = if symbol.kind == SymbolKind::Enum { "enum" } else { "struct" };
+                if let Some((signatures, told)) = crate::lsp::language_member(&format!("{every}.clone")) {
+                    self.push(Item { label: "clone".to_string(), kind: METHOD, detail: signatures, doc: told, sort: "1clone".to_string() });
+                }
+            }
         }
         // The items of a tuple: by their names when they have them, else by their places
         // (choice 2756).
@@ -453,31 +461,81 @@ enum Open {
     Char,
     /// The value after the `?` of `?:`, before its `:`.
     Cond,
+    /// A raw text, `"""..."""`, and one with values, `$"""..."""`.
+    /// The `<` of the types a type of the language holds, `List<`.
+    Angle,
+    /// With how many quotes open and close it.
+    Raw(usize),
+    RawInterpolated(usize),
 }
 
 /// What is open at the end of `line`, and whether a comment was reached on it, where the reading
 /// stops.
 fn line_state(line: &str) -> (Vec<Open>, bool) {
-    let mut open: Vec<Open> = Vec::new();
+    line_state_in(line, Vec::new())
+}
+
+/// The same, for a line that starts inside what `open` holds: a raw text over several lines.
+fn line_state_in(line: &str, mut open: Vec<Open>) -> (Vec<Open>, bool) {
     let mut chars = line.char_indices().peekable();
     while let Some((at, c)) = chars.next() {
         let next = chars.peek().map(|(_, c)| *c);
+        // A run of three quotes or more opens a raw text, and the same run closes it.
+        let quotes = line[at..].chars().take_while(|each| *each == '"').count();
         match (open.last().copied(), c) {
+            // A raw text has no escapes; `{{` in one with values is a brace.
+            (Some(Open::Raw(run) | Open::RawInterpolated(run)), '"') if quotes >= run => {
+                open.pop();
+                for _ in 1..quotes {
+                    chars.next();
+                }
+            }
+            (Some(Open::Raw(_) | Open::RawInterpolated(_)), '"') => {
+                for _ in 1..quotes {
+                    chars.next();
+                }
+            }
+            (Some(Open::RawInterpolated(_)), '{') if next == Some('{') => {
+                chars.next();
+            }
+            (Some(Open::RawInterpolated(_)), '{') => open.push(Open::Code),
+            (Some(Open::Raw(_) | Open::RawInterpolated(_)), _) => {}
             (Some(Open::Text | Open::Interpolated | Open::Char), '\\') => {
                 chars.next();
             }
             (Some(Open::Text | Open::Interpolated), '"') | (Some(Open::Char), '\'') => {
                 open.pop();
             }
+            (Some(Open::Interpolated), '{') if next == Some('{') => {
+                chars.next();
+            }
             (Some(Open::Interpolated), '{') => open.push(Open::Code),
             (Some(Open::Text | Open::Interpolated | Open::Char), _) => {}
             (_, '/') if next == Some('/') => return (open, true),
+            (_, '$') if line[at + 1..].starts_with("\"\"\"") => {
+                let run = line[at + 1..].chars().take_while(|each| *each == '"').count();
+                for _ in 0..run {
+                    chars.next();
+                }
+                open.push(Open::RawInterpolated(run));
+            }
+            (_, '"') if quotes >= 3 => {
+                for _ in 1..quotes {
+                    chars.next();
+                }
+                open.push(Open::Raw(quotes));
+            }
             (_, '$') if next == Some('"') => {
                 chars.next();
                 open.push(Open::Interpolated);
             }
             (_, '"') => open.push(Open::Text),
             (_, '\'') => open.push(Open::Char),
+            // `List<Tree>`: a `<` right after the name of a type.
+            (_, '<') if line[..at].rsplit(|each: char| !is_word(each)).next().is_some_and(|word| word.starts_with(char::is_uppercase)) => open.push(Open::Angle),
+            (Some(Open::Angle), '>') => {
+                open.pop();
+            }
             (_, '(') => open.push(Open::Paren),
             (_, '[') => open.push(Open::Bracket),
             // A `{` the line goes on after holds a value, or a block of one line; one that ends
@@ -509,6 +567,19 @@ fn line_state(line: &str) -> (Vec<Open>, bool) {
     (open, false)
 }
 
+/// The quotes that close a raw text, as many as opened it.
+const QUOTES: &str = "\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"";
+
+/// The raw text that the lines of `above` leave open, if one does.
+fn raw_above(above: &str) -> Option<Open> {
+    let mut raw = None;
+    for line in above.lines() {
+        let (open, _) = line_state_in(line, raw.into_iter().collect());
+        raw = open.last().copied().filter(|last| matches!(last, Open::Raw(_) | Open::RawInterpolated(_)));
+    }
+    raw
+}
+
 /// What is still open where the line of the cursor ends, the way an editor that closes what is
 /// opened would have closed it: a text, a `{...}` of a text, a `(` or a `[` of the line; so that
 /// a line being written reads, and what is seen at the cursor is found (choice 2527). A `{` of
@@ -523,36 +594,228 @@ fn closers(text: &str, start: usize, end: usize, line_end: usize) -> String {
     let body_below = next.is_some_and(|next| indent(next) > indent(&text[line_start..line_end]));
     let line = &text[line_start..line_end];
     let words = line.trim_start().trim_start_matches("} ");
-    let keyword = (["if ", "else if ", "while ", "for ", "match ", "lock ", "await lock "].iter().any(|word| words.starts_with(word)) || words.contains(" match ")) && !line.contains('{');
+    // `words: for word in list`: the label of a loop is passed over.
+    let words = words.split_once(": ").filter(|(label, _)| !label.is_empty() && label.chars().all(is_word)).map_or(words, |(_, rest)| rest);
+    // A `{` of a block, not one of a value (`List<int> { 1 }`) nor of a `{...}` of an
+    // interpolated text; one that ends the line opens a block all the same.
+    let tokens = lexer::lex_all(text, Span::new(line_start, line_end), None).0;
+    let code_tokens: Vec<&lexer::Token> = tokens.iter().filter(|token| !matches!(token.tok, Tok::Newline | Tok::Eof)).collect();
+    let brace = code_tokens.last().is_some_and(|token| token.tok == Tok::LBrace) || code_tokens.iter().enumerate().any(|(at, token)| token.tok == Tok::LBrace && !value_brace(&code_tokens, at));
+    // An arm of a `match` or a `select` cut before its `=>`: the line it is in opens one.
+    let opens = opener(text, line_start).map(str::trim).filter(|opener| opener.ends_with('{') && !tokens.iter().any(|token| token.tok == Tok::FatArrow));
+    let select = opens.is_some_and(|opener| ["select {", "select (", "await select "].iter().any(|word| opener.starts_with(word)) || [" select {", " select ("].iter().any(|word| opener.contains(word)));
+    let arm = opens.filter(|opener| select || opener.starts_with("match ") || opener.contains(" match ")).map(|_| {
+        // An arm of a `select` is a call, `texts.receive()`: one whose name is being written
+        // after a dot is called, and a name alone is what is received from.
+        let rest = text[end..line_end].trim().is_empty();
+        let call = match () {
+            _ if select && rest && text[..start].ends_with('.') => "()",
+            _ if select && rest && text[line_start..start].trim().is_empty() => ".receive()",
+            _ => "",
+        };
+        // The body of the arm, below it when it is written further in.
+        format!("{call} => {}", if body_below { "{" } else { "{}" })
+    });
+    // An item of a value written over several lines, `crc = this.crc,` in `return Entry {`: one
+    // cut before its comma is given one, so that the item below it is the next.
+    let value = opener(text, line_start).map(str::trim).and_then(|opener| opener.strip_suffix('{')).map(str::trim_end).is_some_and(|front| {
+        let first = front.split_whitespace().next().unwrap_or("");
+        let last = front.rsplit(|c: char| !is_word(c)).next().unwrap_or("");
+        !["if", "else", "for", "while", "match", "select", "await", "lock", "struct", "union", "enum", "flags", "packed", "public", "test", "unsafe", "extern", "async", "}"].contains(&first)
+            && !front.ends_with("=>")
+            && (front.ends_with(['=', '>', ']']) || (front.ends_with(is_word) && last.starts_with(char::is_uppercase)))
+    });
+    let code = format!("{}{}", &text[line_start..start], &text[end..line_end]);
+    let inner = [" match ", "(match ", " select ("].iter().filter_map(|word| code.find(word).map(|at| at + 1)).min();
+    let heads = ["if ", "else if ", "} else if ", "while ", "for ", "match ", "lock ", "await lock ", "select (", "await select ("];
+    // A line that ends with an operator goes on in the line below it, written further in.
+    let goes_on = |code: &str| {
+        let code = code.trim_end();
+        ["&&", "||", "+", "-", "*", "/", "%", "^", "|", "&", "==", "!=", "<=", ">=", ",", "("].iter().any(|op| code.ends_with(op))
+    };
+    // The head of a block goes on below when the line below opens the block and what follows
+    // it is not written further in than it (that would be a block inside the body).
+    let head_line = heads.iter().any(|word| words.starts_with(word)) || head_of_function(words) || inner.is_some() || arm.is_some();
+    let mut deeper = text[line_end..].lines().skip(1).filter(|below| !below.trim().is_empty());
+    let (first_below, second_below) = (deeper.next(), deeper.next());
+    let head_goes_on = first_below.is_some_and(|below| below.trim_end().ends_with('{')) && !second_below.zip(first_below).is_some_and(|(second, first)| indent(second) > indent(first));
+    if body_below && goes_on(&code) && (!head_line || head_goes_on) {
+        // What the lines below do not close is closed here, and the head of an `if` goes on
+        // below after an `&&`: `if s[i + ` cut, then `s[i] == 0 {`.
+        let (open, _) = line_state(&code);
+        let pairs: Vec<&Open> = open.iter().filter(|each| matches!(each, Open::Paren | Open::Bracket)).collect();
+        let closed = closed_below(text, line_end, indent(line));
+        // Cut right after an operator, nothing after the name: the line below goes on with no
+        // operator of its own.
+        let cut = text[end..line_end].trim().is_empty();
+        let and = if cut && ["if ", "else if ", "} else if ", "while "].iter().any(|word| words.starts_with(word)) { " &&" } else { "" };
+        if open.iter().any(|each| !matches!(each, Open::Paren | Open::Bracket)) {
+            return String::new();
+        }
+        if pairs.len() <= closed {
+            return and.to_string();
+        }
+        let shut: String = pairs[closed..].iter().rev().map(|each| if **each == Open::Paren { ")" } else { "]" }).collect();
+        return format!("{shut}{and}");
+    }
+    // The last line of the head of an `if` written over several: what opens the block is the
+    // first line of the head, the lines above that end with an operator.
+    let first = text[..line_start].lines().rev().filter(|above| !above.trim().is_empty()).take_while(|above| goes_on(above)).last();
+    let continued = first.filter(|first| heads.iter().any(|word| first.trim_start().starts_with(word)) && indent(first) < indent(line));
+    let body_below = match continued {
+        Some(first) => next.is_some_and(|next| indent(next) > indent(first)),
+        None => body_below,
+    };
+    let keyword = (heads.iter().any(|word| words.starts_with(word)) || inner.is_some() || continued.is_some()) && !brace;
     // `int compare(read this, read Ver`: the head of a function, its body below.
-    let head = !keyword && body_below && !line.contains('{') && head_of_function(words);
-    let (open, _) = line_state(&format!("{}{}", &text[line_start..start], &text[end..line_end]));
+    let head = !keyword && body_below && !brace && head_of_function(words);
+    let read = match () {
+        // `print(match read answer {` with its arms below: the lines after close what is open
+        // before the `match`.
+        _ if keyword && body_below && inner.is_some() && !words.starts_with("match ") => code[inner.unwrap_or(0)..].to_string(),
+        // `}, try parse(t)))`: what is open after the block the `}` closes was opened on the
+        // line that opened that block, the first above written as far in.
+        _ if words.len() < line.trim_start().len() || line.trim_start() == "}" || line.trim_start().starts_with("},") || line.trim_start().starts_with("})") => {
+            let above = text[..line_start].lines().rev().find(|above| !above.trim().is_empty() && indent(above) <= indent(line));
+            match above.filter(|above| indent(above) == indent(line)) {
+                Some(above) => format!("{} {}", above.trim(), code.trim_start()),
+                None => code.clone(),
+            }
+        }
+        _ => code.clone(),
+    };
+    // A line inside a raw text that goes on below: what it opens is closed, the text is not.
+    let raw = raw_above(&text[..line_start]);
+    let (mut open, _) = line_state_in(&read, raw.into_iter().collect());
+    if raw.is_some() && open.first() == raw.as_ref() {
+        open.remove(0);
+    }
+    // A raw text this line opens and a line below closes, `print($"""` over several lines: the
+    // line that closes it closes what is open around it too.
+    if raw.is_none() && open.last().is_some_and(|last| matches!(last, Open::Raw(_) | Open::RawInterpolated(_))) {
+        let mut carried = open.last().copied();
+        for below in text[line_end..].lines().skip(1) {
+            let (state, _) = line_state_in(below, carried.into_iter().collect());
+            carried = state.first().copied().filter(|first| Some(first) == carried.as_ref());
+            if carried.is_none() {
+                return String::new();
+            }
+        }
+    }
+    // A `{` of a value that ends the line, with nothing written further in below it, is closed
+    // on the line: `List<Version> { ` being written.
+    let read_tokens = lexer::lex_all(&read, Span::new(0, read.len()), None).0;
+    let read_tokens: Vec<&lexer::Token> = read_tokens.iter().filter(|token| !matches!(token.tok, Tok::Newline | Tok::Eof)).collect();
+    let block_line = ["if ", "else", "} else", "while ", "for ", "match ", "lock ", "await lock ", "select ", "await select ", "unsafe "].iter().any(|word| words.starts_with(word));
+    if open.last() == Some(&Open::Block) && !body_below && !block_line && read_tokens.last().is_some_and(|token| token.tok == Tok::LBrace) && value_brace(&read_tokens, read_tokens.len() - 1) {
+        *open.last_mut().expect("just seen") = Open::Code;
+    }
     // `lock a as x, b` waits for the name of the last one.
     let lock = keyword && ["lock ", "await lock "].iter().any(|word| words.starts_with(word)) && !words.rsplit(',').next().unwrap_or(words).contains(" as ");
     let after_block = open.iter().rposition(|each| *each == Open::Block).map_or(0, |at| at + 1);
     let open = &open[after_block..];
-    let in_text = open.iter().any(|each| matches!(each, Open::Text | Open::Interpolated | Open::Char));
-    if !in_text && !keyword && !head && body_below {
-        return String::new();
+    let comma = value && !body_below && next.is_some_and(|next| indent(next) == indent(line) && !next.trim_start().starts_with('}')) && (!open.is_empty() || !code.trim_end().ends_with([',', '{']));
+    let in_text = open.iter().any(|each| matches!(each, Open::Text | Open::Interpolated | Open::Char | Open::Raw(_) | Open::RawInterpolated(_)));
+    // A word alone in the body of a type with a body below it: the type a method gives, its
+    // name still to come.
+    let in_type = opener(text, line_start).map(str::trim_start).is_some_and(|opener| {
+        let opener = opener.trim_start_matches("public ").trim_start_matches("flags ").trim_start_matches("packed ");
+        ["struct ", "union ", "enum "].iter().any(|word| opener.starts_with(word))
+    });
+    if in_type && body_below && code.trim().is_empty() {
+        return " sgCompletionName_7f3a() {".to_string();
     }
+    // A `(` or a `[` is left open where the lines written further in below close it: the line
+    // goes on there. Those they do not close are closed here (a value that goes on after an
+    // operator, `f(a) ^` and the next line).
+    let mut open = open.to_vec();
+    if !in_text && !keyword && !head && arm.is_none() && body_below {
+        let closed = closed_below(text, line_end, indent(line));
+        let pairs = open.iter().filter(|each| matches!(each, Open::Paren | Open::Bracket)).count();
+        if closed >= pairs {
+            return String::new();
+        }
+        // The outer ones, closed below, stay open.
+        let mut left = closed;
+        open.retain(|each| match each {
+            Open::Paren | Open::Bracket if left > 0 => {
+                left -= 1;
+                false
+            }
+            _ => true,
+        });
+    }
+    let open = &open[..];
     let block = match (keyword || head, body_below) {
         (false, _) => "",
         (true, true) => " {",
         (true, false) => " {}",
     };
+    // `print(HashMap<int, ` cut: a type of the language in the arguments of a call is made there,
+    // `HashMap<int, bool>()`, where a parameter or a variant gives a field its type.
+    let made_in_call = !in_type && !head_of_function(words);
     open.iter()
+        .enumerate()
         .rev()
-        .map(|each| match each {
+        .map(|(at, each)| match each {
+            Open::Angle if made_in_call && at > 0 && open[at - 1] == Open::Paren => ">()",
             Open::Paren => ")",
             Open::Bracket => "]",
             Open::Text | Open::Interpolated => "\"",
+            Open::Raw(run) | Open::RawInterpolated(run) => &QUOTES[..*run.min(&QUOTES.len())],
             Open::Char => "'",
             Open::Code | Open::Block => "}",
+            Open::Angle => ">",
             Open::Cond => " : sgCompletionElse_7f3a",
         })
-        .chain(lock.then_some(" as sgCompletionAs_7f3a"))
+        .chain(comma.then_some(","))
+        .chain(lock.then(|| {
+            // `lock (read token) queue as q when ...`: cut inside the token, the place locked is
+            // still to come; one that waits has a `when`.
+            let token = ["lock (", "await lock ("].iter().any(|word| words.starts_with(word));
+            let place = if token && open.first() == Some(&Open::Paren) { " sgCompletionLocked_7f3a" } else { "" };
+            let when = if token || words.starts_with("await lock ") { " when true" } else { "" };
+            format!("{place} as sgCompletionAs_7f3a{when}")
+        }).as_deref())
+        .chain(arm.as_deref())
         .chain(std::iter::once(block))
         .collect()
+}
+
+/// How many `(` and `[` opened above the lines written further in than `indent` below the line
+/// ending at `line_end` close.
+fn closed_below(text: &str, line_end: usize, indent: usize) -> usize {
+    let deeper = |below: &str| below.len() - below.trim_start().len() > indent;
+    let below_end = text[line_end..].lines().skip(1).take_while(|below| below.trim().is_empty() || deeper(below)).map(|below| below.len() + 1).sum::<usize>();
+    let below = Span::new((line_end + 1).min(text.len()), (line_end + 1 + below_end).min(text.len()));
+    let (mut depth, mut closed) = (0usize, 0usize);
+    for token in lexer::lex_all(text, below, None).0 {
+        match token.tok {
+            Tok::LParen | Tok::LBracket => depth += 1,
+            Tok::RParen | Tok::RBracket if depth > 0 => depth -= 1,
+            Tok::RParen | Tok::RBracket => closed += 1,
+            _ => {}
+        }
+    }
+    closed
+}
+
+/// Whether the `{` at `at` among the tokens of a line holds a value: after the name of a type,
+/// `List<int> {`, `byte[1] {`, or where a value goes, `= {`, `({`, `, {`.
+fn value_brace(tokens: &[&lexer::Token], at: usize) -> bool {
+    match at.checked_sub(1).map(|before| &tokens[before].tok) {
+        Some(Tok::Ident(name)) => name.starts_with(char::is_uppercase),
+        Some(Tok::Gt | Tok::RBracket | Tok::Assign | Tok::LParen | Tok::Comma | Tok::LBrace) => true,
+        _ => false,
+    }
+}
+
+/// The line that opens the block the line starting at `line_start` is in: the first one above
+/// it, past blank lines, written less far in.
+fn opener(text: &str, line_start: usize) -> Option<&str> {
+    let indent = |line: &str| line.len() - line.trim_start().len();
+    let here = indent(text[line_start..].lines().next().unwrap_or(""));
+    text[..line_start].lines().rev().find(|line| !line.trim().is_empty() && indent(line) < here)
 }
 
 /// Whether the line after the one `at` is in, past blank lines, is written further in.
@@ -685,8 +948,19 @@ fn member(offer: &mut Offer, file: usize, end: usize, text: &str) {
     // `Task.whenAll(tasks).` and `group.whenAll().`: the task is waited for where it is
     // written, and has no type before.
     if let Some(call) = text[..end].strip_suffix(')').and_then(|inner| called(inner)) {
-        if matches!(call, "whenAll" | "whenAny") {
+        if matches!(call, "whenAll" | "whenAny" | "whenRoom") {
             return offer.of_value(&Ty::Task(Box::new(Ty::Void)));
+        }
+    }
+    // A text or a character written out, in a line the check could not read: `"a".`.
+    let line_start = text[..end].rfind('\n').map_or(0, |at| at + 1);
+    let (tokens, _) = lexer::lex_all(text, Span::new(line_start, end), None);
+    if let Some(token) = tokens.iter().rev().find(|token| !matches!(token.tok, Tok::Newline | Tok::Eof)).filter(|token| token.span.end == end) {
+        match token.tok {
+            Tok::Str(_) => return offer.of_value(&Ty::Str),
+            Tok::Char(_) => return offer.of_value(&Ty::Char),
+            Tok::Interp(_) => return offer.of_value(&Ty::Fmt),
+            _ => {}
         }
     }
     match word {
@@ -733,10 +1007,19 @@ mod tests {
         assert_eq!(closed("if ok(x|) {"), "");
         assert_eq!(closed("if ok(x| {"), "");
         assert_eq!(closed("var p = Point { x = a|"), "}");
-        assert_eq!(closed("var p = Point {|\n"), "");
+        assert_eq!(closed("var p = Point {|\n"), "}");
+        // Raw texts, on one line and over several.
+        assert_eq!(closed("print($\"\"\"{a|"), "}\"\"\")");
+        assert_eq!(closed("print($\"\"\"x {{y}} {a|"), "}\"\"\")");
+        assert_eq!(closed("print(\"\"\"\"a \"\"\" b\"\"\"\")\nprint(x|"), ")");
+        assert_eq!(closed("print($\"\"\"\n    name: {a|\n    \"\"\")\n"), "}");
+        assert_eq!(closed("var p = Point {|\n    x = 1\n}\n"), "");
+        assert_eq!(closed("var v = List<Version> { |\nprint(v)\n"), "}");
         assert_eq!(closed("return match s|\n"), " {}");
         assert_eq!(closed("call(a|\n        b)\n"), "");
         assert_eq!(closed("call(a|\nnext()\n"), ")");
+        assert_eq!(closed("var x = f(s.w|\n        ^ g(t)\nnext()\n"), ")");
+        assert_eq!(closed("var x = f(g(s.w|\n        , 2)\nnext()\n"), ")");
         assert_eq!(closed("var a = xs[i|"), "]");
         assert_eq!(closed("if a.b|\n        body()\n"), " {");
         assert_eq!(closed("if a.b|\nafter()\n"), " {}");
@@ -751,6 +1034,50 @@ mod tests {
         assert_eq!(closed("var z = a ? b : c|"), "");
         assert_eq!(closed("string? s = x|"), "");
         assert_eq!(closed("lock a as b, x|"), " as sgCompletionAs_7f3a {}");
+        // A `{` of an interpolated text opens no block.
+        assert_eq!(closed("if p.has($\"{a}\") || p.b|\n    body()\n"), " {");
+        assert_eq!(closed("match f($\"{a|\n    Ok(_) => x\n"), "}\") {");
+        // An arm cut before its `=>`; one of a `select` is a call.
+        assert_eq!(closed("match s {\n    Rect(w, h) when w|\n    _ => 0\n"), " => {}");
+        assert_eq!(closed("select {\n    b.send(x|\n    ended => 0\n"), ") => {}");
+        assert_eq!(closed("await select {\n    texts.r|\n"), "() => {}");
+        assert_eq!(closed("match s {\n    One(x) => x|\n"), "");
+        // A `match` inside a call, its arms below; what a `}` leaves open after its block.
+        assert_eq!(closed("print(match read a|\n    _ => 0\n})\n"), " {");
+        assert_eq!(closed("return f(g(1), match s {\n    _ => 0\n}, try parse(t|\n"), "))");
+        assert_eq!(closed("words: for word in read l|\n    body()\n"), " {");
+        assert_eq!(closed("if a &&\n    b.c|\nafter()\n"), " {}");
+        assert_eq!(closed("if a &&\n        b.c|\n    body()\n"), " {");
+        assert_eq!(closed("if a.b| &&\n        c {\n    body()\n"), "");
+        assert_eq!(closed("if s[i + b|\n        s[i] == 0 {\n    body()\n"), "] &&");
+        assert_eq!(closed("if start + s|\n    body()\n"), " {");
+        assert_eq!(closed("if a == b|\n        c == d {\n    body()\n"), " &&");
+        assert_eq!(closed("if a == b| &&\n        c == d {\n    body()\n"), "");
+        assert_eq!(closed("var n = match int.parse(t|\n    Ok(v) => v\n}\n"), ") {");
+        assert_eq!(closed("match c {\n    Made(p) or Gone(p|\n        body()\n    }\n"), ") => {");
+        assert_eq!(closed("if start + s|\n    if b {\n        c()\n    }\n"), " {");
+        assert_eq!(closed("union Shape {\n    Empty\n\n    Sha|\n        return 0\n    }\n"), " sgCompletionName_7f3a() {");
+        assert_eq!(closed("var m = HashMap<int, string> { {t|\nnext()\n"), "}}");
+        assert_eq!(closed("union Tree {\n    Node(List<Tr|\n}\n"), ">)");
+        assert_eq!(closed("void walk(List<Tr|\n"), ">)");
+        assert_eq!(closed("print(HashMap<int, b|"), ">())");
+        assert_eq!(closed("print(a|$\"\"\"\n    x {b}\n    \"\"\")\n"), "");
+        assert_eq!(closed("print(a|$\"\"\"\n    x {b}\n"), "\"\"\")");
+        assert_eq!(closed("await lock j|\n    body()\n"), " as sgCompletionAs_7f3a when true {");
+        assert_eq!(closed("lock (read t|\n    body()\n"), ") sgCompletionLocked_7f3a as sgCompletionAs_7f3a when true {");
+        assert_eq!(closed("print($\"a {{b}} {c|"), "}\")");
+        assert_eq!(closed("if await f(read List<string> { \"a\" }).g|\n    body()\n"), " {");
+        // An item of a value over several lines, cut before its comma.
+        assert_eq!(closed("return Entry {\n    crc = this.c|\n    flags = 0\n}\n"), ",");
+        assert_eq!(closed("return Entry {\n    crc = f(a|\n    flags = 0\n}\n"), "),");
+        assert_eq!(closed("const Kind[2] All = {\n    Kind.A|\n    Kind.B\n}\n"), ",");
+        assert_eq!(closed("return Entry {\n    crc = this.c|\n}\n"), "");
+        assert_eq!(closed("if ok {\n    a.b|\n    c()\n}\n"), "");
+        assert_eq!(closed("match r {\n    Ok(n) => {\n        sum += n|\n        count += 1\n    }\n"), "");
+        assert_eq!(closed("select {\n    numb|\n    ended => 0\n"), ".receive() => {}");
+        assert_eq!(closed("select {\n    texts.r|\n        body()\n    }\n"), "() => {");
+        assert_eq!(closed("match r {\n    Ok(got) when g|\n        body()\n    }\n"), " => {");
+        assert_eq!(closed("var chosen = select (read late.t|\n    ended => 0\n"), ") {");
     }
 
     #[test]

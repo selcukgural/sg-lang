@@ -1048,6 +1048,16 @@ its size that of the base, with `(Cents[4])v` read as a cast when a name follows
 but a number, its own methods, units and the integer type of an enum were not taken, and its name in a
 debugger waits with the names of the program there.
 
+What completion left (2793): a name is offered in the count of an array named by a const of a block, in the
+field of a struct that names a source, after `from`, in a pattern of an `or` after the first, in a `when` and an
+arm of a `select` cut before their `=>`, in an item of a value over several lines, in a raw text, in a loop
+with a label, a range in brackets and a `match` inside a call; after the dot of a function of an alias, of the
+`compare` of an enum, the `clone` of a box and the `fromBytes` of a struct of structs. A `lock`, the head of an
+`if` over two lines and a type inside `<>` are read too. Of 110,342 places of the programs of the repository none is
+missed, and the test of completion allows none. The pages of the library have rows for `bool.toString`,
+`bool.equals` and `TextError.position`, which completion offers from, and the test fails on a member with none. The signature help, which closes a line the same way, misses no call
+of its test either (16 before).
+
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site
 (1394), the rest of the third stage of the generator of programs, which moves, and the preview (942) with

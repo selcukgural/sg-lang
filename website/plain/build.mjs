@@ -949,7 +949,7 @@ nothing installs the manual pages. What it prints for <code>read</code>: <a href
       const heading = line.match(/^(#{2,3}) (.+)$/);
       if (heading) {
         id = slug(plainText(heading[2]));
-        const named = [...heading[2].matchAll(/`([^`]+)`/g)].map((m) => m[1]).filter((t) => /^((shared locked|atomic) )?([A-Z][A-Za-z0-9]*(<[^>]*>)?|T\[N\]|T\[\]|char|string)$/.test(t) || /^(shared locked|atomic) T$/.test(t));
+        const named = [...heading[2].matchAll(/`([^`]+)`/g)].map((m) => m[1]).filter((t) => /^((shared locked|atomic) )?([A-Z][A-Za-z0-9]*(<[^>]*>)?|T\[N\]|T\[\]|char|string|bool)$/.test(t) || /^(shared locked|atomic) T$/.test(t));
         // A heading of level 3 that names no type is a part of the type above it.
         if (named.length) owners = named.map(owner);
         else if (plainText(heading[2]) in HEADING_OWNER) owners = [HEADING_OWNER[plainText(heading[2])]];

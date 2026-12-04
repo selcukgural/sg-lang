@@ -126,6 +126,15 @@ not UTF-8 at byte 1
 `word[1..2]` would stop the program: `é` takes the bytes 1 and 2, and a `string` is always valid UTF-8.
 `text[i] = 'a'` is a compile error for the same reason.
 
+### `TextError`
+
+What `string.fromUtf8`, `string.fromCString` and `CString.from` give when the bytes are not the text asked for. It can be
+copied, printed and compared with `==`.
+
+| Signature | What it does |
+|---|---|
+| `position` | A `readonly nint`: the place of the first byte that is not UTF-8, or of the zero byte inside a text `CString.from` was given |
+
 ## Looking inside
 
 | Signature | What it does |

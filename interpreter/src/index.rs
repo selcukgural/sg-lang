@@ -26,12 +26,14 @@ pub const MADE: &[&str] = &["clone", "equals", "compare", "fromValue", "fromByte
 /// itself (choice 2543): `clone` of a `Clonable` one, `equals` of an `Equatable` one, `fromBytes`
 /// of a struct of numbers, and of an enum with numbers `fromValue`, and `compare` when it is
 /// `Comparable`; of a `flags enum` (`flags`) `has`, `isEmpty` and `none` too.
-fn made(interfaces: &[(String, Span)], methods: &[crate::ast::Func], of_numbers: bool, numbered: Option<bool>, flags: bool) -> Vec<&'static str> {
+/// A method the checker made in the program's place, the `compare` of an enum with numbers, is
+/// at the name of its type (`at`), and is not one the program writes.
+fn made(interfaces: &[(String, Span)], methods: &[crate::ast::Func], at: Span, of_numbers: bool, numbered: Option<bool>, flags: bool) -> Vec<&'static str> {
     let says = |word: &str| interfaces.iter().any(|(name, _)| name == word);
     let numbered = numbered.unwrap_or(false);
     let mut made = Vec::new();
     for (name, given) in [("clone", says("Clonable")), ("equals", says("Equatable")), ("compare", numbered && says("Comparable")), ("fromValue", numbered), ("fromBytes", of_numbers), ("has", flags), ("isEmpty", flags), ("none", flags)] {
-        if given && !methods.iter().any(|method| method.name == name) {
+        if given && !methods.iter().any(|method| method.name == name && method.name_span != at) {
             made.push(name);
         }
     }
@@ -338,10 +340,10 @@ impl<'a> Builder<'a> {
             let words = if decl.public { "public " } else { "" };
             let Some(id) = self.symbol(SymbolKind::Struct, &decl.name, name, decl.name_span, None, format!("{words}struct {name}"), Some(Ty::Struct(decl.name.clone())), decl.public) else { continue };
             self.index.symbols[id].c_name = decl.opaque;
-            // `fromBytes` of a struct of numbers, which every pattern of bits is a value of.
-            let plain = |ty: &Ty| matches!(ty, Ty::Int(_) | Ty::Float(_)) || matches!(ty, Ty::Array(item, _) if matches!(**item, Ty::Int(_) | Ty::Float(_)));
-            let of_numbers = !decl.fields.is_empty() && self.decls.fields(&decl.name).is_some_and(|fields| fields.iter().all(|(_, ty)| plain(ty)));
-            self.index.symbols[id].made = made(&decl.interfaces, &decl.methods, of_numbers, None, false);
+            // `fromBytes` of a struct of plain data, which every pattern of bits is a value of, as
+            // the checker reads it: structs of numbers inside it too.
+            let of_numbers = self.decls.reads_from_bytes(&decl.name);
+            self.index.symbols[id].made = made(&decl.interfaces, &decl.methods, decl.name_span, of_numbers, None, false);
             self.index.symbols[id].interfaces = self.said(&decl.interfaces);
             self.index.globals.insert(decl.name.clone(), id);
             outlined(self, id);
@@ -364,7 +366,7 @@ impl<'a> Builder<'a> {
             let words = if decl.public { "public " } else { "" };
             let flags = if decl.flags.is_some() { "flags " } else { "" };
             let Some(id) = self.symbol(SymbolKind::Enum, &decl.name, name, decl.name_span, None, format!("{words}{flags}{} {name}", decl.word()), Some(Ty::Enum(decl.name.clone())), decl.public) else { continue };
-            self.index.symbols[id].made = made(&decl.interfaces, &decl.methods, false, Some(decl.numbers.is_some()), decl.flags.is_some());
+            self.index.symbols[id].made = made(&decl.interfaces, &decl.methods, decl.name_span, false, Some(decl.numbers.is_some()), decl.flags.is_some());
             self.index.symbols[id].interfaces = self.said(&decl.interfaces);
             self.index.globals.insert(decl.name.clone(), id);
             outlined(self, id);

@@ -151,7 +151,7 @@ Text	module	Modules of the library	string, read string and char, with every meth
 The command line	module	Modules of the library	CommandLine and Arguments, the flags, options and words a program takes, read the GNU way		https://sg-lang.org/library/packages/commandline
 The network	module	Modules of the library	TcpListener and TcpStream, UnixListener and UnixStream for sockets of the machine, UdpSocket for datagrams, and SocketAddress		https://sg-lang.org/library/network
 Time	module	Modules of the library	duration, Instant, DateTime and DateTimeOffset, and the clocks under them		https://sg-lang.org/library/time
-What every type has	module	Modules of the library	the methods the language gives a struct, a union, an enum, a T?, a shared T and any value, the variants of Result, and the functions of the language		https://sg-lang.org/library/types
+What every type has	module	Modules of the library	the methods the language gives a struct, a union, an enum, a T?, a bool, a shared T and any value, the variants of Result, and the functions of the language		https://sg-lang.org/library/types
 Zip archives	module	Modules of the library	ZipReader and ZipWriter, archives read and written as Go reads and writes them, checked for Zip Slip and bombs before anything is read		https://sg-lang.org/library/packages/zip
 sg	command	Commands	runs a program in the interpreter, from a file or a folder; the words after it are the program's own	sg	https://sg-lang.org/reference/sg
 sg add	command	Commands	adds a package to sg.project and fetches it; with sg update, sg remove and sg lock, which keep sg.lock	sg-add	https://sg-lang.org/reference/sg-add
