@@ -23,7 +23,7 @@ learn: ../docs/learn/book/11-c.md#vectors-for-the-instructions-of-simd
 `vector T[N]` holds the same N numbers as `T[N]`, as one vector of C: C keeps it in a register of SIMD, the
 registers that the instructions working on several numbers at once read, and gives it to a function and back in
 one. The items are integers of a size of their own (`byte` to `ulong`, `nint`, `nuint`), `float` or `double`,
-and the vector is 8, 16, 32 or 64 bytes in all: one register, or two or four. It lies at a multiple of its size
+or a distinct type of one of them (`vector Cents[4]`, cast to and from `Cents[4]`), and the vector is 8, 16, 32 or 64 bytes in all: one register, or two or four. It lies at a multiple of its size
 wherever it is kept, on the heap too, and a struct that holds one is aligned so.
 
 It has no operations of its own. It is made from its array by a cast and turned back into one by another; it is

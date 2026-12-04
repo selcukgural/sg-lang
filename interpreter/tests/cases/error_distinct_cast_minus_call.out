@@ -1,0 +1,5 @@
+error: `Cents` is a distinct type, and a value becomes one with a cast
+  --> error_distinct_cast_minus_call.sg:7:11
+ 7 |     print((Cents) - total.abs())
+   |           ^^^^^^^
+  hint: `(Cents)(-5)`: a value that starts with `-` is in parentheses

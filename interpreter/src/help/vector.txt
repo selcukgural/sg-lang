@@ -30,9 +30,11 @@ DESCRIPTION
      it in a register of SIMD, the registers that the instructions working on
      several numbers at once read, and gives it to a function and back in one.
      The items are integers of a size of their own (byte to ulong, nint,
-     nuint), float or double, and the vector is 8, 16, 32 or 64 bytes in all:
-     one register, or two or four. It lies at a multiple of its size wherever
-     it is kept, on the heap too, and a struct that holds one is aligned so.
+     nuint), float or double, or a distinct type of one of them (vector
+     Cents[4], cast to and from Cents[4]), and the vector is 8, 16, 32 or 64
+     bytes in all: one register, or two or four. It lies at a multiple of its
+     size wherever it is kept, on the heap too, and a struct that holds one is
+     aligned so.
 
      It has no operations of its own. It is made from its array by a cast and
      turned back into one by another; it is copied as a value, kept in a

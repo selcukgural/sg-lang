@@ -2,4 +2,4 @@ error: `Cents` is a distinct type, and a value becomes one with a cast
   --> error_distinct_cast_minus.sg:5:11
  5 |     print((Cents)-5)
    |           ^^^^^^^
-  hint: `(Cents)value`, with a value that starts with `-` in parentheses: `(Cents)(-5)`; a number written in the program needs no cast: `Cents id = 5`
+  hint: `(Cents)(-5)`

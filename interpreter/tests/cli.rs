@@ -990,6 +990,33 @@ fn a_vector_goes_to_c_by_value() {
     }
 }
 
+/// A library's header names a distinct type in a signature as SG does (choice 2788): a
+/// `typedef` of its base under its name, and the name where the function takes or gives it. A
+/// vector of a distinct type is one of its base (2790). A program of C builds with it.
+#[test]
+fn a_header_names_a_distinct_type() {
+    let dir = work("a_header_names_a_distinct_type");
+    write(&dir, "ids.sg", "distinct UserId = long\ndistinct Meters = double\ndistinct Cents = int\n\nexport UserId next(UserId id, raw Meters far) {\n    return id + (UserId)1\n}\n\nexport vector Cents[4] doubled(vector Cents[4] v) {\n    var a = (Cents[4])v\n    for i in 0..4 {\n        a[i] *= (Cents)2\n    }\n    return (vector Cents[4])a\n}\n\nexport Meters far() {\n    return (Meters)2.5\n}\n");
+    if !has_compiler() {
+        return;
+    }
+    let (code, _, err) = ran(&sg(&dir, &["build", "ids.sg", "--library"]));
+    assert_eq!((code, err.as_str()), (0, ""));
+    let header = std::fs::read_to_string(dir.join("ids.h")).unwrap();
+    assert!(header.contains("typedef int64_t UserId;\ntypedef double Meters;\n"), "{header}");
+    assert!(!header.contains("typedef int32_t Cents;"), "{header}");
+    assert!(header.contains("IDS_API UserId next(UserId id, Meters *far);") && header.contains("IDS_API Meters far(void);"), "{header}");
+    assert!(header.contains("IDS_API sg_V4_int doubled(sg_V4_int v);"), "{header}");
+    if !cfg!(windows) {
+        write(&dir, "use.c", "#include <stdio.h>\n#include \"ids.h\"\n\nint main(void) {\n    Meters m = 1.0;\n    UserId id = next(41, &m);\n    sg_V4_int v = doubled((sg_V4_int){ 1, 2, 3, 4 });\n    printf(\"%lld %g %d %d\\n\", (long long)id, far(), v[0], v[3]);\n    return 0;\n}\n");
+        let mut cc = Command::new(sg::cc::compiler().unwrap());
+        cc.args(["-I.", "use.c", "libids.a", "-lm", "-pthread", "-o", "use"]).current_dir(&dir);
+        let built = cc.finished();
+        assert!(built.status.success(), "{}", text(&built.stderr));
+        assert_eq!(ran(&Command::new(dir.join("use")).current_dir(&dir).finished()).1, "42 2.5 2 8\n");
+    }
+}
+
 /// The runtime checks UTF-8 in vectors where the processor has them (choices 2421-2426), and one
 /// byte at a time where it has not, in a program without an operating system, or with
 /// `-DSG_UTF8_SCALAR`: the golden case that breaks text at every place gives the same answers

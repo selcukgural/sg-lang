@@ -17,6 +17,7 @@ learn: ../docs/learn/book/05-structs-and-enums.md#distinct-types-distinct
 | `(UserId)n`, `(long)id`, `(OrderId)id` | a cast, to the type and from it |
 | `(UserId)(a + b)`, `(Meters)2.5`, `(stock.ItemId)n` | what is cast may be a value in parentheses |
 | `UserId`, `UserId?`, `List<UserId>`, `HashMap<UserId, string>` | it goes wherever its base goes |
+| `vector Cents[4]`, `(Cents[4])v` | a vector of it, made from its array and turned back into one |
 | `distinct AdminId = UserId` | one more type, of the same base |
 
 ## What it means
@@ -31,7 +32,8 @@ A number written in the program takes the type where one is expected, with a `-`
 becomes a distinct type on its own, and a distinct type becomes no other: nothing widens into it or out of it.
 A cast says the change where it is made, `(UserId)n` to the type and `(long)id` from it, and follows the rules
 of a cast to and from the base, so `(Level)wide` panics when `wide` does not fit a `byte` under `Level`. A cast
-between two distinct types is written the same way: `(OrderId)id`.
+between two distinct types is written the same way: `(OrderId)id`. A name in parentheses in front of `-` is a
+value, so `(Cents)-5` subtracts 5 from the type and is an error, whose fix is `(Cents)(-5)`.
 
 A distinct type has the operators of its base, between two values of the one type: `+`, `-`, `*`, `/`, `%`,
 the comparisons, and for an integer the bit operators and the shifts. Arithmetic gives the type again, so
@@ -48,8 +50,10 @@ ranges in its arms. It has none of the methods of its base and none of its membe
 own either: a type with methods is a struct.
 
 It goes wherever its base goes: a field, a parameter, a const, a static, an item of a collection, an `atomic`
-value, a bit field, a packed struct, raw memory, and a signature of C, where it is the base itself. In compiled
-code nothing is left of it but its base: no byte and no instruction more.
+value, a bit field, a packed struct, raw memory, a `vector` (`vector Cents[4]`, cast to and from `Cents[4]`),
+and a signature of C, where it is the base itself. The header of a library names it as SG does,
+`typedef int64_t UserId;`, and writes `UserId` where an `export` function takes or gives one. In compiled code
+nothing is left of it but its base: no byte and no instruction more.
 
 A distinct type is written at the top level of a file, one on a line, and is seen by every file of its
 module. It stays in its module unless it is written `public distinct`, and a `public` function cannot show

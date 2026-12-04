@@ -1,0 +1,5 @@
+error: a cast to `Point[2]` turns a `vector` into its items, and a `vector` holds numbers: `Point` is not one
+  an array is copied as it is, with no cast
+  --> error_vector_cast_struct_array.sg:9:16
+ 9 |     var copy = (Point[2])items
+   |                ^^^^^^^^^^^^^^^

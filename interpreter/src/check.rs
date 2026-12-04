@@ -2024,6 +2024,7 @@ fn declared(prog: &mut Program, src: &str, tests: bool, names: &mut Names) -> Re
     for func in prog.funcs.iter().filter(|func| func.export) {
         let sig = &sigs[&func.name];
         prog.exported.insert(func.name.clone(), (sig.params.clone(), sig.ret.clone()));
+        prog.exported_named.insert(func.name.clone(), (sig.params.clone(), sig.ret.clone()));
     }
 
     // What a module shows to the others is made of what they can see. The root has no name, so
@@ -3379,16 +3380,12 @@ fn vector_hint(diag: Diag, ty: &Ty, text: &str) -> Diag {
 
 /// `vector T[N]`: numbers only, 8, 16, 32 or 64 bytes in all (2413).
 fn vector_of(item: Ty, count: usize, span: Span) -> Res<Ty> {
-    let bytes = match &item {
+    // A distinct type of a number is its base here (choice 2790): `vector Cents[4]` is cast to
+    // and from `Cents[4]`.
+    let bytes = match item.based() {
         Ty::Int(int) if !int.is_c() => u64::from(int.bits() / 8),
         Ty::Float(FloatTy::Float) => 4,
         Ty::Float(_) => 8,
-        // A vector is cast to and from an array of its items, which a distinct type has no way
-        // to say yet.
-        Ty::Distinct(_, num) => {
-            return Err(Diag::error(span, format!("a `vector` holds the number types of the language, and `{item}` is a distinct type"))
-                .hint(format!("`vector {}[{count}]`, or an array: `{item}[{count}]`", num.name())))
-        }
         _ => {
             return Err(Diag::error(span, format!("a `vector` holds numbers, and `{item}` is not one"))
                 .note("its items are integers of a size of their own, `float` or `double`; `CLong` and `CULong` change size from system to system")
@@ -6753,6 +6750,14 @@ impl<'a> Checker<'a> {
                                     let value = value.trim();
                                     let simple = value.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.');
                                     diag.hint_fix(span, if simple { format!("({written}){value}") } else { format!("({written})({value})") })
+                                }
+                                // `(Cents)-5` is `(Cents) - 5`: the fix puts the value that
+                                // follows in parentheses (choice 2789).
+                                _ if is_var && self.src[span.start..span.end].starts_with('(') && self.src[span.start..span.end].ends_with(')') => {
+                                    match negated_after(self.src, span.end) {
+                                        Some((value, end)) => diag.hint_fix(Span::new(span.start, end), format!("({written})(-{value})")),
+                                        None => diag.hint(format!("`({written})(-5)`: a value that starts with `-` is in parentheses")),
+                                    }
                                 }
                                 _ => diag.hint(format!("`({written})value`, with a value that starts with `-` in parentheses: `({written})(-5)`; a number written in the program needs no cast: `{written} id = 5`")),
                             }
@@ -12171,6 +12176,13 @@ impl<'a> Checker<'a> {
             }
             ExprKind::Binary(op, left, right) => self.binary(*op, left, right, expected, span),
             ExprKind::Cast { ty, expr: operand } if matches!(ty, Ty::Vector(..) | Ty::Array(..)) => {
+                // `(Point[2])items`: a cast to an array is one of a vector, which holds numbers.
+                if let Ty::Array(item, _) = &*ty {
+                    if !item.based().is_number() || matches!(item.based(), Ty::Int(int) if int.is_c()) {
+                        return Err(Diag::error(span, format!("a cast to `{ty}` turns a `vector` into its items, and a `vector` holds numbers: `{item}` is not one"))
+                            .note("an array is copied as it is, with no cast"));
+                    }
+                }
                 // The array a vector is made from has its items and count, and the other way.
                 let from = match &*ty {
                     Ty::Vector(item, count) => Ty::Array(item.clone(), *count),
@@ -20041,6 +20053,19 @@ fn top_variants(pattern: &Pattern) -> Vec<i128> {
     }
 }
 
+/// The value after `-` that follows `at` in `src` when it is a name or a number (`5`, `x.y`,
+/// `2.5`), with where it ends: what `(Cents)-5` meant to cast. `None` for anything longer.
+fn negated_after(src: &str, at: usize) -> Option<(&str, usize)> {
+    let rest = &src[at..];
+    let after = rest.trim_start_matches([' ', '\t']).strip_prefix('-')?;
+    let value = after.trim_start_matches([' ', '\t']);
+    let start = at + (rest.len() - value.len());
+    let len = value.find(|c: char| !(c.is_alphanumeric() || c == '_' || c == '.')).unwrap_or(value.len());
+    // A call or an index after it is more than the scan can see.
+    let whole = !value[len..].starts_with(['(', '[', '.', '?']);
+    (len > 0 && whole && !value[..len].ends_with('.')).then(|| (&value[..len], start + len))
+}
+
 /// `All = Access.Read | Access.Write` is `All = Read | Write`: in the value of a flag the flags
 /// of its own enum are their consts, also by the enum's name (choice 2784). The name of the
 /// enum is noted where it is written, for the editors.
@@ -20409,6 +20434,8 @@ fn header_names(prog: &Program, sigs: &HashMap<String, FuncSig>, structs: &HashM
                     named(inner, structs, found);
                 }
             }
+            // A distinct type is named in the header too (choice 2788).
+            Ty::Distinct(name, _) if !found.contains(name) => found.push(name.clone()),
             Ty::Struct(name) | Ty::Enum(name) if !found.contains(name) => {
                 found.push(name.clone());
                 if let Some(info) = structs.get(name).filter(|info| !info.opaque && not_plain(ty, structs).is_none()) {
@@ -20431,7 +20458,8 @@ fn header_names(prog: &Program, sigs: &HashMap<String, FuncSig>, structs: &HashM
     }
     let span_of = |name: &str| {
         let structs = prog.structs.iter().map(|decl| (&decl.name, decl.name_span));
-        structs.chain(prog.enums.iter().map(|decl| (&decl.name, decl.name_span))).find(|(full, _)| *full == name).map_or(Span::new(0, 0), |(_, span)| span)
+        let aliases = prog.aliases.iter().map(|decl| (&decl.name, decl.name_span));
+        structs.chain(prog.enums.iter().map(|decl| (&decl.name, decl.name_span))).chain(aliases).find(|(full, _)| *full == name).map_or(Span::new(0, 0), |(_, span)| span)
     };
     let mut seen: HashMap<&str, &str> = HashMap::new();
     for full in &found {
