@@ -1,0 +1,5 @@
+// A name of `var (...)` that is never used is written `_`.
+void main() {
+    var (a, b) = (1, 2)
+    print(a)
+}

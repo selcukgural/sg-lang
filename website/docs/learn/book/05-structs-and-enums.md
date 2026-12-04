@@ -6,7 +6,7 @@ sidebar_position: 5
 
 # Structs, enums and unions
 
-A struct puts several values together under one name. An enum is a value that is one of a list of names. A
+A struct puts several values together under one name, and a tuple holds a few together without one. An enum is a value that is one of a list of names. A
 union is a value that is one of several variants, and each variant can carry values of its own. Between them
 they describe almost all the data of a program, and `match` is how a program looks inside them.
 
@@ -277,6 +277,45 @@ now a `Hashable` type takes its `equals` and its hash from its fields, not from 
 
 Two more interfaces, `Disposable` and `Closable`, run code when a value ends: closing a file, giving back what a
 library of C made.
+
+## Tuples
+
+A struct is declared before it is used. For a few values held together for a moment, such as what a function
+gives back when it has two things to say, a tuple needs nothing declared: its type is the types of its items in
+parentheses, and a comma in parentheses makes one.
+
+```sg
+(int quotient, int remainder) divide(int a, int b) {
+    return (a / b, a % b)
+}
+
+void main() {
+    var result = divide(17, 5)
+    print(result.quotient)
+    var (q, r) = divide(9, 4)
+    print($"{q} rest {r}")
+
+    var point = (3, "three")
+    print(point.0)
+    print(point)
+}
+```
+
+It prints:
+
+```text
+3
+2 rest 1
+3
+(3, "three")
+```
+
+The items of `(int quotient, int remainder)` have names, and each is read by its name. Those of `(3, "three")`
+have none, and are read by their places, `point.0` and `point.1`. `var (q, r) = ...` gives the items names of
+your own, in their order; `_` passes one over. A tuple is `Copyable`, `Equatable`, `Hashable`, `Clonable` and
+`Formattable` when each of its items is, so it is compared with `==`, made a key of a `HashMap` and printed with
+nothing written for it. It has no order and no methods: when the values stay together, or need methods, a struct
+names them.
 
 ## Enums
 

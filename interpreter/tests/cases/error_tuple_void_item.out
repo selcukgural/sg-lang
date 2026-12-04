@@ -1,0 +1,4 @@
+error: this gives no value, and an item of a tuple is one
+  --> error_tuple_void_item.sg:5:14
+ 5 |     var p = (f(), 1)
+   |              ^^^

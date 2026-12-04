@@ -1,0 +1,5 @@
+error: the items of a tuple are named with `var`, and take their types from it
+  --> error_tuple_typed_unpack.sg:3:5
+ 3 |     (int a, int b) = (1, 2)
+   |     ^^^^^^^^^^^^^^
+  hint: `var (a, b)`

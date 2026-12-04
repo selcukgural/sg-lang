@@ -162,6 +162,13 @@ async Result<int, IoError> load(read string path, Shape shape) {
     //           ^ type.builtin
     //                ^ variable
     //                   ^ operator
+    var (low, high) = (1, 2)
+    //   ^ variable
+    (int start, int end) span = (low, high)
+    //   ^ property
+    //                   ^ variable
+    print(span.start)
+    //         ^ property
     return Ok(count)
     // <- keyword.control
     //     ^ type

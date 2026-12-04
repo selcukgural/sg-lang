@@ -1,0 +1,73 @@
+// A tuple in a list, as a key of a map and in a set, sent over a channel, given by a task,
+// in a `shared` value, as a field and in a variant.
+
+struct Holder {
+    (string, int) pair
+    List<(string, int)> pairs
+}
+
+union Shape {
+    Segment((int, int) ends)
+    Dot(int at)
+}
+
+(string name, int count) best(read List<(string, int)> pairs) {
+    var top = pairs[0].clone()
+    for i in 1..pairs.length() {
+        if pairs[i].1 > top.1 {
+            top = pairs[i].clone()
+        }
+    }
+    return top
+}
+
+(int, string) make(int n) {
+    return (n * 2, "made")
+}
+
+void main() {
+    var pairs = List<(string, int)>()
+    pairs.add(("a", 3))
+    pairs.add(("b", 7))
+    pairs.add(("c", 5))
+    print(pairs)
+    var top = best(read pairs)
+    print($"{top.name} {top.count}")
+    for pair in read pairs {
+        print(pair.0)
+    }
+    // A tuple is `Hashable` when each of its items is.
+    var grid = HashMap<(int, int), string>()
+    grid.add((0, 0), "origin")
+    grid.add((1, 2), "there")
+    print(grid[(1, 2)])
+    print(grid.contains((5, 5)))
+    var seen = HashSet<(string, int)>()
+    _ = seen.add(("a", 1))
+    _ = seen.add(("a", 1))
+    _ = seen.add(("a", 2))
+    print(seen.length())
+    var task = Task.run(make, 7)
+    print(task.wait())
+    var jobs = Channel<(int, string)>(4)
+    var sender = jobs.sender()
+    _ = sender.send((1, "one"))
+    var got = jobs.receive()
+    if got is not null {
+        print(got)
+    }
+    var both = new shared (1, "s")
+    print(both)
+    var holder = Holder { pair = ("x", 1), pairs = List<(string, int)>() }
+    holder.pairs.add(("y", 2))
+    print(holder.pair.0)
+    print(holder.pairs[0])
+    var shape = Shape.Segment((1, 9))
+    match shape {
+        Segment(ends) => print(ends.1)
+        Dot(at) => print(at)
+    }
+    var copy = (1, "c")
+    var other = copy.clone()
+    print(other == copy)
+}

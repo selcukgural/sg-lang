@@ -1,0 +1,5 @@
+error: `(int quotient, int remainder)` has no item named `quotien`
+  --> error_tuple_unknown_name.sg:7:13
+ 7 |     print(r.quotien)
+   |             ^^^^^^^
+  hint: `quotient`

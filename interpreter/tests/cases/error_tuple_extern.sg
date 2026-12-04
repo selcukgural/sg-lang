@@ -1,0 +1,6 @@
+// A function of C neither takes nor gives a tuple.
+extern {
+    (int, int) pairOf(int a)
+}
+void main() {
+}

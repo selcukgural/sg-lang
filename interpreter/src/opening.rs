@@ -475,7 +475,7 @@ impl Opener<'_> {
                     self.expr(&mut field.value, Use::Value)?;
                 }
             }
-            ExprKind::Variant { args, .. } => {
+            ExprKind::Variant { args, .. } | ExprKind::Tuple(args) => {
                 for arg in args {
                     self.expr(arg, Use::Value)?;
                 }

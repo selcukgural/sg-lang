@@ -1,0 +1,5 @@
+// A tuple has two items or more.
+void f((int) x) {
+}
+void main() {
+}

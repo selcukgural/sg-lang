@@ -1,5 +1,10 @@
 # Not here yet
 
+- **Of tuples (2741-2764)**: a tuple pattern in `match` and `is` (2746, next); a function of the library that
+  gives a tuple (`frexp`, the two ends of a channel, `splitAt`: each to be asked, 2753); a tuple in a signature
+  of C or in plain data read out of bytes; a tuple of places on the left of `=` and `for (k, v) in m` (2749,
+  not taken); a rename of the name of an item, which the editors do not follow from the type to its uses; the
+  name of the type in a debugger, which shows the struct of C made for it, with its items by their places.
 - **Of flags enums (2715-2731)**: going over the flags of a set (`for flag in access`) and counting them
   (`((uint)access).countOnes()` counts); a set in a signature of C, in plain data read out of bytes, in raw
   memory or in an `atomic` value (its bits go, and come back through `fromValue`); `match` and `is` on a set;

@@ -102,6 +102,13 @@ struct Note {
 thread_local! {
     /// The notes of the bodies erased so far, for `hints`.
     static NOTES: std::cell::RefCell<Vec<Note>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// While the C back end takes each tuple type as the struct it makes of it (see `tuples`):
+    /// the types of the items of each, and its name.
+    static LOWER: std::cell::RefCell<Option<crate::tuples::Structs>> = const { std::cell::RefCell::new(None) };
+}
+
+fn lowering() -> bool {
+    LOWER.with(|lower| lower.borrow().is_some())
 }
 
 /// Forgets the notes of a program checked before on this thread.
@@ -110,6 +117,9 @@ pub(crate) fn clear() {
 }
 
 fn note(at: Span, own: &Ty, panics: impl FnOnce(Num) -> Option<Panics>) {
+    if lowering() {
+        return;
+    }
     let Ty::Distinct(name, num) = own.strip_borrow() else { return };
     if let Some(panics) = panics(*num) {
         NOTES.with(|notes| notes.borrow_mut().push(Note { at, own: name.clone(), base: num.name(), panics }));
@@ -171,6 +181,13 @@ fn ty(ty: &mut Ty) {
     if ty.has_distinct() {
         *ty = ty.erased();
     }
+    LOWER.with(|lower| {
+        if let Some(structs) = &*lower.borrow() {
+            if crate::tuples::holds_tuple(ty) {
+                *ty = crate::tuples::lowered(ty, structs);
+            }
+        }
+    });
 }
 
 /// Every type written on the statements of a body.
@@ -306,7 +323,7 @@ pub(crate) fn expr(expr: &mut Expr) {
             callee(called);
             args.iter_mut().for_each(self::expr);
         }
-        ExprKind::Variant { args, .. } | ExprKind::Allocate { args, .. } => args.iter_mut().for_each(self::expr),
+        ExprKind::Variant { args, .. } | ExprKind::Allocate { args, .. } | ExprKind::Tuple(args) => args.iter_mut().for_each(self::expr),
         ExprKind::Method { recv, args, callee: called, .. } => {
             callee(called);
             self::expr(recv);
@@ -349,6 +366,23 @@ pub(crate) fn expr(expr: &mut Expr) {
             }
         }
     }
+    // An item read by its name (`r.quotient`) is the field at its place.
+    if let ExprKind::Field { recv, name, index, .. } = &mut expr.kind {
+        let mut owner = recv.ty.strip_borrow();
+        while let Ty::Ptr(inner) | Ty::Shared(inner, _) | Ty::Nullable(inner) = owner {
+            owner = inner.strip_borrow();
+        }
+        if matches!(owner, Ty::Struct(of) if of.starts_with(crate::tuples::PREFIX)) {
+            *name = index.to_string();
+        }
+    }
+    // `(a, b)` is a value of the struct its type is now.
+    if let (ExprKind::Tuple(_), Ty::Struct(name)) = (&expr.kind, &expr.ty) {
+        let name = name.clone();
+        let ExprKind::Tuple(items) = std::mem::replace(&mut expr.kind, ExprKind::Null) else { unreachable!("tested above") };
+        let fields = items.into_iter().enumerate().map(|(index, value)| FieldInit { name: index.to_string(), span: value.span, value, index }).collect();
+        expr.kind = ExprKind::StructLit { name, name_span: expr.span, fields };
+    }
 }
 
 fn default(default: &mut Option<FieldDefault>) {
@@ -365,9 +399,21 @@ fn func(func: &mut Func) {
 /// The whole program, when it declares a distinct type: every body and every value written
 /// outside one, and what the checker noted of the functions and variables of C and of the consts.
 pub(crate) fn program(prog: &mut Program) {
-    if !prog.aliases.iter().any(|alias| alias.distinct) {
+    if !prog.aliases.iter().any(|alias| alias.distinct) && !prog.labeled {
         return;
     }
+    walk(prog);
+}
+
+/// Every tuple type on the tree as the struct of C made of it (see `tuples`), and every `(a,
+/// b)` as a value of that struct.
+pub(crate) fn lower(prog: &mut Program, structs: crate::tuples::Structs) {
+    LOWER.with(|lower| *lower.borrow_mut() = Some(structs));
+    walk(prog);
+    LOWER.with(|lower| *lower.borrow_mut() = None);
+}
+
+fn walk(prog: &mut Program) {
     prog.funcs.iter_mut().for_each(func);
     for decl in &mut prog.structs {
         decl.fields.iter_mut().for_each(|field| default(&mut field.default));
@@ -392,7 +438,7 @@ pub(crate) fn program(prog: &mut Program) {
 /// Where a distinct type is still written on the tree, if anywhere: a place this file does not
 /// reach yet, told as a mistake of `sg` before the interpreter or the C back end meets it.
 pub(crate) fn left(prog: &Program) -> Option<Span> {
-    if !prog.aliases.iter().any(|alias| alias.distinct) {
+    if !prog.aliases.iter().any(|alias| alias.distinct) && !prog.labeled {
         return None;
     }
     let mut found = None;

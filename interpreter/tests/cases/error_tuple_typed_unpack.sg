@@ -1,0 +1,4 @@
+// The items of a tuple are named with `var`, as C# writes them otherwise.
+void main() {
+    (int a, int b) = (1, 2)
+}

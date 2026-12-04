@@ -574,6 +574,8 @@ pub fn unwinds_in(code: &str) -> bool {
 /// debug build, where `+`, `-`, `*` and unary `-` panic on overflow; without it, a release
 /// build, where they wrap. `tests`: the program that runs the `test` blocks instead of `main`.
 pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -> Res<String> {
+    // A tuple is a struct of C (see `tuples`).
+    crate::tuples::lower(prog);
     // A function nothing calls is not written (see `reach`).
     prog.left_out = crate::reach::left_out(prog, tests);
     let prog: &Program = prog;
@@ -584,6 +586,7 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
         left_out: &prog.left_out,
         files: &prog.files,
         structs,
+        tuple_structs: &prog.tuple_structs,
         enums,
         aliases: prog.aliases.iter().map(|alias| (alias.name.as_str(), alias)).collect(),
         checked,
@@ -1751,6 +1754,11 @@ fn cname_of_init(init: &str) -> String {
 
 /// A local as C can name it: the name `a?.b` binds has a `?`, which C does not take.
 fn local_cname(name: &str) -> String {
+    // The variable `var (q, r) = e` takes apart is named by what its parentheses hold.
+    if name.starts_with('(') {
+        let words: Vec<&str> = name.split(|c: char| !c.is_alphanumeric() && c != '_').filter(|word| !word.is_empty()).collect();
+        return format!("tuple_{}", words.join("_"));
+    }
     name.replace(OR_NULL, "held")
 }
 
@@ -2238,7 +2246,7 @@ fn may_leave(expr: &Expr) -> bool {
         })),
         ExprKind::StructLit { fields, .. } => any(&mut fields.iter().map(|field| &field.value)),
         ExprKind::With { base, fields } => any(&mut std::iter::once(&**base).chain(fields.iter().map(|field| &field.value))),
-        ExprKind::Allocate { args, .. } | ExprKind::Variant { args, .. } | ExprKind::Call { args, .. } => any(&mut args.iter()),
+        ExprKind::Allocate { args, .. } | ExprKind::Variant { args, .. } | ExprKind::Call { args, .. } | ExprKind::Tuple(args) => any(&mut args.iter()),
         ExprKind::Method { recv, args, .. } => may_leave(recv) || any(&mut args.iter()),
         ExprKind::Collection { args, items, .. } => any(&mut args.iter()) || any(&mut items.iter().flatten().flat_map(|item| item.values.iter())),
     }
@@ -2560,6 +2568,8 @@ struct Emitter<'a> {
     /// The files of the program: a type name is looked up from the file it is written in.
     files: &'a [FileScope],
     structs: HashMap<&'a str, &'a StructDecl>,
+    /// The struct made of each tuple type, by the types of its items (see `tuples`).
+    tuple_structs: &'a [(Vec<Ty>, String)],
     enums: HashMap<&'a str, &'a EnumDecl>,
     /// `alias P = Point`: each alias by full name.
     aliases: HashMap<&'a str, &'a AliasDecl>,
@@ -4094,7 +4104,15 @@ impl<'a> Emitter<'a> {
             _ => ty,
         };
         let unknown = || not_yet(ty.span, &format!("the type `{}`", self.text(ty.span)));
+        // A field of a struct made of a tuple, and a tuple written in the program: the struct.
+        if let Some(field) = crate::tuples::field(&ty.name, self.tuple_structs) {
+            return Ok(field.clone());
+        }
         let mut found = match (Ty::from_name(&ty.name).filter(|_| !own), ty.args.as_slice()) {
+            (None, items) if is_tuple(&ty.name) => {
+                let items = items.iter().map(|item| self.written(item)).collect::<Res<Vec<Ty>>>()?;
+                crate::tuples::named(&items, self.tuple_structs).ok_or_else(unknown)?
+            }
             (None, [ok, error]) if ty.name == "Result" => Ty::Result(Box::new(self.written(ok)?), Box::new(self.written(error)?)),
             (None, [item]) if ty.name == "List" => Ty::List(Box::new(self.written(item)?)),
             (None, [result]) if ty.name == "Task" => Ty::Task(Box::new(self.written(result)?)),
@@ -4740,6 +4758,19 @@ impl<'a> Emitter<'a> {
             Ty::Nullable(_) => unreachable!("a `T*?` has the name of the `T*`"),
             Ty::Struct(owner) | Ty::Enum(owner) if self.own_method(owner, "format") => {
                 let _ = write!(body, "f_{}_format(({ctype}*)v, out);", cname(owner));
+            }
+            // A tuple: `(1, "one")`, the items in their order (choice 2748).
+            Ty::Struct(owner) if owner.starts_with(crate::tuples::PREFIX) => {
+                let decl: &'a StructDecl = self.structs[owner.as_str()];
+                body.push_str("sg_put(out, \"(\", 1);");
+                for (position, field) in decl.fields.iter().enumerate() {
+                    let field_ty = self.written(&field.ty)?;
+                    if position > 0 {
+                        body.push_str(" sg_put(out, \", \", 2);");
+                    }
+                    let _ = write!(body, " {}", self.show_at(&field_ty, &format!("v->m_{}", field.name), span)?);
+                }
+                body.push_str(" sg_put(out, \")\", 1);");
             }
             Ty::Struct(owner) => {
                 let decl: &'a StructDecl = self.structs[owner.as_str()];
@@ -9214,7 +9245,7 @@ impl<'a> Emitter<'a> {
             })),
             ExprKind::StructLit { fields, .. } => all(&mut fields.iter().map(|field| &field.value)),
             ExprKind::With { base, fields } => all(&mut std::iter::once(&**base).chain(fields.iter().map(|field| &field.value))),
-            ExprKind::Variant { args, .. } => all(&mut args.iter()),
+            ExprKind::Variant { args, .. } | ExprKind::Tuple(args) => all(&mut args.iter()),
             ExprKind::Borrow { mutable: true, .. } => Effect::Changes,
             ExprKind::Borrow { expr: inner, .. } => of(inner),
             ExprKind::Coalesce { left, right, .. } => of(left).max(of(right)),

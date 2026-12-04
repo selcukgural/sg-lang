@@ -95,6 +95,10 @@ pub fn check(body: &Block, seen: &Seen, disposes: &dyn Fn(&Ty) -> bool, src: &st
             return Err(diag.note(format!("`\"{written}\"` is written as it is; a value goes into a text with `$`: `$\"{written}\"`")));
         }
         return Err(match kind {
+            // A name of `var (q, r) = e` becomes `_` (choice 2745).
+            Some(Kind::Let(init)) if unpacked(init) => {
+                diag.hint("write `_` in its place in the parentheses: the item is passed over").fix(*span, "_")
+            }
             Some(Kind::Let(_)) | None => diag.hint("take the line away; to run what it is given and drop the value on purpose, write `_ = ...`"),
             // The name becomes `_` (choice 2526).
             Some(Kind::Loop(over)) => diag.hint(format!("when the loop needs no name: `for _ in {}`", &src[over.start..over.end])).fix(*span, "_"),
@@ -336,7 +340,7 @@ impl<'p> Pass<'p> {
                 }
                 self.exprs(args);
             }
-            ExprKind::Allocate { args, .. } | ExprKind::Variant { args, .. } => self.exprs(args),
+            ExprKind::Allocate { args, .. } | ExprKind::Variant { args, .. } | ExprKind::Tuple(args) => self.exprs(args),
             ExprKind::Method { recv, args, .. } => {
                 self.expr(recv);
                 self.exprs(args);
@@ -419,4 +423,13 @@ impl<'p> Pass<'p> {
             }
         }
     }
+}
+
+/// Whether a variable is given an item of `var (q, r) = e`: `(q, r).0`, lent or not.
+fn unpacked(init: &Expr) -> bool {
+    let field = match &init.kind {
+        ExprKind::Borrow { expr, .. } => expr,
+        _ => init,
+    };
+    matches!(&field.kind, ExprKind::Field { recv, .. } if matches!(&recv.kind, ExprKind::Var(held) if held.starts_with('(')))
 }

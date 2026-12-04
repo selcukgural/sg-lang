@@ -1,0 +1,58 @@
+// `var (a, b) = value` takes a tuple apart: each name is given the item at its place.
+
+(int quotient, int remainder) divide(int a, int b) {
+    return (a / b, a % b)
+}
+
+(string, List<int>) numbered(int count) {
+    var items = List<int>()
+    for i in 0..count {
+        items.add(i * i)
+    }
+    return ($"{count} squares".toString(), items)
+}
+
+Result<(int, int), string> parse(read string text) {
+    var parts = List<string>()
+    for part in text.split(",") {
+        parts.add(part.clone())
+    }
+    if parts.length() != 2 {
+        return Error("two numbers")
+    }
+    return Ok((int.parse(parts[0]) ?? 0, int.parse(parts[1]) ?? 0))
+}
+
+Result<void, string> run() {
+    var (x, y) = try parse("4,5")
+    print(x * y)
+    return Ok()
+}
+
+void main() {
+    var (quotient, remainder) = divide(17, 5)
+    print(quotient)
+    print(remainder)
+    // `_` passes an item over, and parentheses inside take an inner tuple apart.
+    var ((a, b), _, c) = ((1, 2), "passed over", 3.5)
+    print(a + b)
+    print(c)
+    // The items are moved out: the text and the list are the names' own now.
+    var (title, squares) = numbered(4)
+    print(title)
+    print(squares)
+    _ = run()
+    var (left, right) = parse("7") ?? (0, 0)
+    print(left + right)
+    // `read` lends the items: the tuple keeps them.
+    var person = ("Ada", 36)
+    var (name, age) = read person
+    print(name)
+    print(age)
+    print(person)
+    // `ref` lends them to be changed.
+    var score = ("round", 1)
+    var (_, points) = ref score
+    points += 10
+    print(score)
+}

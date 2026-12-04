@@ -1,0 +1,5 @@
+error: this is `(int, int)?` and may be `null`; the parentheses need the tuple
+  --> error_tuple_unpack_nullable.sg:4:18
+ 4 |     var (a, b) = f()
+   |                  ^^^
+  hint: test it first: `var pair = f()`, then `if pair is not null { var (...) = pair }`, or give a fallback with `??`

@@ -1,0 +1,5 @@
+// An item of a tuple owns its value: it is no borrow.
+void f((read string, int) x) {
+}
+void main() {
+}

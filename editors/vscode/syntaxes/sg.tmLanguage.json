@@ -131,6 +131,10 @@
     "number": {
       "patterns": [
         {
+          "comment": "`pair.0.1`: an item of a tuple by its place, which is a name like `pair.first`, not a number; `0..5` stays a range",
+          "match": "(?<=[\\w)\\]]\\.)\\d+\\b"
+        },
+        {
           "name": "constant.numeric.hex.sg",
           "match": "\\b0x[0-9A-Fa-f_]+\\b"
         },

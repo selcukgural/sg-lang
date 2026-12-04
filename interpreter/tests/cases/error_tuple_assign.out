@@ -1,0 +1,6 @@
+error: the left side of an assignment must be a variable, a field or an item
+  a tuple is a value, not a list of places: each place is given its value on its own line
+  --> error_tuple_assign.sg:5:5
+ 5 |     (a, b) = (b, a)
+   |     ^^^^^^
+  hint: to exchange two values: `swap(ref a, ref b)`; new names for the items of a tuple: `var (a, b) = ...`

@@ -749,3 +749,56 @@ void main() {
               arguments: (argument_list
                 (string_literal
                   (string_content))))))))))
+
+================================================================================
+A tuple taken apart, and a variable of a tuple type
+================================================================================
+
+void f() {
+    var (q, (r, _)) = divide(7, 2)
+    var (name, age) = read person
+    (int, string) pair = (1, "one")
+    pair.0 += 1
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (primitive_type)
+    name: (identifier)
+    parameters: (parameter_list)
+    body: (block
+      (variable_declaration
+        pattern: (tuple_pattern
+          (identifier)
+          (tuple_pattern
+            (identifier)
+            (identifier)))
+        value: (call_expression
+          function: (identifier)
+          arguments: (argument_list
+            (integer_literal)
+            (integer_literal))))
+      (variable_declaration
+        pattern: (tuple_pattern
+          (identifier)
+          (identifier))
+        value: (borrow_expression
+          value: (identifier)))
+      (variable_declaration
+        type: (tuple_type
+          (tuple_item
+            type: (primitive_type))
+          (tuple_item
+            type: (primitive_type)))
+        name: (identifier)
+        value: (tuple_expression
+          (integer_literal)
+          (string_literal
+            (string_content))))
+      (assignment_statement
+        left: (member_expression
+          object: (identifier)
+          property: (field_identifier))
+        right: (integer_literal)))))

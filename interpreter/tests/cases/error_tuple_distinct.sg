@@ -1,0 +1,4 @@
+// A distinct type is made of a number.
+distinct Pair = (int, int)
+void main() {
+}

@@ -1,0 +1,5 @@
+// The parentheses of `var (...)` name every item of the tuple.
+void main() {
+    var (a, b) = (1, 2, 3)
+    print(a + b)
+}

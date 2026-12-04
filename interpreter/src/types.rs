@@ -322,6 +322,27 @@ impl Num {
     }
 }
 
+/// The names of the items of a tuple, or none (choice 2755): behind one pointer, so that a `Ty`
+/// takes no more room than a `Func` does. Read as a slice.
+#[derive(Clone, PartialEq, Debug, Default)]
+// One thin pointer: a `Vec` or a boxed slice in its place would make every `Ty` larger.
+#[allow(clippy::box_collection)]
+pub struct Labels(Option<Box<Vec<String>>>);
+
+impl From<Vec<String>> for Labels {
+    fn from(names: Vec<String>) -> Self {
+        Labels((!names.is_empty()).then(|| Box::new(names)))
+    }
+}
+
+impl std::ops::Deref for Labels {
+    type Target = [String];
+
+    fn deref(&self) -> &[String] {
+        self.0.as_deref().map_or(&[], Vec::as_slice)
+    }
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub enum Ty {
     Int(IntTy),
@@ -362,6 +383,10 @@ pub enum Ty {
     Set(Box<Ty>),
     /// What a `for` over a `HashMap<K, V>` gives: a `key` and a `value`.
     Entry(Box<Ty>, Box<Ty>),
+    /// `(int, string)`: two values or more, kept side by side (choices 2741-2761). With the
+    /// names of its items when they are written, `(int quotient, int remainder)`, none
+    /// otherwise; only the checker sees them: what it writes on the tree has none (`erased`).
+    Tuple(Vec<Ty>, Labels),
     /// What a `format` method writes into: `ref Formatter f`.
     Formatter,
     /// `T[N]`: a fixed number of items, kept where the value is.
@@ -447,10 +472,12 @@ impl Ty {
         }
     }
 
-    /// Whether a distinct type is named anywhere in the type.
+    /// Whether a distinct type, or a tuple with names, is anywhere in the type: what only the
+    /// checker sees.
     pub fn has_distinct(&self) -> bool {
         match self {
             Ty::Distinct(..) => true,
+            Ty::Tuple(items, labels) => !labels.is_empty() || items.iter().any(Ty::has_distinct),
             Ty::Ptr(inner) | Ty::Nullable(inner) | Ty::List(inner) | Ty::Set(inner) | Ty::Array(inner, _) | Ty::Vector(inner, _) | Ty::Slice(inner) | Ty::Shared(inner, _) | Ty::Weak(inner, _) | Ty::Locked(inner) | Ty::Task(inner) | Ty::Channel(inner) | Ty::Sender(inner) | Ty::Atomic(inner) | Ty::Raw(inner) | Ty::Read(inner) | Ty::Ref(inner) => {
                 inner.has_distinct()
             }
@@ -491,8 +518,71 @@ impl Ty {
             Ty::Entry(a, b) => Ty::Entry(on(a), on(b)),
             Ty::Func(params, ret) => Ty::Func(params.iter().map(Ty::erased).collect(), on(ret)),
             Ty::CFunc(params, ret) => Ty::CFunc(params.iter().map(Ty::erased).collect(), on(ret)),
+            Ty::Tuple(items, _) => Ty::Tuple(items.iter().map(Ty::erased).collect(), Labels::default()),
             other => other.clone(),
         }
+    }
+
+    /// The type with no names on its tuples: two types that are the same once they are gone
+    /// hold the same values.
+    pub fn unlabeled(&self) -> Ty {
+        let on = |inner: &Ty| Box::new(inner.unlabeled());
+        match self {
+            Ty::Tuple(items, _) => Ty::Tuple(items.iter().map(Ty::unlabeled).collect(), Labels::default()),
+            Ty::Ptr(inner) => Ty::Ptr(on(inner)),
+            Ty::Nullable(inner) => Ty::Nullable(on(inner)),
+            Ty::List(inner) => Ty::List(on(inner)),
+            Ty::Set(inner) => Ty::Set(on(inner)),
+            Ty::Array(inner, length) => Ty::Array(on(inner), *length),
+            Ty::Shared(inner, checked) => Ty::Shared(on(inner), *checked),
+            Ty::Weak(inner, checked) => Ty::Weak(on(inner), *checked),
+            Ty::Locked(inner) => Ty::Locked(on(inner)),
+            Ty::Task(inner) => Ty::Task(on(inner)),
+            Ty::Channel(inner) => Ty::Channel(on(inner)),
+            Ty::Sender(inner) => Ty::Sender(on(inner)),
+            Ty::Read(inner) => Ty::Read(on(inner)),
+            Ty::Ref(inner) => Ty::Ref(on(inner)),
+            Ty::Result(a, b) => Ty::Result(on(a), on(b)),
+            Ty::Map(a, b) => Ty::Map(on(a), on(b)),
+            Ty::Entry(a, b) => Ty::Entry(on(a), on(b)),
+            Ty::Func(params, ret) => Ty::Func(params.iter().map(Ty::unlabeled).collect(), on(ret)),
+            other => other.clone(),
+        }
+    }
+
+    /// Whether a value of `self` goes where a `to` goes, names of items aside: the two types
+    /// are the same but for names of items, and where both name the items of a tuple they
+    /// name them alike (choice 2758). `(int, int)` and `(int quotient, int remainder)` go into
+    /// each other; `(int width, int height)` and `(int height, int width)` do not.
+    pub fn labels_fit(&self, to: &Ty) -> bool {
+        if self == to {
+            return true;
+        }
+        if self.unlabeled() != to.unlabeled() {
+            return false;
+        }
+        fn agree(a: &Ty, b: &Ty) -> bool {
+            match (a, b) {
+                (Ty::Tuple(xs, la), Ty::Tuple(ys, lb)) => (la.is_empty() || lb.is_empty() || la == lb) && xs.iter().zip(ys).all(|(x, y)| agree(x, y)),
+                (Ty::Ptr(x), Ty::Ptr(y))
+                | (Ty::Nullable(x), Ty::Nullable(y))
+                | (Ty::List(x), Ty::List(y))
+                | (Ty::Set(x), Ty::Set(y))
+                | (Ty::Array(x, _), Ty::Array(y, _))
+                | (Ty::Shared(x, _), Ty::Shared(y, _))
+                | (Ty::Weak(x, _), Ty::Weak(y, _))
+                | (Ty::Locked(x), Ty::Locked(y))
+                | (Ty::Task(x), Ty::Task(y))
+                | (Ty::Channel(x), Ty::Channel(y))
+                | (Ty::Sender(x), Ty::Sender(y))
+                | (Ty::Read(x), Ty::Read(y))
+                | (Ty::Ref(x), Ty::Ref(y)) => agree(x, y),
+                (Ty::Result(a, b), Ty::Result(c, d)) | (Ty::Map(a, b), Ty::Map(c, d)) | (Ty::Entry(a, b), Ty::Entry(c, d)) => agree(a, c) && agree(b, d),
+                (Ty::Func(ps, r), Ty::Func(qs, s)) => ps.iter().zip(qs).all(|(p, q)| agree(p, q)) && agree(r, s),
+                _ => true,
+            }
+        }
+        agree(self, to)
     }
 
     pub fn from_name(name: &str) -> Option<Ty> {
@@ -525,6 +615,7 @@ impl Ty {
             Ty::Nullable(inner) | Ty::Array(inner, _) => inner.is_copyable(declared),
             Ty::Vector(..) => true,
             Ty::Result(ok, error) => ok.is_copyable(declared) && error.is_copyable(declared),
+            Ty::Tuple(items, _) => items.iter().all(|item| item.is_copyable(declared)),
             Ty::Struct(name) | Ty::Enum(name) => declared.contains(name),
             Ty::Str | Ty::Ptr(_) | Ty::Shared(..) | Ty::Weak(..) | Ty::Formatter | Ty::List(_) | Ty::Map(..) | Ty::Set(_) | Ty::Entry(..) | Ty::Slice(_) | Ty::TextIter(_) | Ty::Reader(_) | Ty::Writer | Ty::Locked(_) | Ty::Atomic(_) | Ty::Task(_) | Ty::Group | Ty::Channel(_) | Ty::Sender(_) | Ty::Source | Ty::Token | Ty::Listener(_) | Ty::Socket(_) | Ty::CString => false,
         }
@@ -574,6 +665,19 @@ impl fmt::Display for Ty {
                 write!(f, "{ret}>")
             }
             Ty::Entry(key, value) => write!(f, "entry of HashMap<{key}, {value}>"),
+            Ty::Tuple(items, labels) => {
+                f.write_str("(")?;
+                for (at, item) in items.iter().enumerate() {
+                    if at > 0 {
+                        f.write_str(", ")?;
+                    }
+                    match labels.get(at) {
+                        Some(label) => write!(f, "{item} {label}")?,
+                        None => write!(f, "{item}")?,
+                    }
+                }
+                f.write_str(")")
+            }
             Ty::Vector(item, length) => write!(f, "vector {item}[{length}]"),
             // `int[3][4]`: the counts outermost first, as written (2391).
             Ty::Array(..) | Ty::Slice(_) => {

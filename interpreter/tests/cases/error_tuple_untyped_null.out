@@ -1,0 +1,5 @@
+error: the type of this `null` is not known here
+  --> error_tuple_untyped_null.sg:3:14
+ 3 |     var p = (null, 1)
+   |              ^^^^
+  hint: write the type of the tuple where it is declared: `(int?, string) pair = (null, "a")`

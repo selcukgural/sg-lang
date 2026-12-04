@@ -6,6 +6,16 @@ use crate::types::{FloatTy, IntTy, Ty};
 
 #[derive(Default)]
 pub struct Program {
+    /// Whether a tuple type with names of its items is written anywhere (choice 2755): the
+    /// checker takes the names off the types it wrote on the tree, as it does a distinct type.
+    pub labeled: bool,
+    /// The types of the items of every tuple type of the program, without names, each once,
+    /// a tuple inside another before it. Filled in by the checker; the C back end makes a
+    /// struct of each (see `tuples`).
+    pub tuples: Vec<Vec<crate::types::Ty>>,
+    /// The struct of C made of each of them, by the types of its items: filled in by the C back
+    /// end (see `tuples::lower`).
+    pub tuple_structs: Vec<(Vec<crate::types::Ty>, String)>,
     pub structs: Vec<StructDecl>,
     pub enums: Vec<EnumDecl>,
     pub funcs: Vec<Func>,
@@ -1621,10 +1631,30 @@ pub struct TypeExpr {
     pub vector: bool,
     /// With its module when one is written: `billing.Line`.
     pub name: String,
-    /// The types between `<` and `>`: `Result<int, ParseError>`.
+    /// The types between `<` and `>`: `Result<int, ParseError>`. For a tuple (`is_tuple`), the
+    /// types of its items: `(int, string)`.
     pub args: Vec<TypeExpr>,
     pub suffixes: Vec<Suffix>,
     pub span: Span,
+}
+
+/// The name a `TypeExpr` of a tuple has when its items have no names, and that of a tuple
+/// value in the interpreter: no name can be written so. One whose items have names has them in
+/// its name, `(quotient, remainder)` (choice 2755), so that a type written takes no more room.
+pub const TUPLE: &str = "()";
+
+/// Whether a `TypeExpr` of this name is a tuple.
+pub fn is_tuple(name: &str) -> bool {
+    name.starts_with('(')
+}
+
+/// The names of the items of a tuple type, from its name; none when they have no names.
+pub fn tuple_labels(name: &str) -> Vec<String> {
+    let inner = name.trim_start_matches('(').trim_end_matches(')');
+    match inner.is_empty() {
+        true => Vec::new(),
+        false => inner.split(", ").map(str::to_string).collect(),
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -1677,7 +1707,10 @@ pub struct Stmt {
 #[derive(Clone)]
 pub enum StmtKind {
     /// `var x = e` or `int x = e`
-    Let { ty: Option<TypeExpr>, name: String, name_span: Span, init: Expr },
+    /// `var (q, r) = e` is read as `var (q, r) = e`, `var q = (q, r).0`, `var r = (q, r).1`: a
+    /// variable that no one can name, then one for each name (choice 2745). The first has
+    /// `unpack`, what the parentheses hold.
+    Let { ty: Option<TypeExpr>, name: String, name_span: Span, init: Expr, unpack: Option<Box<Unpack>> },
     /// `x = e`, `a.b += e`. `through`: the target is a `ref` variable and the write goes to
     /// what it borrows (set by the checker).
     Assign { target: Expr, op: Option<BinOp>, value: Expr, through: bool },
@@ -1766,6 +1799,8 @@ pub enum ExprKind {
     Var(String),
     /// `a.b`; `index` is the field's position, set by the checker.
     Field { recv: Box<Expr>, name: String, name_span: Span, index: usize },
+    /// `(a, b)`: a tuple of the values (choice 2744).
+    Tuple(Vec<Expr>),
     Unary(UnOp, Box<Expr>),
     Binary(BinOp, Box<Expr>, Box<Expr>),
     Call { name: String, name_span: Span, args: Vec<Expr>, callee: Callee },
@@ -1921,6 +1956,16 @@ pub enum IndexKind {
 }
 
 /// One item between the braces of a collection: `1`, or `{"x", 10}` for a key and a value.
+/// What `var (q, _, (a, b)) = e` names, place by place: a name, `_`, or the variable of a tuple
+/// inside, which is taken apart by the statements that follow.
+#[derive(Clone)]
+pub struct Unpack {
+    pub places: Vec<(Option<String>, Span)>,
+    /// `read` or `ref` in front of the value: the names are borrows of the items.
+    pub lent: Option<Mode>,
+    pub span: Span,
+}
+
 #[derive(Clone)]
 pub struct Item {
     pub values: Vec<Expr>,

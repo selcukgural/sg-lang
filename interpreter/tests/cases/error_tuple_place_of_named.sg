@@ -1,0 +1,8 @@
+// An item that has a name is read by it, not by its place.
+(int quotient, int remainder) divide(int a, int b) {
+    return (a / b, a % b)
+}
+void main() {
+    var r = divide(7, 2)
+    print(r.0)
+}

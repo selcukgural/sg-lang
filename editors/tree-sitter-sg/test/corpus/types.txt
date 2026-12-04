@@ -576,3 +576,47 @@ void main() {
             type: (type_identifier)))
         name: (identifier)
         value: (null_literal)))))
+
+================================================================================
+Tuples, with names of their items and without
+================================================================================
+
+(int quotient, int remainder) divide((int, string)? pair, List<(int, (byte, bool))> pairs) {
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    return_type: (tuple_type
+      (tuple_item
+        type: (primitive_type)
+        name: (field_identifier))
+      (tuple_item
+        type: (primitive_type)
+        name: (field_identifier)))
+    name: (identifier)
+    parameters: (parameter_list
+      (parameter
+        type: (nullable_type
+          type: (tuple_type
+            (tuple_item
+              type: (primitive_type))
+            (tuple_item
+              type: (primitive_type))))
+        name: (identifier))
+      (parameter
+        type: (generic_type
+          type: (type_identifier)
+          type_arguments: (type_arguments
+            (tuple_type
+              (tuple_item
+                type: (primitive_type))
+              (tuple_item
+                type: (tuple_type
+                  (tuple_item
+                    type: (primitive_type))
+                  (tuple_item
+                    type: (primitive_type)))))))
+        name: (identifier)))
+    body: (block)))

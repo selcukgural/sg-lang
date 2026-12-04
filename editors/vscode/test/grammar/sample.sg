@@ -106,6 +106,10 @@ void main() {
         a line with """ in it
         """"
     print(block)
+    (int quotient, int remainder) parts = (7 / 2, 7 % 2)
+    var pair = (1, (2, 0.5))
+    var (low, _) = (parts.quotient, pair.1.1 * 2.5)
+    print(low + pair.1.0 + parts.remainder)
     match twice("x") {
         Ok(value) => print(value)
         Error(error) => printError(error)

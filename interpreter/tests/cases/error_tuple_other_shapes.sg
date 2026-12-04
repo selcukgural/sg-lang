@@ -1,0 +1,4 @@
+// Two tuples of other numbers of items are not compared.
+void main() {
+    print((1, 2) == (1, 2, 3))
+}

@@ -1,0 +1,5 @@
+error: the items of `(int quotient, int remainder)` have names, and the one at `.0` is `quotient`
+  --> error_tuple_place_of_named.sg:7:13
+ 7 |     print(r.0)
+   |             ^
+  hint: by its name: `.quotient`

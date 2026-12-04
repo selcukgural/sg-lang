@@ -754,7 +754,7 @@ const manCommand = (page) =>
 const REFERENCE_GROUPS = [
   ['Variables and values', ['const', 'false', 'interpolation', 'null', 'operators', 'static', 'this', 'true', 'var']],
   ['Control flow', ['break', 'conditional', 'continue', 'else', 'for', 'if', 'in', 'is', 'match', 'not', 'or', 'range', 'return', 'when', 'while']],
-  ['Built-in types', ['array', 'bool', 'byte', 'char', 'double', 'float', 'index-from-end', 'int', 'list', 'long', 'nint', 'nuint', 'sbyte', 'short', 'slice', 'string', 'uint', 'ulong', 'ushort', 'void']],
+  ['Built-in types', ['array', 'bool', 'byte', 'char', 'double', 'float', 'index-from-end', 'int', 'list', 'long', 'nint', 'nuint', 'sbyte', 'short', 'slice', 'string', 'tuple', 'uint', 'ulong', 'ushort', 'void']],
   ['Your own types', ['alias', 'distinct', 'enum', 'flags', 'interface', 'readonly', 'struct', 'union', 'with']],
   ['Ownership and borrowing', ['as', 'checked', 'new', 'read', 'ref', 'share', 'shared', 'swap', 'weak']],
   ['Errors and null', ['null-coalescing', 'null-conditional', 'nullable', 'try']],

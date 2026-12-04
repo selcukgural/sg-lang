@@ -1,0 +1,5 @@
+error: `()` is not a type: a tuple has two items or more
+  --> error_tuple_empty.sg:2:1
+ 2 | () f() {
+   | ^^
+  hint: a function that gives nothing returns `void`

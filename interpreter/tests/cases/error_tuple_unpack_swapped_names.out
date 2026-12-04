@@ -1,0 +1,6 @@
+error: `remainder` names the item at `.1` of `(int quotient, int remainder)`, and here it takes the item at `.0`, `quotient`
+  the items are taken by their places, not by their names
+  --> error_tuple_unpack_swapped_names.sg:8:10
+ 8 |     var (remainder, quotient) = divide(7, 2)
+   |          ^^^^^^^^^
+  hint: in the order of the tuple: `var (quotient, remainder) = divide(7, 2)`

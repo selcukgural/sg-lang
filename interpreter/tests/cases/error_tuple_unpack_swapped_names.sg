@@ -1,0 +1,10 @@
+// The names of `var (...)` are given the items by their places, so a name that is another
+// item's name is a mistake.
+(int quotient, int remainder) divide(int a, int b) {
+    return (a / b, a % b)
+}
+
+void main() {
+    var (remainder, quotient) = divide(7, 2)
+    print(remainder + quotient)
+}

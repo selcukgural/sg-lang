@@ -1,0 +1,4 @@
+// `var (...)` takes apart a tuple only.
+void main() {
+    var (a, b) = 5
+}
