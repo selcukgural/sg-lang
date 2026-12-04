@@ -546,6 +546,15 @@ fn closers(text: &str, start: usize, end: usize, line_end: usize) -> String {
         .collect()
 }
 
+/// Whether the line after the one `at` is in, past blank lines, is written further in.
+fn body_below(text: &str, at: usize) -> bool {
+    let indent = |line: &str| line.len() - line.trim_start().len();
+    let start = text[..at.min(text.len())].rfind('\n').map_or(0, |found| found + 1);
+    let mut lines = text[start..].lines();
+    let Some(line) = lines.next() else { return false };
+    lines.find(|next| !next.trim().is_empty()).is_some_and(|next| indent(next) > indent(line))
+}
+
 /// Whether a line starts as the head of a function does: words of a type, then a name, then
 /// `(`, with no `=` before it; `public`, `async` and the like are words of it too.
 fn head_of_function(line: &str) -> bool {
@@ -569,8 +578,10 @@ pub fn items(index: &Index, file: usize, context: &Context, visible: &[usize], m
         }
         Context::Member(end) => member(&mut offer, file, *end, text),
         Context::Name => {
-            // A name being declared is the program's to choose.
-            if index.symbols.iter().any(|symbol| symbol.name == HOLE) {
+            // A name being declared is the program's to choose. A word alone on its line in a
+            // union or an enum is read as a variant, but with a body written further in below
+            // it is the type a method gives, its name still to come.
+            if index.symbols.iter().any(|symbol| symbol.name == HOLE && !(symbol.kind == SymbolKind::Variant && symbol.file == file && body_below(text, symbol.name_span.start))) {
                 return Vec::new();
             }
             for (at, (name, ty)) in index.hole_scope.iter().flatten().enumerate() {

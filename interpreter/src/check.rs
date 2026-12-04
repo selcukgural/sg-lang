@@ -208,7 +208,7 @@ struct Names {
 /// the tree as it goes (`stock.count` becomes one name, a const its value), so what a name
 /// meant is kept here, at the place it was written, and not read from the tree afterwards.
 /// A place noted twice (an expression read again) keeps what was noted last.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Recorder {
     /// Each name where it is used, with what it means.
     pub refs: Vec<(Span, Meant)>,
@@ -1344,18 +1344,25 @@ pub fn check(prog: &mut Program, src: &str, tests: bool) -> Result<(), Diags> {
 /// With `record`, what each name means and the type of each expression are noted as they are
 /// found, for `then` to take with `Decls::recorded`.
 pub fn check_then<T>(prog: &mut Program, src: &str, tests: bool, record: bool, then: impl FnOnce(&Program, &Decls) -> T) -> (Result<(), Diags>, Option<T>) {
-    match check_or_back(prog, src, tests, record, then) {
+    match check_or_back(prog, src, tests, record.then(Recorder::default), then) {
         Ok((found, seen)) => (found, Some(seen)),
-        Err((wrong, _)) => (Err(wrong.into()), None),
+        Err(back) => (Err(back.0.into()), None),
     }
 }
 
+/// A declaration found wrong, `then` given back, and what was noted until then.
+pub type Back<F> = Box<(Diag, F, Option<Recorder>)>;
+
 /// The same, giving `then` back with the mistake when a declaration is wrong, for a caller
-/// that tries again without that declaration (choice 2523).
-pub fn check_or_back<T, F: FnOnce(&Program, &Decls) -> T>(prog: &mut Program, src: &str, tests: bool, record: bool, then: F) -> Result<(Result<(), Diags>, T), (Diag, F)> {
+/// that tries again without that declaration (choice 2523), and what was noted until then.
+/// `record`: what is noted first, as if it had been found, when anything is to be noted.
+pub fn check_or_back<T, F: FnOnce(&Program, &Decls) -> T>(prog: &mut Program, src: &str, tests: bool, record: Option<Recorder>, then: F) -> Result<(Result<(), Diags>, T), Back<F>> {
     let decls = match declare(prog, src, tests, record) {
         Ok(decls) => decls,
-        Err(wrong) => return Err((wrong, then)),
+        Err(wrong) => {
+            let (wrong, noted) = *wrong;
+            return Err(Box::new((wrong, then, noted)));
+        }
     };
     let mut found = bodies(prog, &decls, src, tests);
     // A distinct type is one to the checker alone (choices 2705-2712): what runs the program
@@ -1395,7 +1402,7 @@ fn declare_global(names: &mut Names, name: &str, span: Span, public: bool, twice
 /// consts, statics and types, what the types hold, the signatures, and the consts, whose values
 /// are found here. No body is read but what a const is given. What is found on the way and kept
 /// beside the tables (the counts of arrays, the names used) starts empty here.
-fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decls> {
+fn declare(prog: &mut Program, src: &str, tests: bool, record: Option<Recorder>) -> Result<Decls, Box<(Diag, Option<Recorder>)>> {
     SIZES.with(|found| found.borrow_mut().clear());
     USED.with(|found| found.borrow_mut().clear());
     LOCKED.with(|found| found.borrow_mut().clear());
@@ -1404,7 +1411,16 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
     WINDOWS.with(|found| found.borrow_mut().clear());
     crate::erase::clear();
     prog.hints.clear();
-    let mut names = Names { files: prog.files.clone(), record: record.then(|| std::cell::RefCell::new(Recorder { hole: src.find(HOLE), ..Recorder::default() })), ..Names::default() };
+    let mut names = Names { files: prog.files.clone(), record: record.map(|first| std::cell::RefCell::new(Recorder { hole: src.find(HOLE), ..first })), ..Names::default() };
+    match declared(prog, src, tests, &mut names) {
+        Ok(decls) => Ok(Decls { names, ..decls }),
+        // What was noted until the mistake is given back with it.
+        Err(wrong) => Err(Box::new((wrong, names.record.take().map(std::cell::RefCell::into_inner)))),
+    }
+}
+
+/// `declare`, with the tables of the names it fills.
+fn declared(prog: &mut Program, src: &str, tests: bool, names: &mut Names) -> Res<Decls> {
     names.modules = prog.files.iter().filter(|file| !file.module.is_empty()).map(|file| file.module.clone()).collect();
     for file in &prog.files {
         for (module, span) in &file.uses {
@@ -1449,15 +1465,15 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
     }
     for var in &prog.cvars {
         let twice = names.funcs.contains(&var.name) || !names.cvars.insert(var.name.clone());
-        declare_global(&mut names, &var.name, var.name_span, var.public, twice)?;
+        declare_global(names, &var.name, var.name_span, var.public, twice)?;
     }
     for decl in prog.consts.iter().filter(|decl| decl.local.is_none()) {
         let twice = names.funcs.contains(&decl.name) || names.cvars.contains(&decl.name) || !names.consts.insert(decl.name.clone());
-        declare_global(&mut names, &decl.name, decl.name_span, decl.public, twice)?;
+        declare_global(names, &decl.name, decl.name_span, decl.public, twice)?;
     }
     for decl in prog.statics.iter().filter(|decl| decl.local.is_none()) {
         let twice = names.funcs.contains(&decl.name) || names.cvars.contains(&decl.name) || names.consts.contains(&decl.name) || !names.statics.insert(decl.name.clone());
-        declare_global(&mut names, &decl.name, decl.name_span, decl.public, twice)?;
+        declare_global(names, &decl.name, decl.name_span, decl.public, twice)?;
     }
     for decl in &prog.statics {
         if decl.locked {
@@ -1528,7 +1544,7 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
     // The count of an array may be an integer const: what it holds is found before the types.
     let by_name: HashMap<&str, &ConstDecl> = prog.consts.iter().map(|decl| (decl.name.as_str(), decl)).collect();
     for decl in &prog.consts {
-        let found = early_size(decl, &by_name, &names, &mut Vec::new());
+        let found = early_size(decl, &by_name, names, &mut Vec::new());
         names.sizes.insert(decl.name.clone(), found);
     }
     names.opaque = prog.structs.iter().filter(|decl| decl.opaque).map(|decl| decl.name.clone()).collect();
@@ -1634,7 +1650,7 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
                 let diag = Diag::error(field.ty.span, format!("`{}` borrows, so `{}` names where the borrow comes from", field.name, decl.name));
                 return Err(name_a_source(diag, src, "struct", decl.name_span));
             }
-            let field_ty = resolve_type(&field.ty, &names, false)?;
+            let field_ty = resolve_type(&field.ty, names, false)?;
             if keeps_tasks(&field_ty) {
                 return Err(task_kept(field.ty.span));
             }
@@ -1652,7 +1668,7 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
                         return Err(Diag::error(written.span, format!("`{field_ty}` cannot be `null`")).hint(format!("a value that may be missing has the type `{field_ty}?`")));
                     }
                     ExprKind::Collection { ty, .. } => {
-                        let made = resolve_type(ty, &names, false)?;
+                        let made = resolve_type(ty, names, false)?;
                         if made != field_ty {
                             return Err(Diag::error(written.span, format!("expected `{field_ty}`, found `{made}`")));
                         }
@@ -1666,7 +1682,7 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
             fields.push((field.name.clone(), field_ty));
         }
         let taken = fields.iter().map(|(name, _)| name.as_str());
-        let methods = type_methods(&decl.name, &decl.methods, taken, "a field", &names, src, &formattable)?;
+        let methods = type_methods(&decl.name, &decl.methods, taken, "a field", names, src, &formattable)?;
         let open = decl.fields.iter().map(|field| field.public).collect();
         let readonly = decl.fields.iter().map(|field| field.readonly).collect();
         let defaults = decl.fields.iter().map(|field| field.default.clone()).collect();
@@ -1675,7 +1691,7 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
         let shape = crate::raw::Plain {
             fields: Vec::new(),
             bits: decl.fields.iter().map(|field| field.bits.map(|(width, _)| width as u32)).collect(),
-            gaps: decl.layout.gaps.iter().map(|gap| Ok((gap.before, resolve_type(&gap.ty, &names, false)?, gap.bits as u32))).collect::<Res<_>>()?,
+            gaps: decl.layout.gaps.iter().map(|gap| Ok((gap.before, resolve_type(&gap.ty, names, false)?, gap.bits as u32))).collect::<Res<_>>()?,
             union: decl.layout.union,
             pack: decl.layout.packed.map_or(0, |(pack, _)| pack as usize),
             aligns: decl.fields.iter().map(|field| field.align.map_or(0, |(align, _)| align as usize)).collect(),
@@ -1710,7 +1726,7 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
                     let diag = Diag::error(field.ty.span, format!("`{}` borrows, so `{}` names where the borrow comes from", field.name, decl.name));
                     return Err(name_a_source(diag, src, decl.word(), decl.name_span));
                 }
-                let field_ty = resolve_type(&field.ty, &names, false)?;
+                let field_ty = resolve_type(&field.ty, names, false)?;
                 if keeps_tasks(&field_ty) {
                     return Err(task_kept(field.ty.span));
                 }
@@ -1722,7 +1738,7 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
             return Err(Diag::error(decl.name_span, format!("enum `{}` has no variants, so it can never have a value", decl.name)));
         }
         let taken = variants.iter().map(|(name, _)| name.as_str());
-        let methods = type_methods(&decl.name, &decl.methods, taken, "a variant", &names, src, &formattable)?;
+        let methods = type_methods(&decl.name, &decl.methods, taken, "a variant", names, src, &formattable)?;
         // `Block.fromValue(b)` is made by the language for an enum with numbers.
         // `has`, `isEmpty`, `none` and `fromValue` are made by the language for a `flags enum`
         // (choices 2719, 2721).
@@ -1762,7 +1778,7 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
     // The signatures of the methods were read before the sizes were known.
     for (decl, methods) in prog.structs.iter().map(|decl| (&decl.name, &decl.methods)).chain(prog.enums.iter().map(|decl| (&decl.name, &decl.methods))) {
         for method in methods {
-            func_sig(method, &names, Some(decl))?;
+            func_sig(method, names, Some(decl))?;
         }
     }
 
@@ -1778,7 +1794,7 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
             (&decl.name, decl.name_span, decl.word(), written.zip(types).collect::<Vec<_>>())
         }));
     for (name, name_span, kind, fields) in held {
-        let lender = fields.iter().find(|(_, (_, ty))| lends(ty, &names));
+        let lender = fields.iter().find(|(_, (_, ty))| lends(ty, names));
         match (lender, names.carriers.contains_key(name)) {
             (Some((field, (_, ty))), false) => {
                 let diag = Diag::error(field.ty.span, format!("`{}` is a `{ty}`, which carries a borrow, so `{name}` names where the borrow comes from", field.name));
@@ -1797,7 +1813,7 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
     }
 
     // What a type promises after `:` must hold for everything it carries.
-    let sets = Promised { names: &names, src, copyable: &copyable, formattable: &formattable, equatable: &equatable, keys: &names.keys, comparable: &comparable, clonable: &names.clonable };
+    let sets = Promised { names, src, copyable: &copyable, formattable: &formattable, equatable: &equatable, keys: &names.keys, comparable: &comparable, clonable: &names.clonable };
     for decl in &prog.structs {
         let info = &structs[&decl.name];
         let fields = || decl.fields.iter().zip(&info.fields);
@@ -1815,7 +1831,7 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
     disposal_rules(prog, &structs, &copyable)?;
     async_method_rules(prog)?;
     default_method_rules(prog)?;
-    public_defaults(prog, &structs, &names)?;
+    public_defaults(prog, &structs, names)?;
 
     let mut sigs: HashMap<String, FuncSig> = HashMap::new();
     for func in &prog.funcs {
@@ -1834,7 +1850,7 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
         if names.kinds.contains_key(func.name.as_str()) {
             return Err(Diag::error(func.name_span, format!("`{}` is already the name of a type", func.name)));
         }
-        if sigs.insert(func.name.clone(), func_sig(func, &names, None)?).is_some() {
+        if sigs.insert(func.name.clone(), func_sig(func, names, None)?).is_some() {
             let diag = Diag::error(func.name_span, format!("function `{}` is defined twice", func.name));
             // One of the two is a function of C (#45): both places are named.
             let other = prog.funcs.iter().find(|other| other.name == func.name && !std::ptr::eq(*other, func));
@@ -1878,7 +1894,7 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
     // A variable of C holds plain data, which C and SG lay out the same way.
     let mut c_vars: HashMap<&str, (&CVarDecl, Ty)> = HashMap::new();
     for var in &prog.cvars {
-        let ty = resolve_type(&var.ty, &names, false)?;
+        let ty = resolve_type(&var.ty, names, false)?;
         let c_name = short_name(&var.name);
         if BUILTINS.contains(&c_name) || RESERVED_TYPES.contains(&c_name) || std_stream(c_name).is_some() || names.kinds.contains_key(var.name.as_str()) {
             return Err(Diag::error(var.name_span, format!("`{c_name}` is already the name of a type or a built-in function")));
@@ -1912,13 +1928,13 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
 
     // Every alias names a type, also one that nothing uses yet.
     for alias in &prog.aliases {
-        let ty = resolve_type(&alias.ty, &names, false).map_err(|diag| if alias.distinct { distinct_of_nothing(diag) } else { alias_names_nothing(diag) })?;
+        let ty = resolve_type(&alias.ty, names, false).map_err(|diag| if alias.distinct { distinct_of_nothing(diag) } else { alias_names_nothing(diag) })?;
         let ty = match alias.distinct {
             true => distinct_of(&alias.name, ty, &alias.ty)?,
             false => ty,
         };
         if alias.public && !module_of(&alias.name).is_empty() {
-            exposes(short_name(&alias.name), alias.name_span, &ty, &names)?;
+            exposes(short_name(&alias.name), alias.name_span, &ty, names)?;
         }
     }
 
@@ -1999,30 +2015,30 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
     for func in prog.funcs.iter().filter(|func| func.public && !module_of(&func.name).is_empty()) {
         let sig = &sigs[&func.name];
         for ty in sig.params.iter().chain([&sig.ret]) {
-            exposes(short_name(&func.name), func.name_span, ty, &names)?;
+            exposes(short_name(&func.name), func.name_span, ty, names)?;
         }
     }
     for decl in prog.structs.iter().filter(|decl| decl.public && !module_of(&decl.name).is_empty()) {
         let info = &structs[&decl.name];
         for (field, (_, ty)) in decl.fields.iter().zip(&info.fields).filter(|(field, _)| field.public) {
-            exposes(&field.name, field.span, ty, &names)?;
+            exposes(&field.name, field.span, ty, names)?;
         }
         for method in decl.methods.iter().filter(|method| method.public) {
             let sig = &info.methods[&method.name];
             for ty in sig.params.iter().chain([&sig.ret]) {
-                exposes(&method.name, method.name_span, ty, &names)?;
+                exposes(&method.name, method.name_span, ty, names)?;
             }
         }
     }
     for decl in prog.enums.iter().filter(|decl| decl.public && !module_of(&decl.name).is_empty()) {
         let types = enums[&decl.name].variants.iter().flat_map(|(_, fields)| fields);
         for (field, (_, ty)) in decl.variants.iter().flat_map(|variant| &variant.fields).zip(types) {
-            exposes(short_name(&decl.name), field.span, ty, &names)?;
+            exposes(short_name(&decl.name), field.span, ty, names)?;
         }
         for method in decl.methods.iter().filter(|method| method.public) {
             let sig = &enums[&decl.name].methods[&method.name];
             for ty in sig.params.iter().chain([&sig.ret]) {
-                exposes(&method.name, method.name_span, ty, &names)?;
+                exposes(&method.name, method.name_span, ty, names)?;
             }
         }
     }
@@ -2068,7 +2084,7 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
                 if !written {
                     let diag = Diag::error(main.ret.args[1].span, format!("the error `main` ends with is printed, so `{error}` must be `Formattable`"));
                     return Err(match &**error {
-                        Ty::Struct(name) | Ty::Enum(name) => add_to_definition(diag, &names, src, name, "Formattable"),
+                        Ty::Struct(name) | Ty::Enum(name) => add_to_definition(diag, names, src, name, "Formattable"),
                         _ => diag,
                     });
                 }
@@ -2080,9 +2096,9 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
     // the whole run.
     for decl in &prog.statics {
         let ty = sigs[&decl.init].ret.clone();
-        static_type(decl, &ty, &structs, &enums, &names)?;
+        static_type(decl, &ty, &structs, &enums, names)?;
         if decl.public && !module_of(&decl.name).is_empty() {
-            exposes(short_name(&decl.name), decl.name_span, &ty, &names)?;
+            exposes(short_name(&decl.name), decl.name_span, &ty, names)?;
         }
         names.static_types.insert(decl.name.clone(), ty);
     }
@@ -2113,10 +2129,10 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
         diag
     };
     for decl in &prog.consts {
-        let ty = const_type(decl, &names, &structs, &enums, &copyable, &const_table.embeds).map_err(|diag| of_field(decl, diag))?;
+        let ty = const_type(decl, names, &structs, &enums, &copyable, &const_table.embeds).map_err(|diag| of_field(decl, diag))?;
         // What a module shows the others is made of what they can see.
         if decl.public && !module_of(&decl.name).is_empty() {
-            exposes(short_name(&decl.name), decl.name_span, &ty, &names)?;
+            exposes(short_name(&decl.name), decl.name_span, &ty, names)?;
         }
         // What a const holds is written into the program: at most 64 MB. Known from the type,
         // before anything runs, except for a text.
@@ -2137,7 +2153,7 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
     }
     // The consts the parser made for the numbers of variants.
     let numbers: HashSet<String> = prog.enums.iter().flat_map(|decl| &decl.variants).filter_map(|variant| variant.number.clone()).collect();
-    let sets = Promised { names: &names, src, copyable: &copyable, formattable: &formattable, equatable: &equatable, keys: &names.keys, comparable: &comparable, clonable: &names.clonable };
+    let sets = Promised { names, src, copyable: &copyable, formattable: &formattable, equatable: &equatable, keys: &names.keys, comparable: &comparable, clonable: &names.clonable };
     for decl in &mut prog.consts {
         let ty = const_table.types[&decl.name].clone();
         let first = Scope { consts: decl.visible.clone(), ..Scope::default() };
@@ -2206,7 +2222,7 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
     }
     prog.const_values = const_table.values.clone();
     variant_numbers_hold(prog)?;
-    Ok(Decls { names, copyable, formattable, equatable, comparable, structs, enums, sigs, consts: const_table })
+    Ok(Decls { names: Names::default(), copyable, formattable, equatable, comparable, structs, enums, sigs, consts: const_table })
 }
 
 /// The bodies, once the declarations are known: every function and method, the `const assert`s,
@@ -9380,6 +9396,8 @@ impl<'a> Checker<'a> {
             StmtKind::Return(value) => self.returned(value.as_mut(), stmt_span)?,
             // A const of the block: seen from here to the end of the block. Its value was found
             // with the others.
+            // One the editor left out, found wrong, is not there.
+            StmtKind::Const { full, .. } if !self.consts.types.contains_key(full) => {}
             StmtKind::Const { name, name_span, full } => {
                 if let Some(var) = self.var_named(name) {
                     return Err(Diag::error(*name_span, format!("`{name}` is already a local variable here, and a const cannot take its name"))
@@ -20599,7 +20617,7 @@ mod tests {
         let sources = crate::Sources::single(text, "broken.sg");
         crate::on_large_stack(|| {
             let mut prog = crate::parse(&sources, false).ok()?;
-            let decls = super::declare(&mut prog, &sources.text, false, false).ok()?;
+            let decls = super::declare(&mut prog, &sources.text, false, None).ok()?;
             Some(super::bodies(&mut prog, &decls, &sources.text, false).iter().map(|diag| diag.render_in(&sources)).collect())
         })
     }
