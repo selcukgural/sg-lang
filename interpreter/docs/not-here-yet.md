@@ -25,9 +25,7 @@
   official package has its line in the site's `_redirects`, so that what the site leads to does not alone
   decide what an official name fetches (2669). No record of versions is shared between users, as Go's
   checksum database is: `sg.lock` holds a version to the files it had when it was first locked, and a tag moved
-  before that is taken as it is (left to the preview with the index, 2314). A `local` line needs the `require`
-  line of its package, also for a package never published, and the version of that line is not held against
-  the folder.
+  before that is taken as it is (left to the preview with the index, 2314). The version of a `require` line is not held against the folder its `local` line names.
 
 - **Of the output (1543-1547)**: on Windows, the message of an output that cannot be written is C's text of
   the error compiled and Windows' interpreted (1547). The padding inside a struct of

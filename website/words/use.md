@@ -396,6 +396,45 @@ module is named with `use` and that the library needs no line at all. `import st
 told what `use std` is told. `import` is not a word of the language, so a type, a function or a variable may
 have that name.
 
+The line of Python and the line of Go get the same answer, with the module as `use` writes it:
+
+```sg error
+from units.wind import speed
+
+void main() {
+    print("weather")
+}
+```
+
+```text
+error: a module is named with `use`, not `import`
+  `std`, the language's own module, needs no line: its types are seen from every module
+  --> example.sg:1:17
+ 1 | from units.wind import speed
+   |                 ^^^^^^
+  hint: `use units.wind`
+```
+
+```sg error
+import "net/http"
+
+void main() {
+    print("server")
+}
+```
+
+```text
+error: a module is named with `use`, not `import`
+  `std`, the language's own module, needs no line: its types are seen from every module
+  --> example.sg:1:1
+ 1 | import "net/http"
+   | ^^^^^^
+  hint: `use net.http`
+```
+
+`use` brings every `public` name of the module, so there is no list of names to write after it. An `http` of
+SG is a package, named in `sg.project`; `use` alone does not fetch one.
+
 ### One name in two modules
 
 With the folder `weather` above:

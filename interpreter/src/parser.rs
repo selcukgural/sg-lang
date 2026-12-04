@@ -1015,10 +1015,42 @@ impl<'a> Parser<'a> {
         Ok(AliasDecl { public, name, name_span, ty })
     }
 
-    /// What a line `import name` is told: a module is named with `use`, and the language's own
-    /// with nothing, so `import std.time` is told as `use std` is.
+    /// What a line `import name` or `import "name"` is told: a module is named with `use`, and
+    /// the language's own with nothing, so `import std.time` is told as `use std` is.
     fn import_line(&mut self) -> Diag {
         let word = self.bump().span;
+        if let Tok::Str(text) = self.peek().clone() {
+            let at = self.bump().span;
+            // `"net/http"`, as Go writes a path: the names of a module, when each part is one.
+            let named = !text.is_empty() && text.split('/').all(|part| part.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_') && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
+            return self.not_import(word, named.then(|| text.replace('/', ".")), at, false);
+        }
+        let (module, at) = self.module_written();
+        self.not_import(word, Some(module), at, true)
+    }
+
+    /// Whether `from name import` starts here, the line of Python.
+    fn at_from_import(&self) -> bool {
+        if !self.at_word("from") || !matches!(self.peek_at(1), Tok::Ident(_)) {
+            return false;
+        }
+        let mut n = 2;
+        while *self.peek_at(n) == Tok::Dot && matches!(self.peek_at(n + 1), Tok::Ident(_)) {
+            n += 2;
+        }
+        matches!(self.peek_at(n), Tok::Ident(word) if word == "import")
+    }
+
+    /// What a line `from name import ...` is told, at its `import`.
+    fn python_line(&mut self) -> Diag {
+        self.bump();
+        let (module, at) = self.module_written();
+        let word = self.span();
+        self.not_import(word, Some(module), at, false)
+    }
+
+    /// The names of a module with dots between them, as they stand on this line, and where.
+    fn module_written(&mut self) -> (String, Span) {
         let start = self.span().start;
         let mut module = String::new();
         while let Tok::Ident(name) = self.peek() {
@@ -1032,13 +1064,28 @@ impl<'a> Parser<'a> {
             module.push('.');
             self.bump();
         }
+        (module, Span::new(start, self.prev_end()))
+    }
+
+    /// The mistake of a line that names a module as another language does: `word` is its
+    /// `import`, `module` what it names when that can be written after `use`, `at` where that
+    /// stands. The hint is offered as an edit where writing `use` over the word makes the line.
+    fn not_import(&self, word: Span, module: Option<String>, at: Span, edit: bool) -> Diag {
+        let Some(module) = module else {
+            return Diag::error(word, "a module is named with `use`, not `import`")
+                .note("`std`, the language's own module, needs no line: its types are seen from every module")
+                .hint("`use stock` names the folder `stock/` beside the program, or a package of `sg.project`");
+        };
         if crate::source::names_std(&module) {
-            return crate::source::use_of_std(Span::new(start, self.prev_end()));
+            return crate::source::use_of_std(at);
         }
-        Diag::error(word, "a module is named with `use`, not `import`")
+        let diag = Diag::error(word, "a module is named with `use`, not `import`")
             .note("`std`, the language's own module, needs no line: its types are seen from every module")
-            .hint(format!("`use {module}`"))
-            .guess(word, "use")
+            .hint(format!("`use {module}`"));
+        match edit {
+            true => diag.guess(word, "use"),
+            false => diag,
+        }
     }
 
     /// `use stock` / `use shop.stock`, one on a line.
@@ -1096,11 +1143,15 @@ impl<'a> Parser<'a> {
             self.skip_newlines();
             return Ok(());
         }
-        // `import time`, the line of another language (choice 2697). `import` is a name like any
-        // other, and `import f() { }` is a function that gives an `import`; a name after it that
-        // no `(` follows declares nothing.
-        if self.at_word("import") && matches!(self.peek_at(1), Tok::Ident(_)) && *self.peek_at(2) != Tok::LParen {
+        // `import time`, the line of another language (choice 2697), and with it `import "fmt"`
+        // and `from os import path` (choice 2698). `import` and `from` are names like any other,
+        // and `import f() { }` is a function that gives an `import`; a name after `import` that no
+        // `(` follows, a text after it, or `from name import` declares nothing.
+        if self.at_word("import") && (matches!(self.peek_at(1), Tok::Str(_)) || (matches!(self.peek_at(1), Tok::Ident(_)) && *self.peek_at(2) != Tok::LParen)) {
             return Err(self.import_line());
+        }
+        if self.at_from_import() {
+            return Err(self.python_line());
         }
         *first = false;
         self.no_private(matches!(self.peek_at(1), Tok::Struct | Tok::Enum) || matches!(self.peek_at(1), Tok::Ident(word) if word == "union" || word == "alias"))?;

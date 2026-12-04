@@ -1,0 +1,8 @@
+void main() {
+    print(1)
+}
+
+from std.time import Duration
+import "std/time"
+import "./util.js"
+from stock import *

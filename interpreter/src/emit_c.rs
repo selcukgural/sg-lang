@@ -1091,7 +1091,7 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
     out.push_str(&start);
     // The C files last, so that what they define touches none of the program.
     if !c_files.is_empty() {
-        out.push_str("\n/* The C files of the program, which take and give back with C's own functions. */\n#ifdef SG_NAN_QUIET\n#pragma clang diagnostic pop\n#endif\n#if SG_COUNT\n#undef malloc\n#undef calloc\n#undef aligned_alloc\n#undef realloc\n#undef free\n#endif\n");
+        out.push_str("\n/* The C files of the program, which take and give back with C's own functions. */\n#ifdef SG_SELF_QUIET\n#pragma GCC diagnostic pop\n#endif\n#ifdef SG_NAN_QUIET\n#pragma clang diagnostic pop\n#endif\n#if SG_COUNT\n#undef malloc\n#undef calloc\n#undef aligned_alloc\n#undef realloc\n#undef free\n#endif\n");
         for file in &c_files {
             out.push_str(&crate::ffi::include_line(file));
         }

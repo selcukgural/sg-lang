@@ -12,6 +12,14 @@
 #pragma clang diagnostic ignored "-Wnan-infinity-disabled"
 #endif
 #endif
+/* A program may compare a value with itself (`n == n`, `while i < i`), and so does the C
+   written for it: the C compiler's word on that speaks of C nobody wrote by hand (choice 2699).
+   Not for the program's own C files, before which the state of the command line comes back. */
+#if defined(__clang__) || defined(__GNUC__)
+#define SG_SELF_QUIET 1
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wtautological-compare"
+#endif
 #if !SG_FREESTANDING
 #if defined(_WIN32)
 /* The C library's warnings against `wcscpy` and its kin are for code that does not count its

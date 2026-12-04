@@ -1,0 +1,6 @@
+error: a module is named with `use`, not `import`
+  `std`, the language's own module, needs no line: its types are seen from every module
+  --> error_import_from.sg:1:14
+ 1 | from os.path import join, split
+   |              ^^^^^^
+  hint: `use os.path`

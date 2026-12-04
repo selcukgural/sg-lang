@@ -1,0 +1,20 @@
+// `from` and `import` are names like any other: only `from name import` and `import "text"` at
+// the top of a file are told that a module is named with `use`.
+struct from {
+    int count
+}
+
+from make(int count) {
+    return from { count = count }
+}
+
+from import() {
+    return make(2)
+}
+
+void main() {
+    from one = make(4)
+    print(one.count + import().count)
+    string from = "text"
+    print(from)
+}
