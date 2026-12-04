@@ -18,8 +18,11 @@ permissions:
 
 concurrency:
   group: codeql-${{ github.ref }}
-  # What CodeQL finds is of the tree it read: the newest push reads what the older ones brought.
-  cancel-in-progress: true
+  # On `main` a run that has started goes to its end, as the tests' do (choice 2667): its analysis
+  # of Rust takes eight minutes, and a run stopped by each push would leave Rust unread through a
+  # morning of merges. Of the runs waiting behind it GitHub keeps only the newest, which reads what
+  # the ones it stopped brought. A newer run started by hand on another branch stops the older one.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   analyze:
