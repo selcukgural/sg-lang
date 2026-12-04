@@ -1,0 +1,46 @@
+# CodeQL (choice 2687, in place of the default setup of 2670): what a push to `main` brings, and the
+# whole repository once a week, read for the faults CodeQL knows: the workflows, the C of the run
+# time, the JavaScript of the editors and the site, Rust and Python, each read as it is, built by
+# nothing. A pull request runs nothing here, as it runs no test (2672): the default setup could not
+# be told so, and its analysis of Rust took eight minutes of each pull request. The actions are
+# GitHub's own, pinned to their commits; only the job that sends what it found may write it.
+name: codeql
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  # What CodeQL finds is of the tree it read: the newest push reads what the older ones brought.
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, c-cpp, javascript-typescript, python, rust]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:${{ matrix.language }}
