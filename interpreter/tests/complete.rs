@@ -35,15 +35,13 @@ fn programs() -> Vec<PathBuf> {
 /// program costs no more than a few small ones.
 const PER_PROGRAM: usize = 8;
 
-/// The places known to be missed, of shapes the completion does not read yet: the value of a
-/// `const` and a `const assert` (read by the evaluator of consts, not the checker), the default
-/// value of a parameter, which is a const too (`ok_flags_tasks`, two places), an item of a
-/// `static` array of variants, an arm of a `select` or a `match` and a `when` cut before its
-/// `=>`, a `lock` and a `select` cut inside the token they take, a raw text of three quotes, a
-/// type named in a field of the struct being declared, a variant made with `new`, a field of a
-/// value cut before the next line, and the return type of a method of a union or an enum cut after
-/// it, which alone on its line is read as a variant (`ok_union_kinds`). Each one closed lowers it.
-const KNOWN: usize = 28;
+/// The places known to be missed, of shapes the completion does not read yet: an item of a
+/// `static` array of variants, the count of an array named by a const of a block, an arm of a
+/// `select` or a `match` and a `when` cut before its `=>`, a `lock` and a `select` cut inside the
+/// token they take, a raw text of three quotes, a type named in a field of the struct being
+/// declared, a variant made with `new`, and a field of a value cut before the next line. Each
+/// one closed lowers it.
+const KNOWN: usize = 15;
 
 /// What kind of place a name is written in, for what is told of a miss.
 fn kind_of(index: &Index, target: &Target, after_dot: bool) -> String {
@@ -155,6 +153,47 @@ fn a_name_written_is_offered_where_it_is_written() {
         eprintln!("  {each}");
     }
     assert!(missed.len() <= KNOWN, "{} names were not offered where they are written, {KNOWN} known", missed.len());
+}
+
+/// What is offered where a declaration being written is wrong for the checker as long as the
+/// name is missing: the value of a `const` and of a `const assert`, at the top and
+/// in a block, and the default value of a parameter, which the checker reads before any body; and
+/// a word alone on its line in a union with a body further in below, the type a method gives.
+#[test]
+fn what_is_offered_in_a_const_and_a_default_value() {
+    sg::fetch::fetch_nothing();
+    let text = "flags enum Access : uint {\n    Read\n    Write\n    Exec\n}\n\nconst int BlockSize = 64\nconst int[4] Primes = { 2, 3, 5, 7 }\nconst int Twice = BlockSize * 2\nconst assert(Primes.length() == 4)\n\nunion Shape {\n    Circle(int radius)\n    Empty\n\n    Shape square(int side) {\n        return Shape.Circle(side)\n    }\n}\n\nvoid show(int width = BlockSize, Access access = Access.Read | Access.Exec) {\n    print($\"{width} {access}\")\n}\n\nvoid main() {\n    const int Rows = 2\n    const int Cells = Rows * BlockSize\n    const assert(Cells > 0)\n    show()\n    print(Twice + Cells)\n}\n";
+    let path = std::env::temp_dir().join(format!("sg-complete-const-{}.sg", std::process::id()));
+    std::fs::write(&path, text).unwrap();
+    // `before` is the text in front of the name; the name is cut from there to the end of the
+    // line, as it is being written, and also taken away alone.
+    let offered = |before: &str, name: &str, cut: bool| -> Vec<String> {
+        let at = text.find(before).unwrap_or_else(|| panic!("`{before}` is in the program")) + before.len();
+        assert!(text[at..].starts_with(name), "`{name}` follows `{before}`");
+        let line_end = text[at..].find('\n').map_or(text.len(), |end| at + end);
+        let written = match cut {
+            true => format!("{}{}", &text[..at], &text[line_end..]),
+            false => format!("{}{}", &text[..at], &text[at + name.len()..]),
+        };
+        let found = sg::complete::offered(&path, false, HashMap::from([(path.clone(), written)]), &path, &path, at, &[]);
+        found.map(|(_, items)| items.into_iter().map(|item| item.label).collect()).unwrap_or_default()
+    };
+    for cut in [false, true] {
+        // After a dot in the default of a parameter: the variants of the set of flags.
+        let after_dot = offered("Access.Read | Access.", "Exec", cut);
+        assert!(["Read", "Write", "Exec"].iter().all(|name| after_dot.contains(&name.to_string())), "the flags after the dot: {after_dot:?}");
+        assert!(offered("void show(int width = ", "BlockSize", cut).contains(&"BlockSize".to_string()), "a const in a default");
+        assert!(offered("const int Twice = ", "BlockSize", cut).contains(&"BlockSize".to_string()), "a const in a const");
+        assert!(offered("const assert(Primes.", "length", cut).contains(&"length".to_string()), "a method of an array in a `const assert`");
+        // A const of a block sees the consts of the block written before it, and no variable.
+        let in_block = offered("const int Cells = ", "Rows", cut);
+        assert!(in_block.contains(&"Rows".to_string()) && in_block.contains(&"BlockSize".to_string()), "the consts of the block: {in_block:?}");
+        assert!(offered("    const assert(", "Cells", cut).contains(&"Cells".to_string()), "a const of a block in a `const assert` of the block");
+        assert!(offered("\n\n    ", "Shape square", cut).contains(&"Shape".to_string()), "the type a method of a union gives");
+    }
+    // A variant being written, with no body below it, is a name being declared: nothing is offered.
+    assert!(offered("Circle(int radius)\n    ", "Empty", true).is_empty(), "a variant being named");
+    std::fs::remove_file(&path).unwrap();
 }
 
 /// What is offered in a program that is one file of a folder costs the same whatever else the

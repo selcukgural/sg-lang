@@ -500,14 +500,15 @@ fn examine_as<T: Send>(sources: &Sources, hints: bool, then: impl FnOnce(&ast::P
             Err(_) if syntax => return Examined { wrong, unused_uses: Vec::new(), seen: None },
             Err(finished) => return Examined { wrong: vec![finished], unused_uses: Vec::new(), seen: None },
         };
-        match check::check_or_back(&mut prog, &sources.text, true, true, then) {
+        match check::check_or_back(&mut prog, &sources.text, true, Some(check::Recorder::default()), then) {
             Ok((_, seen)) if syntax => Examined { wrong, unused_uses: Vec::new(), seen: Some(seen) },
             Ok((Ok(()), seen)) => Examined { wrong: Vec::new(), unused_uses: check::unused_uses(&prog).into_iter().filter(|span| sources.file_at(span.start).tested).collect(), seen: Some(seen) },
             Ok((Err(found), seen)) => Examined { wrong: told(found), unused_uses: Vec::new(), seen: Some(seen) },
             // A declaration is wrong: that one mistake is told (choice 2524), and what the editor
             // shows of the names comes from the program without it (choice 2523).
-            Err((declared, then)) => {
-                let seen = without_wrong(sources, declared.span.start, then);
+            Err(back) => {
+                let (declared, then, noted) = *back;
+                let seen = without_wrong(sources, declared.span.start, then, noted);
                 let wrong = if syntax { wrong } else { told(declared.into()) };
                 Examined { wrong, unused_uses: Vec::new(), seen }
             }
@@ -520,8 +521,14 @@ fn examine_as<T: Send>(sources: &Sources, hints: bool, then: impl FnOnce(&ast::P
 /// what `then` makes of that check, which tells nothing. Each time the program is read again from
 /// its text, as the checker changes the tree it reads. Nothing, when a mistake is in no
 /// declaration (a program without `main`) or the same one is found again.
-fn without_wrong<T, F: FnOnce(&ast::Program, &check::Decls) -> T>(sources: &Sources, mut at: usize, mut then: F) -> Option<T> {
+fn without_wrong<T, F: FnOnce(&ast::Program, &check::Decls) -> T>(sources: &Sources, mut at: usize, mut then: F, mut noted: Option<check::Recorder>) -> Option<T> {
     let mut gone: Vec<Unit> = Vec::new();
+    // Where the language server asked what may be written (choice 2527), what the check noted in
+    // the declaration found wrong that holds the place, a const's value or the default of a
+    // parameter, is kept for the check without it: the names seen there, the
+    // type in front of a dot.
+    let hole = sources.text.find(check::HOLE);
+    let mut carried = check::Recorder::default();
     loop {
         let (prog, _) = parse_all(sources, true);
         let mut prog = finish(prog, sources).ok()?;
@@ -529,15 +536,27 @@ fn without_wrong<T, F: FnOnce(&ast::Program, &check::Decls) -> T>(sources: &Sour
         if gone.contains(&unit) {
             return None;
         }
+        let inside = |span: &diag::Span| unit.extent.start <= span.start && span.end <= unit.extent.end;
+        if let Some(left) = noted.take().filter(|_| hole.is_some_and(|hole| inside(&diag::Span::new(hole, hole)))) {
+            carried.refs.extend(left.refs.into_iter().filter(|(span, _)| inside(span)));
+            carried.types.extend(left.types.into_iter().filter(|(span, _)| inside(span)));
+            carried.locals.extend(left.locals.into_iter().filter(|(span, _, _)| inside(span)));
+            if left.scope.is_some() {
+                carried.scope = left.scope;
+                carried.scope_globals = left.scope_globals;
+            }
+        }
         gone.push(unit);
         for unit in &gone {
             leave_out(&mut prog, *unit);
         }
-        match check::check_or_back(&mut prog, &sources.text, true, true, then) {
+        match check::check_or_back(&mut prog, &sources.text, true, Some(carried.clone()), then) {
             Ok((_, seen)) => return Some(seen),
-            Err((wrong, back)) => {
+            Err(wrong) => {
+                let (wrong, back, left) = *wrong;
                 at = wrong.span.start;
                 then = back;
+                noted = left;
             }
         }
     }
@@ -560,8 +579,22 @@ fn unit_at(prog: &ast::Program, at: usize) -> Option<Unit> {
     if let Some((_, span)) = prog.files.iter().flat_map(|file| &file.uses).find(|(_, span)| around(span)) {
         return Some(Unit { key: span.start, extent: *span, used: true });
     }
-    // A `const assert` has no place in the outline.
-    let asserts = prog.consts.iter().filter(|decl| decl.local.is_none() && !prog.extents.contains_key(&decl.name_span.start)).map(|decl| (decl.name_span.start, decl.name_span.to(decl.init.span)));
+    // A `const assert` has no place in the outline, nor a const of a block: one found wrong is
+    // left out without the function it is written in. The const the parser made
+    // for a default value goes with its parameter's function or its field.
+    let defaults: std::collections::HashSet<&str> = prog
+        .funcs
+        .iter()
+        .chain(prog.structs.iter().flat_map(|decl| &decl.methods))
+        .chain(prog.enums.iter().flat_map(|decl| &decl.methods))
+        .flat_map(|func| func.params.iter().map(|param| &param.default))
+        .chain(prog.structs.iter().flat_map(|decl| decl.fields.iter().map(|field| &field.default)))
+        .filter_map(|default| match default {
+            Some(ast::FieldDefault::Const(full)) => Some(full.as_str()),
+            _ => None,
+        })
+        .collect();
+    let asserts = prog.consts.iter().filter(|decl| !defaults.contains(decl.name.as_str()) && (decl.local.is_some() || !prog.extents.contains_key(&decl.name_span.start))).map(|decl| (decl.name_span.start, decl.name_span.to(decl.init.span)));
     // A name after `:` in the head of a type: what the type says it is.
     let said = prog.structs.iter().flat_map(|decl| &decl.interfaces).chain(prog.enums.iter().flat_map(|decl| &decl.interfaces)).map(|(_, span)| (span.start, *span));
     let (key, extent) = prog.extents.iter().map(|(key, extent)| (*key, *extent)).chain(asserts).chain(said).filter(|(_, extent)| around(extent)).min_by_key(|(key, extent)| (extent.end - extent.start, *key))?;
@@ -611,11 +644,14 @@ fn leave_out(prog: &mut ast::Program, unit: Unit) {
     // A flag of a `flags enum` that is left out is no longer seen by the flags below it, and one
     // with nothing written is the bit after the flags still above it.
     let live: std::collections::HashSet<String> = prog.consts.iter().map(|decl| decl.name.clone()).collect();
+    // A const left out is seen by no other.
+    for decl in prog.consts.iter_mut() {
+        decl.visible.retain(|(_, seen)| live.contains(seen));
+    }
     let flags: Vec<Vec<(String, String)>> = prog.enums.iter().filter(|decl| decl.flags.is_some()).map(|decl| decl.variants.iter().filter_map(|variant| Some((variant.name.clone(), variant.number.clone()?))).collect()).collect();
     for of_enum in &flags {
         for (at, (_, full)) in of_enum.iter().enumerate() {
             let Some(decl) = prog.consts.iter_mut().find(|decl| decl.name == *full) else { continue };
-            decl.visible.retain(|(_, seen)| live.contains(seen));
             if matches!(&decl.init.kind, ast::ExprKind::Method { name, .. } if name == check::NEXT_FLAG) {
                 decl.init = parser::next_flag(of_enum[..at].iter().map(|(name, _)| name.as_str()), decl.name_span);
             }
