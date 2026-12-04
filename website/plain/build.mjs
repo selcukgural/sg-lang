@@ -752,7 +752,7 @@ const manCommand = (page) =>
 // alphabet. A group folds; the one of the page shown is open. Each page is in one group: a page in none, or in
 // two, or a name here with no page, stops the build.
 const REFERENCE_GROUPS = [
-  ['Variables and values', ['const', 'false', 'interpolation', 'null', 'static', 'this', 'true', 'var']],
+  ['Variables and values', ['const', 'false', 'interpolation', 'null', 'operators', 'static', 'this', 'true', 'var']],
   ['Control flow', ['break', 'conditional', 'continue', 'else', 'for', 'if', 'in', 'is', 'match', 'not', 'or', 'range', 'return', 'when', 'while']],
   ['Built-in types', ['array', 'bool', 'byte', 'char', 'double', 'float', 'index-from-end', 'int', 'list', 'long', 'nint', 'nuint', 'sbyte', 'short', 'slice', 'string', 'uint', 'ulong', 'ushort', 'void']],
   ['Your own types', ['alias', 'enum', 'interface', 'readonly', 'struct', 'union', 'with']],
