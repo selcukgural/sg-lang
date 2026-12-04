@@ -170,7 +170,7 @@ The block of the first `if` returns, so after it `name` is a `read string` and h
 ### A variant, with `is`
 
 ```sg
-enum Command {
+union Command {
     Move(int steps)
     Turn(string direction)
     Stop

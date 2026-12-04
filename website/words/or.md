@@ -154,7 +154,7 @@ Below an arm that takes `null`, `n` is an `int`, so `n + 1` needs no test.
 ### Names in an `or`
 
 ```sg
-enum Note {
+union Note {
     Text(string body)
     Title(string body)
     Picture(int width, int height)
@@ -187,7 +187,7 @@ and `body` owns its text.
 ### In an `is`, and inside the parentheses
 
 ```sg
-enum Token : Formattable {
+union Token : Formattable {
     Number(int value)
     Word(string text)
     Plus
@@ -223,7 +223,7 @@ Inside the parentheses, `or` tests the value the variant carries. `is not` takes
 ### Names in an `is`, and `when`
 
 ```sg
-enum Shape {
+union Shape {
     Circle(int radius)
     Square(int side)
     Empty
@@ -262,7 +262,7 @@ The `when` belongs to the whole arm, and the `&&` to the whole `is`: either shap
 ### A name in one pattern only
 
 ```sg error
-enum Expr {
+union Expr {
     Add(int left, int right)
     Neg(int value)
 }
@@ -286,7 +286,7 @@ error: `l` is named in the first pattern of this `or` and not in this one
 ### A name of two types
 
 ```sg error
-enum Item {
+union Item {
     Count(int n)
     Name(string s)
 }

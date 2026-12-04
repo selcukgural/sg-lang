@@ -76,8 +76,8 @@ language (`text.length()`, `File.readText`), the answer is its line of the libra
 and a link to its page. Where the cursor is on no name, the answer is the type of the smallest expression there. It can ask where the name is defined or where it is declared, which in SG
 are one place, and gets the place of the name in its file: a file of the program, open or not, a file of a
 module, or a file of a package, in its folder or in the cache; a function or a type of C, its line of the
-`extern` block. And it can ask where the type of what is under the cursor is declared: the struct or the enum of
-a variable, of `this`, of an expression; the alias, when the variable was declared with one. A name the
+`extern` block. And it can ask where the type of what is under the cursor is declared: the struct, the union or the
+enum of a variable, of `this`, of an expression; the alias, when the variable was declared with one. A name the
 language's own module declares (`Path.join`) is in a copy of its file, written once into the cache, in a folder
 named by the SHA-256 of the texts, and made read only; an editor that opens it shows no mistake in it. A number,
 a text and the other types of the language have no place to go to: such a request is answered with `null`.
@@ -117,19 +117,18 @@ what has changed. The places of a name are answered so too; a rename is not.
 The editor can ask what may be written at the cursor, as a name is typed and after a dot. The server checks the
 text the editor holds again, with a name no program writes in the place of the word the cursor is in, and offers
 what the check sees there; the line is closed first as an editor that closes what is opened would have closed it,
-so `print(point.` reads. After a dot it offers the fields and the methods of the value in front, of another
-module only those that are public; the variants and the functions of a type named there; the public names of a
-module; and the members of a type of the language, from the rows of its page. Where a name stands alone, the
-variables and the parameters seen there come first, the innermost first; then the names the file sees, those of
-its own module before the others; then the functions, the types and the words of the language. After `use`, the
-modules: those of the program, its packages, and the folders beside it that hold code. Nothing is offered in a
-comment, a text or a number, right after the `.` of a number (`1.`, a fraction being written), nor where a
-name is being declared. Each item is only the name, written over the
-part of the word before the cursor, with what it is (`int row`, `Seat seat`) and the comment above its
-declaration or its line of the library. What the language makes for a struct or an enum of the program is
-offered by what it says it is (`clone` of a `Clonable` one, `fromValue` of an enum with numbers), with the line of
-the library of every struct or enum; and `take` of a `T?`, `replace`, and `makeUnique` of a `shared T`. A name
-in the value of a `const` is not offered.
+so `print(point.` reads. After a dot it offers the fields and the methods of the value in front, of another module
+only those that are public; the variants and the functions of a type named there; the public names of a module; and
+the members of a type of the language, from the rows of its page. Where a name stands alone, the variables and the
+parameters seen there come first, the innermost first; then the names the file sees, those of its own module before
+the others; then the functions, the types and the words of the language. After `use`, the modules: those of the
+program, its packages, and the folders beside it that hold code. Nothing is offered in a comment, a text or a
+number, right after the `.` of a number (`1.`, a fraction being written), nor where a name is being declared. Each
+item is only the name, written over the part of the word before the cursor, with what it is (`int row`, `Seat
+seat`) and the comment above its declaration or its line of the library. What the language makes for a struct, a
+union or an enum of the program is offered by what it says it is (`clone` of a `Clonable` one, `fromValue` of an
+enum with numbers), with the line of the library of every struct, union or enum; and `take` of a `T?`, `replace`,
+and `makeUnique` of a `shared T`. A name in the value of a `const` is not offered.
 
 The editor can ask for the parameters of the call the cursor is in, as `(` and `,` are typed. The server finds
 the `(` the cursor is in from what is written before it, and counts the commas of the call itself, not those of
@@ -144,12 +143,12 @@ though another function does the work. In brackets, in braces and in parentheses
 nothing is shown; nor in the value of a `const`.
 
 The editor can ask for the colours of the names of a file, which it shows over those of its grammar. The server
-gives each name the last check knew, with what it is in the words of the protocol: a module is a `namespace`,
-an alias a `type`, a struct a `struct`, an enum an `enum` and its variant an `enumMember`, a field a `property`,
-then `function`, `method`, `parameter`, and `variable` for a variable, a `static` and a variable of C. What is
-said of a name besides: `declaration` where it is declared, `readonly` for a const, `static` for a `static` and a
-method that takes no `this`, and `defaultLibrary` for what the language has (`print`, `List.add`). The words of
-the language, `this` among them, the numbers and the texts keep the colours of the grammar, and so do a type of
+gives each name the last check knew, with what it is in the words of the protocol: a module is a `namespace`, an
+alias a `type`, a struct a `struct`, a union or an enum an `enum` and its variant an `enumMember`, a field a
+`property`, then `function`, `method`, `parameter`, and `variable` for a variable, a `static` and a variable of C.
+What is said of a name besides: `declaration` where it is declared, `readonly` for a const, `static` for a `static`
+and a method that takes no `this`, and `defaultLibrary` for what the language has (`print`, `List.add`). The words
+of the language, `this` among them, the numbers and the texts keep the colours of the grammar, and so do a type of
 the language (`int`, `File`) and an interface named after `:`. In a text changed since the check, each name is
 placed where it is now, and one a change touches is left out until the next check.
 
@@ -198,12 +197,12 @@ program, its packages and the language's own module, in the order of their first
 as `print`, is left out. An item is found again by the place of its name, and the places are those of the text
 the editor has now.
 
-The editor can ask where the name under the cursor is made real (`textDocument/implementation`). From an
-interface of the language after `:` in the head of a type (`struct Point : Equatable`), the server goes to the
-structs and enums of the program and its packages that say it. From a method an interface asks for (`format`,
-`equals`, `hash`, `compare`, `clone`, `dispose`, `close`), of a type that says that interface, or one the
-language makes for it, it goes to the methods of that name of those types, or to the type where the language
-makes the method. From anything else, nowhere.
+The editor can ask where the name under the cursor is made real (`textDocument/implementation`). From an interface
+of the language after `:` in the head of a type (`struct Point : Equatable`), the server goes to the structs,
+unions and enums of the program and its packages that say it. From a method an interface asks for (`format`,
+`equals`, `hash`, `compare`, `clone`, `dispose`, `close`), of a type that says that interface, or one the language
+makes for it, it goes to the methods of that name of those types, or to the type where the language makes the
+method. From anything else, nowhere.
 
 The editor can ask for a file to be laid out, the whole of it or the lines picked, and the server answers with
 what `sg fmt` would write, with the settings of the `sg.format` above the file: an edit for each run of lines

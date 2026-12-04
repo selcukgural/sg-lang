@@ -1,5 +1,5 @@
 // The name of an `is` cannot take the name of a local around it.
-enum Token {
+union Token {
     Number(int value)
     Plus
 }

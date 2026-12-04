@@ -2,7 +2,7 @@
 name: interface
 kind: keyword
 summary: What a type can do; eight are built in and named after the colon, and a program cannot write its own yet.
-see: struct, enum, this, unsafe, HashSet
+see: struct, union, enum, this, unsafe, HashSet
 learn: ../docs/learn/book/05-structs-and-enums.md#built-in-interfaces
 ---
 
@@ -265,15 +265,15 @@ void main() {
 
 ```text
 error: expected a type name, found `interface`
-  an `interface` of your own is not in the language yet: it was put off with generics; the built-in ones are written after the name of a struct or an enum: `struct Label : Formattable`
+  an `interface` of your own is not in the language yet: it was put off with generics; the built-in ones are written after the name of a struct, an enum or a union: `struct Label : Formattable`
   --> example.sg:1:1
  1 | interface Shape {
    | ^^^^^^^^^
-  hint: only `use` lines, structs, enums, aliases, distinct types, consts, statics, functions, `extern` blocks and tests are written at the top level: `void main() { ... }`
+  hint: only `use` lines, structs, unions, enums, aliases, distinct types, consts, statics, functions, `extern` blocks and tests are written at the top level: `void main() { ... }`
 ```
 
 A program cannot write an interface of its own, so `interface` starts nothing. A method that every
-kind of shape has is written in each type, or the shapes are the variants of one enum, whose method looks at
+kind of shape has is written in each type, or the shapes are the variants of one union, whose method looks at
 each with `match`.
 
 ### A name that is no interface
@@ -312,7 +312,7 @@ void main() {
 
 ```text
 error: there is no type named `Formattable`
-  `Formattable` is an interface, and an interface is not a type: it is written after the name of a struct or an enum, `struct Label : Formattable`, and a parameter takes a type
+  `Formattable` is an interface, and an interface is not a type: it is written after the name of a struct, an enum or a union, `struct Label : Formattable`, and a parameter takes a type
   --> example.sg:1:11
  1 | void show(read Formattable value) {
    |           ^^^^^^^^^^^^^^^^

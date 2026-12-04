@@ -21,7 +21,7 @@ struct Point : Copyable {
     }
 }
 
-enum Level : Copyable {
+union Level : Copyable {
     Low
     High(int level)
 }

@@ -13,7 +13,7 @@ struct Package : Formattable {           // no body: written field by field
     Package*? needs
 }
 
-enum Status : Formattable {
+union Status : Formattable {
     Ready
     Failed(string reason, int code)
     Waiting(Version until)

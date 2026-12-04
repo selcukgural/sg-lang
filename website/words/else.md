@@ -124,7 +124,7 @@ the whole of these rules.
 ### After an `if` whose `else` leaves
 
 ```sg
-enum Shape {
+union Shape {
     Circle(int radius)
     Rect(int width, int height)
 }

@@ -2,7 +2,7 @@
 name: match
 kind: keyword
 summary: Chooses by the shape of a value; every case must be covered.
-see: is, when, or, enum, try
+see: is, when, or, union, enum, try
 learn: ../docs/learn/book/05-structs-and-enums.md#match
 ---
 
@@ -23,11 +23,11 @@ learn: ../docs/learn/book/05-structs-and-enums.md#match
 
 ## What it means
 
-`match` tries its arms from the top and runs the first whose pattern fits. It works on enums, `Result`, a `T?`,
+`match` tries its arms from the top and runs the first whose pattern fits. It works on unions, enums, `Result`, a `T?`,
 numbers, characters, texts and `bool`. Written where a value goes, it gives the value of the arm.
 
-Every value must be taken by some arm. A `match` on an enum names each variant or ends with `_`; on a number or
-a text, `_` or `var name` takes the rest. A variant added to an enum later makes every `match` that misses it
+Every value must be taken by some arm. A `match` on a union or an enum names each variant or ends with `_`; on a number or
+a text, `_` or `var name` takes the rest. A variant added to a union or an enum later makes every `match` that misses it
 an error, so the compiler shows each place to look at. An arm that can never run is an error too.
 
 Arms are written one per line, without commas. An arm with `when` does not count as covering its pattern, since
@@ -83,10 +83,10 @@ stopping
 what is jump?
 ```
 
-### The variants of an enum
+### The variants of a union
 
 ```sg
-enum Shape {
+union Shape {
     Circle(int radius)
     Rect(int width, int height)
     Empty
@@ -149,7 +149,7 @@ too.
 ### Patterns inside patterns, and `when`
 
 ```sg
-enum Expr {
+union Expr {
     Number(int value)
     Add(Expr* left, Expr* right)
     Mul(Expr* left, Expr* right)
@@ -189,7 +189,7 @@ skips the work when either side is zero; the arm below it takes every other `Mul
 ### Looking without moving
 
 ```sg
-enum Message {
+union Message {
     Text(string body)
     Quit
 }
@@ -219,7 +219,7 @@ The first `match` lends `m`; the second takes it, and `body` then owns the text.
 ### A variant with no arm
 
 ```sg error
-enum Shape {
+union Shape {
     Circle(int radius)
     Rect(int width, int height)
     Empty
@@ -299,7 +299,7 @@ A misspelt variant does not quietly take every value: a name that takes the rest
 ### A value used after a `match` took it
 
 ```sg error
-enum Message {
+union Message {
     Text(string body)
     Quit
 }

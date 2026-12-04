@@ -189,7 +189,7 @@ EXAMPLES
      line the parentheses end the ?:, and :X4 after them is the format.
 
    With is
-         enum Shape {
+         union Shape {
              Circle(double r)
              Square(double side)
          }
@@ -387,7 +387,7 @@ WHAT THE COMPILER REFUSES
            hint: write `{(c ? a : b)}`
 
    A name of is in the second arm
-         enum Shape {
+         union Shape {
              Circle(double r)
              Square(double side)
          }

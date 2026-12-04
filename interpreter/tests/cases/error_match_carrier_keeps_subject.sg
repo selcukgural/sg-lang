@@ -4,7 +4,7 @@ struct Word<from source> {
     read string text
 }
 
-enum Token<from source> {
+union Token<from source> {
     Name(read string text)
     End
 }

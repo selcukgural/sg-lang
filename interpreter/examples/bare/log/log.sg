@@ -3,7 +3,7 @@
 // lists take their memory from the program's `allocate`.
 
 // What one reading says against the limits of the sensor.
-public enum Level : Formattable {
+public union Level : Formattable {
     Normal
     High(int by)
     Low(int by)

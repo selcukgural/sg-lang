@@ -1,6 +1,6 @@
 // Values that have no name, lent to a block: a `for` over `read make()`, a `match` and an
 // `is` on what a call gave. The value stays until the block is done, on every way out of it.
-enum Shape : Formattable {
+union Shape : Formattable {
     Circle(int r)
     Box(int w, string label)
     Empty

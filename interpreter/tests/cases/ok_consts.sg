@@ -17,7 +17,7 @@ struct Point : Copyable {
     int y
 }
 
-enum Shape : Copyable {
+union Shape : Copyable {
     Circle(int radius)
     Square(int side)
     Empty

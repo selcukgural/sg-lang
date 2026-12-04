@@ -48,8 +48,8 @@ DESCRIPTION
      Every field written must exist, once, with a value of its type. A
      readonly field may be written, since the result is a new value. In
      another module, with copies a struct only when that module sees all of
-     its fields. It works on a struct, not on an enum, a number, a T* or a
-     shared T.
+     its fields. It works on a struct, not on a union, an enum, a number, a T*
+     or a shared T.
 
      with binds tighter than an operator between two values and looser than
      one in front: a == b with { ... } compares a with the changed b, and try
@@ -266,7 +266,7 @@ WHAT THE COMPILER REFUSES
      A copy of a Copyable value is var q = p; of another one, p.clone().
 
    A value that is not a struct
-         enum Shape {
+         union Shape {
              Circle(int radius)
              Rect(int width, int height)
          }

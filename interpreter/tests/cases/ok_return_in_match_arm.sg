@@ -9,7 +9,7 @@ struct Pair {
     string right
 }
 
-enum Token {
+union Token {
     Number(int value)
     Word(string text)
     End

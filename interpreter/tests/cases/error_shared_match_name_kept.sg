@@ -1,5 +1,5 @@
 // The name a `match` arm gives out of a `shared` value is for its arm (choice 1592).
-enum Shape {
+union Shape {
     Named(string name)
     Empty
 }

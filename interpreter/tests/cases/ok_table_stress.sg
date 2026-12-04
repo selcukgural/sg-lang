@@ -5,7 +5,7 @@ struct Cell : Copyable, Equatable, Hashable {
     int column
 }
 
-enum Tag : Equatable, Hashable {
+union Tag : Equatable, Hashable {
     Named(string name)
     Numbered(int number)
     None

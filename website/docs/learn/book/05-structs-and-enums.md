@@ -1,14 +1,14 @@
 ---
-title: Structs and enums
+title: Structs, enums and unions
 description: Your own types, the methods on them, the built-in interfaces they take, and the match that looks inside them.
 sidebar_position: 5
 ---
 
-# Structs and enums
+# Structs, enums and unions
 
-A struct puts several values together under one name. An enum is a value that is one of several variants, and each
-variant can carry values of its own. Between them they describe almost all the data of a program, and `match`
-is how a program looks inside them.
+A struct puts several values together under one name. An enum is a value that is one of a list of names. A
+union is a value that is one of several variants, and each variant can carry values of its own. Between them
+they describe almost all the data of a program, and `match` is how a program looks inside them.
 
 ## Structs and their fields
 
@@ -280,11 +280,37 @@ library of C made.
 
 ## Enums
 
-An enum lists its variants, one per line. A variant may carry values, named and typed like parameters, and the
-enum may have methods after them:
+An enum lists names, one per line: its variants. A value of it is one of them, written with the enum's name in
+front:
 
 ```sg
-enum Shape : Formattable {
+enum Light : Copyable, Formattable, Equatable {
+    Red
+    Yellow
+    Green
+}
+
+void main() {
+    var light = Light.Red
+    print(light)
+    print(light == Light.Green)
+}
+```
+
+It prints:
+
+```text
+Red
+false
+```
+
+## Unions
+
+A union lists its variants, one per line, and a variant carries values, named and typed like parameters, or
+nothing. The union may have methods after them:
+
+```sg
+union Shape : Formattable {
     Circle(int radius)
     Rect(int width, int height)
     Empty
@@ -314,9 +340,12 @@ Rect(3, 4): 12
 Empty: 0
 ```
 
-A variant is built with the enum's name in front: `Shape.Circle(2)`, `Shape.Empty`. A `Shape` takes the room of
+A variant is built with the union's name in front: `Shape.Circle(2)`, `Shape.Empty`. A `Shape` takes the room of
 its largest variant plus a tag that says which one it holds, and it lives where the variable is, with no
-allocation. This is what other languages do with a class hierarchy, a tagged union or a set of constants.
+allocation. This is what other languages do with a class hierarchy, Rust with an `enum` whose variants carry
+data. The variants of an enum carry nothing and those of a union carry data, so each is written one way: an
+enum with a variant that carries a value is an error whose hint is `union`. A union whose lines are fields
+(`uint word`) is C's, which does not know what it holds; it is in [Working with C](11-c.md).
 
 ## Enums with numbers
 
@@ -517,10 +546,10 @@ for with `has`. The rest is on the page of `flags`.
 ## `match`
 
 `match` looks at a value and runs the first arm whose pattern fits. It must cover every variant, so adding a
-variant to an enum shows you every place that has to handle it:
+variant to a union or an enum shows you every place that has to handle it:
 
 ```sg error
-enum Shape {
+union Shape {
     Circle(int radius)
     Rect(int width, int height)
     Empty
@@ -549,10 +578,10 @@ error: this `match` does not handle `Empty`
 
 A pattern names each value a variant carries, or skips it with `_`. An arm can add a condition with `when`;
 numbers come in ranges that take both ends (`1..=9`); patterns join with `or`; `match` works on integers,
-characters, texts and `bool` as well as on enums; and `match` is a value when it is written where a value goes:
+characters, texts and `bool` as well as on unions and enums; and `match` is a value when it is written where a value goes:
 
 ```sg
-enum Shape {
+union Shape {
     Circle(int radius)
     Rect(int width, int height)
     Empty
@@ -615,7 +644,7 @@ enum Color {
     Blue
 }
 
-enum Command {
+union Command {
     Paint(Color color)
     Move(int dx, int dy)
     Stop
@@ -669,7 +698,7 @@ When only one variant matters, `is` tests for it in a condition. The names it bi
 along `&&`:
 
 ```sg
-enum Shape {
+union Shape {
     Circle(int radius)
     Rect(int width, int height)
     Empty

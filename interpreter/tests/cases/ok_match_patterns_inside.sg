@@ -1,4 +1,4 @@
-enum Expr : Formattable {
+union Expr : Formattable {
     Number(int value)
     Name(string text)
     Add(Expr* left, Expr* right)

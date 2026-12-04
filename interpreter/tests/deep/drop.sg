@@ -1,7 +1,7 @@
 // Values nested a million deep, of each kind of type that holds itself, dropped on a stack of
 // 1 MB: compiled code drops what is past 256 calls with a list on the heap (choice 2692).
 
-enum Tree {
+union Tree {
     Leaf
     Node(List<Tree> children)
 }
@@ -33,7 +33,7 @@ struct Cell {
     string name
 }
 
-enum Json {
+union Json {
     Number(int n)
     Object(HashMap<string, Json> fields)
 }
@@ -46,7 +46,7 @@ struct Pair {
     Pair*?[2] sides
 }
 
-enum Either {
+union Either {
     Done
     Next(Result<Either*, string> next)
 }

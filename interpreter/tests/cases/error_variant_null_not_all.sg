@@ -1,5 +1,5 @@
 // `Go(null, 1)` does not take every `Go` whose target is `null`, so `target` below may be `null`.
-enum Command {
+union Command {
     Go(string? target, int? speed)
     Stop
 }

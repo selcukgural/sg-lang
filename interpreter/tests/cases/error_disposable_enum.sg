@@ -1,4 +1,4 @@
-enum Handle : Disposable {
+union Handle : Disposable {
     Open(int number)
     Closed
 }

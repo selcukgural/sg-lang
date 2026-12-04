@@ -1,12 +1,12 @@
 ---
 title: What every type has
-description: The methods the language gives a struct, an enum, a T?, a shared T and any value, the variants of Result, and the functions of the language.
+description: The methods the language gives a struct, a union, an enum, a T?, a shared T and any value, the variants of Result, and the functions of the language.
 sidebar_position: 15
 ---
 
 # What every type has
 
-Some methods are not written by anyone: the language makes them for a struct or an enum that asks for them, or
+Some methods are not written by anyone: the language makes them for a struct, a union or an enum that asks for them, or
 has them on every value of a kind. And a few functions belong to no type at all. They are here, each once.
 
 ## `struct`
@@ -50,12 +50,12 @@ Label { text = "Ownership", size = 24 } true true
 Pair { first = 1, second = 2 }
 ```
 
-## `enum`
+## `union` and `enum`
 
 | Signature | What it does |
 |---|---|
-| `T clone(read this)` | For a `Clonable` enum: a copy that owns what its variant holds |
-| `bool equals(read this, read T other)` | For an `Equatable` enum: the same variant holding equal values, what `==` is short for |
+| `T clone(read this)` | For a `Clonable` union: a copy that owns what its variant holds |
+| `bool equals(read this, read T other)` | For an `Equatable` union or enum: the same variant holding equal values, what `==` is short for |
 | `int compare(read this, read T other)` | For an enum with numbers (`enum Level : int, Comparable`): by the numbers, with nothing to write |
 | `T? T.fromValue(N value)` | For an enum with numbers: the variant that has the number, or `null`. For a `flags enum`: the set whose bits the number is, or `null` when a bit of it is no flag |
 | `bool has(this, T flags)` | For a `flags enum`: whether the set has every flag of `flags` |

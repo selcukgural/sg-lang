@@ -1,4 +1,5 @@
-error: an enum holds variants and functions, not fields
+error: a union holds variants or fields, not both
+  a union of variants knows which one it holds; a union of fields is laid out as C lays it out, and each line of it is a field
   --> error_enum_field.sg:3:9
  3 |     int size
    |         ^^^^

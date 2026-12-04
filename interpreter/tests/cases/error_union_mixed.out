@@ -1,0 +1,6 @@
+error: a union holds variants or fields, not both
+  a union of variants knows which one it holds; a union of fields is laid out as C lays it out, and each line of it is a field
+  --> error_union_mixed.sg:3:12
+ 3 |     string label
+   |            ^^^^^
+  hint: a value every variant carries is written in each variant: `Name(string label)`

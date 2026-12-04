@@ -37,7 +37,7 @@ copied.
 
 `with` builds a value as a literal does and keeps the literal's rules. Every field written must exist, once, with
 a value of its type. A `readonly` field may be written, since the result is a new value. In another module,
-`with` copies a struct only when that module sees all of its fields. It works on a struct, not on an enum, a
+`with` copies a struct only when that module sees all of its fields. It works on a struct, not on a union, an enum, a
 number, a `T*` or a `shared T`.
 
 `with` binds tighter than an operator between two values and looser than one in front: `a == b with { ... }`
@@ -298,7 +298,7 @@ A copy of a `Copyable` value is `var q = p`; of another one, `p.clone()`.
 ### A value that is not a struct
 
 ```sg error
-enum Shape {
+union Shape {
     Circle(int radius)
     Rect(int width, int height)
 }

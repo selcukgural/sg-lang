@@ -5,12 +5,12 @@ struct Config {
     int size
 }
 
-enum LoadError {
+union LoadError {
     Missing(string name)
     TooLarge(int size)
 }
 
-enum AppError {
+union AppError {
     Load(LoadError cause)
     Other
 }

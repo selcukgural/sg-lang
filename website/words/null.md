@@ -85,7 +85,7 @@ User { name = "Ada", nickname = null, age = null }
 ### `null` in a `match`
 
 ```sg
-enum Command {
+union Command {
     Go(string? target)
     Stop
 }

@@ -1,5 +1,5 @@
 // The same for what an `is` in the condition of `?:` looks at.
-enum Answer {
+union Answer {
     Some(string text)
     None
 }

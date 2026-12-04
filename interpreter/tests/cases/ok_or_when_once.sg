@@ -1,6 +1,6 @@
 // The condition of an arm whose pattern is an `or` runs once, with the names of the first
 // pattern that fits; the next pattern is not tried (choice 2211).
-enum Pair {
+union Pair {
     Two(int left, int right)
     One(int value)
 }

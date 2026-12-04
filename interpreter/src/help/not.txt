@@ -124,7 +124,7 @@ EXAMPLES
      parse gave Ok, and n is seen there.
 
    ||, else and ?:
-         enum Shape {
+         union Shape {
              Circle(int radius)
              Rect(int width, int height)
          }
@@ -158,7 +158,7 @@ EXAMPLES
      Rect fit.
 
    An or that names, and ref
-         enum Shape : Formattable {
+         union Shape : Formattable {
              Circle(int radius)
              Square(int side)
              Empty
@@ -188,7 +188,7 @@ EXAMPLES
      it changes the shape in the list.
 
    The names after a while
-         enum Token : Formattable {
+         union Token : Formattable {
              Number(int value)
              Word(string text)
          }
@@ -223,7 +223,7 @@ EXAMPLES
 
 WHAT THE COMPILER REFUSES
    A name where the test held
-         enum Shape {
+         union Shape {
              Circle(int radius)
              Empty
          }
@@ -247,7 +247,7 @@ WHAT THE COMPILER REFUSES
      Circle(r) says what is meant.
 
    A name on the right of &&
-         enum Shape {
+         union Shape {
              Circle(int radius)
              Empty
          }
@@ -270,7 +270,7 @@ WHAT THE COMPILER REFUSES
      seen: s is not Circle(r) || r > 1.
 
    A while that a break leaves
-         enum Token {
+         union Token {
              Number(int value)
              Word(string text)
          }

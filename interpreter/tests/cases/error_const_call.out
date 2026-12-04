@@ -1,5 +1,5 @@
 error: a const calls no function
-  a const is made of numbers, texts, other consts, operators and casts, and arrays, structs and enums of them
+  a const is made of numbers, texts, other consts, operators and casts, and arrays, structs, unions and enums of them
   --> error_const_call.sg:6:21
  6 | const double Wave = wave(1.0)
    |                     ^^^^

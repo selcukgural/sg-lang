@@ -1,12 +1,12 @@
 // The names of `is` on the left of `&&` are seen on its right and in the block of the
 // `if` or `while`; `x is not null` narrows the same way.
-enum Shape {
+union Shape {
     Circle(int radius)
     Square(int side)
     Rect(int width, int height)
 }
 
-enum Token {
+union Token {
     Word(string text)
     Number(int value)
     End

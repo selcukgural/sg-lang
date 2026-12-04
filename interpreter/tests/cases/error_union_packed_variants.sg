@@ -1,0 +1,7 @@
+packed union Shape {
+    Circle(int radius)
+    Empty
+}
+
+void main() {
+}

@@ -100,7 +100,7 @@ points of one round.
 ### `break` in an arm of a `match`
 
 ```sg
-enum Step {
+union Step {
     Add(int amount)
     Stop
 }

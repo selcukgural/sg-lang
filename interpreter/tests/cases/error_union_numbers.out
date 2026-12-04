@@ -1,0 +1,5 @@
+error: a union has no numbers: its variants carry data, and an enum's variants stand for numbers
+  --> error_union_numbers.sg:1:15
+ 1 | union Block : byte {
+   |               ^^^^
+  hint: `enum Block : byte`, whose variants carry nothing

@@ -1,5 +1,5 @@
 error: the number of a variant calls no function
-  a const is made of numbers, texts, other consts, operators and casts, and arrays, structs and enums of them
+  a const is made of numbers, texts, other consts, operators and casts, and arrays, structs, unions and enums of them
   --> error_flags_calls.sg:7:12
  7 |     Read = f()
    |            ^

@@ -8,7 +8,7 @@ struct Visit : Formattable {
     string? note
 }
 
-enum Told : Formattable {
+union Told : Formattable {
     Name(string name)
     Nothing
 }

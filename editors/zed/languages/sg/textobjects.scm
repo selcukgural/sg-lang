@@ -30,6 +30,12 @@
     (_)* @class.inside
     "}")) @class.around
 
+(union_declaration
+  body: (enum_variant_list
+    "{"
+    (_)* @class.inside
+    "}")) @class.around
+
 (enum_declaration
   body: (enum_variant_list
     "{"

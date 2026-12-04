@@ -1,5 +1,5 @@
 error: a const cannot hold a `vector byte[8]`: a `vector` is made from an array when the program runs: keep the array in the const, and cast it where it is used
-  a const holds numbers, `bool`, `char`, a text, and arrays, structs and enums of them
+  a const holds numbers, `bool`, `char`, a text, and arrays, structs, unions and enums of them
   --> error_vector_const.sg:2:7
  2 | const vector byte[8] Mask = (vector byte[8])byte[8](1)
    |       ^^^^^^^^^^^^^^

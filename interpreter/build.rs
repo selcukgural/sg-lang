@@ -46,7 +46,7 @@ fn main() {
 }
 
 /// The names the files of `src/std/` declare at the top that start with a capital: a line with
-/// nothing before it declares a type (`struct`, `enum`, `interface`, `alias`: the word after),
+/// nothing before it declares a type (`struct`, `union`, `enum`, `interface`, `alias`: the word after),
 /// a `const` or a `static` (the word before `=`), or a function (the word before `(`). The test
 /// `std_names_are_those_declared` reads the same files with the parser.
 fn std_names(root: &str) {
@@ -64,7 +64,7 @@ fn std_names(root: &str) {
             let line = line.strip_prefix("public ").unwrap_or(line);
             let first = line.split(' ').next().unwrap_or("");
             let name = match first {
-                "struct" | "enum" | "interface" | "alias" => line[first.len()..].trim_start().split(|c: char| !is_word(c)).next(),
+                "struct" | "union" | "enum" | "interface" | "alias" => line[first.len()..].trim_start().split(|c: char| !is_word(c)).next(),
                 "const" | "static" => line.split('=').next().and_then(|head| head.trim_end().rsplit(|c: char| !is_word(c)).next()),
                 _ => line.split('(').next().and_then(|head| head.trim_end().rsplit(|c: char| !is_word(c)).next()),
             };

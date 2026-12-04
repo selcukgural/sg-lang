@@ -2,7 +2,7 @@ struct Point {
     int x
 }
 
-enum Shape : Copyable {
+union Shape : Copyable {
     Dot(Point at)
     Empty
 }

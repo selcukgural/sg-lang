@@ -1231,10 +1231,10 @@ void main() {
               (label))))))))
 
 ================================================================================
-A variant or a method in an enum
+A variant or a method in a union
 ================================================================================
 
-enum Kind {
+union Kind {
     A
     B(int value)
     C = 3
@@ -1259,7 +1259,7 @@ enum Kind {
 --------------------------------------------------------------------------------
 
 (source_file
-  (enum_declaration
+  (union_declaration
     name: (type_identifier)
     body: (enum_variant_list
       (enum_variant

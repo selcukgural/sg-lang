@@ -1,6 +1,6 @@
 // A `shared checked` value reached through a field is known by that path (`sheet.drawing`):
 // read for the whole `if` by its names, it cannot be changed inside it.
-enum Shape {
+union Shape {
     Circle(long radius)
     Named(string name)
 }

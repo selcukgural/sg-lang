@@ -60,11 +60,11 @@
 #                   ^ keyword.operator.assignment.sg
 #                     ^^^ constant.numeric.float.sg
 >
->enum Shape : Formattable {
-#^^^^ storage.type.sg
-#     ^^^^^ entity.name.type.sg
-#           ^ keyword.operator.ternary.sg
-#             ^^^^^^^^^^^ entity.name.type.sg
+>union Shape : Formattable {
+#^^^^^ storage.type.sg
+#      ^^^^^ entity.name.type.sg
+#            ^ keyword.operator.ternary.sg
+#              ^^^^^^^^^^^ entity.name.type.sg
 >    Circle(int radius)
 #    ^^^^^^ entity.name.type.sg
 #           ^^^ storage.type.primitive.sg

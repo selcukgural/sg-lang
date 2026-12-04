@@ -126,7 +126,7 @@ struct Point : Copyable {
     int y
 }
 
-enum Shape {
+union Shape {
     Dot
     Circle(int radius)
     Label(string text, Point at)

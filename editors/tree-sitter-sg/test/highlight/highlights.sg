@@ -43,7 +43,7 @@ struct Point {
     //                                              ^ variable.parameter
 }
 
-enum Shape {
+union Shape {
     Empty
     // <- type
     Circle(int radius)

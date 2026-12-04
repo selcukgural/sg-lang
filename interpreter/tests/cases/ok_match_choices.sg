@@ -1,4 +1,4 @@
-enum Expr : Formattable {
+union Expr : Formattable {
     Number(int value)
     Name(string text)
     Add(Expr* left, Expr* right)
@@ -6,7 +6,7 @@ enum Expr : Formattable {
     Negate(Expr* inner)
 }
 
-enum Token {
+union Token {
     Word(string text)
     Digit(byte value)
     Flag(bool on)

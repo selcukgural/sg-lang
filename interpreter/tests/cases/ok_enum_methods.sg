@@ -1,4 +1,4 @@
-enum Shape : Formattable, Equatable, Comparable {
+union Shape : Formattable, Equatable, Comparable {
     Circle(int radius)
     Rect(int width, int height)
     Empty
@@ -36,7 +36,7 @@ enum Shape : Formattable, Equatable, Comparable {
 }
 
 // An enum that compares its values in its own way: by kind, whatever the text.
-enum Answer : Equatable {
+union Answer : Equatable {
     Yes(string said)
     No
 

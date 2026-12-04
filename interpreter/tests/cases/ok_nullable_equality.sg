@@ -5,7 +5,7 @@ struct Point : Equatable {
     int y
 }
 
-enum Shape : Equatable {
+union Shape : Equatable {
     Circle(int r)
     Empty
 }

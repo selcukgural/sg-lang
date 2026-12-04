@@ -18,7 +18,7 @@ public enum FileKind : Copyable, Equatable, Hashable, Formattable {
 // Where `seek` puts a reader or a writer of a file: so many bytes from the start of the file, from its
 // end, or from where the stream stands. A place before the start is `InvalidInput`; one after the end
 // is no error: a read there finds the end, and a write there leaves zero bytes before what it writes.
-public enum SeekFrom : Copyable, Equatable, Formattable {
+public union SeekFrom : Copyable, Equatable, Formattable {
     Start(long offset)
     End(long offset)
     Current(long offset)
@@ -800,7 +800,7 @@ List<DirectoryEntry> entriesOf(read List<string> names, read List<byte> kinds) {
 // changes in a folder that could not be watched is not told. A file made and at once written
 // may come as made and changed, or only as made; one made as its folder came in may come twice
 // as made.
-public enum FileChange : Equatable, Formattable {
+public union FileChange : Equatable, Formattable {
     Created(string path)
     Deleted(string path)
     Changed(string path)

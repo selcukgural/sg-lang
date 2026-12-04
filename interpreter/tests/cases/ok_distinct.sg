@@ -22,12 +22,12 @@ struct Reading : Copyable, Equatable, Hashable {
     Level level
 }
 
-enum Lookup {
+union Lookup {
     Found(UserId id)
     Missing
 }
 
-enum Fault : Formattable {
+union Fault : Formattable {
     Unknown(UserId id)
 }
 

@@ -1,4 +1,4 @@
-enum Expr {
+union Expr {
     Number(int value)
     Negate(Expr* operand)
 }

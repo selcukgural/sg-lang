@@ -163,7 +163,7 @@ back, and the frame is freed when `pop` ends.
 ### A type that holds itself
 
 ```sg
-enum Expr {
+union Expr {
     Number(double value)
     Add(Expr* left, Expr* right)
     Times(Expr* left, Expr* right)
@@ -226,7 +226,7 @@ are freed when `list` ends, one after another in a loop, with no recursion that 
 ### A type that holds itself, not behind a pointer
 
 ```sg error
-enum Expr {
+union Expr {
     Number(double value)
     Add(Expr left, Expr right)
 }
@@ -238,7 +238,7 @@ void main() {
 ```
 
 ```text
-error: enum `Expr` contains itself, so it has no finite size
+error: union `Expr` contains itself, so it has no finite size
   --> example.sg:3:9
  3 |     Add(Expr left, Expr right)
    |         ^^^^

@@ -1,5 +1,5 @@
 // `when` is the condition of an arm of a `match`; after `is` a condition is joined with `&&`.
-enum Shape {
+union Shape {
     Circle(double radius)
     Square(double side)
 }

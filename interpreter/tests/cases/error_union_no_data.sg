@@ -1,0 +1,7 @@
+union Light {
+    Red
+    Green
+}
+
+void main() {
+}

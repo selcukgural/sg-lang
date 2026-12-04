@@ -11,7 +11,7 @@ struct Word<from source> : Copyable {
     read string text
     int n
 }
-enum E<from source> {
+union E<from source> {
     A(read string s, int n)
     B
 }

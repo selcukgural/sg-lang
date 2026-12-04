@@ -1,7 +1,7 @@
 // An expression tree: an enum whose variants hold their parts on the heap. Three times, a tree
 // 25 levels deep is built, evaluated twenty times with `match`, rewritten once and freed.
 // What is measured is the tag test, following pointers, `new` and the drop of a tree.
-enum Expr {
+union Expr {
     Number(long value)
     Negate(Expr* operand)
     Add(Expr* left, Expr* right)

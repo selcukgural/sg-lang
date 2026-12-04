@@ -954,7 +954,7 @@ impl Client {
 }
 
 /// A program with one of each kind of name.
-const KINDS: &str = "use tools\n\nalias Count = int\n\nconst int Limit = 3\n\nstatic int Base = Limit + 1\n\nstruct Point {\n    int x\n    int y\n\n    int sum(read this) {\n        return this.x + this.y\n    }\n}\n\nenum Shape {\n    Circle(int radius)\n    Empty\n}\n\nint area(read Shape shape) {\n    match shape {\n        Circle(r) => return r * r * Limit\n        Empty => return Base\n    }\n}\n\nvoid main() {\n    var point = Point { x = 1, y = 2 }\n    Count total = point.sum() + twice(2)\n    var shape = Shape.Circle(2)\n    print($\"çö😀 {total} {area(read shape)}\")\n}\n";
+const KINDS: &str = "use tools\n\nalias Count = int\n\nconst int Limit = 3\n\nstatic int Base = Limit + 1\n\nstruct Point {\n    int x\n    int y\n\n    int sum(read this) {\n        return this.x + this.y\n    }\n}\n\nunion Shape {\n    Circle(int radius)\n    Empty\n}\n\nint area(read Shape shape) {\n    match shape {\n        Circle(r) => return r * r * Limit\n        Empty => return Base\n    }\n}\n\nvoid main() {\n    var point = Point { x = 1, y = 2 }\n    Count total = point.sum() + twice(2)\n    var shape = Shape.Circle(2)\n    print($\"çö😀 {total} {area(read shape)}\")\n}\n";
 
 /// The folder of `KINDS`, with the module it uses.
 fn kinds(name: &str) -> (PathBuf, String, String) {
@@ -1279,7 +1279,7 @@ fn shows_what_a_name_is() {
     assert_eq!(shown("area", 0), "int area(read Shape shape)");
     // A struct, an enum, a variant where a value is built and in a pattern, what it carries.
     assert_eq!(shown("Point", 1), "struct Point");
-    assert_eq!(shown("Shape", 2), "enum Shape");
+    assert_eq!(shown("Shape", 2), "union Shape");
     assert_eq!(shown("Circle", 2), "Shape.Circle(int radius)");
     assert_eq!(shown("Circle", 1), "Shape.Circle(int radius)");
     assert_eq!(shown("radius", 0), "int radius");
@@ -1329,7 +1329,7 @@ fn goes_to_where_a_name_is_declared() {
     assert_eq!(goes("sum", 1), here("int sum", "sum"));
     assert_eq!(goes("area", 1), here("int area", "area"));
     assert_eq!(goes("Point", 1), here("struct Point", "Point"));
-    assert_eq!(goes("Shape", 2), here("enum Shape", "Shape"));
+    assert_eq!(goes("Shape", 2), here("union Shape", "Shape"));
     assert_eq!(goes("Circle", 2), here("Circle(int radius)", "Circle"));
     assert_eq!(goes("Circle", 1), here("Circle(int radius)", "Circle"));
     assert_eq!(goes("Count", 1), here("alias Count", "Count"));
@@ -1352,8 +1352,8 @@ fn goes_to_where_a_name_is_declared() {
     let mut type_of = |word: &str, nth: usize| client.goes("textDocument/typeDefinition", &uri, KINDS, word, nth);
     assert_eq!(type_of("point", 1), here("struct Point", "Point"));
     assert_eq!(type_of("this", 1), here("struct Point", "Point"));
-    assert_eq!(type_of("shape)}", 0), here("enum Shape", "Shape"));
-    assert_eq!(type_of("Shape.Circle(2)", 0), here("enum Shape", "Shape"));
+    assert_eq!(type_of("shape)}", 0), here("union Shape", "Shape"));
+    assert_eq!(type_of("Shape.Circle(2)", 0), here("union Shape", "Shape"));
     assert_eq!(type_of("total}", 0), here("alias Count", "Count"));
     assert_eq!(type_of("x +", 0), None);
     assert_eq!(client.finish(), 0);
@@ -1457,7 +1457,7 @@ fn outlines_what_a_file_declares() {
     assert!(client.diagnostics(&uri).is_empty());
     let sum = "int sum(read this) {⏎        return this.x + this.y⏎    }";
     let point = format!("struct Point {{⏎    int x⏎    int y⏎⏎    {sum}⏎}}");
-    let shape = "enum Shape {⏎    Circle(int radius)⏎    Empty⏎}";
+    let shape = "union Shape {⏎    Circle(int radius)⏎    Empty⏎}";
     let area = "int area(read Shape shape) {⏎    match shape {⏎        Circle(r) => return r * r * Limit⏎        Empty => return Base⏎    }⏎}";
     let main = &KINDS[KINDS.find("void main").unwrap()..KINDS.len() - 1].replace('\n', "⏎");
     let expected = vec![

@@ -128,7 +128,7 @@ there.
 ### `||`, `else` and `?:`
 
 ```sg
-enum Shape {
+union Shape {
     Circle(int radius)
     Rect(int width, int height)
 }
@@ -166,7 +166,7 @@ second arm of `?:`: in each, the test failed and `Rect` fit.
 ### An `or` that names, and `ref`
 
 ```sg
-enum Shape : Formattable {
+union Shape : Formattable {
     Circle(int radius)
     Square(int side)
     Empty
@@ -200,7 +200,7 @@ Both patterns name `n`, an `int`, so after the `if` it is the radius or the side
 ### The names after a `while`
 
 ```sg
-enum Token : Formattable {
+union Token : Formattable {
     Number(int value)
     Word(string text)
 }
@@ -240,7 +240,7 @@ not be looked at after the loop.
 ### A name where the test held
 
 ```sg error
-enum Shape {
+union Shape {
     Circle(int radius)
     Empty
 }
@@ -268,7 +268,7 @@ In the block the shape is not a circle, so there is no radius. `if s is Circle(r
 ### A name on the right of `&&`
 
 ```sg error
-enum Shape {
+union Shape {
     Circle(int radius)
     Empty
 }
@@ -295,7 +295,7 @@ The right of `&&` runs only where the left held. With `||` the names are seen: `
 ### A `while` that a `break` leaves
 
 ```sg error
-enum Token {
+union Token {
     Number(int value)
     Word(string text)
 }

@@ -6,7 +6,7 @@ SYNOPSIS
             a struct on the heap; the value is a Point*
 
      new Expr.Number(1)
-            a variant of an enum on the heap: an Expr*
+            a variant of a union on the heap: an Expr*
 
      new x  any other value: new List<int> { 7, 9 } is a List<int>*
 
@@ -318,6 +318,6 @@ WHAT THE COMPILER REFUSES
 
 SEE ALSO
      sg help pointer, sg help nullable, sg help null, sg help shared, sg help
-     struct, sg help enum
+     struct, sg help union, sg help enum
 
      https://sg-lang.org/reference/new.html

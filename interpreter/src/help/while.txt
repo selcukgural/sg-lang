@@ -144,7 +144,7 @@ EXAMPLES
      on with the outer loop's next round.
 
    As long as a pattern fits
-         enum Shape : Formattable {
+         union Shape : Formattable {
              Circle(int radius)
              Square(int side)
          }

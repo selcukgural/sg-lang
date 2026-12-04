@@ -154,7 +154,7 @@ void main() {
 ### From `is`, and in a `match`
 
 ```sg
-enum Reply {
+union Reply {
     Yes
     No
     Later(int days)

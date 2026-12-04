@@ -1,26 +1,58 @@
 ---
 name: union
 kind: keyword
-summary: A type whose fields all lie in the same bytes; it holds one of them at a time, read inside unsafe.
-see: unsafe, packed, struct, enum, raw, align
-learn: ../docs/learn/book/11-c.md#cs-types
+summary: Declares a type whose value is one of its variants, each with values of its own; with fields instead, C's union.
+see: match, is, enum, struct, new, unsafe, packed
+learn: ../docs/learn/book/05-structs-and-enums.md#unions
 ---
 
 ## Forms
 
 | Form | What it is |
 |---|---|
-| `union Bits { uint word` / `float number }` | a union: one field to a line, as a struct is written |
+| `union Name { Circle(int radius)` / `Empty }` | a union of variants: one to a line, each with the values it carries |
+| `Name.Empty`, `Name.Circle(2)` | a value of a variant, built with the union's name in front |
+| `union Name : Copyable, Formattable` | a union that takes built-in interfaces |
+| `T m(read this)`, `ref this`, `this` | a method, written after or between the variants |
+| `new Name.Node(...)`, `Name* field` | a variant on the heap, for a union that holds itself |
+| `Result<T, E>` | the union the language gives for a value or an error: `Ok(T value)`, `Error(E cause)` |
+| `union Bits { uint word` / `float number }` | a union of fields, as C lays it out: one field to a line, as a struct is written |
 | `Bits { number = 1.5 }` | a value, built with one field; the bytes it does not cover are zero |
-| `bits.word = 3` | a field written whole, with no `unsafe` |
-| `unsafe bits.word` | a field read as its own type, whichever field was written last |
-| `union Address : Copyable, Formattable { ... }` | copied instead of moved, and printed by a `format` of its own |
+| `bits.word = 3`, `unsafe bits.word` | a field written whole with no `unsafe`; read as its own type inside `unsafe` |
 | `Address.fromBytes(bytes)` | a union of numbers read out of exactly as many bytes as it takes |
 | `Memory.sizeOf<Bits>()`, `Memory.alignOf<Bits>()` | the size and the alignment C gives it |
 
 ## What it means
 
-A union is a type whose fields all start where it starts, so a value of it holds one field at a time. As C lays
+A union is one of several things at a time. Its body says how: lines that are variants, `Circle(int radius)` or
+`Empty`, make a union that knows which variant it holds; lines that are fields, `uint word`, make C's union,
+which does not. The two are not mixed in one union.
+
+### A union of variants
+
+A union lists its variants, one per line, with no commas. A value of it is always exactly one of them. A variant
+carries values, written like the parameters of a function: `Rect(int width, int height)`, or nothing, `Empty`;
+at least one variant carries values, since a list of names is an [`enum`](enum.md). A value is built with the
+union's name in front, `Shape.Rect(3, 4)`, and every value the variant carries must be given.
+
+`match` looks inside a union and must have an arm for every variant, so a variant added later shows each place
+that has to handle it. `is` tests for one variant in a condition. In a pattern the variant is written without
+the union's name: `Rect(w, h)`. `Result<T, E>`, which a function that can fail returns, is a union the language
+gives, with `try` and `??` to open it.
+
+A union takes the room of its largest variant plus a small tag that says which one it holds. It lives
+where its variable is, with no allocation. So a union cannot hold itself directly: a variant that carries the
+same union points to it, `Expr* left`, or holds it in a `List`. For the same reason, when one variant carries
+much more than the others, every value pays for it; holding that payload behind a pointer, `Table* methods`,
+keeps them all small.
+
+A union has one owner and is moved like a struct, unless it is marked `Copyable`. It is printed only when it is
+`Formattable`, and compared with `==` only when it is `Equatable`. It may have methods, as a struct does, but no
+fields beside its variants: a value every variant needs is written in each variant.
+
+### A union of fields
+
+A union of fields is a type whose fields all start where it starts, so a value of it holds one field at a time. As C lays
 a union out, its alignment is that of its most aligned field, and its size that of its largest field, rounded
 up to a multiple of the alignment: a `byte[3]` and a `ushort` take four bytes. It
 is written as a struct is, one field to a line, and has methods, `public` and `: Copyable` as a struct has. It
@@ -30,17 +62,17 @@ A field has no default value, and a union has no bit fields.
 A union is built with exactly one field, and the bytes that field does not cover are zero. Writing a field
 needs no `unsafe`: it writes over the bytes of that field and leaves the rest as they were. Reading one is
 inside `unsafe`, since the union does not know which field it holds: the bytes are read as the field's own
-type, whichever field was written last. A union with a tag beside it, in a struct, is how C keeps one of
-several values; an [`enum`](enum.md) with values keeps the tag itself and its `match` checks it, so a union is
-for a layout that C, a file or a device gives.
+type, whichever field was written last. A union of fields with a tag beside it, in a struct, is how C keeps
+one of several values; a union of variants keeps the tag itself and its `match` checks it, so a union of fields
+is for a layout that C, a file or a device gives.
 
 A field is written whole. Changing what lies inside it (`word.halves.low = 1`, `bits.bytes[0] = 1`) or
 changing it in place (`bits.word += 1`) would read it first, so the field is read, changed as a copy and
 written back. A field is never lent: `read bits.word` is an error whose hint copies it out, since the checker does not know
 that the union holds that field. A method of the union itself is lent the whole value as usual.
 
-A union is not compared, hashed or ordered by its fields: `: Equatable`, `: Hashable` and `: Comparable` are
-errors, and so is `: Formattable` without a `format` of its own. There is no `match` on a union. Each of these
+A union of fields is not compared, hashed or ordered by them: `: Equatable`, `: Hashable` and `: Comparable` are
+errors, and so is `: Formattable` without a `format` of its own. There is no `match` on it. Each of these
 reads the field it holds inside `unsafe`.
 
 `Bits.fromBytes(bytes)` reads a union out of exactly as many bytes as it takes, as they lie in memory, with no
@@ -48,12 +80,171 @@ reads the field it holds inside `unsafe`.
 them. A `bool`, a `char` or a raw pointer in it is an error there. For the bits of a `float` or a `double`,
 `toBits()` and `float.fromBits(bits)` need neither a union nor `unsafe`.
 
-In the interpreter a union is its bytes, as in C. The interpreter stops a `char` read from bits that are no
+In the interpreter a union of fields is its bytes, as in C. The interpreter stops a `char` read from bits that are no
 character; compiled code reads what lies there.
 
 ## Examples
 
-### One field at a time
+### Variants that carry values
+
+```sg
+union Reply : Formattable {
+    Found(string name, int age)
+    Missing(string key)
+    Busy
+}
+
+Reply lookup(read string key) {
+    if key == "ada" {
+        return Reply.Found("Ada", 36)
+    }
+    if key == "" {
+        return Reply.Busy
+    }
+    return Reply.Missing(key.clone())
+}
+
+void main() {
+    var keys = List<string> { "ada", "bob", "" }
+    for key in read keys {
+        match lookup(key) {
+            Found(name, age) => print($"{name} is {age}")
+            Missing(k) => print($"no one is called {k}")
+            Busy => print("try later")
+        }
+    }
+    print(lookup("ada"))
+}
+```
+
+```text
+Ada is 36
+no one is called bob
+try later
+Found("Ada", 36)
+```
+
+Each arm names the values its variant carries. `Busy` carries none, and is written without parentheses.
+
+### Methods
+
+```sg
+union Shape : Formattable {
+    Circle(int radius)
+    Rect(int width, int height)
+    Empty
+
+    Shape square(int side) {
+        return Shape.Rect(side, side)
+    }
+
+    int area(read this) {
+        return match this {
+            Circle(r) => 3 * r * r
+            Rect(w, h) => w * h
+            Empty => 0
+        }
+    }
+
+    void grow(ref this, int by) {
+        match this {
+            Circle(r) => r += by
+            Rect(w, h) => {
+                w += by
+                h += by
+            }
+            Empty => {}
+        }
+    }
+}
+
+void main() {
+    var shapes = List<Shape> { Shape.Circle(2), Shape.square(3), Shape.Empty }
+    for shape in ref shapes {
+        shape.grow(1)
+    }
+    for shape in read shapes {
+        print($"{shape}: {shape.area()}")
+    }
+}
+```
+
+```text
+Circle(3): 27
+Rect(4, 4): 16
+Empty: 0
+```
+
+Methods follow the variants. `square` has no `this` and is called on the type. In `grow` the `match` is on a
+`ref` borrow, so `r`, `w` and `h` borrow the values inside, and changing them changes the shape.
+
+### `is`: one variant
+
+```sg
+union Reply : Formattable {
+    Found(string name, int age)
+    Missing(string key)
+    Busy
+}
+
+void main() {
+    var reply = Reply.Found("Ada", 36)
+    if reply is Found(name, age) && age > 30 {
+        print($"{name}, over thirty")
+    }
+    if reply is not Busy {
+        print(reply)
+    }
+}
+```
+
+```text
+Ada, over thirty
+Found("Ada", 36)
+```
+
+`is` only looks: `reply` is still there after it. The names it gives are seen in the block and along `&&`.
+
+### A union that holds itself
+
+```sg
+union Json : Formattable {
+    Number(double value)
+    Text(string value)
+    Items(List<Json> items)
+    Nothing
+}
+
+int depth(read Json value) {
+    return match value {
+        Items(items) => {
+            var deepest = 0
+            for item in items {
+                deepest = deepest.max(depth(item))
+            }
+            deepest + 1
+        }
+        _ => 0
+    }
+}
+
+void main() {
+    var inner = Json.Items(List<Json> { Json.Text("a") })
+    var outer = Json.Items(List<Json> { Json.Number(1), inner, Json.Nothing })
+    print(outer)
+    print(depth(read outer))
+}
+```
+
+```text
+Items([Number(1), Items([Text("a")]), Nothing])
+2
+```
+
+A `List` keeps its items on the heap, so a `Json` that holds a list of `Json` still has a size. `inner` is
+moved into the list. `_` takes every variant the arm above did not.
+
+### Fields: one at a time
 
 ```sg
 union Bits {
@@ -255,6 +446,91 @@ A union is plain data, so it lies in raw memory as any item does. Inside the `un
 read and written where they lie; through the view each read is still marked.
 
 ## What the compiler refuses
+
+### A variant without its values
+
+```sg error
+union Shape {
+    Circle(int radius)
+    Empty
+}
+
+void main() {
+    var shape = Shape.Circle
+}
+```
+
+```text
+error: `Circle` carries 1 value(s) and cannot be built without them
+  --> example.sg:7:17
+ 7 |     var shape = Shape.Circle
+   |                 ^^^^^^^^^^^^
+  hint: `Shape.Circle(radius)`
+```
+
+### Variants and fields in one union
+
+```sg error
+union Shape {
+    Circle(int radius)
+    Rect(int width, int height)
+    string label
+}
+
+void main() {
+}
+```
+
+```text
+error: a union holds variants or fields, not both
+  a union of variants knows which one it holds; a union of fields is laid out as C lays it out, and each line of it is a field
+  --> example.sg:4:12
+ 4 |     string label
+   |            ^^^^^
+  hint: a value every variant carries is written in each variant: `Name(string label)`
+```
+
+### Variants that carry nothing
+
+```sg error
+union Light {
+    Red
+    Green
+}
+
+void main() {
+}
+```
+
+```text
+error: a union holds variants that carry data, and no variant of `Light` carries any
+  --> example.sg:1:7
+ 1 | union Light {
+   |       ^^^^^
+  hint: a list of names is an enum
+```
+
+### A union inside itself
+
+```sg error
+union Tree {
+    Leaf(int value)
+    Node(Tree left, Tree right)
+}
+
+void main() {
+}
+```
+
+```text
+error: union `Tree` contains itself, so it has no finite size
+  --> example.sg:3:10
+ 3 |     Node(Tree left, Tree right)
+   |          ^^^^
+  hint: put it behind a pointer: `Tree* left`
+```
+
+`Node(Tree* left, Tree* right)` keeps each side on the heap, built with `new Tree.Leaf(1)`.
 
 ### A field read without `unsafe`
 

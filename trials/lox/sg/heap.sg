@@ -9,7 +9,7 @@
 // machine reads it while the heap changes. Its functions are made only by the compiler and live
 // as long as the program: their constants are roots, where clox reaches them from the closures.
 
-enum Obj {
+union Obj {
     // A place no object holds, and the next such place.
     Free(nint next)
     String(List<byte> chars)

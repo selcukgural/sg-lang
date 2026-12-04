@@ -1,4 +1,4 @@
-error: `is` needs a value of an enum, found `string`
+error: `is` needs a value of an enum or a union, found `string`
   --> error_is_text.sg:3:8
  3 |     if word is If {
    |        ^^^^

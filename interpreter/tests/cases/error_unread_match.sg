@@ -1,5 +1,5 @@
 // A name in a pattern that the arm does not use.
-enum Shape {
+union Shape {
     Circle(double radius)
     Rect(double width, double height)
 }

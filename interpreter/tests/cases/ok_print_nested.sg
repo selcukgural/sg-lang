@@ -36,7 +36,7 @@ struct R : Formattable {
     }
 }
 
-enum Tree : Formattable {
+union Tree : Formattable {
     Leaf(int value)
     Node(Tree* left, Tree* right)
 }

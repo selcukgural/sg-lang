@@ -28,7 +28,7 @@ int down(int a, int b) {
     return b.compare(a)
 }
 
-enum Suit : Formattable {
+union Suit : Formattable {
     Clubs
     Hearts(int rank)
     Spades(string name)

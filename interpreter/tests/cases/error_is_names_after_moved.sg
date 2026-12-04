@@ -1,5 +1,5 @@
 // The names seen after the `if` borrow the value: it cannot be moved while they are used.
-enum Reply {
+union Reply {
     Text(string body)
     Nothing
 }

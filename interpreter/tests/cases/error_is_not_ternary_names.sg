@@ -1,5 +1,5 @@
 // The names of `is not` are seen where its test failed; the note names the second arm of `?:`.
-enum Shape {
+union Shape {
     Circle(int r)
     Rect(int w, int h)
 }

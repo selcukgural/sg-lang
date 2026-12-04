@@ -2,7 +2,7 @@
 name: this
 kind: value
 summary: The value a method was called on; read this looks, ref this changes, this alone takes it.
-see: read, ref, struct, enum, with, share, T*
+see: read, ref, struct, union, enum, with, share, T*
 learn: ../docs/learn/book/05-structs-and-enums.md#methods
 ---
 
@@ -14,7 +14,7 @@ learn: ../docs/learn/book/05-structs-and-enums.md#methods
 | `void m(ref this)` | a method that may change the value, or give it a new one with `this = ...` |
 | `T m(this)` | a method that takes the value: the caller's variable is used up, a `Copyable` one copied |
 | `this.field`, `this.m()` | a field of the value, and another method called on it |
-| `match this`, `this is Red` | in a method of an enum, the variant it was called on |
+| `match this`, `this is Red` | in a method of a union or an enum, the variant it was called on |
 | `return this`, `this with { ... }` | in a method that takes `this`, the value given back, as it is or changed |
 | `void format(read this, ref Formatter f)`, `void dispose(ref this)` | the methods the built-in interfaces ask for |
 | `read shared T this` | a method that borrows the owner, so that it can write `share this`: see `share` |
@@ -37,7 +37,7 @@ A `read this` or `ref this` method only borrows the value, so it moves no field 
 owns it whole. `take()` and `replace` give a field's value and leave another in its place.
 
 A method is called through a `T*` as on the value itself; one that takes `this` uses the pointer up. Methods of
-an enum take `this` the same three ways, and `match this` or `this is Red` says which variant the method was
+a union or an enum take `this` the same three ways, and `match this` or `this is Red` says which variant the method was
 called on.
 
 ## Examples

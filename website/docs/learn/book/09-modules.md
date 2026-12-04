@@ -273,7 +273,7 @@ public struct Product {
 ```
 
 ```sg nocheck title="shop/stock/units/unit.sg"
-public enum Unit : Formattable {
+public union Unit : Formattable {
     Piece
     Box(int pieces)
 }

@@ -7,7 +7,7 @@
 // run shows, since the declaring runs whatever the command line holds.
 
 // Why the command line could not be read, or what it asked for instead of a run.
-public enum CommandLineError : Equatable, Formattable {
+public union CommandLineError : Equatable, Formattable {
     // `-h` or `--help`: the text of the help, as `CommandLine.help` gives it.
     HelpAsked(string text)
     // `--version`, when the program gave one: `gifcrop 1.2.0`.

@@ -20,7 +20,7 @@ struct Node : Clonable {
     Shape shape
 }
 
-enum Shape : Clonable {
+union Shape : Clonable {
     Circle(string name, List<int> radii)
     Square(int side)
     Empty

@@ -2,7 +2,7 @@ enum ParseError {
     Empty
 }
 
-enum AppError {
+union AppError {
     Header(ParseError cause)
     Body(ParseError cause)
 }

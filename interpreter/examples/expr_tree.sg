@@ -6,7 +6,7 @@ enum Operator {
     Multiply
 }
 
-enum Expr {
+union Expr {
     Number(int value)
     Negate(Expr* operand)
     Binary(Operator op, Expr* left, Expr* right)

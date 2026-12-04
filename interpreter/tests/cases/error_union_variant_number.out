@@ -1,0 +1,5 @@
+error: a union has no numbers: its variants carry data, and an enum's variants stand for numbers
+  --> error_union_variant_number.sg:3:13
+ 3 |     Trailer = 0x3B
+   |             ^
+  hint: `enum Block : int`, whose variants carry nothing

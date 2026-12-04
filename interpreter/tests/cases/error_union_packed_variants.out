@@ -1,0 +1,5 @@
+error: `packed` is written in front of a union of fields, and a union of variants is laid out by the compiler
+  --> error_union_packed_variants.sg:1:8
+ 1 | packed union Shape {
+   |        ^^^^^
+  hint: a union of variants aligned for C is held by a struct: `align(N) struct ... { ... }`

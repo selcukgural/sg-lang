@@ -61,7 +61,7 @@ number at byte 1.
 ### An error of your own
 
 ```sg
-enum ConfigError : Formattable {
+union ConfigError : Formattable {
     BadNumber(NumberError cause)
     OutOfRange(int value)
 }
@@ -206,7 +206,7 @@ error: `try` returns the error to the caller, but `twice` returns `int`
 ### An error no variant carries
 
 ```sg error
-enum AppError {
+union AppError {
     Disk(int code)
 }
 
@@ -230,7 +230,7 @@ error: `try` cannot turn `NumberError` into `AppError`
 ### An error two variants carry
 
 ```sg error
-enum AppError {
+union AppError {
     First(NumberError cause)
     Second(NumberError cause)
 }

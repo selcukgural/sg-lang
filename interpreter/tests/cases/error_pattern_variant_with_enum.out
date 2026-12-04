@@ -1,4 +1,4 @@
-error: a pattern names the variant alone, without its enum
+error: a pattern names the variant alone, without its type
   --> error_pattern_variant_with_enum.sg:8:9
  8 |         Shape.Circle(r) => 3.14 * r * r
    |         ^^^^^^

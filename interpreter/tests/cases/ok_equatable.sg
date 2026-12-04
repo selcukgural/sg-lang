@@ -8,7 +8,7 @@ struct User : Equatable {
     Point? home
 }
 
-enum StockError : Equatable, Formattable {
+union StockError : Equatable, Formattable {
     NotFound(string code)
     Insufficient(int available)
     Closed

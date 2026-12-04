@@ -2,7 +2,7 @@
 name: public
 kind: keyword
 summary: Shows a name to other modules; without it, a name stays inside its own module.
-see: use, readonly, struct, enum, alias, const
+see: use, readonly, struct, union, enum, alias, const
 learn: ../docs/learn/book/09-modules.md#public
 ---
 
@@ -10,7 +10,7 @@ learn: ../docs/learn/book/09-modules.md#public
 
 | Form | What it is |
 |---|---|
-| `public struct Name`, `public enum Name` | a type other modules can name; the variants of an enum come with it |
+| `public struct Name`, `public union Name`, `public enum Name` | a type other modules can name; the variants of a union or an enum come with it |
 | `public T name(...) { }` | a function other modules can call |
 | `public T field` | a field other modules can read and write |
 | `public readonly T field` | a field other modules can only read |
@@ -25,7 +25,7 @@ learn: ../docs/learn/book/09-modules.md#public
 A module is a folder: every `.sg` file in it. A name written without `public` is seen by every file of its own
 module and by no other. With `public` it is seen by the modules that bring it in with `use`, or write it in full
 (`accounts.Account`). The rule is the same for types, functions, fields, methods, consts, statics and aliases,
-and there are only these two levels. The variants of an enum are seen wherever the enum is.
+and there are only these two levels. The variants of a union or an enum are seen wherever it is.
 
 A type and its fields are shown one by one. A `public struct` can keep some fields to itself: outside the
 module such a field cannot be read or written, and the struct cannot be built field by field, since the outside
@@ -198,12 +198,12 @@ The fields of `JsonOptions`, of the official package `json`, are public, so a pr
 and changes it. A `Duration` keeps
 its count of nanoseconds to itself: it is made by its functions and read through its methods.
 
-### An enum, a const and an alias
+### A union, a const and an alias
 
 ```sg file title="savings/rates/plan.sg"
 public const int MaxPercent = 5
 
-public enum Plan : Formattable {
+public union Plan : Formattable {
     Easy
     Fixed(int years)
 
@@ -242,7 +242,7 @@ Fixed(9): 5%
 at most 5%
 ```
 
-`Plan.Easy` and `Plan.Fixed` are seen because `Plan` is. A method of an enum is public the same way as one of a
+`Plan.Easy` and `Plan.Fixed` are seen because `Plan` is. A method of a union is public the same way as one of a
 struct. `capped` stays inside `rates`, though the public `percent` calls it.
 
 ### `public` in a package

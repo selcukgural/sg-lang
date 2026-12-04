@@ -165,7 +165,7 @@ public enum DayOfWeek : Copyable, Equatable, Hashable, Formattable {
 // a `DateTime` holds, an offset from UTC of a day or more or with a part of a second, a time the
 // clocks of the place skipped (`DateTimeOffset.local`), or where a text stops being one that
 // `parse` reads.
-public enum DateError : Copyable, Equatable, Hashable, Formattable {
+public union DateError : Copyable, Equatable, Hashable, Formattable {
     InvalidMonth
     InvalidDay
     InvalidHour

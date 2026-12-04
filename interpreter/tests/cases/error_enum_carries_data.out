@@ -1,0 +1,6 @@
+error: an enum is a list of names, and `Found` carries data
+  a type whose variants carry data is a union
+  --> error_enum_carries_data.sg:2:5
+ 2 |     Found(string name)
+   |     ^^^^^
+  hint: `union Reply {`

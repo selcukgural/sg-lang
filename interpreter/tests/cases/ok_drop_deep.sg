@@ -19,7 +19,7 @@ struct Noisy : Disposable {
     }
 }
 
-enum Tree {
+union Tree {
     Leaf
     Node(List<Tree> children)
 }
@@ -35,7 +35,7 @@ Tree tree(int depth) {
 }
 
 // Each level holds the levels below it first and a noisy leaf after them.
-enum Loud {
+union Loud {
     Quiet(Noisy noisy)
     Level(List<Loud> items)
 }
@@ -56,7 +56,7 @@ struct Cell {
     Noisy noisy
 }
 
-enum Json {
+union Json {
     Number(int n)
     Object(HashMap<string, Json> fields)
 }
@@ -71,7 +71,7 @@ struct Pair {
     Noisy noisy
 }
 
-enum Either {
+union Either {
     Done
     Next(Result<Either*, string> next)
 }

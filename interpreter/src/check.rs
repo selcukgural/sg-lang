@@ -111,6 +111,13 @@ fn once<T: Clone>(kept: &std::sync::OnceLock<T>, find: impl FnOnce() -> T) -> T 
     found
 }
 
+impl EnumInfo {
+    /// `union` when its variants carry data, `enum` when they are a list of names (choice 2737).
+    fn word(&self) -> &'static str {
+        if self.variants.iter().any(|(_, fields)| !fields.is_empty()) { "union" } else { "enum" }
+    }
+}
+
 struct EnumInfo {
     /// Variants in declaration order, each with the fields it carries.
     variants: Vec<(String, Vec<(String, Ty)>)>,
@@ -1586,8 +1593,10 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
                 "Comparable" => comparable.insert(name.clone()),
                 "Disposable" | "Closable" if prog.enums.iter().any(|decl| decl.name == *name) => {
                     let method = if interface == "Closable" { "close" } else { "dispose" };
-                    return Err(Diag::error(*span, format!("an enum cannot be `{interface}` for now: a struct can"))
-                        .note(format!("a struct that holds the enum can be, and its `{method}` sees the enum whole")));
+                    let word = prog.enums.iter().find(|decl| decl.name == *name).map_or("enum", |decl| decl.word());
+                    let a = if word == "enum" { "an" } else { "a" };
+                    return Err(Diag::error(*span, format!("{a} {word} cannot be `{interface}` for now: a struct can"))
+                        .note(format!("a struct that holds the {word} can be, and its `{method}` sees the {word} whole")));
                 }
                 "Disposable" | "Closable" => false,
                 "unsafe Sendable" => names.sendable.insert(name.clone()),
@@ -1699,7 +1708,7 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
                 }
                 if field.ty.mode.is_some() && decl.sources.is_empty() {
                     let diag = Diag::error(field.ty.span, format!("`{}` borrows, so `{}` names where the borrow comes from", field.name, decl.name));
-                    return Err(name_a_source(diag, src, "enum", decl.name_span));
+                    return Err(name_a_source(diag, src, decl.word(), decl.name_span));
                 }
                 let field_ty = resolve_type(&field.ty, &names, false)?;
                 if keeps_tasks(&field_ty) {
@@ -1736,12 +1745,12 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
         members.insert(name, info.variants.iter().flat_map(|(_, fields)| fields.iter().map(|(_, ty)| ty)).collect());
     }
     for decl in &prog.structs {
-        contains_itself(if decl.layout.union { "union" } else { "struct" }, &decl.name, decl.fields.iter().zip(&structs[&decl.name].fields), &members)?;
+        contains_itself(if decl.layout.union { "union" } else { "struct" }, decl.layout.union, &decl.name, decl.fields.iter().zip(&structs[&decl.name].fields), &members)?;
     }
     for decl in &prog.enums {
         let fields = decl.variants.iter().flat_map(|variant| &variant.fields);
         let types = enums[&decl.name].variants.iter().flat_map(|(_, fields)| fields);
-        contains_itself("enum", &decl.name, fields.zip(types), &members)?;
+        contains_itself(decl.word(), false, &decl.name, fields.zip(types), &members)?;
     }
     // After that check: the layout rules walk the fields a struct holds by value, and would not
     // end on a struct that holds itself.
@@ -1766,7 +1775,7 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
         .chain(prog.enums.iter().map(|decl| {
             let written = decl.variants.iter().flat_map(|variant| &variant.fields);
             let types = enums[&decl.name].variants.iter().flat_map(|(_, fields)| fields);
-            (&decl.name, decl.name_span, "enum", written.zip(types).collect::<Vec<_>>())
+            (&decl.name, decl.name_span, decl.word(), written.zip(types).collect::<Vec<_>>())
         }));
     for (name, name_span, kind, fields) in held {
         let lender = fields.iter().find(|(_, (_, ty))| lends(ty, &names));
@@ -3402,7 +3411,7 @@ fn resolve_type(ty: &TypeExpr, names: &Names, allow_void: bool) -> Res<Ty> {
             let item_ty = resolve_type(item, names, false)?;
             if let Ty::Nullable(inner) = &item_ty {
                 return Err(Diag::error(item.span, format!("the items of a channel are not `{item_ty}`: `receive` gives `null` when the channel has ended, and a `null` item would read the same"))
-                    .hint(format!("an enum with a variant for the missing value, or a `List<{inner}>` of one item or none")));
+                    .hint(format!("a union with a variant for the missing value, or a `List<{inner}>` of one item or none")));
             }
             match ty.name.as_str() {
                 "Channel" => Ty::Channel(Box::new(item_ty)),
@@ -3606,7 +3615,7 @@ fn resolve_type(ty: &TypeExpr, names: &Names, allow_void: bool) -> Res<Ty> {
             // `read Formattable value`: an interface is written after the name of a type.
             if INTERFACES.contains(&ty.name.as_str()) {
                 return Err(diag.note(format!(
-                    "`{0}` is an interface, and an interface is not a type: it is written after the name of a struct or an enum, `struct Label : {0}`, and a parameter takes a type",
+                    "`{0}` is an interface, and an interface is not a type: it is written after the name of a struct, an enum or a union, `struct Label : {0}`, and a parameter takes a type",
                     ty.name
                 )));
             }
@@ -3923,7 +3932,7 @@ fn const_type(decl: &ConstDecl, names: &Names, structs: &HashMap<String, StructI
     }
     if let Some(why) = not_const_type(&ty, true, structs, enums, copyable) {
         return Err(Diag::error(written.span, format!("a const cannot hold a `{ty}`: {why}"))
-            .note("a const holds numbers, `bool`, `char`, a text, and arrays, structs and enums of them"));
+            .note("a const holds numbers, `bool`, `char`, a text, and arrays, structs, unions and enums of them"));
     }
     Ok(ty)
 }
@@ -3936,7 +3945,7 @@ fn default_note(what: &str) -> String {
         "a parameter" => ", a literal that gives no field such as `Options {}`, or `CancellationToken.None`; a value found when the program runs is given by the call",
         _ => ", or a literal that gives no field such as `Options {}`",
     };
-    format!("the default value of {what} is found when the program is compiled, as a const's is: numbers, `bool`, `char`, a text, and arrays, structs and enums of them; or `null`, an empty collection such as `List<int>()`{rest}")
+    format!("the default value of {what} is found when the program is compiled, as a const's is: numbers, `bool`, `char`, a text, and arrays, structs, unions and enums of them; or `null`, an empty collection such as `List<int>()`{rest}")
 }
 
 /// Why a const cannot hold a value of this type, if it cannot. `top`: the const itself, where a
@@ -3945,7 +3954,7 @@ fn not_const_type(ty: &Ty, top: bool, structs: &HashMap<String, StructInfo>, enu
     match ty {
         Ty::Int(_) | Ty::Float(_) | Ty::Distinct(..) | Ty::Bool | Ty::Char => None,
         Ty::Str if top => None,
-        Ty::Str => Some("a text inside an array, a struct or an enum is not in a const yet".to_string()),
+        Ty::Str => Some("a text inside an array, a struct, an enum or a union is not in a const yet".to_string()),
         Ty::Array(item, _) => not_const_type(item, false, structs, enums, copyable),
         Ty::Vector(..) => Some("a `vector` is made from an array when the program runs: keep the array in the const, and cast it where it is used".to_string()),
         Ty::Struct(name) => {
@@ -4016,7 +4025,7 @@ fn call_in_const(name_span: Span) -> Diag {
 }
 
 /// What a const is made of.
-const CONST_MADE_OF: &str = "a const is made of numbers, texts, other consts, operators and casts, and arrays, structs and enums of them";
+const CONST_MADE_OF: &str = "a const is made of numbers, texts, other consts, operators and casts, and arrays, structs, unions and enums of them";
 
 /// `the_type` is whether `span` is a type written as `atomic` and a name, and nothing else.
 fn atomic_of(inner: Ty, span: Span, the_type: bool) -> Res<Ty> {
@@ -5172,6 +5181,7 @@ fn by_value(ty: &Ty) -> Vec<&str> {
 /// A type that holds itself by value would have no finite size.
 fn contains_itself<'d>(
     kind: &str,
+    plain: bool,
     name: &str,
     fields: impl Iterator<Item = (&'d FieldDecl, &'d (String, Ty))>,
     members: &HashMap<&str, Vec<&Ty>>,
@@ -5187,8 +5197,8 @@ fn contains_itself<'d>(
         let Some(inner) = by_value(ty).into_iter().find(|inner| *inner == name || reaches(inner, name, members, &mut Vec::new())) else { continue };
         {
             let diag = Diag::error(field.ty.span, format!("{kind} `{name}` contains itself, so it has no finite size"));
-            // A union holds plain data, so its pointer is a raw one (#42).
-            if kind == "union" {
+            // A union of fields holds plain data, so its pointer is a raw one (#42).
+            if plain {
                 return Err(diag.hint(format!("a union holds plain data, so the pointer is a raw one: `raw {inner} {}`", field.name)));
             }
             let written = ty.to_string();
@@ -8526,7 +8536,7 @@ impl<'a> Checker<'a> {
                         self.writing = false;
                         self.written.clear();
                         let Some((ty, writable)) = found? else {
-                            return Err(Diag::error(target.span, "a variant of an enum is a value, not a place to write to"));
+                            return Err(Diag::error(target.span, "a variant is a value, not a place to write to"));
                         };
                         self.check_parts(target, true)?;
                         if matches!(target.kind, ExprKind::Index { kind: IndexKind::Text, .. }) {
@@ -10533,8 +10543,9 @@ impl<'a> Checker<'a> {
                             let diag = Diag::error(recv.span, format!("this is `{ty}` and may be `null`; `.{name}` needs a value"));
                             return Err(self.null_arm_note(recv, diag).hint(self.test_first(recv, &ty)));
                         }
-                        Ty::Enum(_) => {
-                            return Err(Diag::error(*name_span, format!("`{ty}` is an enum; what it carries depends on the variant"))
+                        Ty::Enum(ref owner) => {
+                            let word = self.enums.get(owner.as_str()).map_or("enum", |info| info.word());
+                            return Err(Diag::error(*name_span, format!("`{ty}` is {} {word}; what it carries depends on the variant", if word == "enum" { "an" } else { "a" }))
                                 .hint("reach it with `match`, or test one variant: `if x is Circle(r) { ... }`"));
                         }
                         Ty::Result(..) => {
@@ -12969,12 +12980,12 @@ impl<'a> Checker<'a> {
                         .hint("test it first with `is not null`, or give a fallback with `??`"));
                 }
                 _ => {
-                    let diag = Diag::error(span, format!("{what} needs a value of an enum, found `{ty}`"));
+                    let diag = Diag::error(span, format!("{what} needs a value of an enum or a union, found `{ty}`"));
                     return Err(match inner {
                         Ty::Int(_) => diag.hint("a number is compared with `==`, or matched with `match`"),
                         Ty::Char => diag.hint("a character is compared with `==`, or matched with `match`"),
                         Ty::Str => diag.hint("a text is compared with `==`, or matched with `match`: `match word { \"if\" => ... }`"),
-                        _ if what == "`match`" => diag.note("a `match` looks at an enum, an integer, a `char` or a text"),
+                        _ if what == "`match`" => diag.note("a `match` looks at an enum, a union, an integer, a `char` or a text"),
                         _ => diag,
                     });
                 }
@@ -12990,7 +13001,8 @@ impl<'a> Checker<'a> {
             PatternKind::Wildcard => Ok(Vec::new()),
             PatternKind::Bind(name) => Ok(vec![(name.clone(), subject.clone(), span)]),
             PatternKind::Int(_) | PatternKind::Char(_) | PatternKind::Str(_) | PatternKind::Range(..) | PatternKind::Bool(_) => {
-                Err(Diag::error(span, format!("`{}` is an enum; a pattern here names one of its variants", of.owner)))
+                let word = self.enums.get(of.owner.as_str()).map_or("enum", |info| info.word());
+                Err(Diag::error(span, format!("`{}` is {} {word}; a pattern here names one of its variants", of.owner, if word == "enum" { "an" } else { "a" })))
             }
             PatternKind::Null => Err(Diag::error(span, format!("a `{subject}` is never `null`"))
                 .note("only a value of a type written with `?` can be `null`")),
@@ -13193,7 +13205,7 @@ impl<'a> Checker<'a> {
             }
             PatternKind::Variant { .. } => {
                 let Some((of, held)) = inner_enum else {
-                    return Err(Diag::error(span, format!("this value is a `{ty}`, and `{written}` names a variant of an enum")));
+                    return Err(Diag::error(span, format!("this value is a `{ty}`, and `{written}` names a variant of an enum or a union")));
                 };
                 // Through a borrow the names borrow too; `read` anywhere makes them `read`.
                 let mode = match (mode, held) {
@@ -20404,7 +20416,7 @@ fn wrap(expr: &mut Expr, build: impl FnOnce(Box<Expr>) -> ExprKind) {
 fn alias_names_nothing(mut diag: Diag) -> Diag {
     if diag.msg.starts_with("there is no type named") && diag.hint.is_none() {
         diag.notes.clear();
-        return diag.note("an alias names a type that is there: a built-in one such as `int` or `string`, a struct, an enum, or another alias");
+        return diag.note("an alias names a type that is there: a built-in one such as `int` or `string`, a struct, an enum, a union, or another alias");
     }
     diag
 }
@@ -20730,7 +20742,7 @@ mod tests {
     /// its mistake, in the order they are written, as it tells it when it is the only one broken.
     #[test]
     fn every_body_broken_tells_its_own_mistake() {
-        let around = "struct Point {\n    int x\n    int y\n}\n\nenum Shape {\n    Circle(int radius)\n    Empty\n\n    int size(read this) {\n        return match this {\n            Circle(r) => r\n            Empty => 0\n        }\n    }\n}\n\nint helper(int n) {\n    return n\n}\n\n";
+        let around = "struct Point {\n    int x\n    int y\n}\n\nunion Shape {\n    Circle(int radius)\n    Empty\n\n    int size(read this) {\n        return match this {\n            Circle(r) => r\n            Empty => 0\n        }\n    }\n}\n\nint helper(int n) {\n    return n\n}\n\n";
         let main = "void main() {\n    print(helper(1))\n}\n";
         let first_line = |told: &String| told.lines().next().unwrap_or_default().to_string();
         let mut alone: Vec<String> = Vec::new();

@@ -139,7 +139,7 @@ EXAMPLES
      only tests. The line the third test prints comes before its ok.
 
    Testing an error
-         enum PortError : Formattable, Equatable {
+         union PortError : Formattable, Equatable {
              Empty
              NotANumber(string text)
              OutOfRange(int value)
@@ -185,7 +185,7 @@ EXAMPLES
    What a failing test prints
      The file ports.sg:
 
-         enum PortError : Formattable {
+         union PortError : Formattable {
              Empty
              NotANumber(string text)
          }

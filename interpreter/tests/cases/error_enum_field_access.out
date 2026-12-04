@@ -1,4 +1,4 @@
-error: `Shape` is an enum; what it carries depends on the variant
+error: `Shape` is a union; what it carries depends on the variant
   --> error_enum_field_access.sg:9:13
  9 |     print(s.radius)
    |             ^^^^^^

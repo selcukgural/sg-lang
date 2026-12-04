@@ -2,4 +2,4 @@ error: `text` borrows, so `Token` names where the borrow comes from
   --> error_carrier_enum_needs_source.sg:3:10
  3 |     Word(read string text)
    |          ^^^^^^^^^^^
-  hint: `enum Token<from source>`
+  hint: `union Token<from source>`

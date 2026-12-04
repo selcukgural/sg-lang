@@ -14,7 +14,7 @@ struct Tally : Disposable {
     }
 }
 
-enum Shape {
+union Shape {
     Circle(double radius)
     Square(double side)
 }

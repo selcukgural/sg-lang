@@ -117,7 +117,7 @@ when the left is `true`, so `d` is asked.
 ### In a `match`
 
 ```sg
-enum Light {
+union Light {
     Lamp(bool on)
     Candle
 }

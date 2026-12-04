@@ -45,7 +45,7 @@ struct Node {
     Node*? next
 }
 
-enum Shape : Formattable {
+union Shape : Formattable {
     Circle(double radius)
     Square(double side)
 }

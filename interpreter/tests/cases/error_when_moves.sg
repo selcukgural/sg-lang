@@ -1,6 +1,6 @@
 // A `when` condition only looks at values. If it could move one and then not hold, the arms
 // below would run without it.
-enum Message {
+union Message {
     Say(string text)
     Quit
 }

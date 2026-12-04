@@ -22,7 +22,7 @@ learn: ../docs/learn/book/05-structs-and-enums.md#is-one-variant
 
 ## What it means
 
-`is` asks whether a value has one shape: a variant of an enum, `Ok` or `Error` of a `Result`, or `null`. It gives
+`is` asks whether a value has one shape: a variant of a union or an enum, `Ok` or `Error` of a `Result`, or `null`. It gives
 a `bool`, so it goes where a condition goes: an `if`, a `while`, `&&` and `||`, the condition of `?:`. An `is`
 that names values goes where its names can be seen: on the left of `&&`, and an `is not` on the left of `||`.
 `x is not P` is true when `x is P` is false.
@@ -46,7 +46,7 @@ parentheses go the patterns of `match`.
 ### A variant in an `if`
 
 ```sg
-enum Shape {
+union Shape {
     Circle(int radius)
     Rect(int width, int height)
     Empty
@@ -138,7 +138,7 @@ void main() {
 ### Patterns inside the parentheses
 
 ```sg
-enum Token : Formattable {
+union Token : Formattable {
     Number(int value)
     Word(string text)
     Plus
@@ -195,7 +195,7 @@ The loop goes on while the next field is a number, and `n` is that number in eac
 ### Changing what a variant carries
 
 ```sg
-enum Shape : Formattable {
+union Shape : Formattable {
     Circle(int radius)
     Rect(int width, int height)
 }
@@ -229,7 +229,7 @@ already, and `r` is one too.
 ### Looking, then taking with `match`
 
 ```sg
-enum Message {
+union Message {
     Text(string body)
     Quit
 }
@@ -263,7 +263,7 @@ text and can be given away.
 ### A variant without its values
 
 ```sg error
-enum Shape {
+union Shape {
     Circle(int radius)
     Rect(int width, int height)
 }
@@ -287,7 +287,7 @@ error: `Rect` carries 2 value(s); the pattern must name or skip each
 ### A name where the test may have failed
 
 ```sg error
-enum Shape {
+union Shape {
     Circle(int radius)
     Empty
 }
@@ -318,7 +318,7 @@ error: there is no variable named `r`
 ### Giving away what `is` only borrows
 
 ```sg error
-enum Message {
+union Message {
     Text(string body)
     Quit
 }
@@ -358,7 +358,7 @@ void main() {
 
 ```text
 error: expected `null` or a variant name, found `1`
-  `is` tests for `null` or for one variant of an enum
+  `is` tests for `null` or for one variant of an enum or a union
   --> example.sg:3:16
  3 |     if port is 1..=65535 {
    |                ^

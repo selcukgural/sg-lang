@@ -2,7 +2,7 @@
 name: new
 kind: keyword
 summary: Puts a value on the heap and gives the pointer that owns it.
-see: T*, T?, null, shared, struct, enum
+see: T*, T?, null, shared, struct, union, enum
 learn: ../docs/learn/book/07-ownership.md#pointers-t-and-new
 ---
 
@@ -11,7 +11,7 @@ learn: ../docs/learn/book/07-ownership.md#pointers-t-and-new
 | Form | What it is |
 |---|---|
 | `new Point { x = 3, y = 4 }` | a struct on the heap; the value is a `Point*` |
-| `new Expr.Number(1)` | a variant of an enum on the heap: an `Expr*` |
+| `new Expr.Number(1)` | a variant of a union on the heap: an `Expr*` |
 | `new x` | any other value: `new List<int> { 7, 9 }` is a `List<int>*` |
 | `T*` | a pointer that owns the value it points to |
 | `T*?` | the same, or `null` |

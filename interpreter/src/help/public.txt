@@ -3,9 +3,9 @@ NAME
      its own module
 
 SYNOPSIS
-     public struct Name, public enum Name
-            a type other modules can name; the variants of an enum come with
-            it
+     public struct Name, public union Name, public enum Name
+            a type other modules can name; the variants of a union or an enum
+            come with it
 
      public T name(...) { }
             a function other modules can call
@@ -37,7 +37,7 @@ DESCRIPTION
      is seen by the modules that bring it in with use, or write it in full
      (accounts.Account). The rule is the same for types, functions, fields,
      methods, consts, statics and aliases, and there are only these two
-     levels. The variants of an enum are seen wherever the enum is.
+     levels. The variants of a union or an enum are seen wherever it is.
 
      A type and its fields are shown one by one. A public struct can keep some
      fields to itself: outside the module such a field cannot be read or
@@ -205,12 +205,12 @@ EXAMPLES
      count of nanoseconds to itself: it is made by its functions and read
      through its methods.
 
-   An enum, a const and an alias
+   A union, a const and an alias
      The file savings/rates/plan.sg:
 
          public const int MaxPercent = 5
 
-         public enum Plan : Formattable {
+         public union Plan : Formattable {
              Easy
              Fixed(int years)
 
@@ -246,7 +246,7 @@ EXAMPLES
          Fixed(9): 5%
          at most 5%
 
-     Plan.Easy and Plan.Fixed are seen because Plan is. A method of an enum is
+     Plan.Easy and Plan.Fixed are seen because Plan is. A method of a union is
      public the same way as one of a struct. capped stays inside rates, though
      the public percent calls it.
 
@@ -407,7 +407,7 @@ WHAT THE COMPILER REFUSES
             | ^^^^^^
 
 SEE ALSO
-     sg help use, sg help readonly, sg help struct, sg help enum, sg help
-     alias, sg help const
+     sg help use, sg help readonly, sg help struct, sg help union, sg help
+     enum, sg help alias, sg help const
 
      https://sg-lang.org/reference/public.html
