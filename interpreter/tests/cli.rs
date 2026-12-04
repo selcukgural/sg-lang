@@ -499,6 +499,11 @@ fn error_lines_are_whole() {
 /// (1601), interpreted and compiled, also when the program was started with the signal ignored:
 /// a line of `Log`, `printError` or the writer `Stderr` (2055) that no one can read does not let
 /// it go on as if it were read.
+///
+/// A case that goes on is run again, three times in all (choice 2688): while the program waits,
+/// another test of this process may start a program of its own, and until that one is running
+/// it holds a copy of the end the test let go, so the write is read after all. That was seen
+/// once in a run of every test on Linux; a program that goes on each time fails.
 #[cfg(unix)]
 #[test]
 fn an_error_output_closed_early() {
@@ -508,12 +513,20 @@ fn an_error_output_closed_early() {
     for (command, way) in both_ways(&dir, &[("closed", source)]) {
         for (kind, ignored) in [("log", false), ("printError", false), ("printError", true), ("writer", false), ("writer", true)] {
             let trap = if ignored { "trap '' PIPE; " } else { "" };
-            let mut child = Command::new("sh").args(["-c", &format!("{trap}exec \"$0\" \"$@\"")]).arg(command.get_program()).args(command.get_args()).arg(kind).current_dir(&dir).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
-            // The reader of the standard error is gone before the program writes to it.
-            drop(child.stderr.take());
-            std::io::Write::write_all(&mut child.stdin.take().unwrap(), b"go\n").unwrap();
-            let out = child.wait_with_output().unwrap();
-            assert_eq!((text(&out.stdout), out.status.code(), out.status.signal()), (String::new(), None, Some(13)), "{way} {kind} {ignored}");
+            let mut seen = Vec::new();
+            for _ in 0..3 {
+                let mut child = Command::new("sh").args(["-c", &format!("{trap}exec \"$0\" \"$@\"")]).arg(command.get_program()).args(command.get_args()).arg(kind).current_dir(&dir).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+                // The reader of the standard error is gone before the program writes to it.
+                drop(child.stderr.take());
+                std::io::Write::write_all(&mut child.stdin.take().unwrap(), b"go\n").unwrap();
+                let out = child.wait_with_output().unwrap();
+                let ended = (text(&out.stdout), out.status.code(), out.status.signal());
+                if ended == (String::new(), None, Some(13)) {
+                    break;
+                }
+                seen.push(ended);
+            }
+            assert!(seen.len() < 3, "{way} {kind} {ignored}: went on each time: {seen:?}");
         }
     }
 }

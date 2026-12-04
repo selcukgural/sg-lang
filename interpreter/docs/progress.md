@@ -949,6 +949,8 @@ A folder of a fetch that git stopped is taken away again for up to two seconds, 
 write in it, where it was now and then left in the cache (2685).
 CodeQL reads a push to `main` and the repository once a week, in a workflow of its own, not each pull
 request (2687).
+A test of a standard error no one reads runs a case that went on again, three times in all, as another test
+starting a program may hold for a moment the end it let go (2688).
 
 Next come the heavy level of the stand and the whole table of the file server, run at night. XML is not in `std` (1551, in place of 1413)
 and is left to the community, not an official package (2427). After them come the reference of the language on the site
