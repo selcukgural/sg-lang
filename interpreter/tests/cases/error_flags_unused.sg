@@ -1,0 +1,10 @@
+// A set that is computed and not used is an error, as any value is.
+flags enum Access : uint {
+    Read
+    Write
+}
+
+void main() {
+    var access = Access.Read
+    access | Access.Write
+}

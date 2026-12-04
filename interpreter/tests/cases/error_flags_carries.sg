@@ -1,0 +1,7 @@
+// A flag is one bit: it carries nothing.
+flags enum Access : uint {
+    Read(int level)
+}
+
+void main() {
+}

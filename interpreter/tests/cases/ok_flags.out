@@ -1,0 +1,31 @@
+Read | Write
+true
+false
+true
+false
+none
+true
+false
+true
+Exec | Hidden | Next
+Read | Write | Exec | Hidden | Next
+true
+Read | Write | Exec
+Read | Exec
+Exec | Hidden
+Exec
+none
+132
+7
+256
+129
+Read | Write
+none
+true
+Read | Hidden | Next
+true
+true
+true
+[Read, Read | Write | Exec, none]
+File { name = "notes.txt", access = Read | Hidden }
+Exec | Hidden and Write, [  Read] [none  ]

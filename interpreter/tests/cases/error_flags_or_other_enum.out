@@ -1,0 +1,5 @@
+error: operator `|` is not defined for `Access` and `Mode`
+  `|` takes two sets of the flags of `Access`
+  --> error_flags_or_other_enum.sg:12:18
+ 12 |     var access = Access.Read | Mode.Fast
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^

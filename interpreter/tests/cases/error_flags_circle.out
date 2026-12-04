@@ -1,0 +1,5 @@
+error: the value of `Read` needs itself: `Read` -> `Write` -> `Read`
+  --> error_flags_circle.sg:4:19
+ 4 |     Write = (uint)Access.Read
+   |                   ^^^^^^^^^^^
+  hint: a const is given a value that does not lead back to it

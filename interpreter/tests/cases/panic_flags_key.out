@@ -1,0 +1,6 @@
+1
+panic: key A | C is already in the map
+  to change what is kept under a key, write `map[key] = value`
+  --> panic_flags_key.sg:13:5
+ 13 |     counts.add(Tiny.C | Tiny.A, 2)
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

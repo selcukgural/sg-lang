@@ -1,0 +1,7 @@
+// A `flags enum` names the unsigned integer type that holds its flags.
+flags enum Access {
+    Read
+}
+
+void main() {
+}

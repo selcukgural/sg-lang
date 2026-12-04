@@ -1,0 +1,9 @@
+// A set of flags is not atomic: its bits are, as a `uint`.
+flags enum Access : uint {
+    Read
+    Write
+}
+
+void main() {
+    atomic Access access = atomic Access.Read
+}

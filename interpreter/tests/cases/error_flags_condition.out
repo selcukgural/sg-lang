@@ -1,0 +1,5 @@
+error: expected `bool`, found `Access`
+  --> error_flags_condition.sg:9:8
+ 9 |     if access & Access.Write {
+   |        ^^^^^^^^^^^^^^^^^^^^^
+  hint: a flag is asked for with `has`: `access.has(Access.Write)`

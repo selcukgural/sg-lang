@@ -1,0 +1,11 @@
+// So is `none`.
+flags enum Access : uint {
+    Read
+
+    Access none() {
+        return Access.Read
+    }
+}
+
+void main() {
+}

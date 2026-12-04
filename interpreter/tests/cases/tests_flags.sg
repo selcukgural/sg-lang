@@ -1,0 +1,34 @@
+// A `flags enum` in tests: `assert` compares two sets, and shows the flags of both when they
+// differ.
+flags enum Access : byte {
+    Read
+    Write
+    Exec
+}
+
+Access granted(bool admin) {
+    if admin {
+        return ~Access.none()
+    }
+    return Access.Read
+}
+
+test "an admin has every flag" {
+    assert(granted(true) == Access.Read | Access.Write | Access.Exec)
+    assert(granted(true).has(Access.Write | Access.Exec))
+}
+
+test "a guest only reads" {
+    assert(granted(false) == Access.Read)
+    assert(!granted(false).has(Access.Write))
+    assert((granted(false) & Access.Write).isEmpty())
+}
+
+test "a wrong set is shown" {
+    assert(granted(false) == Access.Read | Access.Exec)
+}
+
+test "an empty set is shown" {
+    assert(granted(true) & Access.Write != Access.none())
+    assert(granted(false) & Access.Write != Access.none())
+}

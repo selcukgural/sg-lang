@@ -1,0 +1,5 @@
+error: `flags` is written in front of an enum, whose variants are the flags
+  --> error_flags_struct.sg:2:1
+ 2 | flags struct Access {
+   | ^^^^^
+  hint: `flags enum Access : uint { Read` / `Write }`

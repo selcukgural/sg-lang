@@ -1,0 +1,73 @@
+// A set of flags with a `format` of its own, as the default value of a parameter and of a field,
+// in `with`, behind `?.`, given by `?:` and by a `match`, in a `shared checked` value, given by
+// a task and sent through a channel.
+flags enum Access : uint {
+    Read
+    Write
+    Exec
+
+    void format(read this, ref Formatter f) {
+        f.write($"<{(uint)this}>")
+    }
+}
+
+flags enum Style : byte {
+    Bold
+    Italic
+}
+
+struct Options {
+    Style style = Style.Bold | Style.Italic
+    Access? access
+}
+
+void show(Style style = Style.Italic, Access access = Access.Read | Access.Exec) {
+    print($"{style} {access}")
+}
+
+Style pick(int n) {
+    return match n {
+        0 => Style.none()
+        1 => Style.Bold
+        _ => Style.Bold | Style.Italic
+    }
+}
+
+async Style later(Style style) {
+    return style | Style.Italic
+}
+
+void main() {
+    print(Access.Read | Access.Exec)
+    print(Access.none())
+    var list = List<Access> { Access.Write }
+    print(list)
+    show()
+    show(Style.Bold)
+    var options = Options { access = null }
+    print(options.style)
+    print(options.access?.has(Access.Read) ?? false)
+    options.access = Access.Read
+    print(options.access?.has(Access.Read) ?? false)
+    var chosen = list.length() > 0 ? pick(2) : Style.none()
+    print(chosen)
+    var other = options with { style = Style.none() }
+    print(other.style)
+    print(pick(0))
+    print(match (byte)chosen {
+        3 => "both"
+        _ => "other"
+    })
+    var held = new shared checked Style.Bold
+    ref held as style {
+        style |= Style.Italic
+    }
+    read held as style {
+        print(style)
+    }
+    print(later(Style.none()).wait())
+    var channel = Channel<Style>(2)
+    var sender = channel.sender()
+    _ = sender.send(Style.Bold | Style.Italic)
+    print(channel.receive() ?? Style.none())
+}

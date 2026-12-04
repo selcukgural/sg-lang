@@ -1,0 +1,7 @@
+// Flags are separated by line ends.
+flags enum Access : uint {
+    Read, Write
+}
+
+void main() {
+}

@@ -1,0 +1,9 @@
+// `none` takes nothing.
+flags enum Access : uint {
+    Read
+    Write
+}
+
+void main() {
+    print(Access.none(1))
+}

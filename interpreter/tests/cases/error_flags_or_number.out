@@ -1,0 +1,6 @@
+error: operator `|` is not defined for `Access` and `int`
+  `|` takes two sets of the flags of `Access`
+  --> error_flags_or_number.sg:8:18
+ 8 |     var access = Access.Read | 2
+   |                  ^^^^^^^^^^^^^^^
+  hint: the flags of a number, or `null` when a bit of it is no flag: `Access.fromValue(2)`

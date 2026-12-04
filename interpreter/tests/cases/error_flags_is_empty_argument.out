@@ -1,0 +1,4 @@
+error: `isEmpty` takes 0 arguments, 1 given
+  --> error_flags_is_empty_argument.sg:9:11
+ 9 |     print(access.isEmpty(1))
+   |           ^^^^^^^^^^^^^^^^^

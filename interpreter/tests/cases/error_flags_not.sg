@@ -1,0 +1,10 @@
+// `!` takes a `bool`: the flags a set does not have are `~`.
+flags enum Access : uint {
+    Read
+    Write
+}
+
+void main() {
+    var access = !Access.Read
+    print(access)
+}

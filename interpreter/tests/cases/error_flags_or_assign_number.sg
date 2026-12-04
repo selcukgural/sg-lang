@@ -1,0 +1,10 @@
+// `|=` takes a set, not a number.
+flags enum Access : uint {
+    Read
+    Write
+}
+
+void main() {
+    var access = Access.Read
+    access |= 2
+}

@@ -1206,6 +1206,59 @@ fn shows_a_distinct_type() {
     assert_eq!(shown("next", 0), "UserId next(UserId id)");
 }
 
+/// A `flags enum` (choices 2715-2724) in the editor: the enum is shown as the line that declares
+/// it, a flag where it is written by its name alone too (`All = Read | Write`), and what the
+/// language gives the enum (`has`, `isEmpty`, `none`, `fromValue`) is shown, offered after the dot
+/// and given its parameters. A flag is renamed everywhere, and the hint of a flag asked for with
+/// `&` and of an enum that names no type is an edit.
+#[test]
+fn shows_and_completes_a_flags_enum() {
+    const TEXT: &str = "public flags enum Access : uint {\n    Read\n    Write\n    All = Read | Write\n}\n\nvoid main() {\n    var access = Access.Read | Access.Write\n    print(access.has(Access.Write))\n    print(Access.none().isEmpty())\n    print(Access.fromValue(3) is null)\n}\n";
+    let dir = folder("shows_and_completes_a_flags_enum");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("main.sg"), TEXT).unwrap();
+    let uri = sg::lsp::path_to_uri(&dir.join("main.sg"));
+    let mut client = Client::start();
+    client.open(&uri, TEXT);
+    assert!(client.diagnostics(&uri).is_empty());
+    let mut shown = |word: &str, nth: usize| client.shown(&uri, TEXT, word, nth).unwrap_or_else(|| panic!("nothing is shown for `{word}` ({nth})")).0;
+    assert_eq!(shown("Access", 0), "public flags enum Access");
+    assert_eq!(shown("Read", 0), "Access.Read");
+    // `All = Read | Write`: the flag written by its name alone, and `Access.Read`.
+    assert_eq!(shown("Read", 1), "Access.Read");
+    assert_eq!(shown("Read", 2), "Access.Read");
+    assert_eq!(shown("access", 0), "Access access");
+    assert_eq!(shown("has", 0), "bool has(this, T flags)");
+    assert_eq!(shown("isEmpty", 0), "bool isEmpty(this)");
+    assert_eq!(shown("none", 0), "T T.none()");
+    assert_eq!(shown("fromValue", 0), "T? T.fromValue(N value)");
+    // The cursor is the first `|` of a text, so what is asked about stands above the enum.
+    let with = |line: &str| format!("void probe(Access access) {{\n    {line}\n}}\n\n{TEXT}");
+    assert_eq!(client.offered_names(&uri, &with("var a = access.|")), ["equals", "has", "isEmpty", "replace"]);
+    assert_eq!(client.offered_names(&uri, &with("var b = Access.|")), ["All", "Read", "Write", "fromValue", "none"]);
+    let parameters = |shown: Option<(Vec<Shown>, u64, u64)>| shown.map(|(signatures, _, _)| signatures);
+    assert_eq!(parameters(signatures_at(&mut client, &uri, &with("var c = access.has(|"))), Some(vec![("bool has(this, T flags)".to_string(), vec!["T flags".to_string()])]));
+    assert_eq!(parameters(signatures_at(&mut client, &uri, &with("var d = Access.fromValue(|"))), Some(vec![("T? T.fromValue(N value)".to_string(), vec!["N value".to_string()])]));
+    client.change(&uri, TEXT);
+    assert!(client.diagnostics(&uri).is_empty());
+    // A flag renamed is renamed where a flag below it is made of it.
+    let edit = client.rename(&uri, TEXT, "Read", 0, "Look").unwrap();
+    let texts = make_edit(&edit);
+    assert_eq!(texts.len(), 1, "{texts:?}");
+    assert!(texts[0].1.contains("    Look\n") && texts[0].1.contains("All = Look | Write") && texts[0].1.contains("Access.Look | Access.Write") && !texts[0].1.contains("Read"), "{texts:?}");
+    // The habit from C, with its edit.
+    let asked = TEXT.replacen("    print(access.has(Access.Write))\n", "    if access & Access.Write {\n    }\n", 1);
+    let found = client.diagnostics_after(&uri, &asked);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].get("message").as_str().unwrap().starts_with("expected `bool`, found `Access`"), "{found:?}");
+    assert_eq!(client.fix(&uri, &found[0]).0.get("newText").as_str(), Some("access.has(Access.Write)"));
+    // An enum of flags that names no integer type is given one.
+    let untyped = TEXT.replacen("Access : uint {", "Access {", 1);
+    let found = client.diagnostics_after(&uri, &untyped);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(client.fix(&uri, &found[0]).0.get("newText").as_str(), Some(" : uint"));
+}
+
 /// The type under the cursor: of each kind of name, as SG writes the line that declares it.
 #[test]
 fn shows_what_a_name_is() {

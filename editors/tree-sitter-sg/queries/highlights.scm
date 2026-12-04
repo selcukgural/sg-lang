@@ -77,6 +77,7 @@
   "enum"
   "export"
   "extern"
+  "flags"
   "from"
   "locked"
   "new"

@@ -1,0 +1,7 @@
+// There is no `private`, in front of a `flags enum` either.
+private flags enum Access : uint {
+    Read
+}
+
+void main() {
+}

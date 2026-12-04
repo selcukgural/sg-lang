@@ -1,0 +1,9 @@
+// A set has no order.
+flags enum Access : uint {
+    Read
+    Write
+}
+
+void main() {
+    print(Access.Read < Access.Write)
+}

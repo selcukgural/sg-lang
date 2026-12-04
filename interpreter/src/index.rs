@@ -20,17 +20,17 @@ use crate::types::Ty;
 
 /// The members the language makes for a struct or an enum of a program (choice 2543): a type of
 /// the program named as one of the language's (`struct List`) is not one for the others.
-pub const MADE: &[&str] = &["clone", "equals", "compare", "fromValue", "fromBytes"];
+pub const MADE: &[&str] = &["clone", "equals", "compare", "fromValue", "fromBytes", "has", "isEmpty", "none"];
 
 /// What the language makes for a struct (`numbered` is `None`) or an enum, that it does not write
 /// itself (choice 2543): `clone` of a `Clonable` one, `equals` of an `Equatable` one, `fromBytes`
 /// of a struct of numbers, and of an enum with numbers `fromValue`, and `compare` when it is
-/// `Comparable`.
-fn made(interfaces: &[(String, Span)], methods: &[crate::ast::Func], of_numbers: bool, numbered: Option<bool>) -> Vec<&'static str> {
+/// `Comparable`; of a `flags enum` (`flags`) `has`, `isEmpty` and `none` too.
+fn made(interfaces: &[(String, Span)], methods: &[crate::ast::Func], of_numbers: bool, numbered: Option<bool>, flags: bool) -> Vec<&'static str> {
     let says = |word: &str| interfaces.iter().any(|(name, _)| name == word);
     let numbered = numbered.unwrap_or(false);
     let mut made = Vec::new();
-    for (name, given) in [("clone", says("Clonable")), ("equals", says("Equatable")), ("compare", numbered && says("Comparable")), ("fromValue", numbered), ("fromBytes", of_numbers)] {
+    for (name, given) in [("clone", says("Clonable")), ("equals", says("Equatable")), ("compare", numbered && says("Comparable")), ("fromValue", numbered), ("fromBytes", of_numbers), ("has", flags), ("isEmpty", flags), ("none", flags)] {
         if given && !methods.iter().any(|method| method.name == name) {
             made.push(name);
         }
@@ -341,7 +341,7 @@ impl<'a> Builder<'a> {
             // `fromBytes` of a struct of numbers, which every pattern of bits is a value of.
             let plain = |ty: &Ty| matches!(ty, Ty::Int(_) | Ty::Float(_)) || matches!(ty, Ty::Array(item, _) if matches!(**item, Ty::Int(_) | Ty::Float(_)));
             let of_numbers = !decl.fields.is_empty() && self.decls.fields(&decl.name).is_some_and(|fields| fields.iter().all(|(_, ty)| plain(ty)));
-            self.index.symbols[id].made = made(&decl.interfaces, &decl.methods, of_numbers, None);
+            self.index.symbols[id].made = made(&decl.interfaces, &decl.methods, of_numbers, None, false);
             self.index.symbols[id].interfaces = self.said(&decl.interfaces);
             self.index.globals.insert(decl.name.clone(), id);
             outlined(self, id);
@@ -362,8 +362,9 @@ impl<'a> Builder<'a> {
         for decl in &prog.enums {
             let name = short_name(&decl.name);
             let words = if decl.public { "public " } else { "" };
-            let Some(id) = self.symbol(SymbolKind::Enum, &decl.name, name, decl.name_span, None, format!("{words}enum {name}"), Some(Ty::Enum(decl.name.clone())), decl.public) else { continue };
-            self.index.symbols[id].made = made(&decl.interfaces, &decl.methods, false, Some(decl.numbers.is_some()));
+            let flags = if decl.flags.is_some() { "flags " } else { "" };
+            let Some(id) = self.symbol(SymbolKind::Enum, &decl.name, name, decl.name_span, None, format!("{words}{flags}enum {name}"), Some(Ty::Enum(decl.name.clone())), decl.public) else { continue };
+            self.index.symbols[id].made = made(&decl.interfaces, &decl.methods, false, Some(decl.numbers.is_some()), decl.flags.is_some());
             self.index.symbols[id].interfaces = self.said(&decl.interfaces);
             self.index.globals.insert(decl.name.clone(), id);
             outlined(self, id);
@@ -375,6 +376,11 @@ impl<'a> Builder<'a> {
                 };
                 let Some(member) = self.symbol(SymbolKind::Variant, &format!("{}.{}", decl.name, variant.name), &variant.name, variant.span, Some(id), shown, Some(Ty::Enum(decl.name.clone())), decl.public) else { continue };
                 self.members.insert((decl.name.clone(), variant.name.clone()), member);
+                // A flag is written by its name alone in the bits of a flag below it
+                // (`All = Read | Write`), where it is the const of its bits.
+                if let (Some(_), Some(full)) = (decl.flags, &variant.number) {
+                    self.index.globals.insert(full.clone(), member);
+                }
                 // What the variant carries, each under its name: a pattern takes them by place.
                 for (at, field) in variant.fields.iter().enumerate() {
                     let ty = carried.get(at).map(|(_, ty)| ty.clone());

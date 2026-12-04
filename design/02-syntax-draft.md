@@ -690,6 +690,33 @@ if Block.Extension < Block.Image { }             // in the order of the numbers,
 It goes to C as its number (`(int)mode`) and comes back through `fromValue`: not in a signature of C, a struct of plain
 data or raw memory, where C could give a number that is no variant.
 
+A `flags enum` is an enum whose value is a set of its variants, each a bit of the unsigned integer type it names. A
+variant with nothing written is the bit after the highest above it, the first 1; a value written is one bit, or the
+flags above it under one name, written by their names alone. `|`, `&`, `^` and `~` work on sets and give only bits that
+are flags; a set has no arithmetic and no order, takes no interface, and is not matched:
+
+```
+flags enum Access : uint {
+    Read
+    Write
+    Exec                                          // 1, 2 and 4
+    Hidden = 1 << 7
+    All = Read | Write | Exec                     // a name for three flags; printed as the three
+}
+
+var access = Access.Read | Access.Write
+access |= Access.Exec
+access &= ~Access.Write                           // a flag taken out
+if access.has(Access.Read | Access.Exec) { }      // every flag asked for
+if (access & Access.All).isEmpty() { }            // none of them
+print(access)                                     // Read | Exec
+print(Access.none())                              // none
+var bits = (uint)access                           // 5
+var back = Access.fromValue(bits) ?? Access.none()   // an Access?: null when a bit is no flag
+var bad = (Access)bits                            // error. Hint: `Access.fromValue(bits)`
+if access & Access.Read { }                       // error. Hint: `access.has(Access.Read)`
+```
+
 The names of `is` are seen on the right of `&&` and in the block of the `if` or `while` whose condition the chain is,
 as in C#; not in `else`, after the `if` only when its `else` leaves, and not beside `||`, where the block could run
 without them. `x is not null`

@@ -1,0 +1,5 @@
+error: an atomic value is an integer, a `bool`, a `float`, a `double` or a raw pointer, and this is `Access`
+  what the processor changes in one step; a larger value that several tasks change is a `shared locked T`
+  --> error_flags_atomic.sg:8:5
+ 8 |     atomic Access access = atomic Access.Read
+   |     ^^^^^^^^^^^^^

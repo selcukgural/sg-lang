@@ -608,6 +608,19 @@ fn leave_out(prog: &mut ast::Program, unit: Unit) {
         decl.variants.retain(|variant| kept(&variant.span));
     }
     prog.consts.retain(|decl| kept(&decl.name_span) && (decl.local.is_none() || outside(&decl.name_span)));
+    // A flag of a `flags enum` that is left out is no longer seen by the flags below it, and one
+    // with nothing written is the bit after the flags still above it.
+    let live: std::collections::HashSet<String> = prog.consts.iter().map(|decl| decl.name.clone()).collect();
+    let flags: Vec<Vec<(String, String)>> = prog.enums.iter().filter(|decl| decl.flags.is_some()).map(|decl| decl.variants.iter().filter_map(|variant| Some((variant.name.clone(), variant.number.clone()?))).collect()).collect();
+    for of_enum in &flags {
+        for (at, (_, full)) in of_enum.iter().enumerate() {
+            let Some(decl) = prog.consts.iter_mut().find(|decl| decl.name == *full) else { continue };
+            decl.visible.retain(|(_, seen)| live.contains(seen));
+            if matches!(&decl.init.kind, ast::ExprKind::Method { name, .. } if name == check::NEXT_FLAG) {
+                decl.init = parser::next_flag(of_enum[..at].iter().map(|(name, _)| name.as_str()), decl.name_span);
+            }
+        }
+    }
     prog.statics.retain(|decl| kept(&decl.name_span) && (decl.local.is_none() || outside(&decl.name_span)));
     prog.aliases.retain(|decl| kept(&decl.name_span));
     prog.cvars.retain(|decl| kept(&decl.name_span));

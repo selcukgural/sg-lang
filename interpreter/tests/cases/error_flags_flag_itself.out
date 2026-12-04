@@ -1,0 +1,5 @@
+error: `Read` is the flag being given its bits
+  a flag is made of numbers, consts and the flags above it
+  --> error_flags_flag_itself.sg:3:12
+ 3 |     Read = Read
+   |            ^^^^

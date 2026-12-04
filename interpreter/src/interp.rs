@@ -4287,6 +4287,8 @@ fn in_library(libraries: &[(usize, usize)], at: usize) -> bool {
     libraries.iter().any(|&(start, end)| (start..end).contains(&at))
 }
 
+const _: () = assert!(usize::BITS >= 64, "the flags of a `flags enum : ulong` are kept in a usize");
+
 impl<'a, 'e> Interp<'a, 'e> {
     /// The number of a variant of an enum with numbers: the const written for it, or one more
     /// than the variant above it, the first 0.
@@ -4304,6 +4306,24 @@ impl<'a, 'e> Interp<'a, 'e> {
                 None => at -= 1,
             }
         }
+    }
+
+    /// The bits of the variants of a `flags enum`, in the order they are written. The bits of a
+    /// set stand where the place of the variant of another enum does (`Value::Enum`), which
+    /// holds the 64 bits of a `ulong` on the machines the interpreter is built for.
+    fn flag_numbers(&mut self, owner: &str, span: Span) -> Res<Vec<usize>> {
+        let count = self.enums[owner].variants.len();
+        let mut numbers = Vec::with_capacity(count);
+        for index in 0..count {
+            let Value::Int(_, number) = self.variant_number(owner, index, span)? else { unreachable!("the number is an integer") };
+            numbers.push(number as usize);
+        }
+        Ok(numbers)
+    }
+
+    /// Every bit a value of a `flags enum` may have.
+    fn flag_bits(&mut self, owner: &str, span: Span) -> Res<usize> {
+        Ok(self.flag_numbers(owner, span)?.into_iter().fold(0, |bits, number| bits | number))
     }
 
     /// The cell of a const, made the first time it is read.
@@ -6524,7 +6544,12 @@ impl<'a, 'e> Interp<'a, 'e> {
             ExprKind::Unary(UnOp::Not, operand) => Ok(Value::Bool(!self.condition(operand, frame)?)),
             ExprKind::Unary(UnOp::BitNot, operand) => match strip(self.expr(operand, frame)?) {
                 Value::Int(ty, value) => Ok(Value::Int(ty, ty.wrap(!value))),
-                _ => unreachable!("the checker makes the operand an integer"),
+                // The flags of the enum that the set does not have.
+                Value::Enum(owner, bits, none) => {
+                    let all = self.flag_bits(&owner, expr.span)?;
+                    Ok(Value::Enum(owner, !bits & all, none))
+                }
+                _ => unreachable!("the checker makes the operand an integer or a set of flags"),
             },
             ExprKind::Binary(BinOp::And | BinOp::Or, ..) => self.binary_value3(expr, frame),
             // `p + n`: `n` items further on.
@@ -7076,6 +7101,9 @@ impl<'a, 'e> Interp<'a, 'e> {
                 })
             }
             (Value::Null, Ty::Int(to)) => Ok(Value::Int(*to, 0)),
+            // The bits of a set of flags, which the checker writes for `Access.Read` and
+            // `Access.none()`: they stand where the variant of another enum does.
+            (Value::Int(_, bits), Ty::Enum(owner)) => Ok(Value::Enum(owner.as_str().into(), bits as usize, Rc::new(Vec::new()))),
             (Value::Int(_, value), Ty::Int(to)) if to.fits(value) => Ok(Value::Int(*to, value)),
             (Value::Int(_, value), Ty::Int(to)) => Err(self
                 .hinted(
@@ -7635,6 +7663,14 @@ impl<'a, 'e> Interp<'a, 'e> {
             Callee::FromValue(owner) => {
                 let Value::Int(_, wanted) = owned(self.expr(&args[0], frame)?) else { unreachable!("the checker makes the argument an integer") };
                 let decl = self.enums[owner.as_str()];
+                // A set of flags: every bit of the number is a flag, or there is none.
+                if decl.flags.is_some() {
+                    let all = self.flag_bits(owner, expr.span)? as i128;
+                    return Ok(match wanted & !all {
+                        0 => Value::Enum(owner.as_str().into(), wanted as usize, Rc::new(Vec::new())),
+                        _ => Value::Null,
+                    });
+                }
                 for index in 0..decl.variants.len() {
                     if let Value::Int(_, number) = self.variant_number(owner, index, expr.span)? {
                         if number == wanted {
@@ -8126,7 +8162,24 @@ impl<'a, 'e> Interp<'a, 'e> {
                         return Ok(Value::Str(repeated.into()));
                     }
                     // `(byte)block`: the number of the variant.
-                    (Value::Enum(owner, index, _), crate::check::NUMBER_OF, []) => return self.variant_number(owner, *index, expr.span),
+                    (Value::Enum(owner, index, _), crate::check::NUMBER_OF, []) => {
+                        // A set of flags is its bits already.
+                        return match self.enums[&**owner] {
+                            EnumDecl { flags: Some(_), numbers: Some((ty, _)), .. } => Ok(Value::Int(*ty, *index as i128)),
+                            _ => self.variant_number(owner, *index, expr.span),
+                        };
+                    }
+                    // The bit of a flag with none written: the one after the highest of the
+                    // flags above it.
+                    (Value::Int(ty, above), crate::check::NEXT_FLAG, []) => {
+                        let next = 1i128 << (128 - above.leading_zeros());
+                        if !ty.fits(next) {
+                            return Err(Diag::error(expr.span, format!("no bit of {} is left for this flag", ty.name()))
+                                .note(format!("{} has {} bits, and the flags above have the highest", ty.name(), ty.bits()))
+                                .into());
+                        }
+                        return Ok(Value::Int(*ty, next));
+                    }
                     // `e.path()`: the first path the error names, or `null` (choice 2444).
                     (Value::Enum(owner, index, fields), "path", []) if &**owner == "std.IoError" => {
                         return Ok(io_paths(fields, *index).into_iter().next().map_or(Value::Null, |path| Value::Str(Rc::new(path))));
@@ -8975,6 +9028,15 @@ impl<'a, 'e> Interp<'a, 'e> {
                         }
                         continue;
                     }
+                    // A set of flags: the names of its flags, each one bit, as `|` would join
+                    // them, and `none` for the set with no flag (choice 2720).
+                    if &**name != "Result" && self.enums[&**name].flags.is_some() {
+                        let numbers = self.flag_numbers(name, span)?;
+                        let names = self.enums[&**name].variants.iter().zip(numbers).filter(|(_, number)| number.is_power_of_two() && index & number != 0).map(|(variant, _)| variant.name.as_str());
+                        let names: Vec<&str> = names.collect();
+                        out.push_str(&if names.is_empty() { "none".to_string() } else { names.join(" | ") });
+                        continue;
+                    }
                     out.push_str(match &**name {
                         "Result" => ["Ok", "Error"][index],
                         _ => self.enums[&**name].variants[index].name.as_str(),
@@ -9032,7 +9094,7 @@ impl<'a, 'e> Interp<'a, 'e> {
         let by_method = |value: &Value| matches!(value, Value::Struct(..) | Value::Enum(..) | Value::List(_) | Value::Set(_) | Value::Map(_));
         // A `T?` that is `null` on a side (choice 2131): equal only to another `null`.
         let null_side = matches!(left, Value::Null) || matches!(right, Value::Null);
-        if !by_method(&left) && !null_side {
+        if (!by_method(&left) && !null_side) || matches!(op, BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor) {
             return Ok(binary(op, left, right, span)?);
         }
         Ok(Value::Bool(match op {
@@ -11703,6 +11765,16 @@ fn binary(op: BinOp, left: Value, right: Value, span: Span) -> Result<Value, Dia
 
     let ordering: Ordering = match (&left, &right) {
         (Value::Int(ty, a), Value::Int(_, b)) if !op.is_comparison() => return arithmetic(op, *ty, *a, *b, span),
+        // Two sets of a `flags enum`, whose bits stand where the variant of another enum does.
+        (Value::Enum(name, a, none), Value::Enum(_, b, _)) => {
+            let bits = match op {
+                BinOp::BitAnd => a & b,
+                BinOp::BitOr => a | b,
+                BinOp::BitXor => a ^ b,
+                _ => unreachable!("the checker gives a set of flags these operators only"),
+            };
+            return Ok(Value::Enum(name.clone(), bits, none.clone()));
+        }
         (Value::Int(_, a), Value::Int(_, b)) => a.cmp(b),
         (Value::Float(ty, a), Value::Float(_, b)) if !op.is_comparison() => return Ok(Value::Float(*ty, fractional(op, *ty, *a, *b))),
         // As the hardware compares: nothing is equal to `NaN`, nor before or after it.

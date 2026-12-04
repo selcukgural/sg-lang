@@ -1,0 +1,5 @@
+error: `sort` compares the items, and `Access` is not `Comparable`
+  `Access` is a `flags enum`: a set of flags has no order, and it takes no interface
+  --> error_flags_sort.sg:9:10
+ 9 |     list.sort()
+   |          ^^^^

@@ -118,6 +118,8 @@ struct EnumInfo {
     methods: HashMap<String, FuncSig>,
     /// `enum Block : byte`: the integer type of the numbers of its variants.
     numbers: Option<IntTy>,
+    /// A `flags enum`: the consts of its variants, in the order they are written.
+    flags: Option<Vec<String>>,
     asked: Asked,
 }
 
@@ -157,6 +159,8 @@ struct Names {
     /// written (`Token<from source> : Copyable`), and whether it names an interface: an
     /// interface it lacks is added there (choice 2526).
     heads: HashMap<String, (Span, bool)>,
+    /// The `flags enum`s: they take no interface.
+    flags: HashSet<String>,
     /// What each alias names, by full name: `alias NodeRef = shared Node`. A distinct type is
     /// kept here too, with what it is made of.
     aliases: HashMap<String, TypeExpr>,
@@ -449,6 +453,13 @@ fn name_a_source(diag: Diag, src: &str, kind: &str, name_span: Span) -> Diag {
 /// The interface a type of the program lacks, added to its definition: the hint shows what the
 /// definition says then, and its fix writes it there (choice 2526).
 fn add_to_definition(diag: Diag, names: &Names, src: &str, name: &str, interface: &str) -> Diag {
+    if names.flags.contains(name) {
+        let short = short_name(name);
+        return match interface {
+            "Comparable" => diag.note(format!("`{short}` is a `flags enum`: a set of flags has no order, and it takes no interface")),
+            _ => diag.note(format!("`{short}` is a `flags enum`, which takes no interface")),
+        };
+    }
     let Some(&(head, listed)) = names.heads.get(name) else {
         return diag.hint(format!("add it to the definition: `{name} : {interface}`"));
     };
@@ -905,7 +916,7 @@ fn number_error() -> EnumDecl {
         VariantDecl { name: "Invalid".to_string(), span: nowhere, fields: vec![position], number: None },
         VariantDecl { name: "OutOfRange".to_string(), span: nowhere, fields: Vec::new(), number: None },
     ];
-    EnumDecl { public: true, name: NUMBER_ERROR.to_string(), name_span: nowhere, sources: Vec::new(), interfaces, numbers: None, variants, methods: Vec::new() }
+    EnumDecl { public: true, name: NUMBER_ERROR.to_string(), name_span: nowhere, sources: Vec::new(), interfaces, numbers: None, flags: None, variants, methods: Vec::new() }
 }
 
 /// What a cancelled wait gives: `token.check()`, `Task.delay(ms, read token)`.
@@ -1013,7 +1024,7 @@ fn io_error() -> EnumDecl {
         variant("NotATerminal", Vec::new()),
         variant("OutsideRoot", Vec::new()),
     ];
-    EnumDecl { public: true, name: IO_ERROR.to_string(), name_span: nowhere, sources: Vec::new(), interfaces, numbers: None, variants, methods: Vec::new() }
+    EnumDecl { public: true, name: IO_ERROR.to_string(), name_span: nowhere, sources: Vec::new(), interfaces, numbers: None, flags: None, variants, methods: Vec::new() }
 }
 
 /// One place a returned borrow may come from.
@@ -1484,6 +1495,7 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
         }
     }
     let heads = prog.structs.iter().map(|decl| (&decl.name, decl.name_span, &decl.sources, &decl.interfaces)).chain(prog.enums.iter().map(|decl| (&decl.name, decl.name_span, &decl.sources, &decl.interfaces)));
+    names.flags = prog.enums.iter().filter(|decl| decl.flags.is_some()).map(|decl| decl.name.clone()).collect();
     for (name, span, sources, interfaces) in heads {
         let end = match (interfaces.last(), sources.last()) {
             (Some((_, last)), _) => Some(last.end),
@@ -1703,10 +1715,16 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
         let taken = variants.iter().map(|(name, _)| name.as_str());
         let methods = type_methods(&decl.name, &decl.methods, taken, "a variant", &names, src, &formattable)?;
         // `Block.fromValue(b)` is made by the language for an enum with numbers.
+        // `has`, `isEmpty`, `none` and `fromValue` are made by the language for a `flags enum`
+        // (choices 2719, 2721).
+        if let (Some(_), Some(func)) = (decl.flags, decl.methods.iter().find(|func| matches!(func.name.as_str(), "has" | "isEmpty" | "none" | "fromValue"))) {
+            return Err(Diag::error(func.name_span, format!("`{}` is a `flags enum`, and the language gives it `{}`", short_name(&decl.name), func.name)));
+        }
         if let (Some(_), Some(func)) = (decl.numbers, decl.methods.iter().find(|func| func.name == "fromValue")) {
             return Err(Diag::error(func.name_span, format!("`{}` has numbers, and the language gives it `fromValue`", short_name(&decl.name))));
         }
-        enums.insert(decl.name.clone(), EnumInfo { variants, methods, numbers: decl.numbers.map(|(ty, _)| ty), asked: Asked::default() });
+        let flags = decl.flags.map(|_| decl.variants.iter().map(|variant| variant.number.clone().expect("every flag has a const")).collect());
+        enums.insert(decl.name.clone(), EnumInfo { variants, methods, numbers: decl.numbers.map(|(ty, _)| ty), flags, asked: Asked::default() });
     }
 
     // What each type holds by value, to find a type that would have to contain itself.
@@ -2100,6 +2118,14 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
         }
         const_table.types.insert(decl.name.clone(), ty);
     }
+    // For the const of each flag of a `flags enum`: the enum, and the flags from it on.
+    let mut below: HashMap<String, (String, Vec<String>)> = HashMap::new();
+    for decl in prog.enums.iter().filter(|decl| decl.flags.is_some()) {
+        for (at, variant) in decl.variants.iter().enumerate() {
+            let rest = decl.variants[at..].iter().map(|variant| variant.name.clone()).collect();
+            below.insert(variant.number.clone().expect("every flag has a const"), (short_name(&decl.name).to_string(), rest));
+        }
+    }
     // The consts the parser made for the numbers of variants.
     let numbers: HashSet<String> = prog.enums.iter().flat_map(|decl| &decl.variants).filter_map(|variant| variant.number.clone()).collect();
     let sets = Promised { names: &names, src, copyable: &copyable, formattable: &formattable, equatable: &equatable, keys: &names.keys, comparable: &comparable, clonable: &names.clonable };
@@ -2110,6 +2136,20 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: bool) -> Res<Decl
         let default_of = defaults.get(&decl.name).copied();
         checker.typed(&mut decl.init, &ty).map_err(|diag| match (diag.msg.starts_with("there is no variable named"), default_of) {
             (true, Some(what)) => diag.note(default_note(what)),
+            // `All = Read | Write` above `Read`: a flag is made of the flags above it.
+            (true, None) if flag_below(&below, &decl.name, &diag.msg).is_some() => {
+                let (owner, flag) = flag_below(&below, &decl.name, &diag.msg).expect("tested above");
+                let mut diag = diag;
+                diag.msg = match decl.local.as_deref().is_some_and(|local| local.ends_with(&format!(".{flag}"))) {
+                    true => format!("`{flag}` is the flag being given its bits"),
+                    false => format!("`{flag}` is written below this flag of `{owner}`"),
+                };
+                diag.note("a flag is made of numbers, consts and the flags above it")
+            }
+            // `All = Access.Read | Access.Write`: inside the enum a flag is its bits.
+            (false, None) if below.get(&decl.name).is_some_and(|(owner, _)| diag.msg.ends_with(&format!("found `{owner}`"))) => {
+                diag.hint("inside the enum a flag above is written by its name alone: `All = Read | Write`")
+            }
             (true, None) => diag.note("a const sees other consts, not variables: its value is found when the program is compiled"),
             (false, Some(what)) if diag.msg.contains("a const cannot read it") => {
                 let mut diag = diag;
@@ -3946,7 +3986,7 @@ fn constant_only(expr: &Expr, measures: bool) -> Res<()> {
         ExprKind::Variant { args, .. } => args.iter().try_for_each(|arg| constant_only(arg, measures)),
         // The length of a text or of an array, and the number of a variant, are known from
         // the value.
-        ExprKind::Method { recv, name, args, .. } if (name == "length" && args.is_empty()) || name == NUMBER_OF => constant_only(recv, measures),
+        ExprKind::Method { recv, name, args, .. } if (name == "length" && args.is_empty()) || name == NUMBER_OF || name == NEXT_FLAG => constant_only(recv, measures),
         // A const calls no function (choice 1606): its value is found from what is written,
         // without running the program.
         ExprKind::Call { name_span, .. } | ExprKind::Method { name_span, .. } => Err(call_in_const(*name_span)),
@@ -4571,6 +4611,10 @@ fn variant_numbers_hold(prog: &Program) -> Res<()> {
     for decl in prog.enums.iter().filter(|decl| decl.numbers.is_some()) {
         let (ty, _) = decl.numbers.expect("filtered");
         let numbers = variant_numbers(decl, &prog.const_values);
+        if decl.flags.is_some() {
+            flags_hold(decl, ty, &numbers)?;
+            continue;
+        }
         for (at, (variant, number)) in decl.variants.iter().zip(&numbers).enumerate() {
             if !ty.fits(*number) {
                 return Err(Diag::error(variant.span, format!("{number} does not fit in {}", ty.name()))
@@ -4585,9 +4629,67 @@ fn variant_numbers_hold(prog: &Program) -> Res<()> {
     Ok(())
 }
 
+/// `All = Read | Write` written above `Read`: the enum and the flag, when the const is of a flag
+/// and the name the message did not find is of that flag or of one below it.
+fn flag_below(below: &HashMap<String, (String, Vec<String>)>, constant: &str, msg: &str) -> Option<(String, String)> {
+    let (owner, names) = below.get(constant)?;
+    let missing = msg.split('`').nth(1)?;
+    names.iter().any(|name| name == missing).then(|| (owner.clone(), missing.to_string()))
+}
+
+/// The bits of the variants of a `flags enum` (choice 2717): each is one bit that no variant
+/// above it is, or bits that variants above it are; none is 0, and no two are the same.
+fn flags_hold(decl: &EnumDecl, ty: IntTy, numbers: &[i128]) -> Res<()> {
+    let name = short_name(&decl.name);
+    // The bits that are a flag by themselves, so far.
+    let mut single: i128 = 0;
+    for (at, (variant, number)) in decl.variants.iter().zip(numbers).enumerate() {
+        let number = *number;
+        if number == 0 {
+            return Err(Diag::error(variant.span, format!("`{}` is 0, which is no flag", variant.name))
+                .note("a flag is a bit of the set")
+                .hint(format!("the set with no flag in it is `{name}.none()`")));
+        }
+        if !ty.fits(number) {
+            return Err(Diag::error(variant.span, format!("{number} does not fit in {}", ty.name())));
+        }
+        if let Some(same) = numbers[..at].iter().position(|other| *other == number) {
+            return Err(Diag::error(variant.span, format!("`{}` has the bits of `{}`, {number:#x}", variant.name, decl.variants[same].name)).note("two names for one set of flags are one too many"));
+        }
+        if number & (number - 1) == 0 {
+            single |= number;
+            continue;
+        }
+        let new = number & !single;
+        if new != 0 {
+            return Err(Diag::error(variant.span, format!("`{}` has the bit {:#x}, which no flag above it is", variant.name, new.isolate_lowest_one()))
+                .note("a variant of several bits joins flags written above it: `All = Read | Write`"));
+        }
+    }
+    Ok(())
+}
+
+/// The bits a value of a `flags enum` may have: those of its variants.
+pub fn flag_bits(decl: &EnumDecl, values: &std::collections::BTreeMap<String, (Ty, ConstVal)>) -> i128 {
+    variant_numbers(decl, values).into_iter().fold(0, |bits, number| bits | number)
+}
+
+/// A call the language answers for a `flags enum`, with the integer type of its bits: written
+/// as arithmetic on the bits once its arguments are checked.
+enum FlagsCall {
+    Has(IntTy),
+    IsEmpty(IntTy),
+    None(String, IntTy),
+}
+
 /// The method the checker puts around a value of an enum with numbers that is cast to an
 /// integer: it gives the number of the variant. No program can write the name.
 pub const NUMBER_OF: &str = "#number";
+
+/// The method the parser writes for a flag whose bits are not written: on the bits of the
+/// flags above it, it gives the bit after the highest of them (choice 2717). No program can
+/// write the name.
+pub const NEXT_FLAG: &str = "#nextFlag";
 
 /// The methods on the bits of an integer (C23's `<stdbit.h>`).
 pub const BIT_METHODS: [&str; 13] = [
@@ -5472,6 +5574,8 @@ struct Checker<'a> {
     /// Set by `method` for `a.equals(read b)` on a type whose `equals` the language makes: the
     /// call is then written `a == b`, which is what it is short for.
     equals_made: bool,
+    /// The same of a call the language answers for a `flags enum`.
+    flags_made: Option<FlagsCall>,
     /// Set while `settle` looks at what is written in front of a dot: there an alias of a
     /// built-in type stands for the type (`Count.parse(text)`).
     settling_recv: bool,
@@ -5899,6 +6003,7 @@ impl<'a> Checker<'a> {
             log_guarded: HashSet::new(),
             null_under_condition: Vec::new(),
             equals_made: false,
+            flags_made: None,
             settling_recv: false,
             const_texts: HashMap::new(),
             writing: false,
@@ -8527,6 +8632,12 @@ impl<'a> Checker<'a> {
                     };
                     return Err(Diag::error(stmt_span, format!("`{}=` needs an integer on the left, found `bool`", op.symbol()))
                         .hint(format!("for two `bool`s write `{text} = {text} {own} {value_text}`")));
+                } else if let (Some(op), Some((owner, _))) = (*op, self.flags_of(&target_ty)) {
+                    // `access |= Access.Write`: the set operators of a `flags enum` (choice 2718).
+                    if !matches!(op, BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor) {
+                        return Err(Diag::error(stmt_span, format!("`{}=` is not defined for `{target_ty}`", op.symbol()))
+                            .note(format!("a `{}` is a set of flags: it is changed with `|=`, `&=` and `^=`", short_name(&owner))));
+                    }
                 } else if op.is_some() && !matches!(target_ty, Ty::Int(_) | Ty::Distinct(_, Num::Int(_))) {
                     let diag = Diag::error(
                         stmt_span,
@@ -10039,6 +10150,15 @@ impl<'a> Checker<'a> {
                 let (hint, written) = number_as_bool(expr, text, false);
                 fixed(hint, written)
             }
+            // The same habit with a set of flags: `if access & Access.Write {`.
+            (Ty::Enum(_), Ty::Bool) if self.flags_of(&found).is_some() => match &expr.kind {
+                ExprKind::Binary(BinOp::BitAnd, left, right) if is_simple(left) => {
+                    let written = format!("{}.has({})", &self.src[left.span.start..left.span.end], &self.src[right.span.start..right.span.end]);
+                    fixed(format!("a flag is asked for with `has`: `{written}`"), written)
+                }
+                _ if is_simple(expr) => fixed(format!("a set with a flag in it: `!{text}.isEmpty()`"), format!("!{text}.isEmpty()")),
+                _ => mismatch(Some(format!("a set with a flag in it: `!({text}).isEmpty()`"))),
+            },
             (Ty::Null, _) if matches!(expected.strip_borrow(), Ty::Nullable(_) | Ty::Raw(_) | Ty::CFunc(..)) => Ok(()),
             (Ty::Null, _) => Err(Diag::error(expr.span, format!("`{expected}` cannot be `null`"))
                 .hint(format!("a value that may be missing has the type `{expected}?`"))),
@@ -11385,7 +11505,10 @@ impl<'a> Checker<'a> {
             ExprKind::Field { recv, name, name_span, .. } => {
                 let owner = self.enum_named(recv).expect("any other field is a place");
                 let (index, ty) = self.variant(owner, name, *name_span, None, span)?;
-                expr.kind = ExprKind::Variant { owner: owner.to_string(), index, args: Vec::new() };
+                expr.kind = match self.flag(owner, index, span) {
+                    Some(flag) => flag,
+                    None => ExprKind::Variant { owner: owner.to_string(), index, args: Vec::new() },
+                };
                 return Ok(ty);
             }
             ExprKind::Method { recv, name, name_span, args, .. } => {
@@ -11406,7 +11529,8 @@ impl<'a> Checker<'a> {
                 // `IoError.fromCode(n)` is a function of the built-in enum, checked with the calls.
                 let built_in = matches!(name.as_str(), "fromCode" | "fromErrno") && matches!(&recv.kind, ExprKind::Var(owner) if owner == IO_ERROR);
                 // `Block.fromValue(n)` is a function the language gives an enum with numbers.
-                let from_value = |owner: &str| name == "fromValue" && self.enums[owner].numbers.is_some();
+                // `Access.none()` one it gives a `flags enum`.
+                let from_value = |owner: &str| (name == "fromValue" && self.enums[owner].numbers.is_some()) || (name == "none" && self.enums[owner].flags.is_some());
                 if let Some(owner) = self.enum_named(recv).filter(|owner| !built_in && !self.methods_of(owner).contains_key(name.as_str()) && !from_value(owner)) {
                     // `await Shape.Circle(f())` awaits no call in it.
                     self.awaiting = false;
@@ -11770,6 +11894,11 @@ impl<'a> Checker<'a> {
                         self.coerce(operand, found, &own)?;
                         Ok(own)
                     }
+                    // `~access`: the flags of the enum that the set does not have (choice 2718).
+                    Ty::Enum(_) if self.flags_of(&own).is_some() => {
+                        self.coerce(operand, found, &own)?;
+                        Ok(own)
+                    }
                     Ty::Bool => Err(Diag::error(span, "operator `~` is not defined for `bool`: it turns over the bits of an integer")
                         .hint("a `bool` is turned over with `!`")),
                     Ty::Float(_) => Err(Diag::error(span, format!("operator `~` is not defined for `{found}`: it turns over the bits of an integer"))),
@@ -11823,6 +11952,9 @@ impl<'a> Checker<'a> {
                             let text = self.src[operand.span.start..operand.span.end].trim();
                             let diag = Diag::error(cast_span, format!("a value is cast to a number type or to `char`, and `{written}` is neither"));
                             let numbered = self.enums.get(full.as_str()).is_some_and(|info| info.numbers.is_some());
+                            if self.enums.get(full.as_str()).is_some_and(|info| info.flags.is_some()) {
+                                return Err(diag.note("not every bit of a number is a flag").hint(format!("the flags of a number, or `null` when a bit of it is no flag: `{written}.fromValue({text})`")));
+                            }
                             return Err(match numbered {
                                 true => diag
                                     .note("not every number is the number of a variant")
@@ -11955,6 +12087,28 @@ impl<'a> Checker<'a> {
                         }
                     }
                     _ => {}
+                }
+                // What the language gives a `flags enum` is arithmetic on its bits: `a.has(b)` is
+                // `(~bits(a) & bits(b)) == 0`, `a.isEmpty()` is `bits(a) == 0`, and `none()` the
+                // set of no bit.
+                if let Some(call) = self.flags_made.take() {
+                    let ExprKind::Method { recv, mut args, .. } = std::mem::replace(&mut expr.kind, ExprKind::Null) else { unreachable!("a method call") };
+                    let made = |kind: ExprKind, ty: Ty| Box::new(Expr { kind, span, ty, moved: false });
+                    let bits = |of: Box<Expr>, numbers: IntTy| {
+                        let name_span = of.span;
+                        made(ExprKind::Method { recv: of, name: NUMBER_OF.to_string(), name_span, args: Vec::new(), callee: Callee::Plain }, Ty::Int(numbers))
+                    };
+                    let zero = |numbers: IntTy| made(ExprKind::Int(0, numbers), Ty::Int(numbers));
+                    expr.kind = match call {
+                        FlagsCall::Has(numbers) => {
+                            let asked = bits(Box::new(args.pop().expect("one argument")), numbers);
+                            let lacking = made(ExprKind::Unary(UnOp::BitNot, bits(recv, numbers)), Ty::Int(numbers));
+                            ExprKind::Binary(BinOp::Eq, made(ExprKind::Binary(BinOp::BitAnd, lacking, asked), Ty::Int(numbers)), zero(numbers))
+                        }
+                        FlagsCall::IsEmpty(numbers) => ExprKind::Binary(BinOp::Eq, bits(recv, numbers), zero(numbers)),
+                        FlagsCall::None(owner, numbers) => ExprKind::Cast { ty: Ty::Enum(owner), expr: zero(numbers) },
+                    };
+                    return Ok(ty);
                 }
                 // `a.equals(read b)` made by the language is `a == b` (choice 2213).
                 if std::mem::take(&mut self.equals_made) {
@@ -12579,6 +12733,26 @@ impl<'a> Checker<'a> {
     }
 
     /// `Shape.Circle(2)` or `Shape.Empty`. `args` is `None` when no parentheses were written.
+    /// `Access.Read` of a `flags enum`: the set of the bits of the variant, which its const
+    /// holds, so the code after the checker sees no variant of such an enum.
+    fn flag(&self, owner: &str, index: usize, span: Span) -> Option<ExprKind> {
+        let info = &self.enums[owner];
+        let (full, numbers) = (info.flags.as_ref()?[index].clone(), info.numbers?);
+        let bits = Expr { kind: ExprKind::Const(full), span, ty: Ty::Int(numbers), moved: false };
+        Some(ExprKind::Cast { ty: Ty::Enum(owner.to_string()), expr: Box::new(bits) })
+    }
+
+    /// The `flags enum` a value is of, behind a borrow too.
+    fn flags_of(&self, ty: &Ty) -> Option<(String, IntTy)> {
+        match ty.strip_borrow() {
+            Ty::Enum(owner) => {
+                let info = self.enums.get(owner.as_str())?;
+                info.flags.as_ref().and(info.numbers).map(|numbers| (owner.clone(), numbers))
+            }
+            _ => None,
+        }
+    }
+
     fn variant(&mut self, owner: &str, name: &str, name_span: Span, args: Option<&mut Vec<Expr>>, span: Span) -> Res<(usize, Ty)> {
         self.names.note(name_span, || Meant::Member { owner: owner.to_string(), name: name.to_string() });
         let enums = self.enums;
@@ -12771,6 +12945,16 @@ impl<'a> Checker<'a> {
                     mode = Some(Mode::Read);
                     behind
                 }
+                // A set of flags is no one variant (choice 2722).
+                Ty::Enum(name) if self.enums[name].flags.is_some() => {
+                    let (short, first) = (short_name(name), &self.enums[name].variants[0].0);
+                    let subject = match what {
+                        "a pattern" => "flags",
+                        _ => self.src[span.start..span.end].trim(),
+                    };
+                    return Err(Diag::error(span, format!("{what} takes one variant of an enum, and a `{short}` is a set of its flags"))
+                        .hint(format!("a flag is asked for with `has`: `{subject}.has({short}.{first})`")));
+                }
                 Ty::Enum(name) => {
                     let list = self.enums[name].variants.clone();
                     return Ok((Variants { owner: name.clone(), list }, mode));
@@ -12957,6 +13141,9 @@ impl<'a> Checker<'a> {
                             None => diag.note("a name that takes the value starts with a small letter"),
                         }
                     }
+                    // A set of flags is taken by a name and asked with `has` (choice 2722).
+                    None if self.flags_of(ty).is_some() => Diag::error(span, format!("this value is a `{ty}`, a set of flags, and a pattern takes no flag out of it"))
+                        .hint(format!("take the set by a name and ask it: `File(flags) when flags.has({ty}.{name})`")),
                     None => Diag::error(span, format!("this value is a `{ty}`, and `{name}` is not a variant of it"))
                         .note("a name that takes the value starts with a small letter"),
                 });
@@ -14115,6 +14302,47 @@ impl<'a> Checker<'a> {
             }
         }
         let undefined = || Diag::error(span, format!("operator `{}` is not defined for `{left_ty}` and `{right_ty}`", op.symbol()));
+        // A `flags enum` is a set: `|`, `&` and `^` between two values of the one enum give the
+        // enum (choice 2718). `==` and `!=` are those of every `Equatable` type; it has no
+        // arithmetic and no order.
+        if let Some((owner, _)) = self.flags_of(&left_ty).or_else(|| self.flags_of(&right_ty)) {
+            let same = left_ty.strip_borrow() == right_ty.strip_borrow();
+            // As a message names the type: with its module in front when it is not the program's.
+            let short = Ty::Enum(owner.clone()).to_string();
+            match op {
+                BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor if same => {
+                    let own = Ty::Enum(owner);
+                    self.coerce(left, left_ty.clone(), &own)?;
+                    self.coerce(right, right_ty.clone(), &own)?;
+                    return Ok(own);
+                }
+                BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor => {
+                    let other = if self.flags_of(&left_ty).is_some() { &*right } else { &*left };
+                    let diag = undefined().note(format!("`{}` takes two sets of the flags of `{short}`", op.symbol()));
+                    return Err(match other.ty.strip_borrow() {
+                        Ty::Int(_) => diag.hint(format!("the flags of a number, or `null` when a bit of it is no flag: `{short}.fromValue({})`", &self.src[other.span.start..other.span.end])),
+                        _ => diag,
+                    });
+                }
+                // `access == 1`: a set is compared with a set, and its bits with a number.
+                BinOp::Eq | BinOp::Ne if !same => {
+                    let (set, other) = if self.flags_of(&left_ty).is_some() { (&*left, &*right) } else { (&*right, &*left) };
+                    if let (Ty::Int(_), Some((_, numbers))) = (other.ty.strip_borrow(), self.flags_of(&set.ty)) {
+                        let text = &self.src[set.span.start..set.span.end];
+                        let cast = match text.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_') {
+                            true => format!("({}){text}", numbers.name()),
+                            false => cast_of(numbers.name(), set, text),
+                        };
+                        return Err(undefined().hint(format!("the bits of a set are a number: `{cast}`")));
+                    }
+                }
+                BinOp::Eq | BinOp::Ne => {}
+                _ if same || matches!(if self.flags_of(&left_ty).is_some() { right_ty.strip_borrow() } else { left_ty.strip_borrow() }, Ty::Int(_)) => {
+                    return Err(undefined().note(format!("a `{short}` is a set of flags: it has `|`, `&`, `^`, `~`, `==` and `!=`, and neither arithmetic nor an order")));
+                }
+                _ => {}
+            }
+        }
         // `a == b` with a `T?` on a side (choice 2131): equal when both are `null` or both hold
         // equal values, as a `T?` field compares; the other side is a `T?` or a `T` of the same
         // type. `x == null` stays `x is null`.
@@ -15138,6 +15366,13 @@ impl<'a> Checker<'a> {
         if name == "fromBytes" && !methods.contains_key(name) && self.structs.contains_key(owner) {
             self.names.note(name_span, || Meant::Member { owner: owner.to_string(), name: name.to_string() });
             return self.struct_from_bytes(owner, name_span, args, callee, span);
+        }
+        // `Access.none()`: the set of a `flags enum` with no flag in it (choice 2719).
+        if let Some(numbers) = self.enums.get(owner).filter(|info| info.flags.is_some() && name == "none").and_then(|info| info.numbers) {
+            self.names.note(name_span, || Meant::Member { owner: owner.to_string(), name: name.to_string() });
+            self.args(name, args, &[], span)?;
+            self.flags_made = Some(FlagsCall::None(owner.to_string(), numbers));
+            return Ok(Ty::Enum(owner.to_string()));
         }
         // `Block.fromValue(n)`: the variant that has the number, or `null`.
         if let Some(numbers) = self.enums.get(owner).and_then(|info| info.numbers).filter(|_| name == "fromValue") {
@@ -17647,6 +17882,15 @@ impl<'a> Checker<'a> {
                     .note("the number it gives is not part of the language: it may change from one build to the next")
                     .hint(format!("to tell two values apart, compare them: `{text} == ...`")));
             }
+            // `access.has(Access.Write)`, `access.isEmpty()`: what the language gives a
+            // `flags enum` (choice 2719).
+            if let (Some((_, numbers)), "has" | "isEmpty") = (self.flags_of(target), name) {
+                self.names.note(name_span, || Meant::Member { owner: owner.to_string(), name: name.to_string() });
+                let params = if name == "has" { vec![target.clone()] } else { Vec::new() };
+                self.args(name, args, &params, span)?;
+                self.flags_made = Some(if name == "has" { FlagsCall::Has(numbers) } else { FlagsCall::IsEmpty(numbers) });
+                return Ok(Ty::Bool);
+            }
             if name == "clone" && !own {
                 return Err(Diag::error(name_span, format!("type `{}` has no method `clone`", short_name(owner)))
                     .hint(format!("add `Clonable` to the definition, and the language makes it: `{} : Clonable`", short_name(owner))));
@@ -17886,6 +18130,11 @@ impl<'a> Checker<'a> {
             }
             // The bits of an integer, as C23's `<stdbit.h>` has them: counted, turned around and
             // rotated on every integer type, a count is an `int`.
+            // The bit of a flag with none written, which the parser asks for (see `NEXT_FLAG`).
+            (Ty::Int(_), NEXT_FLAG) => {
+                self.coerce(recv, recv_ty.clone(), target)?;
+                Ok(target.clone())
+            }
             (Ty::Int(_), "countOnes" | "countZeros" | "leadingZeros" | "trailingZeros" | "leadingOnes" | "trailingOnes") => {
                 arity(0)?;
                 self.coerce(recv, recv_ty.clone(), target)?;

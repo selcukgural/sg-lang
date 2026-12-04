@@ -1,0 +1,9 @@
+// And `|` joins the sets of a `flags enum`, not the variants of an enum with numbers.
+enum Color : byte, Copyable {
+    Red
+    Blue
+}
+
+void main() {
+    var both = Color.Red | Color.Blue
+}

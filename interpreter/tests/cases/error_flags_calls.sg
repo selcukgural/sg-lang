@@ -1,0 +1,11 @@
+// The bits of a flag are a const: no function is called.
+uint f() {
+    return 1
+}
+
+flags enum Access : uint {
+    Read = f()
+}
+
+void main() {
+}

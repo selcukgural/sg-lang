@@ -1,0 +1,5 @@
+error: operator `<<` is not defined for `Access` and `int`
+  it shifts the bits of an integer by a count that is an integer
+  --> error_flags_shift.sg:8:18
+ 8 |     var access = Access.Read << 1
+   |                  ^^^^^^^^^^^^^^^^

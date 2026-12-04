@@ -1,0 +1,8 @@
+// Two flags are not the same bit.
+flags enum Access : uint {
+    Read
+    Look = 1
+}
+
+void main() {
+}

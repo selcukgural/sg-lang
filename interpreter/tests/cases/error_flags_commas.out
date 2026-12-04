@@ -1,0 +1,5 @@
+error: variants are separated by line ends, not commas
+  --> error_flags_commas.sg:3:9
+ 3 |     Read, Write
+   |         ^
+  hint: write each variant on its own line

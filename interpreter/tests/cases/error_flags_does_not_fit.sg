@@ -1,0 +1,7 @@
+// The bits of a flag fit the type of the enum.
+flags enum Access : byte {
+    A = 256
+}
+
+void main() {
+}

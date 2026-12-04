@@ -1,0 +1,5 @@
+error: expected `bool`, found `Access`
+  --> error_flags_condition_alone.sg:9:11
+ 9 |     while access {
+   |           ^^^^^^
+  hint: a set with a flag in it: `!access.isEmpty()`

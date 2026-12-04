@@ -1,0 +1,10 @@
+// A set is changed with `|=`, `&=` and `^=`.
+flags enum Access : uint {
+    Read
+    Write
+}
+
+void main() {
+    var access = Access.Read
+    access += Access.Write
+}

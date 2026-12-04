@@ -1,0 +1,5 @@
+error: expected `Access`, found `Access?`
+  --> error_flags_from_value_unopened.sg:8:21
+ 8 |     Access access = Access.fromValue(3)
+   |                     ^^^^^^^^^^^^^^^^^^^
+  hint: it may be `null`: give a fallback with `Access.fromValue(3) ?? ...`, or test it with `is null`

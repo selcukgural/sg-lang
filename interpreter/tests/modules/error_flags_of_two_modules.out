@@ -1,0 +1,5 @@
+error: operator `|` is not defined for `perm.Mode` and `Mode`
+  `|` takes two sets of the flags of `perm.Mode`
+  --> error_flags_of_two_modules.sg:9:16
+ 9 |     var mode = perm.Mode.Read | Mode.Read
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^

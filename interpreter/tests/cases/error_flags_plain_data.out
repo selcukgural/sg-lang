@@ -1,0 +1,4 @@
+error: `Header.fromBytes` reads plain data out of bytes, and `Header` holds an `Access`
+  --> error_flags_plain_data.sg:14:25
+ 14 |     var header = Header.fromBytes(read bytes[..])
+    |                         ^^^^^^^^^

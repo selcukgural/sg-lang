@@ -1,0 +1,13 @@
+// A set of flags is no one variant: `match` does not take it (choice 2722).
+flags enum Access : uint {
+    Read
+    Write
+}
+
+void main() {
+    var access = Access.Read
+    match access {
+        Read => print("r")
+        Write => print("w")
+    }
+}

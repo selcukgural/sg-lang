@@ -1,0 +1,5 @@
+error: operator `<` is not defined for `Access` and `Access`
+  an `Access` is a set of flags: it has `|`, `&`, `^`, `~`, `==` and `!=`, and neither arithmetic nor an order
+  --> error_flags_less.sg:8:11
+ 8 |     print(Access.Read < Access.Write)
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^

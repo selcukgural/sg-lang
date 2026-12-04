@@ -1,0 +1,5 @@
+error: `Read` carries nothing, so it is written without parentheses
+  --> error_flags_flag_called.sg:8:18
+ 8 |     var access = Access.Read()
+   |                  ^^^^^^^^^^^^^
+  hint: `Access.Read`

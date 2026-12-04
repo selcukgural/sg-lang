@@ -1,0 +1,18 @@
+// A pattern inside a pattern does not take a set of flags apart either.
+flags enum Access : uint {
+    Read
+    Write
+}
+
+enum Open {
+    File(Access access)
+    Nothing
+}
+
+void main() {
+    var open = Open.File(Access.Read)
+    match open {
+        File(Read) => print("r")
+        _ => print("other")
+    }
+}

@@ -1,0 +1,4 @@
+error: `Access` is a `flags enum`, and the language gives it `isEmpty`
+  --> error_flags_own_is_empty.sg:5:10
+ 5 |     bool isEmpty(read this) {
+   |          ^^^^^^^

@@ -1,0 +1,4 @@
+error: type `Color` has no method `has`
+  --> error_flags_not_flags_has.sg:7:21
+ 7 |     print(Color.Red.has(Color.Red))
+   |                     ^^^

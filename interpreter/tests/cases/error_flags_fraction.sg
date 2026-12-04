@@ -1,0 +1,7 @@
+// The bits of a flag are an integer.
+flags enum Access : uint {
+    Read = 1.5
+}
+
+void main() {
+}

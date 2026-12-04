@@ -36,12 +36,13 @@ fn programs() -> Vec<PathBuf> {
 const PER_PROGRAM: usize = 8;
 
 /// The places known to be missed, of shapes the completion does not read yet: the value of a
-/// `const` and a `const assert` (read by the evaluator of consts, not the checker), an item of a
+/// `const` and a `const assert` (read by the evaluator of consts, not the checker), the default
+/// value of a parameter, which is a const too (`ok_flags_tasks`, two places), an item of a
 /// `static` array of variants, an arm of a `select` or a `match` and a `when` cut before its
 /// `=>`, a `lock` and a `select` cut inside the token they take, a raw text of three quotes, a
 /// type named in a field of the struct being declared, a variant made with `new` and a field of a
 /// value cut before the next line. Each one closed lowers it.
-const KNOWN: usize = 25;
+const KNOWN: usize = 27;
 
 /// What kind of place a name is written in, for what is told of a miss.
 fn kind_of(index: &Index, target: &Target, after_dot: bool) -> String {

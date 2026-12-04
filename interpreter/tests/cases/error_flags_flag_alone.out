@@ -1,0 +1,4 @@
+error: there is no variable named `Read`
+  --> error_flags_flag_alone.sg:8:21
+ 8 |     Access access = Read
+   |                     ^^^^

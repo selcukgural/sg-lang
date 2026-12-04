@@ -1,0 +1,8 @@
+// A `public` function that gives a `flags enum` the other modules cannot name.
+flags enum Hidden : byte {
+    On
+}
+
+public Hidden leak() {
+    return Hidden.On
+}

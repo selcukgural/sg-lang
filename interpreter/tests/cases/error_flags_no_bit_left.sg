@@ -1,0 +1,15 @@
+// A `byte` has eight bits: the ninth flag has none.
+flags enum Access : byte {
+    A
+    B
+    C
+    D
+    E
+    F
+    G
+    H
+    I
+}
+
+void main() {
+}

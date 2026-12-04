@@ -1,0 +1,10 @@
+// The same of a shift.
+flags enum Access : uint {
+    Read
+    Write
+}
+
+void main() {
+    var access = Access.Read
+    access <<= 1
+}

@@ -1,0 +1,10 @@
+// `has` takes a set of the enum.
+flags enum Access : uint {
+    Read
+    Write
+}
+
+void main() {
+    var access = Access.Read
+    print(access.has(1))
+}

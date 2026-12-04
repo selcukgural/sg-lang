@@ -1,0 +1,10 @@
+// Two flags are asked for as one set: `has(a | b)`.
+flags enum Access : uint {
+    Read
+    Write
+}
+
+void main() {
+    var access = Access.Read
+    print(access.has(Access.Read, Access.Write))
+}

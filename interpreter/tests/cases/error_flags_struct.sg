@@ -1,0 +1,7 @@
+// `flags` is written in front of an enum.
+flags struct Access {
+    int bits
+}
+
+void main() {
+}

@@ -702,6 +702,12 @@ impl<'a> Parser<'a> {
         self.at_word("distinct") && matches!(self.peek_at(1), Tok::Ident(_)) && *self.peek_at(2) != Tok::LParen
     }
 
+    /// Whether a `flags enum` starts here (choice 2715). `flags` is a word only in front of
+    /// `enum`, as `packed` is one in front of `struct`, and a name everywhere else.
+    fn at_flags(&self) -> bool {
+        self.at_word("flags") && *self.peek_at(1) == Tok::Enum
+    }
+
     fn expect(&mut self, tok: Tok, wanted: &str) -> Res<Span> {
         if *self.peek() == tok {
             Ok(self.bump().span)
@@ -1210,7 +1216,7 @@ impl<'a> Parser<'a> {
             return Err(diag);
         }
         *first = false;
-        self.no_private(matches!(self.peek_at(1), Tok::Struct | Tok::Enum) || matches!(self.peek_at(1), Tok::Ident(word) if word == "union" || word == "alias" || word == "distinct"))?;
+        self.no_private(matches!(self.peek_at(1), Tok::Struct | Tok::Enum) || matches!(self.peek_at(1), Tok::Ident(word) if word == "union" || word == "alias" || word == "distinct" || word == "flags"))?;
         let public_span = self.span();
         let public = self.eat(&Tok::Public);
         let export_span = self.span();
@@ -1221,7 +1227,7 @@ impl<'a> Parser<'a> {
             if *self.peek() == Tok::Public {
                 return Err(Diag::error(self.span(), "`public` is written before `export`").hint("`public export int name(...) { ... }`"));
             }
-            if matches!(self.peek(), Tok::Struct | Tok::Enum) || self.at_alias() || self.at_distinct() || self.at_word("extern") || (matches!(self.peek(), Tok::Ident(word) if word == "test") && matches!(self.peek_at(1), Tok::Str(_))) {
+            if matches!(self.peek(), Tok::Struct | Tok::Enum) || self.at_alias() || self.at_distinct() || self.at_flags() || self.at_word("extern") || (matches!(self.peek(), Tok::Ident(word) if word == "test") && matches!(self.peek_at(1), Tok::Str(_))) {
                 return Err(Diag::error(export_span, "`export` is written in front of a function that C calls").hint("`export int compare(raw void a, raw void b) { ... }`"));
             }
             if self.at_word("async") {
@@ -1232,7 +1238,7 @@ impl<'a> Parser<'a> {
         let is_async = self.at_word("async");
         if is_async {
             self.bump();
-            if matches!(self.peek(), Tok::Struct | Tok::Enum) || self.at_alias() || self.at_distinct() || (matches!(self.peek(), Tok::Ident(word) if word == "test") && matches!(self.peek_at(1), Tok::Str(_))) {
+            if matches!(self.peek(), Tok::Struct | Tok::Enum) || self.at_alias() || self.at_distinct() || self.at_flags() || (matches!(self.peek(), Tok::Ident(word) if word == "test") && matches!(self.peek_at(1), Tok::Str(_))) {
                 return Err(Diag::error(async_span, "`async` is written in front of a function").hint("`async int count(string path) { ... }`"));
             }
         }
@@ -1288,8 +1294,11 @@ impl<'a> Parser<'a> {
             decl.public = public;
             self.extent(decl.name_span, public_span.start);
             program.structs.push(decl);
-        } else if *self.peek() == Tok::Enum {
-            let mut decl = self.enum_decl()?;
+        } else if self.at_word("flags") && *self.peek_at(1) == Tok::Struct {
+            return Err(Diag::error(self.span(), "`flags` is written in front of an enum, whose variants are the flags").hint("`flags enum Access : uint { Read` / `Write }`"));
+        } else if *self.peek() == Tok::Enum || self.at_flags() {
+            let flags = self.at_flags().then(|| self.bump().span);
+            let mut decl = self.enum_decl(flags)?;
             decl.public = public;
             self.extent(decl.name_span, public_span.start);
             program.enums.push(decl);
@@ -1786,7 +1795,8 @@ impl<'a> Parser<'a> {
     }
 
     /// `enum Shape { Circle(int radius)` / `Empty }`: one variant per line.
-    fn enum_decl(&mut self) -> Res<EnumDecl> {
+    /// `flags enum Access : uint { Read` / `Write }`: `flags` is where the word is written.
+    fn enum_decl(&mut self, flags: Option<Span>) -> Res<EnumDecl> {
         self.bump();
         let (name, name_span) = self.ident("an enum name")?;
         self.declares(name_span, Named::Enum);
@@ -1800,29 +1810,52 @@ impl<'a> Parser<'a> {
                     let span = self.bump().span;
                     if ty.is_c() {
                         return Err(Diag::error(span, format!("the numbers of an enum are of a type with one size on every system, and C's `{word}` has a size of its own on each"))
-                            .hint("`int` or `long`"));
+                            .hint(if flags.is_some() { "`uint` or `ulong`" } else { "`int` or `long`" }));
                     }
                     numbers = Some((ty, span));
                 }
             }
         }
-        let interfaces = match numbers {
+        // The flags are the bits of an unsigned integer, which the enum names (choice 2716).
+        match (flags, numbers) {
+            (Some(_), None) => {
+                let diag = Diag::error(name_span, "a `flags enum` names the unsigned integer type that holds its flags").hint(format!("`flags enum {name} : uint`"));
+                return Err(match sources.is_empty() && *self.peek() != Tok::Colon {
+                    true => diag.fix(Span::new(name_span.end, name_span.end), " : uint"),
+                    false => diag,
+                });
+            }
+            (Some(_), Some((ty, span))) if ty.signed() => {
+                return Err(Diag::error(span, format!("the flags of an enum are the bits of an unsigned integer, and `{}` has a sign", ty.name())).hint_fix(span, ty.unsigned().name()));
+            }
+            _ => {}
+        }
+        let mut interfaces = match numbers {
             Some(_) if self.eat(&Tok::Comma) => self.interface_list()?,
             Some(_) => Vec::new(),
             None => self.interfaces()?,
         };
+        // A set of flags is copied, compared, hashed and written as the language gives it
+        // (choice 2723), and has no order.
+        if flags.is_some() {
+            if let Some((interface, span)) = interfaces.first() {
+                return Err(Diag::error(*span, format!("a `flags enum` takes no interface, and `{interface}` is written"))
+                    .note("it is `Copyable`, `Equatable`, `Hashable` and `Formattable` as the language gives it, and a set has no order"));
+            }
+            interfaces = ["Copyable", "Equatable", "Hashable", "Formattable"].iter().map(|interface| (interface.to_string(), name_span)).collect();
+        }
         let open = self.open_brace()?;
         let mut variants = Vec::new();
         let mut methods = Vec::new();
         // Where `: int` goes when a variant has a number and the enum names no type of them: right
         // after a name with nothing written after it (choice 2526).
         let int_at = (sources.is_empty() && interfaces.is_empty()).then(|| Span::new(name_span.end, name_span.end));
-        self.lines(open, |parser| parser.enum_member(&name, numbers, int_at, &mut variants, &mut methods))?;
-        Ok(EnumDecl { public: false, name, name_span, sources, interfaces, numbers, variants, methods })
+        self.lines(open, |parser| parser.enum_member(&name, numbers, flags.is_some(), int_at, &mut variants, &mut methods))?;
+        Ok(EnumDecl { public: false, name, name_span, sources, interfaces, numbers, flags, variants, methods })
     }
 
     /// A line of an enum: a variant or a method, with the end of its line.
-    fn enum_member(&mut self, name: &str, numbers: Option<(IntTy, Span)>, int_at: Option<Span>, variants: &mut Vec<VariantDecl>, methods: &mut Vec<Func>) -> Res<()> {
+    fn enum_member(&mut self, name: &str, numbers: Option<(IntTy, Span)>, flags: bool, int_at: Option<Span>, variants: &mut Vec<VariantDecl>, methods: &mut Vec<Func>) -> Res<()> {
         // A variant is a name alone on its line or followed by `(`; anything else is a
         // function: a type, then its name.
         let variant_line = matches!(self.peek(), Tok::Ident(_))
@@ -1873,7 +1906,30 @@ impl<'a> Parser<'a> {
         }
         // `Image = 0x2C`: a number, held by a const of the enum's integer type.
         let mut number = None;
-        if *self.peek() == Tok::Assign {
+        if flags {
+            // A flag has a const whether its bits are written or not, and the const sees the
+            // flags above it by their names: `All = Read | Write` (choice 2717).
+            if !fields.is_empty() {
+                return Err(Diag::error(span, "the variants of a `flags enum` carry nothing").note("a flag is one bit of the set: it is there or it is not"));
+            }
+            let (ty, ty_span) = numbers.expect("a `flags enum` names its integer type");
+            let full = format!("{variant}#{}", span.start);
+            let ty = TypeExpr { mode: None, holder: None, checked: false, locked: false, atomic: None, raw: 0, vector: false, name: ty.name().to_string(), args: Vec::new(), suffixes: Vec::new(), span: ty_span };
+            let mut visible: Vec<(String, String)> = self.visible.iter().flatten().cloned().collect();
+            visible.extend(variants.iter().map(|above| (above.name.clone(), above.number.clone().expect("every flag has a const"))));
+            let init = if self.eat(&Tok::Assign) {
+                self.in_const = true;
+                let init = self.expr();
+                self.in_const = false;
+                init?
+            } else {
+                // A flag with nothing written is the bit after the highest bit of the flags
+                // above it, which is found with the consts: a method no program can write.
+                next_flag(variants.iter().map(|above| above.name.as_str()), span)
+            };
+            self.consts_found.push(ConstDecl { public: false, name: full.clone(), name_span: span, ty, init, local: Some(format!("{name}.{variant}")), visible, assert: None });
+            number = Some(full);
+        } else if *self.peek() == Tok::Assign {
             let assign = self.bump().span;
             let Some((ty, ty_span)) = numbers else {
                 let diag = Diag::error(assign, "a variant has a number only in an enum that names the integer type of its numbers").hint(format!("`enum {name} : int`"));
@@ -4214,6 +4270,18 @@ fn is_memory(expr: &Expr) -> bool {
         ExprKind::Var(owner) => owner == "Memory",
         ExprKind::Field { recv, name, .. } => name == "Memory" && matches!(&recv.kind, ExprKind::Var(module) if module == crate::source::STD_MODULE),
         _ => false,
+    }
+}
+
+/// The bits of a flag with nothing written, as an expression of the const the parser makes for it
+/// (choice 2727): the bit after the highest bit of the flags `above` it, which a method no
+/// program can write finds with the consts, and 1 for the first.
+pub fn next_flag<'n>(above: impl Iterator<Item = &'n str>, span: Span) -> Expr {
+    let made = |kind: ExprKind| Expr { ty: Ty::Void, moved: false, kind, span };
+    let above = above.map(|name| made(ExprKind::Var(name.to_string()))).reduce(|left, right| made(ExprKind::Binary(BinOp::BitOr, Box::new(left), Box::new(right))));
+    match above {
+        Some(above) => made(ExprKind::Method { recv: Box::new(above), name: crate::check::NEXT_FLAG.to_string(), name_span: span, args: Vec::new(), callee: Callee::Plain }),
+        None => made(ExprKind::Int(1, IntTy::Int)),
     }
 }
 

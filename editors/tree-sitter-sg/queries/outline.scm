@@ -23,6 +23,7 @@
 
 (enum_declaration
   "public"? @context
+  "flags"? @context
   "enum" @context
   name: (_) @name) @item
 

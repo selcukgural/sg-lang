@@ -1,0 +1,4 @@
+error: `none` takes 0 arguments, 1 given
+  --> error_flags_none_argument.sg:8:11
+ 8 |     print(Access.none(1))
+   |           ^^^^^^^^^^^^^^

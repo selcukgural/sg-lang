@@ -1,0 +1,4 @@
+error: `hidden` is not public: it stays inside the `perm` module
+  --> error_flags_method_not_public.sg:6:21
+ 6 |     print(perm.Mode.hidden())
+   |                     ^^^^^^

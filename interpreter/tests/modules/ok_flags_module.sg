@@ -1,0 +1,40 @@
+// A `flags enum` of a module is named with the module in front, its flags and the functions
+// the language gives it too; one of the program with the same name is another type.
+use perm
+
+flags enum Mode : byte {
+    Read = 2
+    Other
+}
+
+struct Entry : Formattable {
+    string name
+    perm.Mode mode
+}
+
+void main() {
+    var mode = perm.Default
+    print(mode)
+    mode |= perm.Mode.Exec
+    mode &= ~perm.Mode.Write
+    print(mode)
+    print(mode.has(perm.Mode.Exec | perm.Mode.Read))
+    print(mode.writable())
+    print(perm.Mode.everything())
+    print(perm.Mode.none())
+    print(perm.Mode.none().isEmpty())
+    print((ushort)mode)
+    print(perm.Mode.fromValue(0x80) ?? perm.Mode.none())
+    print(perm.Mode.fromValue(4) is null)
+    print(perm.parse(0x43))
+    print(perm.on(1))
+    perm.Mode both = perm.Mode.ReadWrite
+    print(both == perm.Default)
+    var entry = Entry { name = "tool", mode = perm.Mode.Exec | perm.Mode.Sticky }
+    print(entry)
+    // The program's own `Mode` is another type, with bits of its own.
+    var mine = Mode.Read | Mode.Other
+    print(mine)
+    print((byte)mine)
+    print((ushort)perm.Mode.Read == (byte)Mode.Read)
+}

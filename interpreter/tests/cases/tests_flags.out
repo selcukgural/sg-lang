@@ -1,0 +1,17 @@
+ok    an admin has every flag
+ok    a guest only reads
+FAIL  a wrong set is shown
+panic: assert failed: granted(false) == Access.Read | Access.Exec
+  left:  Read
+  right: Read | Exec
+  --> tests_flags.sg:28:5
+ 28 |     assert(granted(false) == Access.Read | Access.Exec)
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FAIL  an empty set is shown
+panic: assert failed: granted(false) & Access.Write != Access.none()
+  left:  none
+  right: none
+  --> tests_flags.sg:33:5
+ 33 |     assert(granted(false) & Access.Write != Access.none())
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2 of 4 test(s) failed

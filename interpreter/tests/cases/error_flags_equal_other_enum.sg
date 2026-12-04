@@ -1,0 +1,13 @@
+// Two sets of two enums are not compared.
+flags enum Access : uint {
+    Read
+    Write
+}
+
+flags enum Mode : uint {
+    Fast
+}
+
+void main() {
+    print(Access.Read == Mode.Fast)
+}

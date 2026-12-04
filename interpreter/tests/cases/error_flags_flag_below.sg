@@ -1,0 +1,9 @@
+// A flag is made of the flags above it, not of those below.
+flags enum Access : uint {
+    All = Read | Write
+    Read
+    Write
+}
+
+void main() {
+}

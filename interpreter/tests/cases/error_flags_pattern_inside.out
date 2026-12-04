@@ -1,0 +1,5 @@
+error: this value is an `Access`, a set of flags, and a pattern takes no flag out of it
+  --> error_flags_pattern_inside.sg:15:14
+ 15 |         File(Read) => print("r")
+    |              ^^^^
+  hint: take the set by a name and ask it: `File(flags) when flags.has(Access.Read)`

@@ -1,0 +1,7 @@
+// A `flags enum` without `public` stays inside its module.
+use perm
+
+void main() {
+    var inner = perm.Inner.On
+    print(inner)
+}

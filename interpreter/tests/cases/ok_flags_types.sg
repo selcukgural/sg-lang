@@ -1,0 +1,81 @@
+// The flags of an enum are the bits of `byte`, `ushort`, `uint`, `ulong` or `nuint`: every bit
+// of the type may be a flag, the highest too, and `~` and `fromValue` know the bits that are.
+flags enum Tiny : byte {
+    A
+    B
+    C
+    D
+    E
+    F
+    G
+    H
+}
+
+flags enum Wide : ulong {
+    Low
+    High = 1 << 63
+    Both = Low | High
+}
+
+flags enum Word : nuint {
+    One = 1
+    Four = 4
+    Next
+}
+
+flags enum Mode : ushort {
+    Fast = 0x1000
+    Safe
+    Small = 2
+    // The bit after the highest above, not the lowest that is free.
+    Last
+}
+
+// The bits of a flag are a const: made of numbers, consts, operators and the flags above.
+const uint Base = 4
+
+flags enum Made : uint {
+    First = Base
+    Second = Base << 1
+    Third = (First | Second) + 4
+    Pair = First | Second
+    Fourth
+}
+
+void main() {
+    var all = ~Tiny.none()
+    print(all)
+    print((byte)all)
+    print(~all)
+    print(~(Tiny.A | Tiny.H))
+    print((byte)(Tiny.H | Tiny.A))
+    print(Tiny.fromValue(255) ?? Tiny.A)
+    print(Tiny.fromValue(0x81) ?? Tiny.B)
+
+    var wide = Wide.Both
+    print(wide)
+    print((ulong)wide)
+    print(~wide)
+    print(~Wide.Low)
+    print((ulong)Wide.High)
+    print(Wide.fromValue(0x8000_0000_0000_0001) ?? Wide.Low)
+    print(Wide.fromValue(2) is null)
+    print(wide.has(Wide.High))
+    wide ^= Wide.High
+    print(wide)
+
+    print((nuint)Word.Next)
+    print(~Word.One)
+    print(Word.fromValue(2) is null)
+
+    print((ushort)Mode.Safe)
+    print((ushort)Mode.Last)
+    print(~Mode.none())
+    print(Mode.Small | Mode.Last)
+
+    print((uint)Made.Third)
+    print((uint)Made.Fourth)
+    print(Made.Pair)
+    print(~Made.Pair)
+    print(Made.fromValue(1) is null)
+}

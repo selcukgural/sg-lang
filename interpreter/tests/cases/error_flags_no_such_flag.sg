@@ -1,0 +1,10 @@
+// A name that is no flag of the enum, with the nearest one.
+flags enum Access : uint {
+    Read
+    Write
+}
+
+void main() {
+    var access = Access.Reed
+    print(access)
+}

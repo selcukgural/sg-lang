@@ -1,0 +1,5 @@
+error: the variants of a `flags enum` carry nothing
+  a flag is one bit of the set: it is there or it is not
+  --> error_flags_carries.sg:3:5
+ 3 |     Read(int level)
+   |     ^^^^

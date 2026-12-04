@@ -1,0 +1,10 @@
+// A set has no arithmetic.
+flags enum Access : uint {
+    Read
+    Write
+}
+
+void main() {
+    var access = Access.Read + Access.Write
+    print(access)
+}

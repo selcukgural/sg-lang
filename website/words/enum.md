@@ -2,7 +2,7 @@
 name: enum
 kind: keyword
 summary: Declares a type whose value is one of several variants, each with values of its own.
-see: match, is, struct, new, interface
+see: match, is, flags, struct, new, interface
 learn: ../docs/learn/book/05-structs-and-enums.md#enums
 ---
 
@@ -16,6 +16,7 @@ learn: ../docs/learn/book/05-structs-and-enums.md#enums
 | `enum Name : Copyable, Formattable` | an enum that takes built-in interfaces |
 | `T m(read this)`, `ref this`, `this` | a method, written after or between the variants |
 | `enum Name : byte { A = 1 ... }` | an enum with numbers: an integer type first, a number for each variant |
+| `flags enum Name : uint { A ... }` | an enum whose value is a set of its variants: see `flags` |
 | `(byte)value`, `Name.fromValue(n)` | the number of a variant; the variant of a number, or `null` |
 | `new Name.Node(...)`, `Name* field` | a variant on the heap, for an enum that holds itself |
 
@@ -42,6 +43,9 @@ but no fields: a value every variant needs is written in each variant.
 An enum with numbers names its integer type first, `enum Block : byte`. Its variants carry nothing, and each
 stands for a number: the one written, or one more than the variant above. A cast gives the number, and
 `fromValue` goes the other way.
+
+A value that is several of its variants at once, a file both read and written, is a set of flags:
+`flags enum Access : uint`, whose variants are bits, on the page of `flags`.
 
 ## Examples
 

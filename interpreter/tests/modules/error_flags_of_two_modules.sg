@@ -1,0 +1,11 @@
+// The flags of two enums with one name, of two modules, are not flags of one set.
+use perm
+
+flags enum Mode : ushort {
+    Read
+}
+
+void main() {
+    var mode = perm.Mode.Read | Mode.Read
+    print(mode)
+}

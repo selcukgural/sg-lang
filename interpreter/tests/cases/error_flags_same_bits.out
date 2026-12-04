@@ -1,0 +1,5 @@
+error: `Pair` has the bits of `Both`, 0x3
+  two names for one set of flags are one too many
+  --> error_flags_same_bits.sg:6:5
+ 6 |     Pair = 3
+   |     ^^^^

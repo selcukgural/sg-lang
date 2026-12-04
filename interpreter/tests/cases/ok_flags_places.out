@@ -1,0 +1,41 @@
+Read | Write
+Read | Write | Exec | Sticky
+true
+true
+Exec | Sticky
+Read | Write | Sticky
+Read | Write | Exec | Sticky
+195
+Exec
+none
+none
+[Exec, Read | Sticky]
+Read | Write | Sticky
+Read | Exec | Sticky
+Entry { id = 1, mode = Read, tiny = A | C }
+Entry { id = 1, mode = Exec, tiny = A }
+false
+true
+true
+false
+true
+2
+true
+2
+3
+2
+first
+true
+2
+true
+[B, B | C, none]
+B | C has C
+Read | Exec
+[Read | Exec]
+A | C
+B
+Read | Exec
+true
+false
+sticky, not exec
+Read | Exec | Sticky

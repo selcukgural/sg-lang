@@ -1,0 +1,11 @@
+// So is `fromValue`.
+flags enum Access : uint {
+    Read
+
+    Access? fromValue(uint bits) {
+        return null
+    }
+}
+
+void main() {
+}

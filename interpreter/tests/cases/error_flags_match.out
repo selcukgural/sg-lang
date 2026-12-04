@@ -1,0 +1,5 @@
+error: `match` takes one variant of an enum, and an `Access` is a set of its flags
+  --> error_flags_match.sg:9:11
+ 9 |     match access {
+   |           ^^^^^^
+  hint: a flag is asked for with `has`: `access.has(Access.Read)`

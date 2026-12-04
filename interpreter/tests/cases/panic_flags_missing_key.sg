@@ -1,0 +1,12 @@
+// The set with no flag is written `none`, in a panic too.
+flags enum Tiny : byte {
+    A
+    B
+}
+
+void main() {
+    var counts = HashMap<Tiny, int>()
+    counts.add(Tiny.A, 1)
+    counts[Tiny.none()] = 2
+    print("not reached")
+}

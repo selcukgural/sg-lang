@@ -1,0 +1,7 @@
+// The flags are the bits of an unsigned integer: `int` has a sign.
+flags enum Access : int {
+    Read
+}
+
+void main() {
+}

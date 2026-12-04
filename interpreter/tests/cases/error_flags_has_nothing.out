@@ -1,0 +1,4 @@
+error: `has` takes 1 argument, 0 given
+  --> error_flags_has_nothing.sg:9:11
+ 9 |     print(access.has())
+   |           ^^^^^^^^^^^^

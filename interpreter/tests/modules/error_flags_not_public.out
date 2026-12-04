@@ -1,0 +1,8 @@
+error: `Inner` exists in the `perm` module but is not public
+  --> error_flags_not_public.sg:5:17
+ 5 |     var inner = perm.Inner.On
+   |                 ^^^^^^^^^^
+  it is defined here, without `public`:
+  --> perm/perm.sg:24:12
+ 24 | flags enum Inner : byte {
+    |            ^^^^^
