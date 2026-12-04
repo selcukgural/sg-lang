@@ -2074,6 +2074,9 @@ pub enum PatternKind {
     Null,
     /// `true`, `false`.
     Bool(bool),
+    /// `(0, _)`, `(Ok(n), null)`: a tuple, a pattern for each of its items in their order
+    /// (choice 2765). Inside the parentheses a name alone takes the item, as in a variant's.
+    Tuple(Vec<Pattern>),
 }
 
 impl Pattern {
@@ -2086,7 +2089,7 @@ impl Pattern {
     /// inside a pattern, an `or`, a range, `null`, `true` or `false`.
     pub fn needs_search(&self) -> bool {
         match &self.kind {
-            PatternKind::Variant { args: Some(args), .. } => args.iter().any(|arg| !arg.takes_all()),
+            PatternKind::Variant { args: Some(args), .. } | PatternKind::Tuple(args) => args.iter().any(|arg| !arg.takes_all()),
             PatternKind::Or(_) | PatternKind::Range(..) | PatternKind::Null | PatternKind::Bool(_) => true,
             _ => false,
         }
@@ -2103,7 +2106,7 @@ impl Pattern {
     fn collect_names<'p>(&'p self, found: &mut Vec<&'p str>) {
         match &self.kind {
             PatternKind::Bind(name) => found.push(name),
-            PatternKind::Variant { args: Some(args), .. } => args.iter().for_each(|arg| arg.collect_names(found)),
+            PatternKind::Variant { args: Some(args), .. } | PatternKind::Tuple(args) => args.iter().for_each(|arg| arg.collect_names(found)),
             PatternKind::Or(alternatives) => alternatives[0].collect_names(found),
             _ => {}
         }

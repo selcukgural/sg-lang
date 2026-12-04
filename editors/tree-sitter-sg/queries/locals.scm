@@ -18,7 +18,7 @@
 (variable_declaration
   name: (identifier) @local.definition)
 
-; `var (q, r) = e`: a name for each item of the tuple.
+; `var (q, r) = e`, and `(0, rest)` in a `match`: a name for each item of the tuple.
 (tuple_pattern
   (identifier) @local.definition)
 

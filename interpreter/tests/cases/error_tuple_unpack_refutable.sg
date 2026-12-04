@@ -1,0 +1,6 @@
+// `var (...)` gives every item a name; a pattern that may not match is for `match` or `is`.
+void main() {
+    var pair = (0, 2)
+    var (0, y) = pair
+    print(y)
+}

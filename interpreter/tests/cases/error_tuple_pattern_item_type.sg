@@ -1,0 +1,8 @@
+// Each item's pattern is for that item's type.
+void main() {
+    var pair = (1, true)
+    match pair {
+        (_, 3) => print("three")
+        _ => print("other")
+    }
+}

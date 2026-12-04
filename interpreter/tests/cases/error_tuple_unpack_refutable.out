@@ -1,0 +1,6 @@
+error: `var (..)` names every item, and a value here would be a pattern that may not match
+  a pattern that may not match is written in a `match` or after `is`
+  --> error_tuple_unpack_refutable.sg:4:10
+ 4 |     var (0, y) = pair
+   |          ^
+  hint: `if pair is (0, y) { ... }`, or `match pair { (0, y) => ..., _ => ... }`

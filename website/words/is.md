@@ -19,10 +19,12 @@ learn: ../docs/learn/book/05-structs-and-enums.md#is-one-variant
 | `x is Circle(r) && r > 2` | the names are seen on the right of `&&` and in the block |
 | `ref x is Circle(r)` | the names borrow to change |
 | `x is Number(1..=9 or 40)`, `x is Word("let")` | a pattern inside the parentheses, as in `match` |
+| `pair is (0, name)` | a tuple: a pattern for each item; `name` borrows its item |
 
 ## What it means
 
-`is` asks whether a value has one shape: a variant of a union or an enum, `Ok` or `Error` of a `Result`, or `null`. It gives
+`is` asks whether a value has one shape: a variant of a union or an enum, `Ok` or `Error` of a `Result`, `null`, or
+the items of a tuple. It gives
 a `bool`, so it goes where a condition goes: an `if`, a `while`, `&&` and `||`, the condition of `?:`. An `is`
 that names values goes where its names can be seen: on the left of `&&`, and an `is not` on the left of `||`.
 `x is not P` is true when `x is P` is false.
@@ -357,8 +359,8 @@ void main() {
 ```
 
 ```text
-error: expected `null` or a variant name, found `1`
-  `is` tests for `null` or for one variant of an enum or a union
+error: expected `null`, a variant name or a tuple, found `1`
+  `is` tests for `null`, for one variant of an enum or a union, or for the items of a tuple: `pair is (0, y)`
   --> example.sg:3:16
  3 |     if port is 1..=65535 {
    |                ^

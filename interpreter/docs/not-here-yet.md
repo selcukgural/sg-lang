@@ -1,6 +1,6 @@
 # Not here yet
 
-- **Of tuples (2741-2764)**: a tuple pattern in `match` and `is` (2746, next); a function of the library that
+- **Of tuples (2741-2774)**: a `match` or an `is` on a tuple behind a `T*`; a function of the library that
   gives a tuple (`frexp`, the two ends of a channel, `splitAt`: each to be asked, 2753); a tuple in a signature
   of C or in plain data read out of bytes; a tuple of places on the left of `=` and `for (k, v) in m` (2749,
   not taken); a rename of the name of an item, which the editors do not follow from the type to its uses; the

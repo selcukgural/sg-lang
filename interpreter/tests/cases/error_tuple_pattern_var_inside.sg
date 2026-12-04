@@ -1,0 +1,8 @@
+// Inside the parentheses a name alone takes the item, as inside a variant's.
+void main() {
+    var pair = (1, 2)
+    match pair {
+        (0, var rest) => print(rest)
+        _ => print("other")
+    }
+}

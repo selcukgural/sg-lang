@@ -1,0 +1,5 @@
+error: this `match` does not handle `(int.MinValue..=-1, false)`
+  --> error_tuple_pattern_missing.sg:4:11
+ 4 |     match pair {
+   |           ^^^^
+  hint: add an arm for it, or `_ => ...` for everything else

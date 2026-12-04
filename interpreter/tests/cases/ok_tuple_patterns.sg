@@ -1,0 +1,84 @@
+// A tuple in `match` and after `is`: a pattern for each item, in their order. Inside the
+// parentheses a name alone takes the item, `_` passes it over, and any other pattern tests it.
+
+(int quotient, int remainder) divide(int a, int b) {
+    return (a / b, a % b)
+}
+
+nint? find(read List<int> items, int wanted) {
+    for i in 0..items.length() {
+        if items[i] == wanted {
+            return i
+        }
+    }
+    return null
+}
+
+string describe((int, bool) pair) {
+    return match pair {
+        (0, _) => "zero"
+        (1 or 2, true) => "small and true"
+        (3..=9, flag) => $"a digit, {flag}".toString()
+        (n, false) => $"{n} and false".toString()
+        (n, true) => $"{n} and true".toString()
+    }
+}
+
+string label((string, int?) pair) {
+    return match pair {
+        ("", null) => "nothing at all"
+        (name, null) => $"{name} alone".toString()
+        // Below `(name, null)` the second item is not `null`: an `int`.
+        (name, count) => $"{name} x{count + 1}".toString()
+    }
+}
+
+void main() {
+    print(describe((0, true)))
+    print(describe((2, true)))
+    print(describe((2, false)))
+    print(describe((5, false)))
+    print(describe((50, true)))
+    print(label(("", null)))
+    print(label(("b", null)))
+    print(label(("c", 4)))
+    // A tuple made for the `match`, of two values tested together.
+    var items = List<int> { 3, 7 }
+    for wanted in (List<int> { 7, 8 }) {
+        match (find(read items, wanted), wanted) {
+            (null, missing) => print($"{missing} not found")
+            (at, found) => print($"{found} at {at}")
+        }
+    }
+    // A named tuple is matched by places, like any tuple.
+    match divide(7, 2) {
+        (3, rest) => print($"three, and {rest} left")
+        (q, r) => print($"{q} {r}")
+    }
+    // Patterns inside patterns, and `or` around whole tuples.
+    var nested = ((1, 2), "n")
+    match nested {
+        ((1, b), s) => print($"nested {b} {s}")
+        _ => print("other")
+    }
+    for point in (List<(int, int)> { (0, 5), (5, 0), (1, 1) }) {
+        match point {
+            (0, _) or (_, 0) => print($"{point} is on an axis")
+            _ => print($"{point} is off the axes")
+        }
+    }
+    // `is` tests the items and lends the names to the block.
+    var pair = (0, "zero")
+    if pair is (0, name) {
+        print($"is zero: {name}")
+    }
+    if pair is not (1, _) {
+        print("not one")
+    }
+    (Result<int, string>, string?) outcome = (Ok(4), null)
+    match outcome {
+        (Ok(n), null) => print($"{n}, no note")
+        (Ok(n), note) => print($"{n}, {note ?? ""}")
+        (Error(cause), _) => print(cause)
+    }
+}

@@ -1,0 +1,11 @@
+// The items of a pattern are taken by their places, so a name that is another item's name is
+// a mistake, as in `var (...)`.
+(int quotient, int remainder) divide(int a, int b) {
+    return (a / b, a % b)
+}
+
+void main() {
+    match divide(7, 2) {
+        (remainder, _) => print(remainder)
+    }
+}

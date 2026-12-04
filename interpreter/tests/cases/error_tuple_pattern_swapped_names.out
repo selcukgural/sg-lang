@@ -1,0 +1,6 @@
+error: `remainder` names the item at `.1` of `(int quotient, int remainder)`, and here it takes the item at `.0`, `quotient`
+  the items of a pattern are taken by their places, not by their names
+  --> error_tuple_pattern_swapped_names.sg:9:10
+ 9 |         (remainder, _) => print(remainder)
+   |          ^^^^^^^^^
+  hint: in the order of the tuple: `(quotient, remainder)`

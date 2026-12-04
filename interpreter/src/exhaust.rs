@@ -29,6 +29,9 @@ pub enum Pat {
     Or(Vec<Pat>),
 }
 
+/// The name of the one variant of a tuple, which carries its items: shown as `(a, b)`.
+pub const TUPLE: &str = "()";
+
 /// The values of an integer type or of `char`.
 pub struct Domain {
     /// `int`, `byte`, `char`: what the type is called in a message.
@@ -224,6 +227,7 @@ pub fn show(pat: &Pat) -> String {
             }
         }
         Pat::Variant { of, index, args } if of.names[*index].is_empty() => show(&args[0]),
+        Pat::Variant { of, index, args } if of.names[*index] == TUPLE => format!("({})", args.iter().map(show).collect::<Vec<_>>().join(", ")),
         Pat::Variant { of, index, args } if args.is_empty() => of.names[*index].clone(),
         Pat::Variant { of, index, args } => {
             let args: Vec<String> = args.iter().map(show).collect();

@@ -1,0 +1,4 @@
+error: this arm can never run: an arm above takes every value
+  --> error_tuple_pattern_never_runs.sg:6:9
+ 6 |         (0, _) => print("zero")
+   |         ^^^^^^

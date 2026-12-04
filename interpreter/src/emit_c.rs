@@ -4710,6 +4710,13 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// The types of the items of a tuple, which is a struct of C here (see `tuples`).
+    fn tuple_items(&self, ty: &Ty) -> Vec<Ty> {
+        let Ty::Struct(owner) = ty else { unreachable!("the checker allows a tuple pattern only for a tuple") };
+        let number: usize = owner.strip_prefix(crate::tuples::PREFIX).and_then(|number| number.parse().ok()).expect("a struct made of a tuple");
+        self.tuple_structs[number].0.clone()
+    }
+
     /// Whether a struct or an enum wrote this method itself.
     fn own_method(&self, owner: &str, method: &str) -> bool {
         let methods = match self.structs.get(owner) {
@@ -8058,10 +8065,11 @@ impl<'a> Emitter<'a> {
         };
         let place = self.look(subject)?;
         let ty = subject.ty.strip_borrow();
-        if self.variants(behind("", ty).1, subject.span)?.is_none() {
+        if self.variants(behind("", ty).1, subject.span)?.is_none() && !is_tuple_struct(behind("", ty).1) {
             return Err(not_yet(expr.span, &format!("`is` on `{ty}`")));
         }
-        let test = self.pattern_test(pattern, &place, ty, subject.span)?.expect("`is` names a variant");
+        // A tuple pattern of names alone holds for every value.
+        let test = self.pattern_test(pattern, &place, ty, subject.span)?.unwrap_or_else(|| "true".to_string());
         let mut names = Vec::new();
         let mode = if *by_ref { Mode::Ref } else { Mode::Read };
         match has_choice(pattern) && !pattern.names().is_empty() {
@@ -8145,6 +8153,21 @@ impl<'a> Emitter<'a> {
                 };
                 Some(format!("sg_eq({view}, SG_STR({}, {}))", c_string(text), text.len()))
             }
+            // A tuple is a struct of C (see `tuples`): each item is tested where it is.
+            PatternKind::Tuple(patterns) => {
+                let (at, core) = behind(place, ty);
+                let items = self.tuple_items(core);
+                let mut tests = Vec::new();
+                for (position, (item, item_ty)) in patterns.iter().zip(&items).enumerate() {
+                    if let Some(test) = self.pattern_test(item, &format!("{at}.m_{position}"), item_ty, span)? {
+                        tests.push(test);
+                    }
+                }
+                match tests.len() {
+                    0 => None,
+                    _ => Some(format!("({})", tests.join(" && "))),
+                }
+            }
             PatternKind::Variant { index, args, .. } => {
                 let (at, core) = behind(place, ty);
                 let fields = self.variants(core, span)?.expect("the checker allows a variant only for an enum")[*index].clone();
@@ -8200,40 +8223,27 @@ impl<'a> Emitter<'a> {
                     chosen.push(self.drop_of(ty, place));
                 }
             }
-            // A variant in a `T?`: what is there, once it is known to be there.
-            PatternKind::Variant { .. } if self.nullable_at(place, ty).is_some() => {
+            // A variant or a tuple in a `T?`: what is there, once it is known to be there.
+            PatternKind::Variant { .. } | PatternKind::Tuple(_) if self.nullable_at(place, ty).is_some() => {
                 let (_, inner, inner_ty) = self.nullable_at(place, ty).expect("just tested");
                 self.take_apart(pattern, &inner, &inner_ty, mode, names, chosen)?;
             }
+            // The items of a tuple, each taken apart where it is, as what a variant carries.
+            PatternKind::Tuple(patterns) => {
+                let (at, layer, inner_mode, boxes) = layers(place, ty, mode);
+                let items = self.tuple_items(layer);
+                for (position, (item, item_ty)) in patterns.iter().zip(&items).enumerate() {
+                    self.take_apart(item, &format!("{at}.m_{position}"), item_ty, inner_mode, names, chosen)?;
+                }
+                if inner_mode.is_none() {
+                    for held in boxes.iter().rev() {
+                        chosen.push(format!("sg_free_as({held}, __typeof__(*{held}));"));
+                    }
+                }
+            }
             PatternKind::Variant { index, args, .. } => {
                 // Through a borrow the names borrow too; `read` anywhere makes them `read`.
-                let mut inner_mode = mode;
-                let mut layer = flat(ty);
-                let mut boxes = Vec::new();
-                let mut at = place.to_string();
-                loop {
-                    layer = match layer {
-                        Ty::Read(inner) => {
-                            inner_mode = Some(Mode::Read);
-                            flat(inner)
-                        }
-                        Ty::Ref(inner) => {
-                            inner_mode = inner_mode.or(Some(Mode::Ref));
-                            flat(inner)
-                        }
-                        Ty::Ptr(inner) => {
-                            boxes.push(at.clone());
-                            flat(inner)
-                        }
-                        // What a `shared` value holds is never taken out: the names look.
-                        Ty::Shared(inner, _) => {
-                            inner_mode = inner_mode.or(Some(Mode::Read));
-                            flat(inner)
-                        }
-                        _ => break,
-                    };
-                    at = format!("(*{at})");
-                }
+                let (at, layer, inner_mode, boxes) = layers(place, ty, mode);
                 let fields = self.variants(layer, pattern.span)?.expect("the checker allows a variant only for an enum")[*index].clone();
                 for (position, (field, ty, _)) in fields.iter().enumerate() {
                     let value = format!("{at}.u.v{index}.m_{field}");
@@ -8402,7 +8412,7 @@ impl<'a> Emitter<'a> {
         while let Some(behind) = pointee(core) {
             (core, boxes) = (behind, boxes + 1);
         }
-        let literal = matches!(core, Ty::Int(_) | Ty::Char | Ty::Str | Ty::Bool | Ty::Nullable(_));
+        let literal = matches!(core, Ty::Int(_) | Ty::Char | Ty::Str | Ty::Bool | Ty::Nullable(_)) || is_tuple_struct(core);
         let variants = self.variants(core, subject.span)?;
         if (!literal && variants.is_none()) || (literal && boxes > 0) || boxes > 1 {
             return Err(not_yet(subject.span, &format!("a `match` on `{}`", subject.ty)));
@@ -15002,30 +15012,74 @@ fn ends_by_leaving(block: &Block) -> bool {
 /// The names of a pattern, each with the C line that declares it.
 type Names = Vec<(Local, String)>;
 
+/// Whether the type is the struct of C made of a tuple (see `tuples`).
+fn is_tuple_struct(ty: &Ty) -> bool {
+    matches!(ty, Ty::Struct(owner) if owner.starts_with(crate::tuples::PREFIX))
+}
+
+/// What is at `place`, of type `ty`, past the borrows, the boxes and the `shared` it is
+/// reached through: where it is, its type, how names taken from it hold it (`read` anywhere
+/// makes them `read`), and the boxes looked into, outermost first.
+fn layers<'t>(place: &str, ty: &'t Ty, mode: Option<Mode>) -> (String, &'t Ty, Option<Mode>, Vec<String>) {
+    let mut inner_mode = mode;
+    let mut layer = flat(ty);
+    let mut boxes = Vec::new();
+    let mut at = place.to_string();
+    loop {
+        layer = match layer {
+            Ty::Read(inner) => {
+                inner_mode = Some(Mode::Read);
+                flat(inner)
+            }
+            Ty::Ref(inner) => {
+                inner_mode = inner_mode.or(Some(Mode::Ref));
+                flat(inner)
+            }
+            Ty::Ptr(inner) => {
+                boxes.push(at.clone());
+                flat(inner)
+            }
+            // What a `shared` value holds is never taken out: the names look.
+            Ty::Shared(inner, _) => {
+                inner_mode = inner_mode.or(Some(Mode::Read));
+                flat(inner)
+            }
+            _ => break,
+        };
+        at = format!("(*{at})");
+    }
+    (at, layer, inner_mode, boxes)
+}
+
 /// The ways a pattern can match, each without `or`: `Add(Number(a) or Negate(a), _)` gives
 /// `Add(Number(a), _)` and `Add(Negate(a), _)`.
 fn alternatives(pattern: &Pattern) -> Vec<Pattern> {
     match &pattern.kind {
         PatternKind::Or(each) => each.iter().flat_map(alternatives).collect(),
-        PatternKind::Variant { name, args: Some(args), index } => {
-            let mut ways: Vec<Vec<Pattern>> = vec![Vec::new()];
-            for arg in args {
-                let inner = alternatives(arg);
-                ways = ways.into_iter().flat_map(|way| inner.iter().map(move |one| way.iter().cloned().chain(std::iter::once(one.clone())).collect())).collect();
-            }
-            ways.into_iter()
-                .map(|args| Pattern { kind: PatternKind::Variant { name: name.clone(), args: Some(args), index: *index }, span: pattern.span })
-                .collect()
-        }
+        PatternKind::Variant { name, args: Some(args), index } => ways_of(args)
+            .into_iter()
+            .map(|args| Pattern { kind: PatternKind::Variant { name: name.clone(), args: Some(args), index: *index }, span: pattern.span })
+            .collect(),
+        PatternKind::Tuple(items) => ways_of(items).into_iter().map(|items| Pattern { kind: PatternKind::Tuple(items), span: pattern.span }).collect(),
         _ => vec![pattern.clone()],
     }
+}
+
+/// The ways the patterns of a variant's values or of a tuple's items can match together.
+fn ways_of(args: &[Pattern]) -> Vec<Vec<Pattern>> {
+    let mut ways: Vec<Vec<Pattern>> = vec![Vec::new()];
+    for arg in args {
+        let inner = alternatives(arg);
+        ways = ways.into_iter().flat_map(|way| inner.iter().map(move |one| way.iter().cloned().chain(std::iter::once(one.clone())).collect())).collect();
+    }
+    ways
 }
 
 /// Whether an `or` is written anywhere in the pattern.
 fn has_choice(pattern: &Pattern) -> bool {
     match &pattern.kind {
         PatternKind::Or(_) => true,
-        PatternKind::Variant { args: Some(args), .. } => args.iter().any(has_choice),
+        PatternKind::Variant { args: Some(args), .. } | PatternKind::Tuple(args) => args.iter().any(has_choice),
         _ => false,
     }
 }

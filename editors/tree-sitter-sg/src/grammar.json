@@ -2644,7 +2644,7 @@
         },
         {
           "type": "SYMBOL",
-          "name": "_tuple_place"
+          "name": "_pattern"
         },
         {
           "type": "REPEAT1",
@@ -2657,7 +2657,7 @@
               },
               {
                 "type": "SYMBOL",
-                "name": "_tuple_place"
+                "name": "_pattern"
               }
             ]
           }
@@ -2665,19 +2665,6 @@
         {
           "type": "STRING",
           "value": ")"
-        }
-      ]
-    },
-    "_tuple_place": {
-      "type": "CHOICE",
-      "members": [
-        {
-          "type": "SYMBOL",
-          "name": "_name"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "tuple_pattern"
         }
       ]
     },
@@ -6027,6 +6014,10 @@
         {
           "type": "SYMBOL",
           "name": "variant_pattern"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "tuple_pattern"
         },
         {
           "type": "SYMBOL",

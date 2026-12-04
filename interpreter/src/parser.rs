@@ -3376,6 +3376,26 @@ impl<'a> Parser<'a> {
                 self.bump();
                 PatternKind::Str(text)
             }
+            // `(0, _)`, `(Ok(n), null)`: an item each, a name alone takes it (choice 2765).
+            Tok::LParen => {
+                self.bump();
+                let mut items = Vec::new();
+                loop {
+                    self.skip_newlines();
+                    items.push(self.alternatives(true, false)?);
+                    self.skip_newlines();
+                    if !self.eat(&Tok::Comma) {
+                        break;
+                    }
+                }
+                self.expect(Tok::RParen, "`,` or `)`")?;
+                let span = Span::new(start.start, self.prev_end());
+                if items.len() == 1 {
+                    return Err(Diag::error(span, "a tuple has two items or more, and these parentheses hold one pattern")
+                        .hint("a pattern is written without parentheses around it"));
+                }
+                PatternKind::Tuple(items)
+            }
             Tok::Interp(_) => {
                 return Err(Diag::error(start, "a pattern is a text as it is written, without `$`")
                     .note("to compare with a text that is built, use `==` in an `if` or a `when`"))
@@ -3420,7 +3440,7 @@ impl<'a> Parser<'a> {
             _ => {
                 return Err(self
                     .unexpected("a pattern")
-                    .note("a pattern is a variant such as `Circle(r)`, a number, a character, a text, a range such as `'a'..='z'`, `null`, `true`, `false`, `_`, or `var name`; patterns are joined with `or`"))
+                    .note("a pattern is a variant such as `Circle(r)`, a number, a character, a text, a range such as `'a'..='z'`, `null`, `true`, `false`, a tuple such as `(0, _)`, `_`, or `var name`; patterns are joined with `or`"))
             }
         };
         Ok(Pattern { kind, span: Span::new(start.start, self.prev_end()) })
@@ -3480,6 +3500,12 @@ impl<'a> Parser<'a> {
                 }
                 Tok::Var => {
                     return Err(Diag::error(self.span(), "`var` is written once, in front of the parentheses").hint("`var (q, r) = divide(7, 2)`").fix(Span::new(self.span().start, self.toks[self.i + 1].span.start), ""));
+                }
+                // `var (0, y) = pair`: a pattern that may not match (choice 2770).
+                Tok::Int(_) | Tok::Float(_) | Tok::Minus | Tok::Char(_) | Tok::Str(_) | Tok::Interp(_) | Tok::Null | Tok::True | Tok::False => {
+                    return Err(Diag::error(self.span(), "`var (..)` names every item, and a value here would be a pattern that may not match")
+                        .note("a pattern that may not match is written in a `match` or after `is`")
+                        .hint("`if pair is (0, y) { ... }`, or `match pair { (0, y) => ..., _ => ... }`"));
                 }
                 _ => return Err(self.unexpected("a name, `_` or `(`").note("`var (q, r) = pair` gives each item of a tuple a name, by its place; `_` passes one over")),
             };
@@ -3700,7 +3726,12 @@ impl<'a> Parser<'a> {
                 let pattern = self.pattern(true)?;
                 ExprKind::IsVariant { expr, negated, pattern, by_ref: false }
             }
-            _ => return Err(self.unexpected("`null` or a variant name").note("`is` tests for `null` or for one variant of an enum or a union")),
+            // `pair is (0, y)`: a tuple (choice 2769).
+            Tok::LParen => {
+                let pattern = self.pattern(true)?;
+                ExprKind::IsVariant { expr, negated, pattern, by_ref: false }
+            }
+            _ => return Err(self.unexpected("`null`, a variant name or a tuple").note("`is` tests for `null`, for one variant of an enum or a union, or for the items of a tuple: `pair is (0, y)`")),
         };
         Ok(Expr { ty: Ty::Void, moved: false, kind, span: Span::new(start, self.prev_end()) })
     }

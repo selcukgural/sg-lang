@@ -19,6 +19,9 @@ SYNOPSIS
 
      1..=9  a range, both ends taken
 
+     (0, _), (Ok(n), null)
+            a tuple, with a pattern for each item
+
      A or B either pattern
 
      P when condition
@@ -32,8 +35,8 @@ SYNOPSIS
 
 DESCRIPTION
      match tries its arms from the top and runs the first whose pattern fits.
-     It works on unions, enums, Result, a T?, numbers, characters, texts and
-     bool. Written where a value goes, it gives the value of the arm.
+     It works on unions, enums, Result, a T?, numbers, characters, texts, bool
+     and tuples. Written where a value goes, it gives the value of the arm.
 
      Every value must be taken by some arm. A match on a union or an enum
      names each variant or ends with _; on a number or a text, _ or var name

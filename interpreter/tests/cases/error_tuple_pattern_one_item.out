@@ -1,0 +1,5 @@
+error: a tuple has two items or more, and these parentheses hold one pattern
+  --> error_tuple_pattern_one_item.sg:5:9
+ 5 |         (1) => print("one")
+   |         ^^^
+  hint: a pattern is written without parentheses around it

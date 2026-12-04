@@ -789,7 +789,7 @@ int sum(read string a, read string b) {
 
 ### Tuples
 
-Decided on 4 December 2026 (choices 2741 to 2764). A tuple holds two values or more without a struct declared for
+Decided on 4 December 2026 (choices 2741 to 2774). A tuple holds two values or more without a struct declared for
 them. Its type is the types of its items in parentheses; a comma in parentheses makes one, and `(a)` is `a`.
 
 ```
@@ -824,6 +824,32 @@ A tuple owns its items as a struct its fields; it is `Copyable`, `Equatable`, `H
 code it is a plain struct of C, one for each list of item types. `(a, b) = (b, a)` is refused (`swap(ref a, ref b)`
 exchanges two values), and so are `for (k, v) in map`, a tuple in a signature of C and a cast written with a
 comma: `(Name)x` is a cast as before.
+
+`match` and `is` test the items, a pattern for each in their order:
+
+```
+string describe((int, bool) pair) {
+    return match pair {
+        (0, _) => "zero"                                   // `_` passes an item over
+        (1 or 2, true) => "small"                          // any pattern tests an item
+        (n, flag) => $"{n} {flag}".toString()              // a name alone takes the item
+    }
+}
+
+void main() {
+    match (find(read items, 7), 7) {                       // a tuple made for the `match`
+        (null, wanted) => print($"{wanted} is not there")
+        (at, wanted) => print($"{wanted} at {at}")         // below `(null, _)`, `at` is not `null`
+    }
+    if pair is (0, name) {                                 // `is` lends the items to the block
+        print(name)
+    }
+}
+```
+
+A tuple with names is matched by places, and a name at another item's place is an error, as in `var (...)`. A
+`match` on a tuple handles every value, and `var (0, y) = pair` is an error: a pattern that may not match is for
+`match` and `is`.
 
 ### `?.`
 
