@@ -393,11 +393,9 @@ module.exports = grammar({
     // `test Path.join { ... }` (choice 2802).
     test_declaration: $ => seq('test', field('name', choice($.string_literal, $.example_name)), field('body', $.block)),
 
-    // The name of the declaration an example is of: a name, or a type and its method.
-    example_name: $ => choice(
-      field('name', $.identifier),
-      seq(field('owner', $.identifier), '.', field('name', $.identifier)),
-    ),
+    // The name of the declaration an example is of: a name, or a type and its method. More names joined by
+    // dots are read as the compiler reads them (`test shop.Point.sum`), and refused by its checker.
+    example_name: $ => seq(repeat(seq(field('owner', $.identifier), '.')), field('name', $.identifier)),
 
     // ---------------------------------------------------------------------------------------
     // Types
