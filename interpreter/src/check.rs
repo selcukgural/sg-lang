@@ -614,6 +614,8 @@ pub fn language_type(ty: &Ty) -> Option<String> {
         Ty::Shared(inner, _) => return language_type(inner),
         Ty::Weak(..) => "weak",
         Ty::Result(..) => "Result",
+        // What a `where` gives a value of a type parameter by name (choices 2820, 2842).
+        Ty::Param(..) => "type parameter",
         Ty::Listener(_) | Ty::Socket(_) | Ty::CString => return Some(ty.to_string()),
         // A type of the program by its full name, which the index knows it by; one of the language's
         // own module as its page names it.
@@ -1545,7 +1547,9 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: Option<Recorder>)
     TYPE_ARGS.with(|found| found.borrow_mut().clear());
     WANTED.with(|found| found.borrow_mut().clear());
     PARAM_CLONES.with(|found| found.borrow_mut().clear());
+    PARAM_NAMED.with(|found| found.borrow_mut().clear());
     COPY.with(|found| *found.borrow_mut() = None);
+    COPY_TYPES.with(|found| found.borrow_mut().clear());
     crate::erase::clear();
     prog.hints.clear();
     let mut names = Names { files: prog.files.clone(), record: record.map(|first| std::cell::RefCell::new(Recorder { hole: src.find(HOLE), ..first })), ..Names::default() };
@@ -2597,8 +2601,10 @@ fn bodies(prog: &mut Program, decls: &Decls, src: &str, tests: bool) -> Vec<Diag
             let mut copy = crate::generic::copy(&written[&want.of], name.clone(), &want.types, first);
             let kept = Kept::now();
             COPY.with(|now| *now.borrow_mut() = Some((name.clone(), want.depth)));
+            COPY_TYPES.with(|now| now.borrow_mut().clone_from(&want.types));
             let read = func_sig(&copy, names, None).and_then(|sig| body(&mut copy, &sig, None, const_table).map(|_| sig));
             COPY.with(|now| *now.borrow_mut() = None);
+            COPY_TYPES.with(|now| now.borrow_mut().clear());
             match read {
                 Ok(sig) => {
                     made.insert(name, sig);
@@ -4630,9 +4636,15 @@ thread_local! {
     /// Where each `.clone()` of a value of a type parameter is written, in the generic functions
     /// read as they are written: their copies read it there as a copy of the whole value.
     static PARAM_CLONES: std::cell::RefCell<HashSet<usize>> = std::cell::RefCell::new(HashSet::new());
+    /// Where each `compare` and `equals` called by name on a value of a type parameter is written,
+    /// in the generic functions read as they are written, and which of the type parameters of
+    /// its function the value is of: their copies read the call there as `named_of_param` says.
+    static PARAM_NAMED: std::cell::RefCell<HashMap<usize, usize>> = std::cell::RefCell::new(HashMap::new());
     /// The copy whose body is being read, when it is one: its name, and how many copies deep
     /// it is from a call written outside every generic function.
     static COPY: std::cell::RefCell<Option<(String, usize)>> = const { std::cell::RefCell::new(None) };
+    /// The types that copy was made with, in the order of the type parameters of its function.
+    static COPY_TYPES: std::cell::RefCell<Vec<Ty>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// How many copies deep a copy of a generic function may be from a call written outside every
@@ -11906,7 +11918,50 @@ impl<'a> Checker<'a> {
     }
 
     /// Checks an expression whose value is used. A variable of a non-copyable type is moved.
+    /// `a.compare(read b)` or `a.equals(read b)` that a generic function wrote on values of one of
+    /// its type parameters, in a copy of it (choice 2842), made what it means for the type of the
+    /// copy. A number, a `char`, a text, a `bool`, a struct and a union or an enum have the method
+    /// by name, and the call stays. A distinct type has the operators of its base and none of its
+    /// methods: the call is made on the base, as its writer would have cast it. Every other type
+    /// that is `Equatable` (a `T*`, a `T?`, a `shared` value, a collection, a tuple) has `==` and
+    /// no `equals` of its own, or one that looks through it: the call is the `==` it is short for.
+    fn named_of_param(expr: &mut Expr) {
+        let ExprKind::Method { recv, name, name_span, args, .. } = &mut expr.kind else { return };
+        if !matches!(name.as_str(), "compare" | "equals") || args.len() != 1 {
+            return;
+        }
+        let place = PARAM_NAMED.with(|named| named.borrow().get(&name_span.start).copied());
+        let Some(of) = place.and_then(|place| COPY_TYPES.with(|types| types.borrow().get(place).cloned())) else { return };
+        let base = match of {
+            Ty::Int(_) | Ty::Float(_) | Ty::Char | Ty::Str | Ty::Bool | Ty::Struct(_) | Ty::Enum(_) => return,
+            Ty::Distinct(_, num) => Some(num.ty()),
+            _ => None,
+        };
+        // Read a second time, the call is on the base already.
+        if matches!((&base, &recv.kind), (Some(base), ExprKind::Cast { ty, .. }) if ty == base) {
+            return;
+        }
+        let nothing = || Expr { ty: Ty::Void, moved: false, kind: ExprKind::Null, span: expr.span };
+        let lent = std::mem::replace(&mut args[0], nothing());
+        let other = match lent.kind {
+            ExprKind::Borrow { mutable: false, expr: inner } => *inner,
+            kind => Expr { kind, ..lent },
+        };
+        let this = std::mem::replace(&mut **recv, nothing());
+        match base {
+            Some(base) => {
+                let cast = |value: Expr| Expr { ty: Ty::Void, moved: false, span: value.span, kind: ExprKind::Cast { ty: base.clone(), expr: Box::new(value) } };
+                **recv = cast(this);
+                args[0] = cast(other);
+            }
+            None => expr.kind = ExprKind::Binary(BinOp::Eq, Box::new(this), Box::new(other)),
+        }
+    }
+
     fn expr(&mut self, expr: &mut Expr, expected: Option<&Ty>) -> Res<Ty> {
+        if matches!(&expr.kind, ExprKind::Method { name, .. } if name == "compare" || name == "equals") {
+            Self::named_of_param(expr);
+        }
         // Asked what may be written at `HOLE` (choice 2527) in a part of a value being written,
         // which may be refused before its parts are read: too few items, a field left out.
         if self.names.hole().is_some_and(|hole| expr.span.start <= hole && hole <= expr.span.end) {
@@ -18926,6 +18981,25 @@ impl<'a> Checker<'a> {
                 return Ok(cloned);
             }
         }
+        // `a.compare(read b)` and `a.equals(read b)` of a value of a type parameter (choice 2842):
+        // what `<` and `==` are short for, written as every type that has them by name takes
+        // them, the other value lent. Where a generic function wrote the call is kept with the
+        // type parameter, and its copies read it there (`named_of_param`).
+        if let (Ty::Param(param, bounds), "compare" | "equals") = (recv_ty.strip_borrow(), name) {
+            let (interface, short, gives) = if name == "compare" { ("Comparable", "<", Ty::Int(IntTy::Int)) } else { ("Equatable", "==", Ty::Bool) };
+            if !bounds.has(interface) {
+                let diag = Diag::error(name_span, format!("a `{param}` has no `{name}`: it is not asked to be `{interface}`")).note(format!("`{name}` is what `{short}` is short for"));
+                return Err(self.ask_for(diag, param, interface));
+            }
+            let place = self.sigs.get(self.func_name.as_str()).and_then(|sig| sig.generics.iter().position(|generic| generic.name == *param));
+            let Some(place) = place else {
+                return Err(Diag::error(name_span, format!("type `{param}` has no method `{name}`")));
+            };
+            let own = recv_ty.strip_borrow().clone();
+            self.args(name, args, &[Ty::Read(Box::new(own))], span)?;
+            PARAM_NAMED.with(|named| named.borrow_mut().insert(name_span.start, place));
+            return Ok(gives);
+        }
         // One more owner of a `shared` value is written `share x` (choice 2304): `.clone()` copies
         // on every other type, and here it would not. `.clone()` of a list of `shared` values, or
         // of a struct with a `shared` field, still gives one more owner of each.
@@ -19655,6 +19729,11 @@ impl<'a> Checker<'a> {
                 if other.strip_borrow() != target {
                     return Err(Diag::error(args[0].span, format!("expected `{target}`, found `{other}`")));
                 }
+                // A `bool` that is lent is read: the two are compared as values, not as places.
+                if *target == Ty::Bool {
+                    self.coerce(recv, recv_ty.clone(), &Ty::Bool)?;
+                    self.coerce(&mut args[0], other, &Ty::Bool)?;
+                }
                 Ok(if name == "compare" { Ty::Int(IntTy::Int) } else { Ty::Bool })
             }
             // The position of the first (or the last) place where the character or the text
@@ -19769,7 +19848,7 @@ impl<'a> Checker<'a> {
                 let diag = Diag::error(name_span, format!("type `{target}` has no method `{name}`"));
                 // A type parameter has what its `where` asks for, and no method by name (2820).
                 if let Ty::Param(param, _) = target {
-                    return Err(diag.note(format!("what `{param}` is, each call says: a value of it is moved, lent, kept and let go of, and has what the `where` of `{param}` asks for (`==`, `<`, `.clone()`, its text)")));
+                    return Err(diag.note(format!("what `{param}` is, each call says: a value of it is moved, lent, kept and let go of, and has what the `where` of `{param}` asks for (`==` and `.equals()`, `<` and `.compare()`, `.clone()`, its text)")));
                 }
                 // A distinct type has the operators of its base and none of its methods (choice
                 // 2710).

@@ -1,0 +1,8 @@
+// A value of a type parameter has no method but what its `where` gives by name.
+long key<T>(read T a) where T : Hashable {
+    return a.hash()
+}
+
+void main() {
+    print(key(read 1))
+}

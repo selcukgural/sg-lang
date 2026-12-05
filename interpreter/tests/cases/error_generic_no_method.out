@@ -1,0 +1,5 @@
+error: type `T` has no method `hash`
+  what `T` is, each call says: a value of it is moved, lent, kept and let go of, and has what the `where` of `T` asks for (`==` and `.equals()`, `<` and `.compare()`, `.clone()`, its text)
+  --> error_generic_no_method.sg:3:14
+ 3 |     return a.hash()
+   |              ^^^^

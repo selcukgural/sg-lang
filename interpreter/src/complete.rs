@@ -251,7 +251,15 @@ impl Offer<'_> {
                 self.push(Item { label, kind: FIELD, detail, doc: String::new(), sort: format!("0{place:03}") });
             }
         }
-        if let Some(owner) = language_type(ty) {
+        // A value of a type parameter has by name what its `where` asks for (choices 2820, 2842).
+        if let Ty::Param(_, bounds) = ty {
+            let asked = [("clone", bounds.has("Clonable") || bounds.has("Copyable")), ("equals", bounds.has("Equatable")), ("compare", bounds.has("Comparable"))];
+            for (name, _) in asked.into_iter().filter(|(_, asked)| *asked) {
+                if let Some((signatures, told)) = crate::lsp::language_member(&format!("type parameter.{name}")) {
+                    self.push(Item { label: name.to_string(), kind: METHOD, detail: signatures, doc: told, sort: format!("1{name}") });
+                }
+            }
+        } else if let Some(owner) = language_type(ty) {
             self.language(&owner, false);
         }
         // `makeUnique` of a `shared T`, beside the members of what it points to; `take` of a

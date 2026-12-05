@@ -434,9 +434,9 @@ error. Each interface in a `where` gives one thing more:
 |---|---|
 | `Copyable` | be used again after it was given away: it is copied |
 | `Clonable` | `.clone()`, a copy of the whole value |
-| `Equatable` | `==` and `!=`, and `contains` and `indexOf` of a `List<T>` |
+| `Equatable` | `==` and `!=`, `a.equals(read b)`, and `contains` and `indexOf` of a `List<T>` |
 | `Hashable` | be the key of a `HashMap` or an item of a `HashSet`; it is `Equatable` too |
-| `Comparable` | `<`, `<=`, `>`, `>=`, and `sort` of a `List<T>` |
+| `Comparable` | `<`, `<=`, `>`, `>=`, `a.compare(read b)`, and `sort` of a `List<T>` |
 | `Formattable` | be written by `print` and inside `$"..."` |
 | `Sendable` | go to another task: through a `Channel<T>`, out of an `async` function, into a `shared locked T` |
 

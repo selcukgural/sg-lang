@@ -1,0 +1,33 @@
+// `equals` and `compare` by name on the types of the language take the other value lent too, and
+// a receiver that is lent: the values are compared, not the places they are in. Compiled, a `bool`
+// that was lent was compared with where the other one is.
+
+bool both(read bool a, read bool b) {
+    return a.equals(read b) && a.equals(b) && b.equals(a)
+}
+
+int order(read int a, read int b) {
+    return a.compare(read b) + a.compare(b)
+}
+
+bool chars(read char a, read char b) {
+    return a.equals(read b)
+}
+
+bool texts(read string a, read string b) {
+    return a.equals(read b) && a.compare(read b) == 0
+}
+
+bool numbers(read double a, read double b) {
+    return a.equals(read b) && a.compare(read b) == 0
+}
+
+void main() {
+    bool yes = true
+    bool no = false
+    print((yes.equals(yes), yes.equals(read yes), true.equals(read true), no.equals(read no), yes.equals(read no), no.equals(read yes)))
+    print((both(read yes, read yes), both(read no, read no), both(read yes, read no), both(read true, read false)))
+    print((1.equals(read 1), 1.compare(read 2), order(read 3, read 2)))
+    print(('a'.equals(read 'a'), chars(read 'a', read 'b'), "a".equals(read "a"), texts(read "x", read "x")))
+    print((2.5.equals(read 2.5), numbers(read 0.0, read -0.0), numbers(read 1.5, read 2.5)))
+}

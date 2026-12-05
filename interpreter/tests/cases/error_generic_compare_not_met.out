@@ -1,0 +1,8 @@
+error: `order` asks for a `Comparable` type as `T`, and `List<int>` is not `Comparable`
+  --> error_generic_compare_not_met.sg:7:17
+ 7 |     print(order(read List<int> { 1 }, read List<int> { 2 }))
+   |                 ^^^^^^^^^^^^^^^^^^^^
+  asked for here:
+  --> error_generic_compare_not_met.sg:2:34
+ 2 | int order<T>(read T a, read T b) where T : Comparable {
+   |                                  ^^^^^^^^^^^^^^^^^^^^

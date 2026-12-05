@@ -1,0 +1,6 @@
+error: a `T` has no `equals`: it is not asked to be `Equatable`
+  `equals` is what `==` is short for
+  --> error_generic_equals_not_asked.sg:4:14
+ 4 |     return a.equals(read b)
+   |              ^^^^^^
+  hint: ask for it: `where T : Comparable, Equatable`

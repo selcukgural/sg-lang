@@ -940,7 +940,7 @@ nothing installs the manual pages. What it prints for <code>read</code>: <a href
   const PAGE_OWNER = { string: 'string', numbers: 'number' };
   // Headings that name no type of the pattern above (choice 2543): the page of what every type has, and the
   // functions of the language, which have no type (choice 2544).
-  const HEADING_OWNER = { Slices: 'T[]', 'T?': 'T?', 'Any value': 'T', struct: 'struct', enum: 'enum', 'union and enum': 'enum', 'shared T': 'shared', 'Functions of the language': '' };
+  const HEADING_OWNER = { Slices: 'T[]', 'T?': 'T?', 'Any value': 'T', 'A value of a type parameter': 'type parameter', struct: 'struct', enum: 'enum', 'union and enum': 'enum', 'shared T': 'shared', 'Functions of the language': '' };
   const address = (url) => `https://sg-lang.org/${url.replace(/\.html/, '')}`;
   const rows = [];
   const seen = new Set();

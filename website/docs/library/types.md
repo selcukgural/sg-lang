@@ -103,6 +103,19 @@ Read | Write: true false true
 |---|---|
 | `T replace(ref this, T value)` | Puts `value` in the place, of a variable or a field, and gives the old one |
 
+## A value of a type parameter
+
+What a generic function calls by name on a value of one of its type parameters, each when the `where` of the
+parameter asks for its interface. A copy of the function calls what its type has: a fractional number is
+compared in its total order, a distinct type as its base, and a type with `==` and no `equals` of its own (a
+`T?`, a tuple, a collection) with `==`.
+
+| Signature | What it does |
+|---|---|
+| `T clone(read this)` | With `Clonable` or `Copyable`: a copy of the whole value, made as the copy of a field of its type is |
+| `bool equals(read this, read T other)` | With `Equatable`: what `==` is short for |
+| `int compare(read this, read T other)` | With `Comparable`: what `<` is short for, negative when this one comes first, 0 when they are equal |
+
 ## `bool`
 
 What the methods of `bool` are short for, as on the other values of the language.

@@ -1,0 +1,36 @@
+(-1, 1, 0)
+(-1, 1)
+(-1, 1, 0)
+(true, false, true, false)
+(0, -1, 1)
+(true, false, true, 0)
+-1
+(-1, 1, true, false)
+("before 1 true", "after -1 true", "same 0")
+(-1, 1, true)
+(true, false)
+(-1, true, false, "after -1 true")
+("Ada", "Bob")
+(-1, 1, true, "before 1 true")
+(-1, true, 0)
+(true, false, true)
+(true, false)
+(true, false)
+true
+(true, false)
+true
+(true, false)
+[5, 3, 1, 4, 0, 2]
+[3, 1, 2, 0]
+[1, 2, 3, 0]
+[1, 2, 0]
+[2, 1, 0]
+[1, 2, 0]
+Al
+Bo
+Cy
+(2000, true)
+7: 2
+2
+fives: 3
+3

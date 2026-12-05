@@ -17,6 +17,7 @@ learn: ../docs/learn/book/04-functions.md#functions-for-any-type
 | `larger<long>(1, 2)`, `none<string>()` | a call with its types written, all of them |
 | `shapes.larger<int>(1, 2)` | one of a module, by its full name |
 | `T larger<T>(T a, T b) where T : Comparable` | what the function asks of the type: see `where` |
+| `a.compare(read b)`, `a.equals(read b)`, `a.clone()` | what a `where` gives by name: with `Comparable`, `Equatable`, `Clonable` |
 | `public async T later<T>(T value) where T : Sendable` | `public` and `async` as on any function |
 
 ## What it means
@@ -42,7 +43,12 @@ Inside the function a value of a type parameter is a value whose type is not kno
 `read` and `ref`, kept in a field or a collection, returned, and let go of where it ends: a type with a
 `dispose` runs it there, and a `StreamWriter` is closed as one in a list is. It is moved as a `string` is, and
 used once. Anything more is asked for with `where`: a copy, `.clone()`, `==`, `<`, a key of a `HashMap`, its
-text, going to another task. The body is checked where the function is written, against what its `where`
+text, going to another task. What `==` and `<` are short for is called by name too, the other value lent:
+`a.equals(read b)` gives a `bool`, and `a.compare(read b)` an `int` that is negative when `a` comes first and
+0 when the two are equal, in one call where `<` would be asked twice. A copy of the function calls what its
+type has by that name: a fractional number is put in its total order, where `NaN` equals itself and comes
+first, a distinct type is compared as its base, and a type with `==` and no `equals` of its own (a `T?`, a
+tuple, a collection) with `==`. The body is checked where the function is written, against what its `where`
 says, so a function that passes the check works for every type a call may give it; a function that is never
 called is checked too. A call is then held to the `where`, and the error of a type that lacks an interface is
 at the call.

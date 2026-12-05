@@ -16,9 +16,9 @@ learn: ../docs/learn/book/04-functions.md#functions-for-any-type
 | `read T pick<T>(read T a, read T b) from a, b where T : Comparable` | after `from`, when the function has one |
 | `where T : Copyable` | a value of `T` is copied, and used again after it was given away |
 | `where T : Clonable` | `.clone()`: a copy of the whole value |
-| `where T : Equatable` | `==` and `!=`; `contains` and `indexOf` of a `List<T>` |
+| `where T : Equatable` | `==` and `!=`, and `a.equals(read b)`; `contains` and `indexOf` of a `List<T>` |
 | `where T : Hashable` | a key of a `HashMap`, an item of a `HashSet`; it is `Equatable` too |
-| `where T : Comparable` | `<`, `<=`, `>`, `>=`; `sort` and `binarySearch` of a `List<T>` |
+| `where T : Comparable` | `<`, `<=`, `>`, `>=`, and `a.compare(read b)`; `sort` and `binarySearch` of a `List<T>` |
 | `where T : Formattable` | `print` and `$"..."` write it |
 | `where T : Sendable` | it goes to another task |
 
