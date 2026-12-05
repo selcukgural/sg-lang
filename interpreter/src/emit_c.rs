@@ -8271,69 +8271,65 @@ impl<'a> Emitter<'a> {
 
     /// `break` (`leaves`) or `continue`, of the innermost loop or of the one named.
     fn jump(&mut self, leaves: bool, label: Option<&str>, pad: &str, out: &mut String) {
-        {
-            {
-                // A name of a loop around this one: its label in C. The C code of a body that is
-                // written twice (`counted_loop`) holds no loop, so these labels are written once.
-                let named = label.map(|label| {
-                    self.loop_names.iter().rposition(|named| named.name == label).expect("the checker finds the loop a name stands for")
-                });
-                let named = named.filter(|&at| self.loop_names[at].index + 1 < self.loops.len());
-                // The loop is the one over an iterator function whose body is being written, or
-                // one around it: the body ends, and its number says where the loop goes.
-                let target = named.map_or(self.loops.len().saturating_sub(1), |at| self.loop_names[at].index);
-                if let Some(body) = self.body_fns.last().filter(|body| target <= body.loops) {
-                    let (base, own) = (body.base, target == body.loops);
-                    for line in self.drops(base) {
-                        let _ = writeln!(out, "{pad}{line}");
-                    }
-                    self.ways_out += 1;
-                    let code = match (own, leaves) {
-                        (true, false) => 0,
-                        (true, true) => 1,
-                        (false, _) => {
-                            let name = label.expect("a loop around the innermost one is named");
-                            let jumps = &mut self.body_fns.last_mut().expect("found above").jumps;
-                            let at = jumps.iter().position(|(other, kind)| other == name && *kind == leaves).unwrap_or_else(|| {
-                                jumps.push((name.to_string(), leaves));
-                                jumps.len() - 1
-                            });
-                            4 + at
-                        }
-                    };
-                    if code != 0 {
-                        self.body_fns.last().expect("found above").leaves.set(true);
-                    }
-                    let _ = writeln!(out, "{pad}return {code};");
-                    return;
+        // A name of a loop around this one: its label in C. The C code of a body that is
+        // written twice (`counted_loop`) holds no loop, so these labels are written once.
+        let named = label.map(|label| {
+            self.loop_names.iter().rposition(|named| named.name == label).expect("the checker finds the loop a name stands for")
+        });
+        let named = named.filter(|&at| self.loop_names[at].index + 1 < self.loops.len());
+        // The loop is the one over an iterator function whose body is being written, or
+        // one around it: the body ends, and its number says where the loop goes.
+        let target = named.map_or(self.loops.len().saturating_sub(1), |at| self.loop_names[at].index);
+        if let Some(body) = self.body_fns.last().filter(|body| target <= body.loops) {
+            let (base, own) = (body.base, target == body.loops);
+            for line in self.drops(base) {
+                let _ = writeln!(out, "{pad}{line}");
+            }
+            self.ways_out += 1;
+            let code = match (own, leaves) {
+                (true, false) => 0,
+                (true, true) => 1,
+                (false, _) => {
+                    let name = label.expect("a loop around the innermost one is named");
+                    let jumps = &mut self.body_fns.last_mut().expect("found above").jumps;
+                    let at = jumps.iter().position(|(other, kind)| other == name && *kind == leaves).unwrap_or_else(|| {
+                        jumps.push((name.to_string(), leaves));
+                        jumps.len() - 1
+                    });
+                    4 + at
                 }
-                // What the loop body declared ends here, and with a name, what the bodies of the
-                // loops it leaves declared.
-                let from = match named {
-                    Some(at) => self.loops[self.loop_names[at].index],
-                    None => *self.loops.last().expect("the checker allows these only in a loop"),
-                };
-                for line in self.drops(from) {
-                    let _ = writeln!(out, "{pad}{line}");
-                }
-                self.ways_out += 1;
-                match (leaves, named, &self.break_to) {
-                    (_, Some(at), _) => {
-                        let to = if leaves { &mut self.loop_names[at].end } else { &mut self.loop_names[at].next };
-                        to.1 = true;
-                        let _ = writeln!(out, "{pad}goto {};", to.0);
-                    }
-                    (true, None, Some((label, _))) => {
-                        let _ = writeln!(out, "{pad}goto {label};");
-                        self.break_to = Some((label.clone(), true));
-                    }
-                    (true, None, None) => {
-                        let _ = writeln!(out, "{pad}break;");
-                    }
-                    (false, None, _) => {
-                        let _ = writeln!(out, "{pad}continue;");
-                    }
-                }
+            };
+            if code != 0 {
+                self.body_fns.last().expect("found above").leaves.set(true);
+            }
+            let _ = writeln!(out, "{pad}return {code};");
+            return;
+        }
+        // What the loop body declared ends here, and with a name, what the bodies of the
+        // loops it leaves declared.
+        let from = match named {
+            Some(at) => self.loops[self.loop_names[at].index],
+            None => *self.loops.last().expect("the checker allows these only in a loop"),
+        };
+        for line in self.drops(from) {
+            let _ = writeln!(out, "{pad}{line}");
+        }
+        self.ways_out += 1;
+        match (leaves, named, &self.break_to) {
+            (_, Some(at), _) => {
+                let to = if leaves { &mut self.loop_names[at].end } else { &mut self.loop_names[at].next };
+                to.1 = true;
+                let _ = writeln!(out, "{pad}goto {};", to.0);
+            }
+            (true, None, Some((label, _))) => {
+                let _ = writeln!(out, "{pad}goto {label};");
+                self.break_to = Some((label.clone(), true));
+            }
+            (true, None, None) => {
+                let _ = writeln!(out, "{pad}break;");
+            }
+            (false, None, _) => {
+                let _ = writeln!(out, "{pad}continue;");
             }
         }
     }
