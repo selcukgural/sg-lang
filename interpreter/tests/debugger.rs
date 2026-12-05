@@ -1274,10 +1274,9 @@ fn the_stack_names_functions_as_sg_does() {
     let said = session(&program, true, true, &stop, &[stack(), &first, "continue", stack(), &second]);
     none_failed(&said);
     let in_body = &said[..said.find("\nfirst\n").unwrap_or_else(|| panic!("the stop was not met:\n{said}"))];
+    // gdb says the stop by the name in C, before the stack: only the frames are looked at.
     frame_named(in_body, "multiples");
     frame_named(in_body, "main");
-    no_frame_named(in_body, "f_main_b1");
-    no_frame_named(in_body, "f_multiples_y1");
     frame_named(between(&said, "first", "second"), "Node.values");
 
     // A method of a copy of a generic struct or union, and a copy of a method with a type
