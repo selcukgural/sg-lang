@@ -1,0 +1,6 @@
+error: expected `int`, found `string`
+  in this `Pair` `T` is `int`, as the values of its fields say
+  --> error_generic_struct_two_types_found.sg:8:43
+ 8 |     var pair = Pair { first = 1, second = "two" }
+   |                                           ^^^^^
+  hint: to have another type, write the types: `Pair<T> { ... }`, with a type in the place of each name

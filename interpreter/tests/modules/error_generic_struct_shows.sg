@@ -1,0 +1,7 @@
+// A generic struct written with types is as open as the struct and its types are: a `public`
+// function does not show one written with a type that is not `public`.
+use shown
+
+void main() {
+    var stack = shown.made()
+}

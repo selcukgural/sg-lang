@@ -1,0 +1,13 @@
+// A `public` function that gives a generic struct written with a type of its module that is not
+// `public`: the other modules could not name what it gives.
+public struct Stack<T> {
+    public List<T> items
+}
+
+struct Inner {
+    int x
+}
+
+public Stack<Inner> made() {
+    return Stack<Inner> { items = List<Inner>() }
+}

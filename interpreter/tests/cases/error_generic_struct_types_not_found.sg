@@ -1,0 +1,10 @@
+// The types of a struct built without them are found from the values of its fields, not from
+// where the struct goes (choice 2823).
+struct Box<T> {
+    T value
+    int count = 0
+}
+
+void main() {
+    Box<int> box = Box { count = 1 }
+}

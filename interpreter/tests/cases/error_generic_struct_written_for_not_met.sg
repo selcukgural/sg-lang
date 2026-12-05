@@ -1,0 +1,19 @@
+// A `compare` written for the `Comparable` of a generic struct compares values of its type
+// parameters: a struct whose types are not `Comparable` does not have it (choice 2825).
+struct Version<T> : Comparable {
+    T major
+
+    int compare(read this, read Version<T> other) {
+        return this.major.compare(read other.major)
+    }
+}
+
+struct Opaque {
+    int handle
+}
+
+void main() {
+    var a = Version<Opaque> { major = Opaque { handle = 1 } }
+    var b = Version<Opaque> { major = Opaque { handle = 2 } }
+    print(a.compare(read b))
+}

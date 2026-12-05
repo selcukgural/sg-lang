@@ -1,0 +1,13 @@
+// A generic struct written with types has no name in C yet (choice 2845): an `export` function
+// does not take one.
+struct Pair<T> {
+    T first
+    T second
+}
+
+export int sum(Pair<int> pair) {
+    return pair.first + pair.second
+}
+
+void main() {
+}

@@ -2,7 +2,7 @@
 name: struct
 kind: keyword
 summary: Declares a type made of named fields, with the methods that work on them.
-see: with, readonly, this, enum, interface, packed
+see: with, readonly, this, enum, interface, packed, f<T>, where
 learn: ../docs/learn/book/05-structs-and-enums.md#structs-and-their-fields
 ---
 
@@ -20,6 +20,7 @@ learn: ../docs/learn/book/05-structs-and-enums.md#structs-and-their-fields
 | `Name create(...)`, `Name(...)` | a constructor, and the short way to call it |
 | `value with { field = value }` | a copy with some fields changed |
 | `packed struct`, `align(N) struct` | a struct with no padding; one kept at a multiple of N bytes |
+| `struct Stack<T> { List<T> items }`, `Stack<int>` | a struct written for any type, and written with a type: see `f<T>` |
 
 ## What it means
 
@@ -43,6 +44,11 @@ for `.clone()`, and the others in the book.
 
 The fields lie in the order they are written, as C lays them out, so the largest first leaves the fewest gaps
 between them. `packed struct` and `align(N) struct` are for a layout that a file, a device or C expects.
+
+A struct with type parameters after its name, `struct Stack<T>`, is written once for any type and laid out
+once for each list of types it is written with: `Stack<int>` and `Stack<string>` are two types. Its fields and
+methods see `T` as a type; what it asks of `T` is written in a `where` after its interfaces, and what it says
+after `:` holds for the types that have it. The page of `f<T>` has the forms, the rules and the errors.
 
 ## Examples
 

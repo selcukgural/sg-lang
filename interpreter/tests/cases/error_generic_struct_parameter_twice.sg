@@ -1,0 +1,7 @@
+// A name is a type parameter once.
+struct Pair<T, T> {
+    T first
+}
+
+void main() {
+}

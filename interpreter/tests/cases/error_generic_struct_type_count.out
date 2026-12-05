@@ -1,0 +1,8 @@
+error: `Box<T>` takes 1 type, and 2 are written
+  --> error_generic_struct_type_count.sg:7:15
+ 7 |     var box = Box<int, int> { value = 1 }
+   |               ^^^^^^^^^^^^^
+  its type parameters:
+  --> error_generic_struct_type_count.sg:2:8
+ 2 | struct Box<T> {
+   |        ^^^

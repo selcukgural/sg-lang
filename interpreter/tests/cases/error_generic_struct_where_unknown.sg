@@ -1,0 +1,7 @@
+// The `where` of a struct names its own type parameters.
+struct Box<T> where U : Copyable {
+    T value
+}
+
+void main() {
+}

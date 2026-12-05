@@ -1,5 +1,8 @@
-error: `Stack<...>`: a type with type parameters of its own is not here yet
-  the types written with `<` and `>` for now are `Result<T, E>`, `List<T>`, `HashMap<K, V>`, `HashSet<T>`, `Func<A, R>`, `Task<R>`, `Channel<T>` and `Sender<T>`; a function has type parameters: `T larger<T>(T a, T b)`
-  --> error_generic_type_of_your_own.sg:7:5
+error: `Stack` has no type parameters, so no types are written between `<` and `>`
+  --> error_generic_type_of_your_own.sg:7:10
  7 |     Stack<int> stack = Stack { items = List<int>() }
-   |     ^^^^^^^^^^
+   |          ^^^^^
+  the type:
+  --> error_generic_type_of_your_own.sg:2:8
+ 2 | struct Stack {
+   |        ^^^^^

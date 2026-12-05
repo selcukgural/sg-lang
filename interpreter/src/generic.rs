@@ -17,16 +17,71 @@ use crate::ast::*;
 pub(crate) fn copy(template: &Func, name: String, types: &[crate::types::Ty], first: usize) -> Func {
     let mut made = template.clone();
     let names: Vec<String> = template.generics.iter().map(|param| param.name.clone()).collect();
-    let mut placed = |ty: &mut TypeExpr| {
-        if let (Some(place), true) = (names.iter().position(|param| *param == ty.name), ty.args.is_empty()) {
-            ty.name = format!("{TYPE_ARG}{}", first + place);
-        }
-    };
-    each_type(&mut made, &mut Visit { ty: &mut placed, expr: &mut |_| {} });
+    each_type(&mut made, &mut Visit { ty: &mut |ty| placed(ty, &names, first), expr: &mut |_| {} });
     made.made_of = Some((template.name.clone(), types.to_vec()));
     made.name = name;
     made.generics = Vec::new();
     made
+}
+
+/// A type written with the name of a type parameter becomes its place in the list of types.
+fn placed(ty: &mut TypeExpr, names: &[String], first: usize) {
+    if let (Some(place), true) = (names.iter().position(|param| *param == ty.name), ty.args.is_empty()) {
+        ty.name = format!("{TYPE_ARG}{}", first + place);
+    }
+}
+
+/// The copy of the generic struct `template` named `name`, `Stack<int>`: its fields, with each
+/// type parameter of the struct written as its place in the list of the types of all copies, as
+/// in a copy of a generic function. Its methods are copied one by one, each when it is called
+/// (`copy_method`): a method nothing calls is not compiled for these types.
+pub(crate) fn copy_struct(template: &StructDecl, name: String, types: &[crate::types::Ty], first: usize) -> StructDecl {
+    let names: Vec<String> = template.generics.iter().map(|param| param.name.clone()).collect();
+    let fields = template
+        .fields
+        .iter()
+        .map(|field| {
+            let mut ty = field.ty.clone();
+            type_expr(&mut ty, &mut Visit { ty: &mut |ty| placed(ty, &names, first), expr: &mut |_| {} });
+            let default = field.default.clone().map(|mut default| {
+                if let FieldDefault::Expr(value) = &mut default {
+                    in_expr(value, &names, first);
+                }
+                default
+            });
+            FieldDecl { public: field.public, readonly: field.readonly, ty, name: field.name.clone(), span: field.span, bits: field.bits, align: field.align, default }
+        })
+        .collect();
+    StructDecl {
+        public: template.public,
+        name,
+        name_span: template.name_span,
+        sources: template.sources.clone(),
+        generics: Vec::new(),
+        made_of: Some((template.name.clone(), types.to_vec())),
+        interfaces: template.interfaces.clone(),
+        fields,
+        methods: Vec::new(),
+        opaque: false,
+        layout: LayoutDecl::default(),
+    }
+}
+
+/// The copy of the method `name` of the generic struct `template` for the copy of the struct
+/// whose types are at `first` in the list of the types of all copies.
+pub(crate) fn copy_method(template: &StructDecl, name: &str, types: &[crate::types::Ty], first: usize) -> Option<Func> {
+    let names: Vec<String> = template.generics.iter().map(|param| param.name.clone()).collect();
+    let mut made = template.methods.iter().find(|method| method.name == name)?.clone();
+    each_type(&mut made, &mut Visit { ty: &mut |ty| placed(ty, &names, first), expr: &mut |_| {} });
+    made.made_of = Some((template.name.clone(), types.to_vec()));
+    made.owner_generics = Vec::new();
+    Some(made)
+}
+
+/// Every type written in an expression, the name of a type parameter as its place in the list
+/// of types: the default value of a field of a generic struct, read for one list of types.
+pub(crate) fn in_expr(value: &mut Expr, names: &[String], first: usize) {
+    expr(value, &mut Visit { ty: &mut |ty| placed(ty, names, first), expr: &mut |_| {} });
 }
 
 /// What is done with each type written and with each expression, as a body is walked.
@@ -199,7 +254,10 @@ fn expr(expr: &mut Expr, on: &mut Visit) {
             self::expr(recv, on);
             from.iter_mut().chain(to.iter_mut()).for_each(|end| self::expr(end, on));
         }
-        ExprKind::StructLit { fields, .. } => fields.iter_mut().for_each(|field| self::expr(&mut field.value, on)),
+        ExprKind::StructLit { types, fields, .. } => {
+            types.iter_mut().for_each(|ty| type_expr(ty, on));
+            fields.iter_mut().for_each(|field| self::expr(&mut field.value, on));
+        }
         ExprKind::With { base, fields } => {
             self::expr(base, on);
             fields.iter_mut().for_each(|field| self::expr(&mut field.value, on));

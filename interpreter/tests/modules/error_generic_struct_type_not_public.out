@@ -1,0 +1,8 @@
+error: `Inner` exists in the `boxes` module but is not public
+  --> error_generic_struct_type_not_public.sg:5:29
+ 5 |     var stack = boxes.Stack<boxes.Inner>.create()
+   |                             ^^^^^^^^^^^
+  it is defined here, without `public`:
+  --> boxes/boxes.sg:29:8
+ 29 | struct Inner {
+    |        ^^^^^

@@ -92,9 +92,20 @@ pub struct Fix {
     pub text: String,
 }
 
+/// A text as it is shown: the name of a generic struct written with a type parameter,
+/// `Stack<T>`, is kept with a mark in front of the type parameter, which tells it from a type
+/// named `T` (see `types::OPEN`), and no text shown has the mark.
+fn shown(text: impl Into<String>) -> String {
+    let text = text.into();
+    match text.contains(crate::types::OPEN) {
+        true => text.replace(crate::types::OPEN, ""),
+        false => text,
+    }
+}
+
 impl Diag {
     pub fn error(span: Span, msg: impl Into<String>) -> Diag {
-        Diag { kind: Kind::Error, msg: msg.into(), span, notes: Vec::new(), related: None, hint: None, fix: None, guess: None, as_written: false }
+        Diag { kind: Kind::Error, msg: shown(msg), span, notes: Vec::new(), related: None, hint: None, fix: None, guess: None, as_written: false }
     }
 
     pub fn panic(span: Span, msg: impl Into<String>) -> Diag {
@@ -107,7 +118,7 @@ impl Diag {
 
     /// The hint, in the place of one given before, and of the edits made of that one.
     pub fn hint(mut self, hint: impl Into<String>) -> Diag {
-        self.hint = Some(hint.into());
+        self.hint = Some(shown(hint));
         self.fix = None;
         self.guess = None;
         self
@@ -115,7 +126,7 @@ impl Diag {
 
     /// The hint as an edit (choice 1371): written after the hint it makes.
     pub fn fix(mut self, span: Span, text: impl Into<String>) -> Diag {
-        self.fix = Some(Box::new(Fix { span, text: text.into() }));
+        self.fix = Some(Box::new(Fix { span, text: shown(text) }));
         self
     }
 
@@ -128,7 +139,7 @@ impl Diag {
 
     /// The hint as an edit that may not be what was meant (choice 2525): written after the hint.
     pub fn guess(mut self, span: Span, text: impl Into<String>) -> Diag {
-        self.guess = Some(Box::new(Fix { span, text: text.into() }));
+        self.guess = Some(Box::new(Fix { span, text: shown(text) }));
         self
     }
 
@@ -140,12 +151,12 @@ impl Diag {
     }
 
     pub fn related(mut self, span: Span, text: impl Into<String>) -> Diag {
-        self.related = Some(Box::new((span, text.into())));
+        self.related = Some(Box::new((span, shown(text))));
         self
     }
 
     pub fn note(mut self, note: impl Into<String>) -> Diag {
-        self.notes.push(note.into());
+        self.notes.push(shown(note));
         self
     }
 

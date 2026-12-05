@@ -7194,8 +7194,10 @@ impl<'a, 'e> Interp<'a, 'e> {
             cells[init.index] = Some(cell(value));
         }
         let cells = cells.into_iter().map(|field| field.expect("the checker requires every field")).collect();
-        // One of a `Disposable` type is disposed of when its last owner lets it go.
-        let disposed_as = self.structs[name.as_str()].disposable().then(|| name.as_str().into());
+        // One of a `Disposable` type is disposed of when its last owner lets it go. (A const
+        // is given its value before the structs made of generic ones are there: no such value
+        // is of a `Disposable` type.)
+        let disposed_as = self.structs.get(name.as_str()).is_some_and(|decl| decl.disposable()).then(|| name.as_str().into());
         Ok(Value::Struct(name.as_str().into(), Rc::new(Fields { cells, disposed_as })))
     }
 
@@ -9049,8 +9051,9 @@ impl<'a, 'e> Interp<'a, 'e> {
                         out.push_str(&text);
                         continue;
                     }
-                    // A struct without fields is written by its name alone, as in Rust.
-                    out.push_str(short_name(name));
+                    // A struct without fields is written by its name alone, as in Rust; one made
+                    // of a generic struct by the name of that struct, without its types (2829).
+                    out.push_str(short_name(crate::types::base_name(name)));
                     if fields.is_empty() {
                         continue;
                     }

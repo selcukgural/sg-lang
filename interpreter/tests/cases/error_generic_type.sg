@@ -1,3 +1,4 @@
+// A name that is no type is told as one, with types written after it or without.
 void main() {
-    Stack<int> xs = null
+    Shelves<int> xs = null
 }

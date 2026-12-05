@@ -1,0 +1,18 @@
+3
+3
+3
+2
+grace
+false
+1
+one
+Pair { first = Point { x = 1, y = 2 }, second = 2.5 }
+true
+Pair { first = 4, second = 3 }
+3
+Pair { first = 0, second = Pair { first = 3, second = 4 } }
+2
+[Pair { first = 3, second = 4 }, Pair { first = 5, second = 6 }]
+4
+["a", "c", "m", "x"]
+["10", "20", "30", "50", "60", "70"]

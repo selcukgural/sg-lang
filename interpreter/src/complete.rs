@@ -889,6 +889,13 @@ fn type_params_around(text: &str, at: usize) -> Vec<&str> {
         }
         line_start = text[..line_start - 1].rfind('\n').map_or(0, |found| found + 1);
     };
+    // A generic struct: its type parameters are seen in its fields and in its methods. They
+    // come after the sources of what it borrows: `struct Items<from list, T>`.
+    if let Some(after) = head.find("struct ").filter(|at| head[..*at].split_whitespace().all(|word| word == "public")).map(|at| &head[at + "struct ".len()..]) {
+        let name = after.find(|c: char| !is_word(c)).unwrap_or(after.len());
+        let Some(inside) = after[name..].strip_prefix('<').and_then(|rest| rest.split('>').next()) else { return Vec::new() };
+        return inside.split(',').map(str::trim).filter(|name| !name.is_empty() && name.chars().all(is_word) && !name.contains(HOLE)).collect();
+    }
     // The name of the function, its type parameters, and the `(` right after them.
     for (open, _) in head.match_indices('<') {
         if !head[..open].ends_with(is_word) {

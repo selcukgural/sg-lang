@@ -1,0 +1,8 @@
+// A type written in the place of a type parameter is a type.
+struct Box<T> {
+    T value
+}
+
+void main() {
+    var box = Box<Missing> { value = 1 }
+}

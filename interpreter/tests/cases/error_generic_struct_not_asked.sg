@@ -1,0 +1,12 @@
+// The body of a method is checked where it is written, against what the `where` of the struct
+// and of the method ask (choice 2819): `==` asks for `Equatable`.
+struct Box<T> {
+    T value
+
+    bool same(read this, read Box<T> other) {
+        return this.value == other.value
+    }
+}
+
+void main() {
+}

@@ -1,0 +1,12 @@
+// A generic struct written in a signature with a type parameter that is not asked for what the
+// struct asks: the function says it in its own `where`.
+struct Box<T> where T : Copyable {
+    T value
+}
+
+int size<T>(read Box<T> box) {
+    return 1
+}
+
+void main() {
+}

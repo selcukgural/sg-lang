@@ -1,0 +1,11 @@
+// The `where` of a method names a type parameter of its struct.
+struct Box<T> {
+    T value
+
+    T copy(read this) where U : Copyable {
+        return this.value
+    }
+}
+
+void main() {
+}

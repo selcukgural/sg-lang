@@ -1,6 +1,5 @@
 //! Types as the checker sees them.
 
-use std::collections::HashSet;
 use std::fmt;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -368,6 +367,253 @@ impl Bounds {
     pub fn names(self) -> impl Iterator<Item = &'static str> {
         Bounds::NAMES.into_iter().filter(move |name| self.has(name))
     }
+
+    /// What either asks for.
+    pub fn and(self, other: Bounds) -> Bounds {
+        Bounds(self.0 | other.0)
+    }
+
+    /// What is asked for here and not by `other`.
+    pub fn without(self, other: Bounds) -> Bounds {
+        Bounds(self.0 & !other.0)
+    }
+
+    pub fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+}
+
+/// A generic struct written with types in the place of its type parameters, `Stack<int>`
+/// (choices 2812-2827). The type is `Ty::Struct` with that name, as any struct is, and here is
+/// kept what the name stands for: which struct it was made from and with which types. In a
+/// generic function or a generic struct as it is written the types may be type parameters,
+/// `Stack<T>`: such a name stands for what the type parameters are where it is read.
+#[derive(Clone)]
+pub struct Instance {
+    /// The full name of the generic struct.
+    pub template: String,
+    /// The types in the place of its type parameters, in their order.
+    pub args: Vec<Ty>,
+    /// 0 when no type parameter is among the types; or the number of the place the type
+    /// parameters among them were seen at (`SCOPE`).
+    pub scope: u32,
+    /// A value of it may be there when the program runs: it is written, a field holds one, or
+    /// a function or method that is called takes or gives one. One that is only named in the
+    /// signature of a method nothing calls is not, and no struct of the program is made of it.
+    pub real: bool,
+}
+
+/// What is written in front of a type parameter in the name of a generic struct written with
+/// one, `Stack<T>`: the name is then no name a struct written with a type named `T` has, and
+/// tells by itself that a type parameter is in it. Nothing shown has the mark: the type as it
+/// is shown (`Display`) and every text of a mistake leave it out.
+pub const OPEN: char = '\u{2}';
+
+thread_local! {
+    /// The name of a generic struct written with types is being made: a type parameter is
+    /// written with its mark.
+    static NAMING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The type parameters seen where a type is being read, each with the type it is there and
+    /// where its name is declared: those of the generic function or struct whose signature or
+    /// body is read as it is written.
+    static TYPE_PARAMS: std::cell::RefCell<Vec<(String, Ty, usize)>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// A number for the type parameters seen now, another one each time they change; 0 when
+    /// none is seen.
+    static SCOPE: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    static SCOPES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    /// Every generic struct written with types so far, by the name it has with them.
+    static INSTANCES: std::cell::RefCell<std::collections::HashMap<String, Instance>> = std::cell::RefCell::new(std::collections::HashMap::new());
+    /// The signatures of the methods of a generic struct written with types are being made:
+    /// the generic structs they name are only named (`Instance::real`).
+    static NAMED_ONLY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Their names in the order they were first written, those only named left out.
+    static INSTANCE_ORDER: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Forgets every generic struct written with types: a new program is read.
+pub fn clear_instances() {
+    TYPE_PARAMS.with(|params| params.borrow_mut().clear());
+    SCOPE.with(|scope| scope.set(0));
+    SCOPES.with(|scopes| scopes.set(0));
+    INSTANCES.with(|all| all.borrow_mut().clear());
+    INSTANCE_ORDER.with(|all| all.borrow_mut().clear());
+}
+
+/// Reads with the type parameters given seen as types, each as the type beside its name, with
+/// where its name is declared.
+pub fn with_type_params<T>(seen: Vec<(String, Ty, usize)>, read: impl FnOnce() -> T) -> T {
+    let scope = match seen.is_empty() {
+        true => 0,
+        false => SCOPES.with(|scopes| {
+            scopes.set(scopes.get() + 1);
+            scopes.get()
+        }),
+    };
+    let outer = (TYPE_PARAMS.with(|params| params.replace(seen)), SCOPE.with(|now| now.replace(scope)));
+    let found = read();
+    TYPE_PARAMS.with(|params| *params.borrow_mut() = outer.0);
+    SCOPE.with(|now| now.set(outer.1));
+    found
+}
+
+/// The type parameters given are seen as types until this is let go of: what `with_type_params`
+/// does, for a part of a function that leaves by many ways.
+pub struct Seen(Vec<(String, Ty, usize)>, u32);
+
+impl Seen {
+    pub fn now(seen: Vec<(String, Ty, usize)>) -> Seen {
+        let scope = match seen.is_empty() {
+            true => 0,
+            false => SCOPES.with(|scopes| {
+                scopes.set(scopes.get() + 1);
+                scopes.get()
+            }),
+        };
+        Seen(TYPE_PARAMS.with(|params| params.replace(seen)), SCOPE.with(|now| now.replace(scope)))
+    }
+}
+
+impl Drop for Seen {
+    fn drop(&mut self) {
+        TYPE_PARAMS.with(|params| *params.borrow_mut() = std::mem::take(&mut self.0));
+        SCOPE.with(|now| now.set(self.1));
+    }
+}
+
+/// The type parameter of this name seen where a type is being read, as the type it is there.
+pub fn type_param_seen(name: &str) -> Option<Ty> {
+    TYPE_PARAMS.with(|params| params.borrow().iter().find(|(param, ..)| param == name).map(|(_, ty, _)| ty.clone()))
+}
+
+/// Where the type parameter of this name, seen where a type is being read, is declared.
+pub fn type_param_at(name: &str) -> Option<usize> {
+    TYPE_PARAMS.with(|params| params.borrow().iter().find(|(param, ..)| param == name).map(|(.., at)| *at))
+}
+
+/// The type parameters seen where a type is being read, in their order.
+pub fn type_params_seen() -> Vec<(String, Ty, usize)> {
+    TYPE_PARAMS.with(|params| params.borrow().clone())
+}
+
+/// The name a generic struct has with these types: `shop.Stack<int>`, `Pair<int, geo.Point>`.
+pub fn instance_name(template: &str, args: &[Ty]) -> String {
+    let outer = NAMING.with(|naming| naming.replace(true));
+    let name = format!("{template}<{}>", args.iter().map(Ty::to_string).collect::<Vec<_>>().join(", "));
+    NAMING.with(|naming| naming.set(outer));
+    name
+}
+
+/// The generic struct `template` written with `args`: its name, kept with what it stands for.
+/// The names of the items of a tuple are not part of it, as they are not of a copy of a
+/// generic function.
+pub fn instance(template: &str, args: &[Ty]) -> String {
+    let args: Vec<Ty> = args.iter().map(Ty::unlabeled).collect();
+    let name = instance_name(template, &args);
+    let scope = match args.iter().any(Ty::has_param) {
+        true => match SCOPE.with(std::cell::Cell::get) {
+            0 => u32::MAX,
+            now => now,
+        },
+        false => 0,
+    };
+    let real = !NAMED_ONLY.with(std::cell::Cell::get);
+    INSTANCES.with(|all| {
+        let mut all = all.borrow_mut();
+        match all.get_mut(&name) {
+            Some(known) if known.scope == scope => {
+                if real && !known.real {
+                    known.real = true;
+                    INSTANCE_ORDER.with(|order| order.borrow_mut().push(name.clone()));
+                }
+            }
+            // The type parameters among its types are those seen here, which may ask for
+            // other interfaces than those of the same names seen where it was last written.
+            Some(known) => *known = Instance { template: template.to_string(), args, scope, real: known.real },
+            None => {
+                all.insert(name.clone(), Instance { template: template.to_string(), args, scope, real });
+                if real {
+                    INSTANCE_ORDER.with(|order| order.borrow_mut().push(name.clone()));
+                }
+            }
+        }
+    });
+    name
+}
+
+/// Makes with the generic structs it names only named: the signatures of the methods of a
+/// generic struct written with types, of which only those called are compiled.
+pub fn named_only<T>(make: impl FnOnce() -> T) -> T {
+    let outer = NAMED_ONLY.with(|only| only.replace(true));
+    let made = make();
+    NAMED_ONLY.with(|only| only.set(outer));
+    made
+}
+
+/// The generic structs written with types that `ty` names are those of values now: a method
+/// that takes or gives the type is called.
+pub fn realize(ty: &Ty) {
+    match ty {
+        Ty::Struct(name) | Ty::Enum(name) => {
+            if !name.ends_with('>') || name.contains(OPEN) {
+                return;
+            }
+            let args = INSTANCES.with(|all| {
+                let mut all = all.borrow_mut();
+                let known = all.get_mut(name)?;
+                if known.real {
+                    return None;
+                }
+                known.real = true;
+                INSTANCE_ORDER.with(|order| order.borrow_mut().push(name.clone()));
+                Some(known.args.clone())
+            });
+            args.iter().flatten().for_each(realize);
+        }
+        Ty::Tuple(items, _) => items.iter().for_each(realize),
+        Ty::Ptr(inner) | Ty::Nullable(inner) | Ty::List(inner) | Ty::Set(inner) | Ty::Array(inner, _) | Ty::Vector(inner, _) | Ty::Slice(inner) | Ty::Shared(inner, _) | Ty::Weak(inner, _) | Ty::Locked(inner) | Ty::Task(inner) | Ty::Channel(inner) | Ty::Sender(inner) | Ty::Atomic(inner) | Ty::Raw(inner) | Ty::Read(inner) | Ty::Ref(inner) => realize(inner),
+        Ty::Result(a, b) | Ty::Map(a, b) | Ty::Entry(a, b) => {
+            realize(a);
+            realize(b);
+        }
+        Ty::Func(params, ret) | Ty::CFunc(params, ret) => {
+            params.iter().for_each(realize);
+            realize(ret);
+        }
+        _ => {}
+    }
+}
+
+/// What the name of a generic struct written with types stands for; `None` for any other name.
+/// Type parameters among its types are those seen where this is asked.
+pub fn instance_of(name: &str) -> Option<Instance> {
+    if !name.ends_with('>') {
+        return None;
+    }
+    let known = INSTANCES.with(|all| all.borrow().get(name).cloned())?;
+    let now = SCOPE.with(std::cell::Cell::get);
+    if known.scope == 0 || known.scope == now || now == 0 {
+        return Some(known);
+    }
+    // Written where other type parameters were seen: the names are those of the ones seen now.
+    let args: Vec<Ty> = known.args.iter().map(|arg| arg.with_params(&type_param_seen)).collect();
+    let fresh = Instance { template: known.template, args, scope: now, real: known.real };
+    INSTANCES.with(|all| all.borrow_mut().insert(name.to_string(), fresh.clone()));
+    Some(fresh)
+}
+
+/// The names of the generic structs written with types so far, from the one at `from` in the
+/// order they were first written.
+pub fn instances_from(from: usize) -> Vec<String> {
+    INSTANCE_ORDER.with(|order| order.borrow().get(from..).map(<[String]>::to_vec).unwrap_or_default())
+}
+
+/// The name of the generic struct a name with types was made from, `shop.Stack` of
+/// `shop.Stack<int>`; any other name as it is.
+pub fn base_name(name: &str) -> &str {
+    match name.ends_with('>') {
+        true => name.split('<').next().unwrap_or(name),
+        false => name,
+    }
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -524,6 +770,8 @@ impl Ty {
     pub fn has_param(&self) -> bool {
         match self {
             Ty::Param(..) => true,
+            // A generic struct written with a type parameter: `Stack<T>`.
+            Ty::Struct(name) | Ty::Enum(name) => name.contains(OPEN),
             Ty::Tuple(items, _) => items.iter().any(Ty::has_param),
             Ty::Ptr(inner) | Ty::Nullable(inner) | Ty::List(inner) | Ty::Set(inner) | Ty::Array(inner, _) | Ty::Vector(inner, _) | Ty::Slice(inner) | Ty::Shared(inner, _) | Ty::Weak(inner, _) | Ty::Locked(inner) | Ty::Task(inner) | Ty::Channel(inner) | Ty::Sender(inner) | Ty::Atomic(inner) | Ty::Raw(inner) | Ty::Read(inner) | Ty::Ref(inner) => {
                 inner.has_param()
@@ -545,6 +793,14 @@ impl Ty {
         let all = |items: &[Ty]| items.iter().map(|item| item.with_params(given)).collect::<Vec<Ty>>();
         match self {
             Ty::Param(name, _) => given(name).unwrap_or_else(|| self.clone()),
+            Ty::Struct(name) | Ty::Enum(name) => {
+                let Some(known) = INSTANCES.with(|all| all.borrow().get(name).cloned()) else { return self.clone() };
+                let made = instance(&known.template, &all(&known.args));
+                match self {
+                    Ty::Enum(_) => Ty::Enum(made),
+                    _ => Ty::Struct(made),
+                }
+            }
             Ty::Ptr(inner) => Ty::Ptr(on(inner)),
             Ty::Nullable(inner) => Ty::Nullable(on(inner)),
             Ty::List(inner) => Ty::List(on(inner)),
@@ -694,7 +950,7 @@ impl Ty {
     /// Whether using a value of this type leaves the original usable. Everything else moves.
     /// `declared` holds the structs and enums written with `: Copyable`. `ref` counts as
     /// copyable until there is a borrow checker.
-    pub fn is_copyable(&self, declared: &HashSet<String>) -> bool {
+    pub(crate) fn is_copyable(&self, declared: &crate::check::Said) -> bool {
         match self {
             Ty::Int(_) | Ty::Float(_) | Ty::Distinct(..) | Ty::Bool | Ty::Char | Ty::Fmt | Ty::Void | Ty::Never | Ty::Null | Ty::Read(_) | Ty::Ref(_) | Ty::Func(..) | Ty::CFunc(..) | Ty::Raw(_) => true,
             Ty::Nullable(inner) | Ty::Array(inner, _) => inner.is_copyable(declared),
@@ -734,7 +990,14 @@ impl fmt::Display for Ty {
             Ty::Never => f.write_str("never"),
             Ty::Null => f.write_str("null"),
             // The types of the language's own module are named without it, as they are written.
-            Ty::Struct(name) | Ty::Enum(name) | Ty::Distinct(name, _) => f.write_str(name.strip_prefix("std.").unwrap_or(name)),
+            Ty::Struct(name) | Ty::Enum(name) | Ty::Distinct(name, _) => {
+                let name = name.strip_prefix("std.").unwrap_or(name);
+                match name.contains(OPEN) && !NAMING.with(std::cell::Cell::get) {
+                    true => f.write_str(&name.replace(OPEN, "")),
+                    false => f.write_str(name),
+                }
+            }
+            Ty::Param(name, _) if NAMING.with(std::cell::Cell::get) => write!(f, "{OPEN}{name}"),
             Ty::Param(name, _) => f.write_str(name),
             Ty::Formatter => f.write_str("Formatter"),
             Ty::Ptr(inner) => write!(f, "{inner}*"),

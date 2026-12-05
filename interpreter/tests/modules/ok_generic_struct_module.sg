@@ -1,0 +1,27 @@
+// A generic struct of a module is written with a type of the program, a type of the language
+// and a type of the module, with its types written and with them found.
+use boxes
+
+struct Point : Formattable, Equatable {
+    int x
+    int y
+}
+
+void main() {
+    var points = boxes.Stack<Point>.create()
+    points.push(Point { x = 1, y = 2 })
+    print(points.count())
+    var written = boxes.Pair<int, Point> { first = 1, second = Point { x = 3, y = 4 } }
+    print(written)
+    var found = boxes.Pair { first = "a", second = 2 }
+    print(found)
+    print(found == boxes.Pair { first = "a", second = 2 })
+    var one = boxes.one("x")
+    print(one.count())
+    boxes.Stack<int> typed = boxes.Stack<int>.create()
+    print(typed.count())
+    var nested = boxes.Stack<boxes.Pair<int, int>>.create()
+    nested.push(boxes.Pair<int, int> { first = 1, second = 2 })
+    print(nested.count())
+    print(boxes.inside())
+}

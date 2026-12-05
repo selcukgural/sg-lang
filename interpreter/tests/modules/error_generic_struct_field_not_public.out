@@ -1,0 +1,5 @@
+error: `items` is not public, so a `Stack<int>` cannot be built field by field outside the `boxes` module
+  --> error_generic_struct_field_not_public.sg:5:17
+ 5 |     var stack = boxes.Stack<int> { items = List<int>() }
+   |                 ^^^^^^^^^^^
+  hint: `Stack<int>()`

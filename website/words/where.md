@@ -1,7 +1,7 @@
 ---
 name: where
 kind: keyword
-summary: Asks an interface of a type parameter of a function: what a value of the type can do there.
+summary: Asks an interface of a type parameter of a function or a struct: what a value of the type can do there.
 see: f<T>, interface, struct, List, HashMap, async, read
 learn: ../docs/learn/book/04-functions.md#functions-for-any-type
 ---
@@ -14,6 +14,8 @@ learn: ../docs/learn/book/04-functions.md#functions-for-any-type
 | `where T : Hashable, Clonable` | several interfaces of one type parameter, apart by commas |
 | `where K : Hashable where V : Clonable` | a `where` for each type parameter that is asked something |
 | `read T pick<T>(read T a, read T b) from a, b where T : Comparable` | after `from`, when the function has one |
+| `struct Tree<T> where T : Comparable {` | after the name of a struct and its interfaces: asked of every `Tree<...>` |
+| `bool has(read this, read T item) where T : Equatable {` | after the parameters of a method: asked of the structs it is called on |
 | `where T : Copyable` | a value of `T` is copied, and used again after it was given away |
 | `where T : Clonable` | `.clone()`: a copy of the whole value |
 | `where T : Equatable` | `==` and `!=`, and `a.equals(read b)`; `contains` and `indexOf` of a `List<T>` |
@@ -33,6 +35,13 @@ names one type parameter and, after a colon, the interfaces asked of it, apart b
 several type parameters writes a `where` for each one that is asked something, each once; a `where` may start
 a line of its own, written further in than the function. `where` is a word only there, and a name anywhere
 else.
+
+A struct with type parameters writes its `where` after its name and the interfaces it names, before its
+`{`: what it asks holds in its fields and in every method, and a type written in the place of the type
+parameter must have it, wherever the struct is written with types. A method of such a struct may ask more of
+a type parameter of the struct in a `where` of its own, after its parameters: the method is one of the structs
+whose types have it, and a call on another one is an error at the call. What the struct asks already is not
+asked again by a method.
 
 The interfaces are the ones a type names after its colon: `Copyable`, `Clonable`, `Equatable`, `Hashable`,
 `Comparable` and `Formattable`, and `Sendable`, which a struct writes as `unsafe Sendable` and every type

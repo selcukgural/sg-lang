@@ -1,0 +1,8 @@
+error: `Point` has no type parameters, so no types are written between `<` and `>`
+  --> error_generic_struct_no_types_taken.sg:7:22
+ 7 |     var point = Point<int> { x = 1 }
+   |                      ^^^^^
+  the type:
+  --> error_generic_struct_no_types_taken.sg:2:8
+ 2 | struct Point {
+   |        ^^^^^

@@ -1,0 +1,5 @@
+error: `Box` has no function `off`
+  --> error_generic_struct_no_function.sg:11:19
+ 11 |     var box = Box.off(1)
+    |                   ^^^
+  hint: `of`

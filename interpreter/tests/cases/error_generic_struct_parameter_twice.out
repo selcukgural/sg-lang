@@ -1,0 +1,8 @@
+error: `T` is written twice among the type parameters of `Pair`
+  --> error_generic_struct_parameter_twice.sg:2:16
+ 2 | struct Pair<T, T> {
+   |                ^
+  the other one:
+  --> error_generic_struct_parameter_twice.sg:2:13
+ 2 | struct Pair<T, T> {
+   |             ^

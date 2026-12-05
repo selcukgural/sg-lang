@@ -1,0 +1,6 @@
+error: the C function `sum` cannot take a `raw Pair<int>`
+  `Pair<int>` is a generic struct written with its types, which has no name in C yet
+  --> error_generic_struct_from_c.sg:9:13
+ 9 |     int sum(raw Pair<int> pair)
+   |             ^^^^^^^^^^^^^
+  hint: a struct written without type parameters goes to C: one that holds what the `Pair` holds

@@ -1,0 +1,16 @@
+// A generic struct written with an interface has it for the types that have it (choice 2825):
+// the type that lacks it is the one told.
+struct Pair<T> : Equatable {
+    T first
+    T second
+}
+
+struct Raw {
+    int x
+}
+
+void main() {
+    var p = Pair<Raw> { first = Raw { x = 1 }, second = Raw { x = 2 } }
+    var q = Pair<Raw> { first = Raw { x = 1 }, second = Raw { x = 2 } }
+    print(p == q)
+}

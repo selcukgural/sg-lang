@@ -1,0 +1,4 @@
+error: `hidden` is not public: it stays inside the `boxes` module
+  --> error_generic_struct_method_not_public.sg:7:17
+ 7 |     print(stack.hidden())
+   |                 ^^^^^^

@@ -1,0 +1,9 @@
+error: `Box` is written with its types: `Box<T>`
+  a type in the place of each name: the struct is laid out and compiled for those types
+  --> error_generic_struct_without_types.sg:7:5
+ 7 |     Box box = Box<int> { value = 1 }
+   |     ^^^
+  it has type parameters:
+  --> error_generic_struct_without_types.sg:2:8
+ 2 | struct Box<T> {
+   |        ^^^

@@ -1,0 +1,8 @@
+// A generic struct is built field by field: braces with items build a collection.
+struct Stack<T> {
+    List<T> items
+}
+
+void main() {
+    var stack = Stack<int> { 1, 2 }
+}

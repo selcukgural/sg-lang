@@ -1,0 +1,6 @@
+error: what `T` is in this call of `Stack.create` cannot be told from its arguments
+  the types of a generic struct are found from the arguments of its function alone, not from where its value goes
+  --> error_generic_struct_static_types_not_found.sg:12:30
+ 12 |     Stack<int> stack = Stack.create()
+    |                              ^^^^^^
+  hint: write them: `Stack<T>.create(...)`, with a type in the place of each name

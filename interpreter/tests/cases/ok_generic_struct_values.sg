@@ -1,0 +1,84 @@
+// A generic struct written with types is a type as any other: held by a struct, a union, a tuple, a
+// `T?`, a pointer and a `shared` value, kept in the collections, the type of a const, changed
+// with `with`, taken by a function value and an `async` method, and used in a test.
+
+struct Pair<K, V> : Copyable, Equatable, Hashable, Formattable {
+    K first
+    V second
+}
+
+struct Box<T> : Formattable {
+    T value
+
+    async T later(read this) where T : Copyable, Sendable {
+        return this.value
+    }
+
+    bool passes(read this, Func<T, bool> test) where T : Copyable {
+        return test(this.value)
+    }
+}
+
+struct Holder : Formattable {
+    Pair<int, int> at
+    Box<string> name
+    List<Box<int>> all
+}
+
+union Shape : Formattable {
+    Boxed(Box<int> box)
+    Paired(Pair<int, int> pair)
+    Empty
+}
+
+const Pair<int, int> Origin = Pair<int, int> { first = 0, second = 0 }
+
+bool positive(int n) {
+    return n > 0
+}
+
+async void run() {
+    var box = Box<int> { value = 41 }
+    print(await box.later() + 1)
+}
+
+void main() {
+    var moved = Origin with { first = 3 }
+    print(moved)
+    print(moved == Origin)
+    var seen = HashSet<Pair<int, int>>()
+    _ = seen.add(Origin)
+    _ = seen.add(moved)
+    _ = seen.add(Origin)
+    print(seen.length())
+    var holder = Holder { at = moved, name = Box<string> { value = "n" }, all = List<Box<int>>() }
+    holder.all.add(Box<int> { value = 1 })
+    print(holder)
+    var shapes = List<Shape> { Shape.Boxed(Box<int> { value = 2 }), Shape.Paired(Origin), Shape.Empty }
+    for shape in shapes {
+        match shape {
+            Boxed(box) => print(box.value)
+            Paired(pair) => print(pair.first + pair.second)
+            Empty => print("empty")
+        }
+    }
+    Box<int>? maybe = null
+    print(maybe is null)
+    maybe = Box<int> { value = 9 }
+    if maybe is not null {
+        print(maybe.passes(positive))
+    }
+    var owned = new Box<string> { value = "heap" }
+    print(owned.value)
+    var origin = Origin
+    var both = (Box<int> { value = 1 }, origin)
+    print(both.0.value + both.1.first)
+    var kept = new shared Pair<int, int> { first = 5, second = 6 }
+    print(kept.second)
+    run().wait()
+}
+
+test "a generic struct in a test" {
+    var box = Box<int> { value = 3 }
+    assert(box.passes(positive))
+}

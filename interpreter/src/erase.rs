@@ -381,7 +381,7 @@ pub(crate) fn expr(expr: &mut Expr) {
         let name = name.clone();
         let ExprKind::Tuple(items) = std::mem::replace(&mut expr.kind, ExprKind::Null) else { unreachable!("tested above") };
         let fields = items.into_iter().enumerate().map(|(index, value)| FieldInit { name: index.to_string(), span: value.span, value, index }).collect();
-        expr.kind = ExprKind::StructLit { name, name_span: expr.span, fields };
+        expr.kind = ExprKind::StructLit { name, name_span: expr.span, types: Vec::new(), fields };
     }
 }
 

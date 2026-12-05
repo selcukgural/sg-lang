@@ -330,6 +330,23 @@ impl<'a> Builder<'a> {
         (format!("{words}{} {name}{types}({}){asked}", signature.ret, params.join(", ")), Some(signature.ret.clone()))
     }
 
+    /// The type parameters of a function or of a struct: the checker notes each use of one by
+    /// where it is declared, as it notes a variable; its `where` names it once more.
+    fn type_params(&mut self, generics: &[crate::ast::TypeParam]) {
+        for param in generics {
+            let shown = match param.bounds.is_empty() {
+                true => param.name.clone(),
+                false => asked(param),
+            };
+            let Some(param_id) = self.symbol(SymbolKind::TypeParameter, &param.name, &param.name, param.span, None, shown, None, false) else { continue };
+            self.locals.insert(param.span.start, param_id);
+            if let Some(at) = param.asked.filter(|at| self.text(*at) == Some(param.name.as_str())) {
+                let (file, span) = self.in_file(at);
+                self.index.files[file].refs.push(Ref { span, target: Target::Symbol(param_id), declares: false });
+            }
+        }
+    }
+
     fn function(&mut self, func: &Func, owner: Option<(&str, usize)>) {
         let name = short_name(&func.name);
         let (shown, ret) = self.head(func, owner.map(|(owner, _)| owner), name);
@@ -352,15 +369,10 @@ impl<'a> Builder<'a> {
             }
         }
         self.params.extend(func.params.iter().map(|param| param.span.start));
-        // The type parameters: the checker notes each use of one by where it is declared, as it
-        // notes a variable; its `where` names it once more.
-        for param in &func.generics {
-            let shown = match param.bounds.is_empty() {
-                true => param.name.clone(),
-                false => asked(param),
-            };
-            let Some(param_id) = self.symbol(SymbolKind::TypeParameter, &param.name, &param.name, param.span, None, shown, None, false) else { continue };
-            self.locals.insert(param.span.start, param_id);
+        self.type_params(&func.generics);
+        // The `where` of a method names a type parameter of its struct.
+        for param in &func.owner_generics {
+            let Some(param_id) = self.locals.get(&param.span.start).copied() else { continue };
             if let Some(at) = param.asked.filter(|at| self.text(*at) == Some(param.name.as_str())) {
                 let (file, span) = self.in_file(at);
                 self.index.files[file].refs.push(Ref { span, target: Target::Symbol(param_id), declares: false });
@@ -397,10 +409,16 @@ impl<'a> Builder<'a> {
             let file = builder.index.symbols[id].file;
             builder.index.files[file].outline.push(id);
         };
-        for decl in &prog.structs {
+        // The structs as they are written: a generic struct once, and not its copies.
+        for decl in prog.structs.iter().chain(&prog.generic_structs).filter(|decl| decl.made_of.is_none()) {
             let name = short_name(&decl.name);
             let words = if decl.public { "public " } else { "" };
-            let Some(id) = self.symbol(SymbolKind::Struct, &decl.name, name, decl.name_span, None, format!("{words}struct {name}"), Some(Ty::Struct(decl.name.clone())), decl.public) else { continue };
+            let types = match decl.generics.is_empty() {
+                true => String::new(),
+                false => format!("<{}>", decl.generics.iter().map(|param| param.name.as_str()).collect::<Vec<_>>().join(", ")),
+            };
+            let Some(id) = self.symbol(SymbolKind::Struct, &decl.name, name, decl.name_span, None, format!("{words}struct {name}{types}"), Some(Ty::Struct(decl.name.clone())), decl.public) else { continue };
+            self.type_params(&decl.generics);
             self.index.symbols[id].c_name = decl.opaque;
             // `fromBytes` of a struct of plain data, which every pattern of bits is a value of, as
             // the checker reads it: structs of numbers inside it too.
@@ -593,6 +611,9 @@ impl<'a> Builder<'a> {
                     let mut places = text.match_indices(name).filter(|(at, _)| !text[..*at].ends_with(word) && !text[at + name.len()..].starts_with(word));
                     match (places.next(), places.next()) {
                         (Some((at, _)), None) => Span::new(span.start + at, span.start + at + name.len()),
+                        // A generic struct written with itself, `Stack<Stack<int>>`: the name is
+                        // the one before the `<`, and the one inside is noted on its own.
+                        (Some((at, _)), Some(_)) if text[at + name.len()..].trim_start().starts_with('<') => Span::new(span.start + at, span.start + at + name.len()),
                         _ => continue,
                     }
                 }
@@ -606,7 +627,8 @@ impl<'a> Builder<'a> {
                 // What the language makes for a struct or an enum of the program (`clone`,
                 // `equals`, `fromValue`) is shown with the row of every struct or every enum
                 // (choice 2543).
-                Meant::Member { owner, name } => self.members.get(&(owner.clone(), name.clone())).copied().map(Target::Symbol).or_else(|| {
+                Meant::Member { owner, name } => self.members.get(&(crate::types::base_name(owner).to_string(), name.clone())).copied().map(Target::Symbol).or_else(|| {
+                    let owner = &crate::types::base_name(owner).to_string();
                     let made = match self.index.globals.get(owner).map(|id| &self.index.symbols[*id].kind) {
                         Some(SymbolKind::Struct) if MADE.contains(&name.as_str()) => "struct",
                         Some(SymbolKind::Enum) if MADE.contains(&name.as_str()) => "enum",
@@ -763,7 +785,7 @@ impl Index {
     /// lends it: `read List<Point>?` is of `Point`.
     pub fn type_symbol(&self, ty: &Ty) -> Option<usize> {
         match ty {
-            Ty::Struct(full) | Ty::Enum(full) | Ty::Distinct(full, _) => self.globals.get(full).copied(),
+            Ty::Struct(full) | Ty::Enum(full) | Ty::Distinct(full, _) => self.globals.get(crate::types::base_name(full)).copied(),
             Ty::Ptr(inner) | Ty::Nullable(inner) | Ty::List(inner) | Ty::Set(inner) | Ty::Array(inner, _) | Ty::Vector(inner, _) | Ty::Slice(inner) | Ty::Shared(inner, _) | Ty::Weak(inner, _) | Ty::Locked(inner) | Ty::Task(inner) | Ty::Channel(inner) | Ty::Sender(inner) | Ty::Atomic(inner) | Ty::Raw(inner) | Ty::Read(inner) | Ty::Ref(inner) => self.type_symbol(inner),
             _ => None,
         }
@@ -774,7 +796,7 @@ impl Index {
     /// is none: what is written after it is the list's.
     pub fn owner_symbol(&self, ty: &Ty) -> Option<usize> {
         match ty {
-            Ty::Struct(full) | Ty::Enum(full) => self.globals.get(full).copied(),
+            Ty::Struct(full) | Ty::Enum(full) => self.globals.get(crate::types::base_name(full)).copied(),
             Ty::Ptr(inner) | Ty::Shared(inner, _) | Ty::Locked(inner) | Ty::Raw(inner) | Ty::Read(inner) | Ty::Ref(inner) => self.owner_symbol(inner),
             _ => None,
         }

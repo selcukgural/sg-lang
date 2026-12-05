@@ -1,0 +1,6 @@
+error: `T` is not a type parameter of `Box`
+  `where` asks an interface of a type parameter, and this struct has none
+  --> error_generic_struct_where_without_parameters.sg:2:18
+ 2 | struct Box where T : Copyable {
+   |                  ^
+  hint: `struct Box<T> where T : Comparable`

@@ -1,6 +1,6 @@
 NAME
-     f<T> - a type parameter: a function written once for any type, compiled
-     once for each list of types it is called with
+     f<T> - a type parameter: a function or a struct written once for any
+     type, compiled once for each list of types it is used with
 
 SYNOPSIS
      T larger<T>(T a, T b)
@@ -30,6 +30,29 @@ SYNOPSIS
 
      public async T later<T>(T value) where T : Sendable
             public and async as on any function
+
+     struct Stack<T> { List<T> items }
+            a struct with a type parameter, written after its name
+
+     struct Pair<K, V> : Copyable where K : Hashable
+            several, with what the struct says of itself and asks of them
+
+     struct Window<from items, T>
+            after the source of what the struct borrows
+
+     Stack<int>, Pair<int, string>, List<Stack<int>>
+            the struct with its types, where a type is written
+
+     Stack<int> { items = List<int>() }, Stack<int>.create()
+            a value built and a function of the struct called, the types
+            written
+
+     Pair { first = 1, second = "a" }, Pair.of(1, "a")
+            the same with the types found, from the fields and from the
+            arguments
+
+     bool has(read this, read T item) where T : Equatable
+            a method that asks more of a type than its struct does
 
 DESCRIPTION
      A function with type parameters is written once and works for any types:
@@ -84,14 +107,50 @@ DESCRIPTION
      no type, and neither is shared T of a value that is on the heap already;
      such a call is an error at the call.
 
-     For now only a function has type parameters. A struct, a union, a method,
-     an alias and a test have none of their own; main, an export function and
-     a function of C are one function each. Not in the language: an interface
-     of your own, a where that asks for a number (so no arithmetic on a T), a
-     value made by the name of a type parameter (T(), T.MaxValue), a cast to
-     one, raw T, atomic T and vector T[N], a number as a parameter
-     (Buffer<N>), and the name of a generic function as a Func value: it is
-     many functions.
+     A struct with type parameters is written once too: struct Stack<T> holds
+     values of one type, whatever it is. Where a type is written the struct is
+     written with its types, Stack<int>, and in its own body with its type
+     parameters, Stack<T>. Each list of types makes a struct of its own, laid
+     out for those types as one written by hand: a Stack<int> and a
+     Stack<string> are two types, and nothing of T is left when the program
+     runs. A value is built with the types written, Stack<int> { ... }, or
+     with none, and then they are found from the values given to the fields,
+     in the order these are written. A function of the struct is called with
+     the types written, Stack<int>.create(), or with them found from its
+     arguments, Pair.of(1, "a"); Stack<int>(...) calls its create. Nothing but
+     the fields and the arguments is looked at.
+
+     The fields and the methods of the struct see its type parameters as
+     types. A method is checked where it is written, against the where of the
+     struct, and may ask more with a where of its own, after its parameters:
+     bool has(read this, read T item) where T : Equatable. Such a method is a
+     method of the structs whose types have what it asks; a call of it on
+     another one is an error at the call. A method is compiled for the types
+     it is called with, so one that nothing calls costs nothing.
+
+     An interface the struct is written with holds for the types that have it:
+     struct Pair<K, V> : Copyable is copied when K and V are, so a Pair<int,
+     int> is copied and a Pair<string, int> moved; Clonable, Equatable,
+     Hashable, Comparable and Formattable likewise. A compare, an equals, a
+     format or a clone the struct writes for an interface sees its type
+     parameters with that interface. An interface no type could give the
+     struct, as Copyable with a T* field, is an error where the struct is
+     written. A generic struct can be Disposable: its dispose runs where a
+     value of it ends, whatever it holds. The text made for a Formattable one
+     names the struct without its types: Pair { first = 1, second = 2 }.
+
+     A struct and a function have type parameters. A union, an enum, an alias
+     and a test have none, a method has those of its struct and none of its
+     own, and a struct laid out as C lays it out (packed, align, a union of
+     fields) is one type; main, an export function and a function of C are one
+     function each, and take no generic struct written with types. A struct
+     that holds itself written with a larger type, as a Grow<List<T>> in
+     Grow<T>, has no last copy and is an error where it is written. Not in the
+     language: an interface of your own, a where that asks for a number (so no
+     arithmetic on a T), a value made by the name of a type parameter (T(),
+     T.MaxValue), a cast to one, raw T, atomic T and vector T[N], a number as
+     a parameter (Buffer<N>), and the name of a generic function as a Func
+     value: it is many functions.
 
 EXAMPLES
    One function, several types
@@ -188,6 +247,72 @@ EXAMPLES
 
          ("one", 1)
          number 7
+
+   A struct for any type
+         struct Stack<T> {
+             List<T> items
+
+             Stack<T> create() {
+                 return Stack<T> { items = List<T>() }
+             }
+
+             void push(ref this, T item) {
+                 this.items.add(item)
+             }
+
+             T? pop(ref this) {
+                 return this.items.removeLast()
+             }
+
+             int count(read this) {
+                 return (int)this.items.length()
+             }
+         }
+
+         void main() {
+             var numbers = Stack<int>.create()
+             numbers.push(1)
+             numbers.push(2)
+             print(numbers.pop() ?? 0)
+             print(numbers.count())
+             var names = Stack<string>.create()
+             names.push("ada")
+             print(names.pop() ?? "none")
+         }
+
+         2
+         1
+         ada
+
+   An interface for the types that have it, and a method that asks more
+         struct Pair<K, V> : Copyable, Equatable, Formattable {
+             K first
+             V second
+
+             Pair<K, V> of(K first, V second) {
+                 return Pair<K, V> { first = first, second = second }
+             }
+
+             bool sameFirst(read this, read Pair<K, V> other) where K : Equatable {
+                 return this.first == other.first
+             }
+         }
+
+         void main() {
+             var written = Pair<int, string> { first = 1, second = "one" }
+             var found = Pair { first = 2, second = 2.5 }
+             var called = Pair.of(1, "uno")
+             print(written)
+             print(found)
+             var copy = found
+             print(found == copy)
+             print(written.sameFirst(read called))
+         }
+
+         Pair { first = 1, second = "one" }
+         Pair { first = 2, second = 2.5 }
+         true
+         true
 
    A value let go of where the function ends
          struct Guard : Disposable {
@@ -391,19 +516,67 @@ WHAT THE COMPILER REFUSES
             |                ^^^^
            hint: a function of your own that calls it for one type has an address: `int passInt(int a) { return pass(a) }`
 
-   A struct with type parameters
-         struct Stack<T> {
-             List<T> items
+   A type that lacks what the struct asks
+         struct Box<T> where T : Copyable {
+             T value
          }
 
          void main() {
+             var box = Box<string> { value = "a" }
          }
 
-         error: expected `from`, found `T`
-           a type names the source of what it borrows: `struct Token<from source>`; type parameters of a type are not here yet, only those of a function: `T larger<T>(T a, T b)`
-           --> example.sg:1:14
-          1 | struct Stack<T> {
-            |              ^
+         error: `Box` asks for a `Copyable` type as `T`, and `string` is not `Copyable`
+           --> example.sg:6:19
+          6 |     var box = Box<string> { value = "a" }
+            |                   ^^^^^^
+           asked for here:
+           --> example.sg:1:15
+          1 | struct Box<T> where T : Copyable {
+            |               ^^^^^^^^^^^^^^^^^^
+
+   A method called on a struct whose type lacks what the method asks
+         struct Box<T> {
+             T value
+
+             bool same(read this, read Box<T> other) where T : Equatable {
+                 return this.value == other.value
+             }
+         }
+
+         struct Handle {
+             int number
+         }
+
+         void main() {
+             var a = Box<Handle> { value = Handle { number = 1 } }
+             var b = Box<Handle> { value = Handle { number = 1 } }
+             print(a.same(read b))
+         }
+
+         error: `same` asks for an `Equatable` type as `T`, and `Handle` is not `Equatable`
+           --> example.sg:16:11
+          16 |     print(a.same(read b))
+             |           ^^^^^^^^^^^^^^
+           asked for here:
+           --> example.sg:4:45
+          4 |     bool same(read this, read Box<T> other) where T : Equatable {
+            |                                             ^^^^^^^^^^^^^^^^^^^
+
+   The types of a struct that its fields do not say
+         struct Box<T> {
+             T value
+         }
+
+         void main() {
+             Box<int> box = Box { }
+         }
+
+         error: what `T` is in this `Box` cannot be told from the values of its fields
+           the types of a struct are found from the values given to its fields, not from where the struct goes
+           --> example.sg:6:20
+          6 |     Box<int> box = Box { }
+            |                    ^^^
+           hint: write them: `Box<T> { ... }`, with a type in the place of each name
 
    A function that calls itself with a larger type each time
          int deep<T>(T value, int more) {
@@ -430,7 +603,7 @@ WHAT THE COMPILER REFUSES
             |                ^^^^^^^^^^^^^^^^^^^^^^^
 
 SEE ALSO
-     sg help where, sg help interface, sg help list, sg help nullable, sg help
-     read, sg help async
+     sg help where, sg help struct, sg help interface, sg help list, sg help
+     nullable, sg help read, sg help async
 
      https://sg-lang.org/reference/type-parameter.html

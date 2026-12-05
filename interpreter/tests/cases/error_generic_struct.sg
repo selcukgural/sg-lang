@@ -1,7 +1,0 @@
-// A type has no type parameters of its own yet.
-struct Stack<T> {
-    List<T> items
-}
-
-void main() {
-}

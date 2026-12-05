@@ -1,0 +1,6 @@
+error: C calls `sum`, and cannot give it a `Pair<int>`
+  `Pair<int>` is a generic struct written with its types, which has no name in C yet
+  --> error_generic_struct_to_c.sg:8:16
+ 8 | export int sum(Pair<int> pair) {
+   |                ^^^^^^^^^
+  hint: a struct written without type parameters goes to C: one that holds what the `Pair` holds

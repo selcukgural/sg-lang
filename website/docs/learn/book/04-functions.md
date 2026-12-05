@@ -570,11 +570,12 @@ an enum, a tuple, an array, a collection, a `T*`, a `T?`, a `shared T`. A borrow
 type that carries one are not, since the function may keep the value or return it; nor is a `Task`, which the
 code that started it waits for.
 
-Only a function has type parameters for now: a struct, a union, a method and an alias have none of their
-own, and the collections of the language (`List<T>`, `HashMap<K, V>`, `HashSet<T>`) are the generic types
-there are. There are no interfaces of your own, no arithmetic on a `T` (no `where` asks for a number), and a
-`T` is not made by its name (`T()`); the name of such a function is not a `Func` value either, since it is many
-functions. The reference pages of `f<T>` and `where` list every form and every error.
+A struct has type parameters too, `struct Stack<T>`: the chapter on
+[structs](05-structs-and-enums.md#structs-for-any-type) shows them. A union, a method (beyond the type
+parameters of its struct) and an alias have none of their own. There are no interfaces of your own, no
+arithmetic on a `T` (no `where` asks for a number), and a `T` is not made by its name (`T()`); the name of
+such a function is not a `Func` value either, since it is many functions. The reference pages of `f<T>` and
+`where` list every form and every error.
 
 ## Using what a call gives
 

@@ -623,6 +623,7 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
         structs,
         tuple_structs: &prog.tuple_structs,
         type_args: &prog.type_args,
+        instances: &prog.instances,
         enums,
         aliases: prog.aliases.iter().map(|alias| (alias.name.as_str(), alias)).collect(),
         checked,
@@ -2624,6 +2625,8 @@ struct Emitter<'a> {
     /// The types the copies of generic functions were made with: a type written `#g3` in a copy
     /// is the fourth of them.
     type_args: &'a [Ty],
+    /// The name of each generic struct written with its types, by where it is written.
+    instances: &'a HashMap<(usize, usize, usize), String>,
     enums: HashMap<&'a str, &'a EnumDecl>,
     /// `alias P = Point`: each alias by full name.
     aliases: HashMap<&'a str, &'a AliasDecl>,
@@ -4164,8 +4167,14 @@ impl<'a> Emitter<'a> {
         }
         // A type parameter in a copy of a generic function: the type in its place.
         let placed = type_arg(&ty.name).and_then(|place| self.type_args.get(place));
+        // A generic struct written with its types: the copy of it the checker made for them.
+        let made = match ty.args.is_empty() {
+            true => None,
+            false => self.instances.get(&(ty.span.start, ty.span.end, crate::ast::first_type_arg(ty))),
+        };
         let mut found = match (Ty::from_name(&ty.name).filter(|_| !own), ty.args.as_slice()) {
             (_, _) if placed.is_some() => placed.expect("tested").clone(),
+            (_, _) if made.is_some() => Ty::Struct(made.expect("tested").clone()),
             (None, items) if is_tuple(&ty.name) => {
                 let items = items.iter().map(|item| self.written(item)).collect::<Res<Vec<Ty>>>()?;
                 crate::tuples::named(&items, self.tuple_structs).ok_or_else(unknown)?
@@ -4840,10 +4849,11 @@ impl<'a> Emitter<'a> {
                 let decl: &'a StructDecl = self.structs[owner.as_str()];
                 // A struct without fields is written by its name alone, as in Rust.
                 if decl.fields.is_empty() {
-                    body.push_str(&put_text(short_name(owner)));
+                    body.push_str(&put_text(short_name(crate::types::base_name(owner))));
                     body.push_str(" (void)v;");
                 } else {
-                    body.push_str(&put_text(&format!("{} {{ ", short_name(owner))));
+                    // One made of a generic struct is written by the name of that struct (2829).
+                    body.push_str(&put_text(&format!("{} {{ ", short_name(crate::types::base_name(owner)))));
                     for (position, field) in decl.fields.iter().enumerate() {
                         let field_ty = self.written(&field.ty)?;
                         let text = format!("{}{} = ", if position == 0 { "" } else { ", " }, field.name);

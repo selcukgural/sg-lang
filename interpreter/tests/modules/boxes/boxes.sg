@@ -1,0 +1,46 @@
+// Generic structs of a module: `public` ones are written with types by any file that names the
+// module, and each struct made of one is made once for the whole program (choice 2827).
+public struct Stack<T> {
+    List<T> items
+
+    public Stack<T> create() {
+        return Stack<T> { items = List<T>() }
+    }
+
+    public void push(ref this, T item) {
+        this.items.add(item)
+    }
+
+    public int count(read this) {
+        return (int)this.items.length()
+    }
+
+    int hidden(read this) {
+        return 1
+    }
+}
+
+public struct Pair<K, V> : Formattable, Equatable {
+    public K first
+    public V second
+}
+
+// Not `public`: seen in this module only.
+struct Inner {
+    int x
+}
+
+struct Kept<T> {
+    T value
+}
+
+public Stack<T> one<T>(T item) {
+    var made = Stack<T>.create()
+    made.push(item)
+    return made
+}
+
+public int inside() {
+    var kept = Kept<Inner> { value = Inner { x = 4 } }
+    return kept.value.x
+}
