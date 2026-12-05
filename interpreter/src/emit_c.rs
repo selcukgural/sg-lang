@@ -8107,6 +8107,11 @@ impl<'a> Emitter<'a> {
         }
         self.iter_sites += 1;
         let id = self.iter_sites;
+        // The checker refuses an iterator function that would need a copy for every level it
+        // is deep (choice 2879); this is the net under it.
+        if id > 100_000 {
+            return Err(Diag::error(iter.span, "the copies of the iterator functions of this loop ask for one another without end"));
+        }
         // What the function is given is computed before the first round.
         self.nothing_gone();
         self.iter_site = Some((id, format!("&sg_e{id}")));

@@ -1507,6 +1507,23 @@ fn func_sig(func: &Func, names: &Names, owner: Option<&str>) -> Res<FuncSig> {
     if let (Some(param), "main") = (func.generics.first(), short_name(&func.name)) {
         return Err(Diag::error(param.span, "`main` has no type parameters: nothing calls it with a type").note("the program starts at `main`, which is one function"));
     }
+    // An iterator function is called at the head of a `for` (choice 2867): not where the
+    // program starts, and not where the language calls a method for a type.
+    if func.yields {
+        let word = Span::new(func.ret.span.start.saturating_sub("yield ".len()), func.ret.span.start);
+        if owner.is_none() && func.name == "main" {
+            return Err(Diag::error(func.name_span, "`main` is not an iterator function: the program starts at it, and no `for` goes over it")
+                .hint("`void main() { ... }`, and the iterator function beside it"));
+        }
+        if owner.is_some() && LANGUAGE_CALLS.contains(&func.name.as_str()) {
+            return Err(Diag::error(func.name_span, format!("`{}` is not an iterator function: the language calls it where no call is written, and no `for` goes over it", func.name))
+                .note("`dispose`, `close`, `format`, `equals`, `compare`, `hash` and `clone` are the methods the language calls for a type"));
+        }
+        if func.ret.name == "void" && func.ret.suffixes.is_empty() {
+            return Err(Diag::error(Span::new(word.start, func.ret.span.end), "an iterator function gives a value at each `yield`: `void` is not one")
+                .hint(format!("the type of what it gives: `yield long {}(...)`", func.name)));
+        }
+    }
     let (owner_generics, asks) = owner_params(func, names, owner)?;
     let seen = owner_generics.iter().chain(&generics).map(|param| (param.name.clone(), param.ty.clone(), param.at)).collect();
     let mut sig = with_type_params(seen, || func_sig_of(func, names, owner))?;
@@ -1927,6 +1944,7 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: Option<Recorder>)
     WRITTEN_AT.with(|found| found.borrow_mut().clear());
     WRITTEN_AS.with(|found| found.borrow_mut().clear());
     CALLED.with(|found| found.borrow_mut().clear());
+    ITER_LOOPS.with(|found| found.borrow_mut().clear());
     TYPE_ARGS.with(|found| found.borrow_mut().clear());
     WANTED.with(|found| found.borrow_mut().clear());
     PARAM_CLONES.with(|found| found.borrow_mut().clear());
@@ -2880,6 +2898,7 @@ fn bodies(prog: &mut Program, decls: &Decls, src: &str, tests: bool) -> Vec<Diag
         let mut checker = Checker {
             ret: if func.yields { Ty::Void } else { sig.ret.clone() },
             gives: func.yields.then(|| sig.ret.clone()),
+            me: sig as *const FuncSig as usize,
             sources: sig.sources.clone(),
             from_this_by_default: func.from.is_empty() && matches!(func.this, Some(This::Read | This::Ref)),
             from_place: from_place(src, func),
@@ -3349,6 +3368,32 @@ fn bodies(prog: &mut Program, decls: &Decls, src: &str, tests: bool) -> Vec<Diag
         record.scope = scope;
         record.scope_globals = scope_globals;
         record.pre_read = pre_read;
+    }
+    // An iterator function that goes over itself, through however many others, gives each
+    // item on as it is (choice 2879): the loop is then no loop of its own, and an item costs
+    // one call at any depth. A body that does more would be a function inside a function for
+    // every level the functions are deep when the program runs, which no copy can be made for.
+    let loops = ITER_LOOPS.with(|found| std::mem::take(&mut *found.borrow_mut()));
+    for (from, to, passes, at) in &loops {
+        if *passes {
+            continue;
+        }
+        let mut reached: Vec<usize> = vec![*to];
+        let mut next = 0;
+        while let Some(&now) = reached.get(next) {
+            next += 1;
+            for (_, further, _, _) in loops.iter().filter(|(start, ..)| *start == now) {
+                if !reached.contains(further) {
+                    reached.push(*further);
+                }
+            }
+        }
+        if reached.contains(from) {
+            found.at(Diag::error(*at, "an iterator function that goes over itself gives each item on as it is")
+                .note("the body of this loop does more than `yield` its item, and the function it goes over leads back to the function it is in: each level deep would run one more body for every item")
+                .hint("`for x in ... { yield x }`; what changes on the way down is given as a parameter and used where the item is first given"));
+            break;
+        }
     }
     prog.type_args = TYPE_ARGS.with(|types| types.borrow().clone());
     prog.instances = WRITTEN_AS.with(|written| written.borrow().clone());
@@ -5449,6 +5494,9 @@ thread_local! {
     static WRITTEN_AT: std::cell::RefCell<HashMap<String, Span>> = std::cell::RefCell::new(HashMap::new());
     /// The types the copies of generic functions were made with, for `Program::type_args`.
     static TYPE_ARGS: std::cell::RefCell<Vec<Ty>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// Every `for` over an iterator function written in an iterator function: the function it
+    /// is in, the one it goes over, whether it only gives each item on, and where it is.
+    static ITER_LOOPS: std::cell::RefCell<Vec<(usize, usize, bool, Span)>> = const { std::cell::RefCell::new(Vec::new()) };
     /// The copies of generic functions that calls read so far ask for, each asked for once.
     static WANTED: std::cell::RefCell<Vec<Wanted>> = const { std::cell::RefCell::new(Vec::new()) };
     /// Where each `.clone()` of a value of a type parameter is written, in the generic functions
@@ -5565,6 +5613,10 @@ fn where_of_types(written: &[Written], said: &Said, structs: &Structs, enums: &E
 /// The methods the language calls where no call is written: `dispose` and `close` where a value
 /// ends, and what a struct writes for an interface. A copy of a generic struct has them from
 /// the start; its other methods are copied when a call asks for them.
+/// How the name of the variable that holds what the iterator function of a loop was lent
+/// starts: no name can be written so.
+const OVER: &str = "#over";
+
 const LANGUAGE_CALLS: [&str; 7] = ["dispose", "close", "format", "equals", "compare", "hash", "clone"];
 
 /// Notes each method of a copy of a generic struct that a body, read to its end, calls.
@@ -7372,6 +7424,10 @@ struct Checker<'a> {
     iter_head: std::cell::Cell<Option<Span>>,
     /// Set by the call at the head of a `for` when it is one of an iterator function.
     iter_found: std::cell::Cell<bool>,
+    /// That function, and the function being checked, each by where its signature is kept:
+    /// for the loops of iterator functions over one another (`ITER_LOOPS`).
+    iter_callee: std::cell::Cell<usize>,
+    me: usize,
     /// The call being checked is the one an `await` is written in front of: it runs as part
     /// of this task, so what it borrows stays here.
     awaiting: bool,
@@ -7737,6 +7793,8 @@ impl<'a> Checker<'a> {
             gives: None,
             iter_head: std::cell::Cell::new(None),
             iter_found: std::cell::Cell::new(false),
+            iter_callee: std::cell::Cell::new(0),
+            me: 0,
             ret: Ty::Void,
             sources: Vec::new(),
             from_this_by_default: false,
@@ -9400,6 +9458,19 @@ impl<'a> Checker<'a> {
                     true => diag.hint(format!("`{holder}.clear()` before `{holder}` is used again, on every way to it: a list with no items borrows nothing; or declare `{owner}` where `{holder}` is declared")),
                     false => diag.hint(format!("declare `{owner}` where `{holder}` is declared, so that it lives as long")),
                 });
+            }
+            // What the iterator function of a loop was lent, it holds until the loop ends
+            // (choice 2872): the holder is the variable no one can name, of `for_over_iterator`.
+            if holder.starts_with(OVER) {
+                let diag = match clash.access {
+                    Access::Read => Diag::error(clash.span, format!("`{text}` cannot be used here: the iterator function the loop goes over holds a `ref` borrow of it until the loop ends")),
+                    Access::Write => Diag::error(clash.span, format!("`{text}` cannot be changed here: the iterator function the loop goes over borrows it until the loop ends")),
+                    Access::Move | Access::Gone => Diag::error(clash.span, format!("`{text}` cannot be moved here: the iterator function the loop goes over borrows it until the loop ends")),
+                };
+                return Err(diag
+                    .related(clash.loan.span, "it is lent to the function here")
+                    .note("the function is in the middle of its work whenever the body of the loop runs")
+                    .hint("keep what the body finds in a variable of its own, and use or change this after the loop"));
             }
             let diag = match (clash.access, clash.loan.mutable) {
                 (Access::Read, _) => Diag::error(clash.span, format!("`{text}` cannot be used here: `{holder}` holds a `ref` borrow of it and is used again later")),
@@ -11344,7 +11415,7 @@ impl<'a> Checker<'a> {
         self.borrows.next_id += 1;
         let decl_loops = self.borrows.loops.clone();
         let held = Ty::Read(Box::new(Ty::Bool));
-        self.scopes.last_mut().expect("an open scope").vars.push(Var { id: holder, decl_loops, loans: lent, param: false, name: format!("#over{}", iter.span.start), unopened: None, declared: held.clone(), current: held, moved: Moved::default(), assigned: 0, at: iter.span, sender_of: None, unsent: None, opened: false });
+        self.scopes.last_mut().expect("an open scope").vars.push(Var { id: holder, decl_loops, loans: lent, param: false, name: format!("{OVER}{}", iter.span.start), unopened: None, declared: held.clone(), current: held, moved: Moved::default(), assigned: 0, at: iter.span, sender_of: None, unsent: None, opened: false });
         // An item that is lent borrows what a returned borrow would.
         self.borrows.binds = match self.holds(&item) {
             true => {
@@ -11357,6 +11428,10 @@ impl<'a> Checker<'a> {
         let passes = label.is_none()
             && self.gives.as_ref() == Some(&item)
             && matches!(body.as_slice(), [Stmt { kind: StmtKind::Yield(Expr { kind: ExprKind::Var(name), .. }), .. }] if name == var);
+        if self.gives.is_some() {
+            let (from, to) = (self.me, self.iter_callee.get());
+            ITER_LOOPS.with(|found| found.borrow_mut().push((from, to, passes, iter.span)));
+        }
         let node = self.node();
         self.borrows.loops.push(node);
         let result = self.loop_body(body, &[], vec![(var.to_string(), item, var_span)], label, None);
@@ -18108,6 +18183,7 @@ impl<'a> Checker<'a> {
         if self.iter_head.get() == Some(span) {
             self.iter_head.set(None);
             self.iter_found.set(true);
+            self.iter_callee.set(sig as *const FuncSig as usize);
             return Ok(());
         }
         let short = short_name(name);
