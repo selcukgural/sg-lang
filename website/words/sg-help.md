@@ -102,7 +102,7 @@ NAME
 $ sg help test | head -3
 NAME
      test - a block of checks written next to the code, which only sg test
-     compiles and runs
+     compiles and runs; named by a declaration, it is that declaration's
 ```
 
 `READ` is found in any case, `build` as the command `sg build`, and `??` as the sign `x ?? y`. `test` is the
