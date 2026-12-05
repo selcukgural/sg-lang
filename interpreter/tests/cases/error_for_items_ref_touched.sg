@@ -1,0 +1,31 @@
+// Gone over with `ref`, the value is not touched in the body: `refItems` holds it (choices
+// 2872 and 2882).
+struct Bag {
+    List<string> names
+
+    yield read string readItems(read this) {
+        for name in read this.names {
+            yield name
+        }
+    }
+
+    yield ref string refItems(ref this) {
+        for name in ref this.names {
+            yield name
+        }
+    }
+
+    yield string takeItems(this) {
+        for name in this.names {
+            yield name
+        }
+    }
+}
+
+void main() {
+    var bag = Bag { names = List<string> { "ada" } }
+    for name in ref bag {
+        print(bag.names.length())
+        name.write("!")
+    }
+}

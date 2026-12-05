@@ -29,4 +29,12 @@ void main() {
         print(title)
     }
     print(series.hiddenSum())
+    // The type of a module is gone over by its `readItems` (choice 2882).
+    for title in read shelf {
+        print(title)
+    }
+    series.shorten(ref shelf)
+    for title in read shelf {
+        print(title)
+    }
 }

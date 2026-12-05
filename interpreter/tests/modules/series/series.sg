@@ -30,6 +30,26 @@ public struct Shelf {
             }
         }
     }
+
+    // What `for title in read shelf` goes over (choice 2882).
+    public yield read string readItems(read this) {
+        for title in read this.titles {
+            yield title
+        }
+    }
+
+    // Not `public`: a loop of another module does not go over it.
+    yield ref string refItems(ref this) {
+        for title in ref this.titles {
+            yield title
+        }
+    }
+}
+
+public void shorten(ref Shelf shelf) {
+    for title in ref shelf {
+        title.write(".")
+    }
 }
 
 // Not `public`: gone over in this module only.

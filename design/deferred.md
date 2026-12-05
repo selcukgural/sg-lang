@@ -35,9 +35,13 @@ decisions by topic. What stays deferred: an `interface` of your own, associated 
 parameter, a generic alias, and the `for` pattern below, which is decided with `yield`.)*
 
 *(5 December 2026, choices [2865 to 2888](decisions/2026-12-05.md#an-iterator-function): `yield` is here, as an
-[iterator function](rules/statements.md#iterator-functions) that a `for` goes over. The `for` pattern below is its
-second step, by the names of the row and with no interface: `for x in read t` is `for x in t.readItems()` when the
-type has an iterator method of that name, `ref t` is `t.refItems()`, and `for x in t` is `t.takeItems()`.)*
+[iterator function](rules/statements.md#iterator-functions) that a `for` goes over. The `for` pattern below came
+with it as its second step, by the names of the row and with no interface (choices 2882 and
+[2890 to 2897](decisions/2026-12-05.md#a-for-over-a-type-of-your-own)): `for x in read t` is `for x in
+t.readItems()` when the type has an iterator method of that name, `ref t` is `t.refItems()`, and `for x in t` is
+`t.takeItems()`. It is among the decisions by topic now, as
+["A `for` over a type of your own"](rules/statements.md#a-for-over-a-type-of-your-own). What stays deferred of the
+row is the value that implements `Iterator<T>`: there is no iterator as a value.)*
 
 | Topic | Decision | Reason |
 |---|---|---|

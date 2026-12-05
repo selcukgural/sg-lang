@@ -1,0 +1,16 @@
+// A method named `readItems` that is not an iterator function is not what a `for` goes
+// over (choice 2882).
+struct Wrong {
+    List<long> xs
+
+    List<long> readItems(read this) {
+        return this.xs.clone()
+    }
+}
+
+void main() {
+    var wrong = Wrong { xs = List<long> { 1 } }
+    for x in read wrong {
+        print(x)
+    }
+}

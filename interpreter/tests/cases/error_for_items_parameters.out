@@ -1,0 +1,5 @@
+error: `readItems` takes 1 argument, 0 given
+  `for` over `read steps` goes over `readItems()` of it
+  --> error_for_items_parameters.sg:15:17
+ 15 |     for step in read steps {
+    |                 ^^^^^^^^^^

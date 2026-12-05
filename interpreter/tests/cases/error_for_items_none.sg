@@ -1,0 +1,12 @@
+// A type with no iterator method of the name is not gone over (choice 2882): the note says
+// which name the loop asks for, by how the value is given.
+struct Plain {
+    long n
+}
+
+void main() {
+    var plain = Plain { n = 1 }
+    for x in read plain {
+        print(x)
+    }
+}

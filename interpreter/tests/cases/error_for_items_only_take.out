@@ -1,0 +1,6 @@
+error: `for` goes over a range `a..b`, a `List`, an array, a slice, a `HashMap`, a `HashSet`, a `Channel`, an iterator such as `text.chars()` or `reader.lines()`, an iterator function, or a value of a type that has `readItems`, `refItems` or `takeItems`, found `read Takes`
+  `for` over a value lent with `read` goes over its `readItems()`, and `Takes` has no iterator method of that name
+  --> error_for_items_only_take.sg:14:14
+ 14 |     for x in takes {
+    |              ^^^^^
+  hint: it has `takeItems`, which a loop that is given the value goes over

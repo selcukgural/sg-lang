@@ -300,8 +300,11 @@ When async comes, the same program reads the files with `await` and can be cance
 ## `List`: `for`, index and `raw`
 
 > **12 November 2026.** Generics of your own are deferred, so `List<T>` is known to the compiler and is not written in
-> the language. *(5 December 2026: a function has type parameters; a struct with them, which this sketch
-> needs, is the next step.)* The definition below is kept as a sketch of how it could be; the three forms of `for` and `xs[i]`
+> the language. *(5 December 2026: a function, a struct and a union have type parameters. A `for` goes over a
+> type of your own by the three names used below, where each is an iterator method, `yield read T readItems(read
+> this)`, and not a method that returns a value implementing `Iterator<T>`: see
+> ["A `for` over a type of your own"](rules/statements.md#a-for-over-a-type-of-your-own).)* The definition below is kept
+> as a sketch of how it could be; the three forms of `for` and `xs[i]`
 > at the end of the section are how the built-in list behaves.
 >
 > **15 November 2026.** Raw memory is built (the sixty-ninth slice) for plain data only: `p[i]` reads and writes by
@@ -1636,6 +1639,10 @@ long firstAbove(read Node root, long limit) {
   a list first takes 1.4 to 2.9 times.
 - **`yield long values(...)`, not a type that names an iterator.** The word in front and the plain type after it,
   as `async int count()` is written; what cannot be kept in a variable is given no type.
+- **Named `readItems`, the method is what a `for` over the tree goes over.** `for v in read root` is then
+  `for v in root.readItems()`, and inside the method `for v in left { yield v }` goes over the branch
+  (["A `for` over a type of your own"](rules/statements.md#a-for-over-a-type-of-your-own)). `values` keeps its name
+  here: a tree may be walked in more than one order, and one of them is the type's own.
 
 ## Compile errors
 

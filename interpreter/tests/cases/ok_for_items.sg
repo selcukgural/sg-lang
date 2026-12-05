@@ -1,0 +1,314 @@
+// `for` over a value of a type of the program (choice 2882): `for x in read t` is `for x in
+// t.readItems()` where the type has an iterator method of that name, `ref t` is
+// `t.refItems()`, and `t` given to the loop is `t.takeItems()`. A value that is borrowed
+// already says which by its type, as a list does, and the call is lent, checked and compiled
+// as the call written out.
+
+struct Bag {
+    List<string> names
+
+    yield read string readItems(read this) {
+        for name in read this.names {
+            yield name
+        }
+    }
+
+    yield ref string refItems(ref this) {
+        for name in ref this.names {
+            yield name
+        }
+    }
+
+    yield string takeItems(this) {
+        for name in this.names {
+            yield name
+        }
+    }
+}
+
+// A tree gives its values in order: the loop over a part of it is a loop over the part.
+struct Tree {
+    Tree*? left
+    long value
+    Tree*? right
+
+    yield long readItems(read this) {
+        var left = read this.left
+        if left is not null {
+            for x in left {
+                yield x
+            }
+        }
+        yield this.value
+        var right = read this.right
+        if right is not null {
+            for x in read right {
+                yield x
+            }
+        }
+    }
+}
+
+struct Stack<T> {
+    List<T> items
+
+    yield read T readItems(read this) {
+        for i in (0..this.items.length()).reversed() {
+            yield read this.items[i]
+        }
+    }
+
+    yield T takeItems(this) {
+        for item in this.items {
+            yield item
+        }
+    }
+
+    // A method goes over the value it is called on.
+    nint count(read this) {
+        nint found = 0
+        for _ in this {
+            found += 1
+        }
+        return found
+    }
+}
+
+union Option<T> {
+    Some(T value)
+    None
+
+    yield read T readItems(read this) {
+        match this {
+            Some(value) => { yield value }
+            None => {}
+        }
+    }
+}
+
+// In a generic function, the type that is gone over is known where the function is written.
+void show<T>(read Stack<T> stack) where T : Formattable {
+    for item in stack {
+        print(item)
+    }
+}
+
+List<T> drained<T>(Stack<T> stack) {
+    var all = List<T>()
+    for item in stack {
+        all.add(item)
+    }
+    return all
+}
+
+union Shape {
+    Circle(long radius)
+    Box(long width, long height)
+
+    yield long readItems(read this) {
+        match this {
+            Circle(radius) => { yield radius }
+            Box(width, height) => {
+                yield width
+                yield height
+            }
+        }
+    }
+}
+
+enum Level {
+    Low
+    High
+
+    yield long takeItems(this) {
+        yield 1
+        if this is High {
+            yield 2
+        }
+    }
+}
+
+// The method may take more, where each parameter has a default.
+struct Steps {
+    long count
+
+    yield long readItems(read this, long step = 10) {
+        for i in 0..this.count {
+            yield i * step
+        }
+    }
+}
+
+struct Shelf {
+    Bag bag
+    List<Bag> pair
+}
+
+// `tree` is read here, so the loop goes over `readItems()`.
+long total(read Tree tree) {
+    long sum = 0
+    for x in tree {
+        sum += x
+    }
+    return sum
+}
+
+// `bag` is `ref` here, so the loop goes over `refItems()`.
+void shout(ref Bag bag) {
+    for name in bag {
+        name.write("!")
+    }
+}
+
+Bag made(string first, string second) {
+    return Bag { names = List<string> { first, second } }
+}
+
+long firstOver(read Tree tree, long than) {
+    for x in tree {
+        if x > than {
+            return x
+        }
+    }
+    return -1
+}
+
+// What finds the place of the value is computed once, as for the call written out.
+nint pick(ref nint calls) {
+    calls += 1
+    return calls - 1
+}
+
+nint lengthOf(string word) {
+    return word.length()
+}
+
+Tree* leaf(long value) {
+    return new Tree { left = null, value = value, right = null }
+}
+
+void main() {
+    var bag = made("ada", "grace")
+    for name in read bag {
+        print(name)
+    }
+    for name in ref bag {
+        name.write("?")
+    }
+    shout(ref bag)
+    for name in read bag {
+        print(name)
+    }
+    // Given to the loop, each item is the round's own.
+    var kept = List<string>()
+    for name in bag {
+        kept.add(name)
+    }
+    print(kept.length())
+    // A value with no name is given to the loop as it is made.
+    for name in made("x", "y") {
+        print(name)
+    }
+
+    var tree = Tree { left = new Tree { left = leaf(1), value = 2, right = leaf(3) }, value = 4, right = leaf(5) }
+    print(total(read tree))
+    print(firstOver(read tree, 2))
+    long seen = 0
+    outer: for round in 0..2 {
+        for x in read tree {
+            if x == 2 {
+                continue outer
+            }
+            if x == 4 {
+                break outer
+            }
+            seen += x + round
+        }
+    }
+    print(seen)
+    // A box of the value, and a part of a value.
+    var boxed = leaf(7)
+    for x in read boxed {
+        print(x)
+    }
+    var left = read tree.left
+    if left is not null {
+        for x in left {
+            print(x)
+        }
+    }
+
+    var stack = Stack<long> { items = List<long> { 1, 2, 3 } }
+    for x in read stack {
+        print(x)
+    }
+    var words = Stack<string> { items = List<string> { "a", "b" } }
+    for word in read words {
+        print(word)
+    }
+    show(read stack)
+    show(read words)
+    print(stack.count())
+    print(drained(words))
+    var some = Option.Some("here")
+    for value in read some {
+        print(value)
+    }
+    var none = Option<long>.None
+    for value in read none {
+        print(value)
+    }
+
+    var shape = Shape.Box(3, 4)
+    for side in read shape {
+        print(side)
+    }
+    var circle = Shape.Circle(9)
+    for side in read circle {
+        print(side)
+    }
+    for n in Level.High {
+        print(n)
+    }
+    var steps = Steps { count = 3 }
+    for step in read steps {
+        print(step)
+    }
+
+    // A field and an item of a list are places as a variable is.
+    var shelf = Shelf { bag = made("field", "of"), pair = List<Bag> { made("p", "q"), made("r", "s") } }
+    for name in ref shelf.bag {
+        name.write(".")
+    }
+    for name in read shelf.bag {
+        print(name)
+    }
+    for name in read shelf.pair[1] {
+        print(name)
+    }
+    nint calls = 0
+    for name in read shelf.pair[pick(ref calls)] {
+        print(name)
+    }
+    for name in ref shelf.pair[pick(ref calls)] {
+        name.write("'")
+    }
+    var word = "x"
+    for name in read shelf.pair[lengthOf(word)] {
+        print(name)
+    }
+    print(calls)
+
+    // Through `shared`, the value is read.
+    var held = new shared Bag { names = List<string> { "shared" } }
+    for name in held {
+        print(name)
+    }
+    var open = new shared checked Bag { names = List<string> { "checked" } }
+    for name in ref open {
+        name.write("+")
+    }
+    for name in read open {
+        print(name)
+    }
+}

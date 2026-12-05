@@ -1,0 +1,18 @@
+// The loop calls the method with nothing: a parameter without a default is not given
+// (choice 2882).
+struct Steps {
+    long count
+
+    yield long readItems(read this, long step) {
+        for i in 0..this.count {
+            yield i * step
+        }
+    }
+}
+
+void main() {
+    var steps = Steps { count = 3 }
+    for step in read steps {
+        print(step)
+    }
+}

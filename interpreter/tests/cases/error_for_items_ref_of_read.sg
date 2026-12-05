@@ -1,0 +1,34 @@
+// `for x in ref t` is `t.refItems()`, which a value reached through `read` is not lent to
+// (choice 2882): the message is the call's, with a note of where the call is from.
+struct Bag {
+    List<string> names
+
+    yield read string readItems(read this) {
+        for name in read this.names {
+            yield name
+        }
+    }
+
+    yield ref string refItems(ref this) {
+        for name in ref this.names {
+            yield name
+        }
+    }
+
+    yield string takeItems(this) {
+        for name in this.names {
+            yield name
+        }
+    }
+}
+
+void shout(read Bag bag) {
+    for name in ref bag {
+        name.write("!")
+    }
+}
+
+void main() {
+    var bag = Bag { names = List<string> { "ada" } }
+    shout(read bag)
+}

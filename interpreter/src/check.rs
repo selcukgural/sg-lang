@@ -542,6 +542,14 @@ impl Names {
         }
     }
 
+    /// Takes back the note of a method at `span`: a call the language wrote (the `readItems()`
+    /// of a `for`, choice 2882) has no name in the program to follow, or to rename.
+    fn forget_member(&self, span: Span, method: &str) {
+        if let Some(record) = &self.record {
+            record.borrow_mut().refs.retain(|(at, meant)| *at != span || !matches!(meant, Meant::Member { name, .. } if name == method));
+        }
+    }
+
     /// Whether a name was noted at `span` already.
     fn noted_at(&self, span: Span) -> bool {
         self.record.as_ref().is_some_and(|record| record.borrow().refs.iter().rev().any(|(at, _)| *at == span))
@@ -7364,6 +7372,10 @@ struct Checker<'a> {
     /// Set while `settle` looks at what is written in front of a dot: there an alias of a
     /// built-in type stands for the type (`Count.parse(text)`).
     settling_recv: bool,
+    /// What a method is called on, where it was read already: the head of a `for`, which
+    /// became a call of `readItems`, `refItems` or `takeItems` once its type was known (choice
+    /// 2882). Its type, whether it can be written to, and whether it is a place.
+    recv_known: Option<(Ty, bool, bool)>,
     /// Where a const text was put in place of its name (`Name` in `Name.clear()`), by the span
     /// it was written at: the text is the const still, and is not changed.
     const_texts: HashMap<(usize, usize), String>,
@@ -7813,6 +7825,7 @@ impl<'a> Checker<'a> {
             equals_made: false,
             flags_made: None,
             settling_recv: false,
+            recv_known: None,
             const_texts: HashMap::new(),
             writing: false,
             written: Vec::new(),
@@ -10904,15 +10917,40 @@ impl<'a> Checker<'a> {
                     ExprKind::Var(name) => self.find(name).is_some_and(|var| matches!(var.current.strip_borrow(), Ty::Channel(_))),
                     _ => false,
                 };
+                // `for x in read t` over a type of the program is `for x in t.readItems()` (choice
+                // 2882): a place of such a type is looked at once, and becomes the call.
+                let written = self.over_items(iter, var)?;
                 // A call of an iterator function stands here and nowhere else (choice 2866).
                 self.iter_head.set(Some(iter.span));
                 self.iter_found.set(false);
+                self.recv_known = written.as_ref().map(|(_, _, ty, writable)| (ty.clone(), *writable, true));
                 let found = match in_variable {
                     true => Ok(self.place(iter)?.expect("a variable is a place").0),
                     false => self.expr(iter, None),
                 };
+                self.recv_known = None;
                 self.iter_head.set(None);
-                let found = found?;
+                let mut written = written.map(|(items, text, ..)| (items, text));
+                if let Some((items, _)) = &written {
+                    self.names.forget_member(iter.span, items);
+                }
+                let mut found = found.map_err(|diag| items_note(diag, written.as_ref()))?;
+                // Anything else of such a type (a value with no name, most of all) is read
+                // first, and the call is made of what was read.
+                if !self.iter_found.get() {
+                    if let Some(items) = self.items_of(&found, None) {
+                        written = Some((items, self.src[iter.span.start..iter.span.end].to_string()));
+                        let name_span = iter.span;
+                        wrap(iter, |recv| ExprKind::Method { recv, name: items.to_string(), name_span, args: Vec::new(), callee: Callee::Plain });
+                        self.iter_head.set(Some(iter.span));
+                        self.recv_known = Some((found, true, false));
+                        let called = self.expr(iter, None);
+                        self.recv_known = None;
+                        self.iter_head.set(None);
+                        self.names.forget_member(iter.span, items);
+                        found = called.map_err(|diag| items_note(diag, written.as_ref()))?;
+                    }
+                }
                 if self.iter_found.replace(false) {
                     *by = None;
                     let passes = self.for_over_iterator(var, *var_span, iter, body, label.as_ref(), found.clone(), stmt_span)?;
@@ -11007,7 +11045,7 @@ impl<'a> Checker<'a> {
                             .hint("test it first with `is not null`, or give a fallback with `??`"));
                     }
                     _ => {
-                        let diag = Diag::error(iter.span, format!("`for` goes over a range `a..b`, a `List`, an array, a slice, a `HashMap`, a `HashSet`, a `Channel`, an iterator such as `text.chars()` or `reader.lines()`, or an iterator function, found `{found}`"));
+                        let diag = Diag::error(iter.span, for_goes_over(&found));
                         return Err(match inner {
                             Ty::Int(_) => {
                                 let place = match &iter.kind {
@@ -11018,6 +11056,7 @@ impl<'a> Checker<'a> {
                                 diag.hint(format!("the numbers from 0 up to it: `for {var} in 0..{text}`"))
                             }
                             Ty::Vector(..) => vector_hint(diag, inner, &self.src[iter.span.start..iter.span.end]),
+                            Ty::Struct(owner) | Ty::Enum(owner) if module_of(owner) != STD_MODULE => self.no_items(diag, owner, mode, var, iter),
                             _ => diag,
                         });
                     }
@@ -11372,6 +11411,152 @@ impl<'a> Checker<'a> {
             self.unclosed(0, Some((span, "return")))?;
         }
         Ok(())
+    }
+
+    /// How a `for` is given a value of this type, and the type behind its borrows, boxes and
+    /// owners: read where it is `read` or `shared`, changed where it is `ref`, the loop's own
+    /// otherwise. `asked` is the `read` or `ref` written in front of the value, which says it.
+    fn items_mode<'t>(&self, found: &'t Ty, asked: Option<Mode>) -> (Option<Mode>, &'t Ty) {
+        let mut mode = asked;
+        let mut inner = found;
+        loop {
+            inner = match inner {
+                Ty::Read(behind) | Ty::Shared(behind, false) => {
+                    mode = asked.or(Some(Mode::Read));
+                    behind
+                }
+                Ty::Ref(behind) => {
+                    mode = mode.or(Some(Mode::Ref));
+                    behind
+                }
+                Ty::Shared(behind, true) => {
+                    mode = mode.or(Some(Mode::Read));
+                    behind
+                }
+                Ty::Ptr(behind) => behind,
+                _ => break,
+            };
+        }
+        (mode, inner)
+    }
+
+    /// The type of the program a value is of, where a `for` may go over it by an iterator
+    /// method (choice 2882): a struct, a union or an enum that has one of the three. A `flags
+    /// enum` is gone over by its flags.
+    fn items_owner<'t>(&self, inner: &'t Ty) -> Option<&'t String> {
+        let (Ty::Struct(owner) | Ty::Enum(owner)) = inner else { return None };
+        if (!self.structs.contains_key(owner) && !self.enums.contains_key(owner)) || self.flags_of(inner).is_some() {
+            return None;
+        }
+        let methods = self.methods_of(owner);
+        ITEMS.iter().any(|name| methods.get(*name).is_some_and(|sig| sig.yields)).then_some(owner)
+    }
+
+    /// The iterator method a `for` over a value of this type goes over (choice 2882):
+    /// `readItems` of a value that is read, `refItems` of one that is changed, `takeItems` of one
+    /// the loop is given, where the type is one of the program and has an iterator method of
+    /// that name.
+    fn items_of(&self, found: &Ty, asked: Option<Mode>) -> Option<&'static str> {
+        let (mode, inner) = self.items_mode(found, asked);
+        let owner = self.items_owner(inner)?;
+        let name = items_name(mode);
+        self.methods_of(owner).get(name).filter(|sig| sig.yields).map(|_| name)
+    }
+
+    /// The type a place is declared with, found without reading the place: nothing is lent,
+    /// moved or computed for it, and an index is not looked at. Rough on purpose (a narrowed
+    /// field, a name that is no variable give `None`): it only says where to look closer.
+    fn declared_place(&self, place: &Expr) -> Option<Ty> {
+        match &place.kind {
+            ExprKind::Var(name) => self.scopes.iter().rev().find_map(|scope| scope.vars.iter().rev().find(|var| var.name == *name)).map(|var| var.current.clone()),
+            ExprKind::Field { recv, name, .. } => match peel(&self.declared_place(recv)?) {
+                Ty::Struct(owner) => self.structs.get(owner)?.fields.iter().find(|(field, _)| field == name).map(|(_, ty)| ty.clone()),
+                _ => None,
+            },
+            ExprKind::Index { recv, .. } => match peel(&self.declared_place(recv)?) {
+                Ty::List(item) | Ty::Array(item, _) | Ty::Slice(item) => Some((**item).clone()),
+                Ty::Map(_, value) => Some((**value).clone()),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// The head of a `for` that is a place of a type with an iterator method for the loop
+    /// becomes the call of that method: `read t` is `t.readItems()` from here on, lent, checked
+    /// and compiled as the call written out (choice 2882). The place is looked at here, once,
+    /// as the call would look at it; what was found goes to the call with the method and with
+    /// what was written, for a message about the call to say where it is from. A place of any
+    /// other type is not touched.
+    #[allow(clippy::type_complexity)]
+    fn over_items(&mut self, iter: &mut Expr, var: &str) -> Res<Option<(&'static str, String, Ty, bool)>> {
+        let (place, asked) = match &iter.kind {
+            ExprKind::Borrow { mutable, expr } => (&**expr, Some(if *mutable { Mode::Ref } else { Mode::Read })),
+            _ => (&*iter, None),
+        };
+        if !place.is_place() || self.declared_place(place).is_none_or(|ty| self.items_owner(peel(&ty)).is_none()) {
+            return Ok(None);
+        }
+        let looked = match &mut iter.kind {
+            ExprKind::Borrow { expr, .. } => self.place(expr)?,
+            _ => self.place(iter)?,
+        };
+        let Some((found, writable)) = looked else { return Ok(None) };
+        let Some(items) = self.items_of(&found, asked) else {
+            let (mode, inner) = self.items_mode(&found, asked);
+            let shown = match asked {
+                Some(Mode::Read) => Ty::Read(Box::new(found.strip_borrow().clone())),
+                Some(Mode::Ref) => Ty::Ref(Box::new(found.strip_borrow().clone())),
+                None => found.clone(),
+            };
+            let diag = Diag::error(iter.span, for_goes_over(&shown));
+            return Err(match inner {
+                Ty::Struct(owner) | Ty::Enum(owner) => self.no_items(diag, owner, mode, var, iter),
+                _ => diag,
+            });
+        };
+        let text = self.src[iter.span.start..iter.span.end].to_string();
+        let name_span = iter.span;
+        if let ExprKind::Borrow { expr, .. } = &mut iter.kind {
+            let inner = std::mem::replace(&mut **expr, Expr { kind: ExprKind::Null, span: name_span, ty: Ty::Void, moved: false });
+            *iter = inner;
+        }
+        wrap(iter, |recv| ExprKind::Method { recv, name: items.to_string(), name_span, args: Vec::new(), callee: Callee::Plain });
+        iter.span = name_span;
+        Ok(Some((items, text, found, writable)))
+    }
+
+    /// What a type of the program lacks for a `for` to go over a value of it (choice 2882):
+    /// the iterator method the loop would go over, named by how the value is given.
+    fn no_items(&self, diag: Diag, owner: &str, mode: Option<Mode>, var: &str, iter: &Expr) -> Diag {
+        if !self.structs.contains_key(owner) && !self.enums.contains_key(owner) {
+            return diag;
+        }
+        let (short, name) = (short_name(owner), items_name(mode));
+        let how = match mode {
+            Some(Mode::Read) => "lent with `read`",
+            Some(Mode::Ref) => "lent with `ref`",
+            None => "given to the loop",
+        };
+        let diag = diag.note(format!("`for` over a value {how} goes over its `{name}()`, and `{short}` has no iterator method of that name"));
+        let methods = self.methods_of(owner);
+        if methods.contains_key(name) {
+            return diag.hint(format!("its `{name}` returns what its type says; an iterator method has `yield` in front of the type of what it gives"));
+        }
+        let place = match &iter.kind {
+            ExprKind::Borrow { expr, .. } => expr.span,
+            _ => iter.span,
+        };
+        let text = &self.src[place.start..place.end];
+        let has = |other: &str| methods.get(other).is_some_and(|sig| sig.yields);
+        match mode {
+            None | Some(Mode::Ref) if has("readItems") => diag.hint(format!("it has `readItems`: `for {var} in read {text}`")),
+            None | Some(Mode::Read) if has("refItems") => diag.hint(format!("it has `refItems`: `for {var} in ref {text}`")),
+            Some(_) if has("takeItems") => diag.hint("it has `takeItems`, which a loop that is given the value goes over"),
+            Some(Mode::Read) => diag.hint(format!("in `{short}`: `yield read T readItems(read this) {{ ... }}`, with the type of an item for `T`")),
+            Some(Mode::Ref) => diag.hint(format!("in `{short}`: `yield ref T refItems(ref this) {{ ... }}`, with the type of an item for `T`")),
+            None => diag.hint(format!("in `{short}`: `yield T takeItems(this) {{ ... }}`, with the type of an item for `T`")),
+        }
     }
 
     /// `for x in items(read xs) { ... }`, the call one of an iterator function, which gives
@@ -20733,6 +20918,11 @@ impl<'a> Checker<'a> {
         // Asked before the receiver is checked, since a const text then becomes the text itself.
         let constant = self.const_root(recv).is_some();
         let (recv_ty, mut writable, is_place) = match &recv.kind {
+            // The head of a `for`, read before it became this call (choice 2882).
+            _ if self.recv_known.is_some() => {
+                let (ty, writable, is_place) = self.recv_known.take().expect("tested in the guard");
+                (ty, if is_place { writable } else { !constant }, is_place)
+            }
             ExprKind::Slice { .. } if matches!(name, "sort" | "sortBy" | "reverse" | "copyFrom") => (recv.ty.clone(), true, false),
             _ if when => {
                 self.awaiting = true;
@@ -23677,6 +23867,31 @@ fn raw_rule(structs: &Structs) -> Vec<Diag> {
         }
     }
     broken
+}
+
+/// The iterator methods a `for` goes over a type of the program by (choice 2882).
+const ITEMS: [&str; 3] = ["readItems", "refItems", "takeItems"];
+
+/// What a `for` goes over, for a value it does not go over.
+fn for_goes_over(found: &Ty) -> String {
+    format!("`for` goes over a range `a..b`, a `List`, an array, a slice, a `HashMap`, a `HashSet`, a `Channel`, an iterator such as `text.chars()` or `reader.lines()`, an iterator function, or a value of a type that has `readItems`, `refItems` or `takeItems`, found `{found}`")
+}
+
+/// The name of the iterator method a `for` goes over (choice 2882), by how the value is given.
+fn items_name(mode: Option<Mode>) -> &'static str {
+    match mode {
+        Some(Mode::Read) => "readItems",
+        Some(Mode::Ref) => "refItems",
+        None => "takeItems",
+    }
+}
+
+/// A message about a call the `for` made of its head says so: the program did not write it.
+fn items_note(diag: Diag, written: Option<&(&'static str, String)>) -> Diag {
+    match written {
+        Some((items, text)) => diag.note(format!("`for` over `{text}` goes over `{items}()` of it")),
+        None => diag,
+    }
 }
 
 fn wrap(expr: &mut Expr, build: impl FnOnce(Box<Expr>) -> ExprKind) {

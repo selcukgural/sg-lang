@@ -1,4 +1,4 @@
-error: `for` goes over a range `a..b`, a `List`, an array, a slice, a `HashMap`, a `HashSet`, a `Channel`, an iterator such as `text.chars()` or `reader.lines()`, or an iterator function, found `int`
+error: `for` goes over a range `a..b`, a `List`, an array, a slice, a `HashMap`, a `HashSet`, a `Channel`, an iterator such as `text.chars()` or `reader.lines()`, an iterator function, or a value of a type that has `readItems`, `refItems` or `takeItems`, found `int`
   --> error_for_over_int.sg:3:14
  3 |     for i in count {
    |              ^^^^^

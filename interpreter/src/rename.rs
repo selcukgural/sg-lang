@@ -17,10 +17,11 @@ use crate::source::Sources;
 
 /// The methods the language calls by their names: `print` a value's `format`, `==` its
 /// `equals`, `sort` its `compare`, the end of a value its `dispose`, `Counter(3)` the type's
-/// `create`. A type without its own
+/// `create`, a `for` over a value its `readItems`, `refItems` or `takeItems` (choice 2882). A
+/// type without its own
 /// `equals` or `clone` has one made from its fields, so a rename would change what the program
-/// does and still check.
-const CALLED_BY_THE_LANGUAGE: &[&str] = &["format", "equals", "hash", "compare", "clone", "dispose", "close", "create"];
+/// does and still check; a `for` over the value holds no text of the name to rename with it.
+const CALLED_BY_THE_LANGUAGE: &[&str] = &["format", "equals", "hash", "compare", "clone", "dispose", "close", "create", "readItems", "refItems", "takeItems"];
 
 /// The edits of a rename, by file (as `Sources::files` counts them): each place and the text
 /// written there, in the order of the file, no two sharing a byte.

@@ -1,0 +1,5 @@
+error: this is `read Bag?` and may be `null`; `for` needs a value
+  --> error_for_items_nullable.sg:25:17
+ 25 |     for name in bag {
+    |                 ^^^
+  hint: test it first with `is not null`, or give a fallback with `??`

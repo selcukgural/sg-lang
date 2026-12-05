@@ -1,0 +1,11 @@
+// Given to the loop, a value is gone over by its `takeItems()` (choice 2882).
+struct Plain {
+    long n
+}
+
+void main() {
+    var plain = Plain { n = 1 }
+    for x in plain {
+        print(x)
+    }
+}

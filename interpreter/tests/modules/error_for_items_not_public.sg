@@ -1,0 +1,10 @@
+// A `for` over a value of a type of another module goes over a `public` iterator method
+// (choice 2882): the call the loop makes is checked as one written out.
+use series
+
+void main() {
+    var shelf = series.Shelf { titles = List<string> { "Emma" } }
+    for title in ref shelf {
+        title.write("!")
+    }
+}

@@ -20,13 +20,15 @@ learn: ../docs/learn/book/08-collections.md#for-over-a-collection
 | `for c in text.chars()` | an iterator: the characters, words or lines of a text |
 | `for x in channel` | each item a channel receives, until every sender has ended |
 | `for x in multiples(read xs)` | each value an iterator function gives with `yield` |
+| `for x in read tree` | each item of a type of your own that has `readItems`; `ref` goes over `refItems`, and the value given to the loop over `takeItems` |
 | `name: for ...` | a loop with a name, for `break name` and `continue name` |
 
 ## What it means
 
 `for` runs its block once for each number of a range or each item of a collection. It goes over a range
 `a..b`, a `List`, an array, a slice, a `HashMap`, a `HashSet`, a `Channel`, the iterators of a text, such as
-`chars()` and `lines()`, and an iterator function of your own, one written with `yield`. Between the name and
+`chars()` and `lines()`, an iterator function of your own, one written with `yield`, and a value of a type of
+your own that has an iterator method for it. Between the name and
 the items stands `in`. There is one name: for the positions too,
 go over `0..xs.length()` and read `xs[i]`.
 
@@ -42,6 +44,12 @@ changed or moved.
 
 An iterator function is called at the head of a `for`: `for x in multiples(read xs)`. Each `yield` of the
 function runs one round, and what the call is given stays given until the loop ends.
+
+A type of your own is gone over by the name of an iterator method it has. `for x in read tree` is
+`for x in tree.readItems()`, `for x in ref tree` is `for x in tree.refItems()`, and `for x in tree`, which hands
+the value over, is `for x in tree.takeItems()`. When `tree` is a borrow already, the loop goes over the method
+of that borrow, as it does for a list. The type has the methods it needs and no more: with `readItems` alone it
+is gone over with `read`. The method is found by its name; no interface is written for it.
 
 `break` leaves the loop and `continue` goes on with the next round. A loop with a name, `outer: for ...`, can be
 left or gone on with from a loop inside it: `break outer`, `continue outer`.
@@ -449,6 +457,45 @@ void main() {
 `evens` gives a number at each `yield`, and the body of the loop runs a round with it. No list is built: the
 function goes on from its `yield` when the round ends.
 
+### Over a type of your own
+
+```sg
+struct Shelf {
+    List<string> titles
+
+    yield read string readItems(read this) {
+        for title in read this.titles {
+            yield title
+        }
+    }
+
+    yield ref string refItems(ref this) {
+        for title in ref this.titles {
+            yield title
+        }
+    }
+}
+
+void main() {
+    var shelf = Shelf { titles = List<string> { "Emma", "Persuasion" } }
+    for title in ref shelf {
+        title.write("!")
+    }
+    for title in read shelf {
+        print(title)
+    }
+}
+```
+
+```text
+Emma!
+Persuasion!
+```
+
+`Shelf` has an iterator method named `readItems`, so `for title in read shelf` goes over it, and `refItems`, so
+`for title in ref shelf` does. The loops are the calls `shelf.refItems()` and `shelf.readItems()` written
+shorter, and run as they do.
+
 ## What the compiler refuses
 
 ### A text by itself
@@ -481,7 +528,7 @@ void main() {
 ```
 
 ```text
-error: `for` goes over a range `a..b`, a `List`, an array, a slice, a `HashMap`, a `HashSet`, a `Channel`, an iterator such as `text.chars()` or `reader.lines()`, or an iterator function, found `int`
+error: `for` goes over a range `a..b`, a `List`, an array, a slice, a `HashMap`, a `HashSet`, a `Channel`, an iterator such as `text.chars()` or `reader.lines()`, an iterator function, or a value of a type that has `readItems`, `refItems` or `takeItems`, found `int`
   --> example.sg:3:14
  3 |     for i in count {
    |              ^^^^^
@@ -489,6 +536,39 @@ error: `for` goes over a range `a..b`, a `List`, an array, a slice, a `HashMap`,
 ```
 
 The rounds of a count are written `for i in 0..count`.
+
+### A type with no method for the loop
+
+```sg error
+struct Shelf {
+    List<string> titles
+
+    yield read string readItems(read this) {
+        for title in read this.titles {
+            yield title
+        }
+    }
+}
+
+void main() {
+    var shelf = Shelf { titles = List<string> { "Emma" } }
+    for title in shelf {
+        print(title)
+    }
+}
+```
+
+```text
+error: `for` goes over a range `a..b`, a `List`, an array, a slice, a `HashMap`, a `HashSet`, a `Channel`, an iterator such as `text.chars()` or `reader.lines()`, an iterator function, or a value of a type that has `readItems`, `refItems` or `takeItems`, found `Shelf`
+  `for` over a value given to the loop goes over its `takeItems()`, and `Shelf` has no iterator method of that name
+  --> example.sg:13:18
+ 13 |     for title in shelf {
+    |                  ^^^^^
+  hint: it has `readItems`: `for title in read shelf`
+```
+
+A loop that is given the value goes over `takeItems()`, which `Shelf` does not have. It has `readItems`, and
+the hint is the loop that goes over that.
 
 ### A range that takes its end
 

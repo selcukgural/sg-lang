@@ -1,0 +1,22 @@
+// The type has `takeItems` alone, and a value that is lent is not given to the loop
+// (choice 2882).
+struct Takes {
+    List<long> xs
+
+    yield long takeItems(this) {
+        for x in this.xs {
+            yield x
+        }
+    }
+}
+
+void each(read Takes takes) {
+    for x in takes {
+        print(x)
+    }
+}
+
+void main() {
+    var takes = Takes { xs = List<long> { 1 } }
+    each(read takes)
+}

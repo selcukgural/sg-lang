@@ -1,0 +1,9 @@
+error: `bag.names` cannot be changed or moved while a `for` goes over `bag`
+  --> error_for_items_changed.sg:28:9
+ 28 |         bag.names.add(name.clone())
+    |         ^^^^^^^^^
+  the loop is here:
+  --> error_for_items_changed.sg:27:17
+ 27 |     for name in read bag {
+    |                 ^^^^^^^^
+  hint: keep the changes in a list until the loop ends, and apply them after it

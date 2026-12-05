@@ -585,3 +585,60 @@ loop, as a list cannot while a `for` goes over it. The compiler makes a copy of 
 the body of the loop called by its name, so such a loop runs in the time of one written by hand.
 The page of `yield` in the reference has the rest: a tree that goes over its branches, what the function lets go
 of when the loop is left, and what is not here yet.
+
+### A type of your own in a `for`
+
+A type is gone over as a list is, with no method named in the loop, when it has an iterator method with the name
+the loop looks for:
+
+```sg
+struct Shelf {
+    List<string> titles
+
+    yield read string readItems(read this) {
+        for title in read this.titles {
+            yield title
+        }
+    }
+
+    yield ref string refItems(ref this) {
+        for title in ref this.titles {
+            yield title
+        }
+    }
+
+    yield string takeItems(this) {
+        for title in this.titles {
+            yield title
+        }
+    }
+}
+
+void main() {
+    var shelf = Shelf { titles = List<string> { "Emma", "Persuasion" } }
+    for title in ref shelf {
+        title.write("!")
+    }
+    for title in read shelf {
+        print(title)
+    }
+    var kept = List<string>()
+    for title in shelf {
+        kept.add(title)
+    }
+    print(kept.length())
+}
+```
+
+It prints:
+
+```text
+Emma!
+Persuasion!
+2
+```
+
+`for title in read shelf` is `for title in shelf.readItems()` written shorter, `for title in ref shelf` is
+`shelf.refItems()`, and `for title in shelf` hands the shelf over to `shelf.takeItems()`, so `shelf` is gone after
+that loop, as a list would be. The three names are the language's, and a type has the ones it needs: a tree that
+is only read has `readItems` and nothing else, and the compiler says so when a loop asks for another.

@@ -1,0 +1,6 @@
+error: a `for` over an iterator function is not written in an async function yet
+  the body of the loop runs inside the iterator function, which cannot wait as an async function does
+  --> error_for_items_in_async.sg:26:17
+ 26 |     for name in read bag {
+    |                 ^^^^^^^^
+  hint: go over it in a function that is not async, and call that one

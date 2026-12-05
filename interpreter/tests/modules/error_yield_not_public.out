@@ -3,6 +3,6 @@ error: `hidden` exists in the `series` module but is not public
  5 |     for x in series.hidden() {
    |              ^^^^^^^^^^^^^^^
   it is defined here, without `public`:
-  --> series/series.sg:36:12
- 36 | yield long hidden() {
+  --> series/series.sg:56:12
+ 56 | yield long hidden() {
     |            ^^^^^^
