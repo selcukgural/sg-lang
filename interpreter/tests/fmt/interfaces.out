@@ -1,4 +1,5 @@
 // An interface is laid out as a struct is, and a signature as the head of a method (choice 2904).
+// `from` and `where` after the parameters have a space in front of them.
 // What a shape does.
 public interface IShape : INamed, shapes.IOther {
     // Its area.

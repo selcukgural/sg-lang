@@ -194,6 +194,9 @@ pub enum Role {
     Plain,
     Type,
     Label,
+    /// `from` and `where` after the parameters of a function: a word of the head, which a space
+    /// stands in front of.
+    Clause,
 }
 
 /// What a declared name names, for the naming rule `sg fmt` checks (2470-2471).
@@ -2507,7 +2510,9 @@ impl<'a> Parser<'a> {
         // `from a, b`: where a returned borrow comes from.
         let mut from = Vec::new();
         if matches!(self.peek(), Tok::Ident(word) if word == "from") {
+            let first = self.i;
             self.bump();
+            self.mark(first, Role::Clause);
             loop {
                 let (name, start) = self.ident("the name of a parameter")?;
                 let source = match self.eat(&Tok::Dot) {
@@ -2599,7 +2604,9 @@ impl<'a> Parser<'a> {
             for _ in 0..ahead {
                 self.bump();
             }
+            let first = self.i;
             let word = self.bump().span;
+            self.mark(first, Role::Clause);
             let (name, span) = self.ident("the name of a type parameter")?;
             let Some(place) = generics.iter().position(|param| param.name == name) else {
                 let diag = match method {
