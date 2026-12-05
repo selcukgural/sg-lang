@@ -1,0 +1,8 @@
+// A generic struct is written with its types where a type is written (choice 2823).
+struct Box<T> {
+    T value
+}
+
+void main() {
+    Box box = Box<int> { value = 1 }
+}

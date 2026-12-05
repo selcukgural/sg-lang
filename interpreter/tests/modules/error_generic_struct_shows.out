@@ -1,0 +1,9 @@
+error: `made` is public, but it shows `Inner`, which is not
+  --> shown/shown.sg:11:21
+ 11 | public Stack<Inner> made() {
+    |                     ^^^^
+  `Inner` is defined here, without `public`:
+  --> shown/shown.sg:7:8
+ 7 | struct Inner {
+   |        ^^^^^
+  hint: write `public` in front of `Inner`, or take it off `made`

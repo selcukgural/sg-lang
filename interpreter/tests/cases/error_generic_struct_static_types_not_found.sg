@@ -1,0 +1,13 @@
+// The types of a generic struct whose function is called without them are found from the
+// arguments (choice 2844): a function that takes none of them does not say them.
+struct Stack<T> {
+    List<T> items
+
+    Stack<T> create() {
+        return Stack<T> { items = List<T>() }
+    }
+}
+
+void main() {
+    Stack<int> stack = Stack.create()
+}

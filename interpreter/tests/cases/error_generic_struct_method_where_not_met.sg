@@ -1,0 +1,19 @@
+// A method that asks more of the types than its struct does is a method of the structs whose
+// types have it: a call on another one is told, with the `where` of the method (choice 2818).
+struct Box<T> {
+    T value
+
+    bool same(read this, read Box<T> other) where T : Equatable {
+        return this.value == other.value
+    }
+}
+
+struct Opaque {
+    int handle
+}
+
+void main() {
+    var a = Box<Opaque> { value = Opaque { handle = 1 } }
+    var b = Box<Opaque> { value = Opaque { handle = 1 } }
+    print(a.same(read b))
+}

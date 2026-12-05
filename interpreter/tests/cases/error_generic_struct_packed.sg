@@ -1,0 +1,7 @@
+// A struct laid out as C lays it out is one type (choice 2813).
+packed struct Bits<T> {
+    T value
+}
+
+void main() {
+}

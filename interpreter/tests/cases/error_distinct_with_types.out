@@ -1,5 +1,4 @@
-error: `UserId<...>`: a type with type parameters of its own is not here yet
-  the types written with `<` and `>` for now are `Result<T, E>`, `List<T>`, `HashMap<K, V>`, `HashSet<T>`, `Func<A, R>`, `Task<R>`, `Channel<T>` and `Sender<T>`; a function has type parameters: `T larger<T>(T a, T b)`
+error: `UserId` is a distinct type and takes no types between `<` and `>`
   --> error_distinct_with_types.sg:5:5
  5 |     UserId<int> u = 5
    |     ^^^^^^^^^^^

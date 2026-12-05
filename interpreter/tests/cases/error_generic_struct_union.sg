@@ -1,0 +1,8 @@
+// A union of variants has no type parameters yet.
+union Option<T> {
+    Some(T value)
+    None
+}
+
+void main() {
+}

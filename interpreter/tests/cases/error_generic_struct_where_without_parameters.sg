@@ -1,0 +1,7 @@
+// A `where` after a struct that has no type parameters.
+struct Box where T : Copyable {
+    int value
+}
+
+void main() {
+}

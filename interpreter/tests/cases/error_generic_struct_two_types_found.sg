@@ -1,0 +1,9 @@
+// A type parameter found from one field is what it is for the others (choice 2824).
+struct Pair<T> {
+    T first
+    T second
+}
+
+void main() {
+    var pair = Pair { first = 1, second = "two" }
+}

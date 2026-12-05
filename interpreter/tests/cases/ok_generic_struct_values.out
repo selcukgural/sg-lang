@@ -1,0 +1,13 @@
+Pair { first = 3, second = 0 }
+false
+2
+Holder { at = Pair { first = 3, second = 0 }, name = Box { value = "n" }, all = [Box { value = 1 }] }
+2
+0
+empty
+true
+true
+heap
+1
+6
+42

@@ -24,6 +24,16 @@ pub struct Program {
     /// they are called with, `larger<int>`. Only those copies run; these are for the tools that
     /// show the program as it is written.
     pub generics: Vec<Func>,
+    /// The generic structs as they are written (`struct Stack<T>`), once the checker has read
+    /// them: it takes them out of `structs`, where it puts a copy for each list of types they
+    /// are written with, `Stack<int>`. These are for the tools that show the program as it is
+    /// written.
+    pub generic_structs: Vec<StructDecl>,
+    /// The name of each generic struct written with its types, `Stack<int>`, by where the type
+    /// is written and by the first place of `type_args` a type parameter in it stands for
+    /// (`first_type_arg`), which tells the copies of one text apart. Filled in by the checker;
+    /// the C back end, which reads the types as they are written, finds the struct here.
+    pub instances: std::collections::HashMap<(usize, usize, usize), String>,
     /// The types the copies of the generic functions were made with: a type written `#g3` in a
     /// copy is the fourth of these (see `Func::made_of`). Filled in by the checker.
     pub type_args: Vec<crate::types::Ty>,
@@ -519,6 +529,7 @@ pub struct AliasDecl {
     pub ty: TypeExpr,
 }
 
+#[derive(Clone)]
 pub struct StructDecl {
     /// Written with `public`: other modules see it.
     pub public: bool,
@@ -526,6 +537,14 @@ pub struct StructDecl {
     pub name_span: Span,
     /// The names in `struct Token<from source>`: where the borrows it carries come from.
     pub sources: Vec<(String, Span)>,
+    /// `<T>` in `struct Stack<T>`, `<K, V>` in `struct Pair<K, V> where K : Hashable`: the struct
+    /// is written once for any types, and laid out and compiled once for each list of types it
+    /// is written with (choices 2812-2826). Empty in such a copy.
+    pub generics: Vec<TypeParam>,
+    /// For a copy of a generic struct: the full name of the struct it was made from, and the
+    /// types in the place of its parameters. Its own name is `Stack<int>`, and each type
+    /// parameter written in it is `#g` and its place in `Program::type_args`.
+    pub made_of: Option<(String, Vec<Ty>)>,
     /// The names after `:` in `struct Version : Copyable, Formattable`.
     pub interfaces: Vec<(String, Span)>,
     pub fields: Vec<FieldDecl>,
@@ -539,7 +558,7 @@ pub struct StructDecl {
 }
 
 /// What a struct says about how C lays it out, beyond the types of its fields.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct LayoutDecl {
     /// Written `union Bits { ... }`: every field starts where the value starts.
     pub union: bool,
@@ -554,6 +573,7 @@ pub struct LayoutDecl {
 }
 
 /// `uint _ : 4`, or `uint _ : 0`, which starts the next field at a new unit of its type.
+#[derive(Clone)]
 pub struct Gap {
     pub before: usize,
     pub ty: TypeExpr,
@@ -604,6 +624,7 @@ pub struct VariantDecl {
     pub number: Option<String>,
 }
 
+#[derive(Clone)]
 pub struct FieldDecl {
     pub public: bool,
     /// `readonly`: given when the value is built, never changed afterwards.
@@ -660,6 +681,10 @@ pub struct Func {
     /// `<T, U>` after the name: the function is written once for any types, and compiled once
     /// for each list of types it is called with (choices 2812-2831). Empty in such a copy.
     pub generics: Vec<TypeParam>,
+    /// For a method of a generic struct: the type parameters of the struct, each with what the
+    /// `where` of the struct and the `where` of the method ask of it (choice 2818). `asked` is
+    /// where the `where` of the method names it. Empty in a copy.
+    pub owner_generics: Vec<TypeParam>,
     /// For a copy of a generic function: the full name of the function it was made from, and
     /// the types in the place of its parameters. Its own name is `larger<int>`, and each type
     /// parameter written in it is `#g` and its place in `Program::type_args`.
@@ -687,6 +712,12 @@ pub const TYPE_ARG: &str = "#g";
 /// stands for, when it stands for one.
 pub fn type_arg(written: &str) -> Option<usize> {
     written.strip_prefix(TYPE_ARG)?.parse().ok()
+}
+
+/// The first place of `Program::type_args` a type parameter written in `ty` stands for, in a copy
+/// of a generic function or struct; `usize::MAX` when none is written in it.
+pub fn first_type_arg(ty: &TypeExpr) -> usize {
+    ty.args.iter().map(first_type_arg).chain(type_arg(&ty.name)).min().unwrap_or(usize::MAX)
 }
 
 /// Where a C function comes from: `extern "z" { ... }` names the library `z` (linked as
@@ -1877,8 +1908,10 @@ pub enum ExprKind {
     Slice { recv: Box<Expr>, from: Option<Box<Expr>>, to: Option<Box<Expr>> },
     /// `(int)x`, `(double)n`: `ty` is an integer or a fractional type.
     Cast { ty: Ty, expr: Box<Expr> },
-    /// `Node { value = 1, next = null }`
-    StructLit { name: String, name_span: Span, fields: Vec<FieldInit> },
+    /// `Node { value = 1, next = null }`. `types`: the types written between `<` and `>` after
+    /// the name of a generic struct, `Pair<int, string> { ... }`, until it is checked; then the
+    /// name is that of the copy of the struct, `Pair<int, string>`, and none are kept.
+    StructLit { name: String, name_span: Span, types: Vec<TypeExpr>, fields: Vec<FieldInit> },
     /// `p with { x = 3 }`: the value of `base`, a struct, with the fields written given anew.
     With { base: Box<Expr>, fields: Vec<FieldInit> },
     /// `new e`: puts the value on the heap, gives `T*`.

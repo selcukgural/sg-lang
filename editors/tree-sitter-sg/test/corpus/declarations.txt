@@ -1038,3 +1038,122 @@ test shop.Point.sum {
       owner: (identifier)
       name: (identifier))
     body: (block)))
+
+================================================================================
+Structs with type parameters
+================================================================================
+
+struct Stack<T> {
+    List<T> items
+
+    Stack<T> create() {
+        return Stack<T> { items = List<T>() }
+    }
+
+    bool has(read this, read T item) where T : Equatable {
+        return true
+    }
+}
+
+public struct Pair<K, V> : Copyable, Equatable where K : Hashable
+    where V : Copyable {
+    K first
+    V second
+}
+
+struct Window<from items, T> {
+    read List<T> all
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_declaration
+    (type_identifier)
+    (type_parameter_list
+      (type_parameter
+        (type_identifier)))
+    (field_declaration_list
+      (field_declaration
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (type_identifier)))
+        (field_identifier))
+      (function_declaration
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (type_identifier)))
+        (identifier)
+        (parameter_list)
+        (block
+          (return_statement
+            (struct_expression
+              (generic_type
+                (type_identifier)
+                (type_arguments
+                  (type_identifier)))
+              (field_initializer_list
+                (field_initializer
+                  (field_identifier)
+                  (collection_expression
+                    (generic_type
+                      (type_identifier)
+                      (type_arguments
+                        (type_identifier)))
+                    (argument_list))))))))
+      (function_declaration
+        (primitive_type)
+        (identifier)
+        (parameter_list
+          (self_parameter
+            (this))
+          (parameter
+            (reference_type
+              (type_identifier))
+            (identifier)))
+        (where_clause
+          (type_identifier)
+          (type_identifier))
+        (block
+          (return_statement
+            (boolean_literal))))))
+  (struct_declaration
+    (type_identifier)
+    (type_parameter_list
+      (type_parameter
+        (type_identifier))
+      (type_parameter
+        (type_identifier)))
+    (interface_list
+      (type_identifier)
+      (type_identifier))
+    (where_clause
+      (type_identifier)
+      (type_identifier))
+    (where_clause
+      (type_identifier)
+      (type_identifier))
+    (field_declaration_list
+      (field_declaration
+        (type_identifier)
+        (field_identifier))
+      (field_declaration
+        (type_identifier)
+        (field_identifier))))
+  (struct_declaration
+    (type_identifier)
+    (source_parameters
+      (source_parameter
+        (identifier))
+      (type_parameter
+        (type_identifier)))
+    (field_declaration_list
+      (field_declaration
+        (reference_type
+          (generic_type
+            (type_identifier)
+            (type_arguments
+              (type_identifier))))
+        (field_identifier)))))

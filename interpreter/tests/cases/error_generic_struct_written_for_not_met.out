@@ -1,0 +1,5 @@
+error: `compare` asks for a `Comparable` type as `T`, and `Opaque` is not `Comparable`
+  `compare` is written for the `Comparable` of its struct, which a struct of these types does not have
+  --> error_generic_struct_written_for_not_met.sg:18:11
+ 18 |     print(a.compare(read b))
+    |           ^^^^^^^^^^^^^^^^^

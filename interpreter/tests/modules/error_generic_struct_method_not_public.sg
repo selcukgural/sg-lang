@@ -1,0 +1,8 @@
+// A method of a generic struct that is not `public` stays inside its module, whatever types the
+// struct is written with.
+use boxes
+
+void main() {
+    var stack = boxes.Stack<int>.create()
+    print(stack.hidden())
+}

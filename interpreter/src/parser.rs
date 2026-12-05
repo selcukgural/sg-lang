@@ -88,6 +88,10 @@ pub fn parse_all(src: &str, files: &[FileIn]) -> (Program, Vec<Diag>) {
 /// the fields, calls and indexes read one after another, types and patterns.
 pub const MAX_NESTING: usize = 1000;
 
+/// What is written between `<` and `>` after the name of a type: the sources of what it borrows,
+/// then its type parameters.
+type Heads = (Vec<(String, Span)>, Vec<TypeParam>);
+
 struct Parser<'a> {
     src: &'a str,
     /// How the file writes the names of modules: a name with a module in front is kept by the
@@ -147,6 +151,10 @@ struct Parser<'a> {
     unit_from: usize,
     /// A method told its mistake as it gave it back to the struct or enum it is in.
     told_by_method: bool,
+    /// The type parameters of the struct whose body is being read, with what its `where` asks.
+    owner_generics: Vec<TypeParam>,
+    /// The `where` being read is that of a struct, after its head.
+    owner_generics_of_struct: bool,
     /// Where the first mistake of the file is: after it a line written further left than the
     /// lines of its list closes the list, and a line no further right than the one that
     /// opened a bracket closes the bracket (choices 2517-2518). Before it the file is read as
@@ -261,7 +269,7 @@ impl<'a> Parser<'a> {
     /// A parser at the first of the tokens of a file, with nothing read yet: the embeds counted
     /// from zero, outside a text, at no depth, and keeping nothing for `sg fmt`.
     fn new(src: &'a str, map: std::sync::Arc<crate::ast::ModuleMap>, toks: Vec<Token>) -> Self {
-        Parser { src, map, toks, i: 0, struct_literals: true, condition: false, visible: Vec::new(), embed_base: 0, embeds: Vec::new(), in_text: false, consts_found: Vec::new(), in_const: false, visible_statics: Vec::new(), statics_found: Vec::new(), depth: 0, declaring: None, pending: Vec::new(), labeled: false, roles: Vec::new(), names: Vec::new(), extents: Vec::new(), recovering: false, trying: 0, wrong: Vec::new(), told: false, unit_from: 0, told_by_method: false, after: usize::MAX, range: Span::new(0, 0), lex_wrong: Vec::new() }
+        Parser { src, map, toks, i: 0, struct_literals: true, condition: false, visible: Vec::new(), embed_base: 0, embeds: Vec::new(), in_text: false, consts_found: Vec::new(), in_const: false, visible_statics: Vec::new(), statics_found: Vec::new(), depth: 0, declaring: None, pending: Vec::new(), labeled: false, roles: Vec::new(), names: Vec::new(), extents: Vec::new(), recovering: false, trying: 0, wrong: Vec::new(), told: false, unit_from: 0, told_by_method: false, owner_generics: Vec::new(), owner_generics_of_struct: false, after: usize::MAX, range: Span::new(0, 0), lex_wrong: Vec::new() }
     }
 
     /// A mistake is told and passed over, not given back: the file is read for all its
@@ -1135,7 +1143,7 @@ impl<'a> Parser<'a> {
         let statics: Vec<(String, String)> = self.visible_statics.iter().flatten().cloned().collect();
         let span = init.span;
         let body = vec![Stmt { kind: StmtKind::Return(Some(init)), span }];
-        let func = Func { public: false, is_async: false, export: false, ret: ty.clone(), name: static_init(&name), name_span, this: None, this_ty: None, params: Vec::new(), from: Vec::new(), body, foreign: None, variadic: false, generics: Vec::new(), made_of: None };
+        let func = Func { public: false, is_async: false, export: false, ret: ty.clone(), name: static_init(&name), name_span, this: None, this_ty: None, params: Vec::new(), from: Vec::new(), body, foreign: None, variadic: false, generics: Vec::new(), owner_generics: Vec::new(), made_of: None };
         let decl = StaticDecl { public: false, init: func.name.clone(), name, name_span, locked, ty, local: None, consts, statics, value: None };
         Ok((decl, func))
     }
@@ -1590,7 +1598,7 @@ impl<'a> Parser<'a> {
                     return Err(Diag::error(self.span(), "a type of C declared in an `extern` block has no body: SG does not see what it holds")
                         .hint(format!("a struct whose fields SG reads is written outside the `extern` block: `struct {name} {{ ... }}`")));
                 }
-                let decl = StructDecl { public, name, name_span, sources: Vec::new(), interfaces: Vec::new(), fields: Vec::new(), methods: Vec::new(), opaque: true, layout: LayoutDecl::default() };
+                let decl = StructDecl { public, name, name_span, sources: Vec::new(), generics: Vec::new(), made_of: None, interfaces: Vec::new(), fields: Vec::new(), methods: Vec::new(), opaque: true, layout: LayoutDecl::default() };
                 self.extent(name_span, member_start);
                 program.structs.push(decl);
                 if *self.peek() != Tok::RBrace {
@@ -1658,7 +1666,7 @@ impl<'a> Parser<'a> {
                 return Err(Diag::error(self.span(), "a C function has no body: it is declared here, and C has it")
                     .hint("a function of your own is written outside the `extern` block"));
             }
-            let func = Func { public, is_async: false, export: false, ret, name, name_span, this: None, this_ty: None, params, from: Vec::new(), body: Vec::new(), foreign: Some(foreign.clone()), variadic, generics: Vec::new(), made_of: None };
+            let func = Func { public, is_async: false, export: false, ret, name, name_span, this: None, this_ty: None, params, from: Vec::new(), body: Vec::new(), foreign: Some(foreign.clone()), variadic, generics: Vec::new(), owner_generics: Vec::new(), made_of: None };
             self.extent(name_span, member_start);
             program.funcs.push(func);
             if *self.peek() != Tok::RBrace {
@@ -1776,13 +1784,35 @@ impl<'a> Parser<'a> {
         let what = if layout.union { "a union name" } else { "a struct name" };
         let (name, name_span) = self.ident(what)?;
         self.declares(name_span, if layout.union { Named::Union } else { Named::Struct });
-        let sources = self.sources()?;
+        let (sources, mut generics) = self.sources(&name)?;
+        // A type C lays out is one type: `packed`, `align` and a union of fields take no type
+        // parameters (choice 2813).
+        if let Some(param) = generics.first() {
+            let word = match (&layout.packed, &layout.align, layout.union) {
+                (Some((_, span)), ..) => Some(("`packed`", *span)),
+                (_, Some((_, span)), _) => Some(("`align`", *span)),
+                (.., true) => Some(("a union of fields", name_span)),
+                _ => None,
+            };
+            if let Some((word, at)) = word {
+                return Err(Diag::error(param.span, format!("a type laid out as C lays it out has no type parameters, and `{name}` is written with {word}"))
+                    .related(at, "written here")
+                    .note("its size and the places of its fields are those of one type, which C sees"));
+            }
+        }
         let interfaces = self.interfaces()?;
+        self.owner_generics_of_struct = true;
+        let conditions = self.conditions(&name, &mut generics, false);
+        self.owner_generics_of_struct = false;
+        conditions?;
         let open = self.open_brace()?;
         let mut fields = Vec::new();
         let mut methods = Vec::new();
-        self.lines(open, |parser| parser.struct_member(&name, &mut layout, &mut fields, &mut methods))?;
-        Ok(StructDecl { public: false, name, name_span, sources, interfaces, fields, methods, opaque: false, layout })
+        let outer = std::mem::replace(&mut self.owner_generics, generics.clone());
+        let read = self.lines(open, |parser| parser.struct_member(&name, &mut layout, &mut fields, &mut methods));
+        self.owner_generics = outer;
+        read?;
+        Ok(StructDecl { public: false, name, name_span, sources, generics, made_of: None, interfaces, fields, methods, opaque: false, layout })
     }
 
     /// A line of a struct: a field or a method, with the end of its line.
@@ -1934,17 +1964,32 @@ impl<'a> Parser<'a> {
         Ok(FieldDefault::Const(full))
     }
 
-    /// `<from source>` after the name of a struct or an enum that carries a borrow.
-    fn sources(&mut self) -> Res<Vec<(String, Span)>> {
+    /// `<from source>` after the name of a struct or an enum that carries a borrow, `<T>` after
+    /// the name of one written for any type, or both, the sources first: `<from list, T>`
+    /// (choice 2814).
+    fn sources(&mut self, of: &str) -> Res<Heads> {
         let mut list = Vec::new();
+        let mut generics: Vec<TypeParam> = Vec::new();
         let first = self.i;
         if self.eat(&Tok::Lt) {
             loop {
-                if !matches!(self.peek(), Tok::Ident(word) if word == "from") {
-                    return Err(self.unexpected("`from`").note("a type names the source of what it borrows: `struct Token<from source>`; type parameters of a type are not here yet, only those of a function: `T larger<T>(T a, T b)`"));
+                if self.at_word("from") && matches!(self.peek_at(1), Tok::Ident(_)) {
+                    let word = self.bump().span;
+                    let source = self.ident("a name for the source")?;
+                    if let Some(param) = generics.first() {
+                        return Err(Diag::error(word.to(source.1), "the source of what a type borrows is written before its type parameters")
+                            .related(param.span, "a type parameter")
+                            .hint(format!("`{of}<from {}, {}>`", source.0, generics.iter().map(|param| param.name.as_str()).collect::<Vec<_>>().join(", "))));
+                    }
+                    list.push(source);
+                } else {
+                    let (name, span) = self.ident("the name of a type parameter, or `from` and the name of a source")?;
+                    if let Some(other) = generics.iter().find(|param| param.name == name) {
+                        return Err(Diag::error(span, format!("`{name}` is written twice among the type parameters of `{of}`")).related(other.span, "the other one"));
+                    }
+                    self.declares(span, Named::TypeParameter);
+                    generics.push(TypeParam { name, span, bounds: Vec::new(), clause: None, asked: None });
                 }
-                self.bump();
-                list.push(self.ident("a name for the source")?);
                 if !self.eat(&Tok::Comma) {
                     break;
                 }
@@ -1952,7 +1997,7 @@ impl<'a> Parser<'a> {
             self.expect(Tok::Gt, "`>`")?;
             self.mark(first, Role::Type);
         }
-        Ok(list)
+        Ok((list, generics))
     }
 
     /// `: Copyable, Formattable` after the name of a struct or an enum.
@@ -1989,7 +2034,14 @@ impl<'a> Parser<'a> {
         let keyword = self.bump().span;
         let (name, name_span) = self.ident(if union { "a union name" } else { "an enum name" })?;
         self.declares(name_span, if union { Named::Union } else { Named::Enum });
-        let sources = self.sources()?;
+        let (sources, generics) = self.sources(&name)?;
+        if let Some(param) = generics.first() {
+            return Err(match union {
+                true => Diag::error(param.span, format!("type parameters of a union are not here yet: `{name}<{}>`", param.name))
+                    .note("a struct has them, `struct Stack<T>`, and a function, `T larger<T>(T a, T b)`"),
+                false => Diag::error(param.span, format!("an enum has no type parameters: `{name}` is a list of names, which hold no value of a type")),
+            });
+        }
         // `enum Block : byte, Copyable`: the integer type of its numbers comes first.
         let mut numbers = None;
         if *self.peek() == Tok::Colon {
@@ -2218,6 +2270,11 @@ impl<'a> Parser<'a> {
             false => self.type_params(&name_text)?,
             true => Vec::new(),
         };
+        // A method sees the type parameters of its type, and may ask more of them (choice 2818).
+        let mut owner_generics = match in_struct {
+            true => self.owner_generics.iter().map(|param| TypeParam { asked: None, ..param.clone() }).collect(),
+            false => Vec::new(),
+        };
         self.expect(Tok::LParen, "`(`")?;
         let mut this = None;
         let mut this_ty = None;
@@ -2319,9 +2376,12 @@ impl<'a> Parser<'a> {
                 }
             }
         }
-        self.conditions(&name_text, &mut generics)?;
+        match in_struct {
+            true => self.conditions(&name_text, &mut owner_generics, true)?,
+            false => self.conditions(&name_text, &mut generics, false)?,
+        }
         let body = self.block()?;
-        Ok(Func { public: false, is_async: false, export: false, ret, name, name_span, this, this_ty, params, from, body, foreign: None, variadic: false, generics, made_of: None })
+        Ok(Func { public: false, is_async: false, export: false, ret, name, name_span, this, this_ty, params, from, body, foreign: None, variadic: false, generics, owner_generics, made_of: None })
     }
 
     /// `U convert<U>(...)` in a type: a method with type parameters of its own, which the
@@ -2363,7 +2423,14 @@ impl<'a> Parser<'a> {
 
     /// `where T : Comparable, Hashable` after the parameters of a function, one for each type
     /// parameter that is asked for an interface (choices 2816-2817). A `where` may start a line.
-    fn conditions(&mut self, func: &str, generics: &mut [TypeParam]) -> Res<()> {
+    ///
+    /// After the head of a struct too, for its own type parameters; and after the parameters of
+    /// a method of a generic struct (`method`), for those of the struct: what the method asks
+    /// is added to what the struct asks (choice 2818).
+    fn conditions(&mut self, func: &str, generics: &mut [TypeParam], method: bool) -> Res<()> {
+        // What the type asked of each type parameter, before its method asks more.
+        let asked_by_type: Vec<usize> = generics.iter().map(|param| param.bounds.len()).collect();
+        let mut clauses: Vec<Option<Span>> = vec![None; generics.len()];
         loop {
             let mut ahead = 0;
             while *self.peek_at(ahead) == Tok::Newline {
@@ -2372,7 +2439,7 @@ impl<'a> Parser<'a> {
             let at_where = matches!(self.peek_at(ahead), Tok::Ident(word) if word == "where") && matches!(self.peek_at(ahead + 1), Tok::Ident(_));
             if !at_where {
                 // `where T : Comparable from a`: where a borrow comes from is said first.
-                if generics.iter().any(|param| param.clause.is_some()) && self.at_word("from") && matches!(self.peek_at(1), Tok::Ident(_)) {
+                if clauses.iter().any(Option::is_some) && self.at_word("from") && matches!(self.peek_at(1), Tok::Ident(_)) {
                     return Err(Diag::error(self.span(), "what a returned borrow comes from is written before the `where`")
                         .hint(format!("`{func}(...) from ... where ...`")));
                 }
@@ -2383,14 +2450,20 @@ impl<'a> Parser<'a> {
             }
             let word = self.bump().span;
             let (name, span) = self.ident("the name of a type parameter")?;
-            let Some(param) = generics.iter_mut().find(|param| param.name == name) else {
-                let diag = Diag::error(span, format!("`{name}` is not a type parameter of `{func}`"));
-                return Err(match generics {
-                    [] => diag.note("`where` asks an interface of a type parameter, and this function has none").hint(format!("`{func}<{name}>(...) where {name} : Comparable`")),
-                    all => diag.hint(format!("its type parameters: {}", all.iter().map(|param| format!("`{}`", param.name)).collect::<Vec<_>>().join(", "))),
+            let Some(place) = generics.iter().position(|param| param.name == name) else {
+                let diag = match method {
+                    true => Diag::error(span, format!("`{name}` is not a type parameter of the type `{func}` is written in")),
+                    false => Diag::error(span, format!("`{name}` is not a type parameter of `{func}`")),
+                };
+                return Err(match (&*generics, method) {
+                    ([], true) => diag.note("the `where` of a method asks an interface of a type parameter of its type, and this type has none"),
+                    ([], false) if self.owner_generics_of_struct => diag.note("`where` asks an interface of a type parameter, and this struct has none").hint(format!("`struct {func}<{name}> where {name} : Comparable`")),
+                    ([], false) => diag.note("`where` asks an interface of a type parameter, and this function has none").hint(format!("`{func}<{name}>(...) where {name} : Comparable`")),
+                    (all, _) => diag.hint(format!("its type parameters: {}", all.iter().map(|param| format!("`{}`", param.name)).collect::<Vec<_>>().join(", "))),
                 });
             };
-            if let Some(clause) = param.clause {
+            let param = &mut generics[place];
+            if let Some(clause) = clauses[place] {
                 return Err(Diag::error(span, format!("`{name}` has a `where` already"))
                     .related(clause, "the other one")
                     .hint(format!("one `where` names every interface of a type parameter: `where {name} : Comparable, Hashable`")));
@@ -2398,15 +2471,20 @@ impl<'a> Parser<'a> {
             self.expect(Tok::Colon, "`:`")?;
             loop {
                 let (bound, at) = self.ident("the name of an interface")?;
-                if param.bounds.iter().any(|(other, _)| *other == bound) {
-                    return Err(Diag::error(at, format!("`{bound}` is written twice for `{name}`")));
+                if let Some(earlier) = param.bounds.iter().position(|(other, _)| *other == bound) {
+                    return Err(match earlier < asked_by_type[place] {
+                        true => Diag::error(at, format!("`{name}` is `{bound}` in every method: the type asks for it")).related(param.bounds[earlier].1, "asked for here"),
+                        false => Diag::error(at, format!("`{bound}` is written twice for `{name}`")),
+                    });
                 }
                 param.bounds.push((bound, at));
                 if !self.eat(&Tok::Comma) {
                     break;
                 }
             }
-            param.clause = Some(Span::new(word.start, self.prev_end()));
+            let clause = Span::new(word.start, self.prev_end());
+            clauses[place] = Some(clause);
+            param.clause = Some(clause);
             param.asked = Some(span);
         }
     }
@@ -4244,7 +4322,7 @@ impl<'a> Parser<'a> {
                 if let Some(module) = dotted(&expr) {
                     let start = expr.span.start;
                     let fields = self.struct_fields()?;
-                    let kind = ExprKind::StructLit { name: format!("{}.{name}", self.map.full(&module)), name_span: Span::new(start, name_span.end), fields };
+                    let kind = ExprKind::StructLit { name: format!("{}.{name}", self.map.full(&module)), name_span: Span::new(start, name_span.end), types: Vec::new(), fields };
                     expr = Expr { ty: Ty::Void, moved: false, kind, span: Span::new(start, self.prev_end()) };
                     continue;
                 }
@@ -4252,7 +4330,7 @@ impl<'a> Parser<'a> {
             // `pairs.larger<int>(1, 2)`: a generic function of a module, called with its types
             // written (choice 2823). Read as the same call without the module is, as a collection
             // being built, which the checker makes a call of: `a.b < c > (d)` reads so too.
-            if *self.peek() == Tok::Lt && !is_memory(&expr) && self.types_then_call() {
+            if *self.peek() == Tok::Lt && !is_memory(&expr) && self.types_then_built() {
                 if let Some(module) = dotted(&expr) {
                     let start = expr.span.start;
                     let first = self.i;
@@ -4264,8 +4342,8 @@ impl<'a> Parser<'a> {
                     self.expect(Tok::Gt, "`>`")?;
                     self.mark(first, Role::Type);
                     let ty = TypeExpr { mode: None, holder: None, checked: false, locked: false, atomic: None, raw: 0, vector: false, name: format!("{}.{name}", self.map.full(&module)), args: types, suffixes: Vec::new(), span: Span::new(start, self.prev_end()) };
-                    let args = self.args()?;
-                    expr = Expr { ty: Ty::Void, moved: false, kind: ExprKind::Collection { ty, args, items: None }, span: Span::new(start, self.prev_end()) };
+                    let kind = self.built_of(ty)?;
+                    expr = Expr { ty: Ty::Void, moved: false, kind, span: Span::new(start, self.prev_end()) };
                     continue;
                 }
             }
@@ -4576,9 +4654,7 @@ impl<'a> Parser<'a> {
             }
             Tok::Ident(_) if self.at_collection() => {
                 let ty = self.type_expr()?;
-                let args = if *self.peek() == Tok::LParen { self.args()? } else { Vec::new() };
-                let items = if *self.peek() == Tok::LBrace && self.struct_literals { Some(self.items()?) } else { None };
-                ExprKind::Collection { ty, args, items }
+                self.built_of(ty)?
             }
             Tok::Ident(_) if self.at_array() => {
                 let ty = self.type_expr()?;
@@ -4617,7 +4693,7 @@ impl<'a> Parser<'a> {
                     ExprKind::Call { name, name_span, args, callee: Callee::Plain }
                 } else if *self.peek() == Tok::LBrace && self.struct_literals {
                     let fields = self.struct_fields()?;
-                    ExprKind::StructLit { name, name_span, fields }
+                    ExprKind::StructLit { name, name_span, types: Vec::new(), fields }
                 } else {
                     ExprKind::Var(name)
                 }
@@ -4667,8 +4743,9 @@ impl<'a> Parser<'a> {
     }
 
     /// Whether `<`, types, `>` and then `(` are written here: the types of a call, after the
-    /// name of the function.
-    fn types_then_call(&self) -> bool {
+    /// name of the function. Or then `{`, a struct built with its types written, or `.name(`,
+    /// a function of such a struct (`shapes.Stack<int> { ... }`, `shapes.Stack<int>.create()`).
+    fn types_then_built(&self) -> bool {
         let mut n = 0;
         loop {
             n += 1;
@@ -4679,10 +4756,42 @@ impl<'a> Parser<'a> {
             n += len;
             match self.peek_at(n) {
                 Tok::Comma => {}
-                Tok::Gt => return *self.peek_at(n + 1) == Tok::LParen,
+                Tok::Gt => {
+                    return match self.peek_at(n + 1) {
+                        Tok::LParen => true,
+                        Tok::LBrace => self.struct_literals,
+                        Tok::Dot => matches!(self.peek_at(n + 2), Tok::Ident(_)) && *self.peek_at(n + 3) == Tok::LParen,
+                        _ => false,
+                    }
+                }
                 _ => return false,
             }
         }
+    }
+
+    /// What is built of a type written with `<...>`, read up to its `>`: a collection with its
+    /// arguments or its items, or a struct with its fields, `Pair<int, string> { first = 1,
+    /// second = "a" }` (choice 2823). Braces with nothing in them are read as those of a
+    /// collection: the checker, which knows the names of the types, tells the two apart.
+    fn built_of(&mut self, ty: TypeExpr) -> Res<ExprKind> {
+        if *self.peek() == Tok::LBrace && self.struct_literals {
+            let mut ahead = 1;
+            while *self.peek_at(ahead) == Tok::Newline {
+                ahead += 1;
+            }
+            if matches!(self.peek_at(ahead), Tok::Ident(_)) && *self.peek_at(ahead + 1) == Tok::Assign {
+                let plain = ty.mode.is_none() && ty.holder.is_none() && ty.atomic.is_none() && ty.raw == 0 && !ty.vector && ty.suffixes.is_empty();
+                if plain && !is_tuple(&ty.name) {
+                    let fields = self.struct_fields()?;
+                    // The name as it is written, with its module when one is: up to the `<`.
+                    let written = self.src[ty.span.start..ty.span.end].split('<').next().unwrap_or("").trim_end().len();
+                    return Ok(ExprKind::StructLit { name: ty.name, name_span: Span::new(ty.span.start, ty.span.start + written), types: ty.args, fields });
+                }
+            }
+        }
+        let args = if *self.peek() == Tok::LParen { self.args()? } else { Vec::new() };
+        let items = if *self.peek() == Tok::LBrace && self.struct_literals { Some(self.items()?) } else { None };
+        Ok(ExprKind::Collection { ty, args, items })
     }
 
     /// Whether a type with `<...>` is written here and then built: `List<int>()`,

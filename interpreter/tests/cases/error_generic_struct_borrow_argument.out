@@ -1,0 +1,5 @@
+error: `T` of `Box` cannot be `read string`: it is a borrow
+  the type in the place of a type parameter is one a value has for itself: it may be kept, returned or let go of
+  --> error_generic_struct_borrow_argument.sg:6:15
+ 6 | void take(Box<read string> box) {
+   |               ^^^^^^^^^^^

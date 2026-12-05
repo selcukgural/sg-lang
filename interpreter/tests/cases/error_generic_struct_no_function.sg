@@ -1,0 +1,12 @@
+// A function of a generic struct called with the types left out is found by its name.
+struct Box<T> {
+    T value
+
+    Box<T> of(T value) {
+        return Box<T> { value = value }
+    }
+}
+
+void main() {
+    var box = Box.off(1)
+}

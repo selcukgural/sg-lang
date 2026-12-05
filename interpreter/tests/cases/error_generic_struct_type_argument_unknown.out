@@ -1,0 +1,5 @@
+error: there is no type named `Missing`
+  a type is one of the language, such as `int`, `string`, `List<T>` or `Duration`, one of the program, or a `public` one of a module named with `use`
+  --> error_generic_struct_type_argument_unknown.sg:7:19
+ 7 |     var box = Box<Missing> { value = 1 }
+   |                   ^^^^^^^

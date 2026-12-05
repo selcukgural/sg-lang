@@ -1,0 +1,6 @@
+// A generic struct with a field that is not `public` is built by its own module.
+use boxes
+
+void main() {
+    var stack = boxes.Stack<int> { items = List<int>() }
+}

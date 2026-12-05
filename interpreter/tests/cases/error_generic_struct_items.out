@@ -1,0 +1,5 @@
+error: `Stack` is a struct, built field by field
+  --> error_generic_struct_items.sg:7:30
+ 7 |     var stack = Stack<int> { 1, 2 }
+   |                              ^
+  hint: `Stack<int> { field = value }`

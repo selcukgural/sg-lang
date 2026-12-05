@@ -1,0 +1,11 @@
+// A method has the type parameters of its struct, and none of its own yet.
+struct Box<T> {
+    T value
+
+    U convert<U>(read this) {
+        return this.value
+    }
+}
+
+void main() {
+}

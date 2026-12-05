@@ -1,0 +1,9 @@
+// A generic struct that holds itself written with a larger type each time has no last copy
+// (choice 2828): told where it is written, whether or not it is used.
+struct Grow<T> {
+    T value
+    Grow<List<T>>*? next
+}
+
+void main() {
+}

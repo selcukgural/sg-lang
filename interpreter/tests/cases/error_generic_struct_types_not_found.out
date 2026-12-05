@@ -1,0 +1,6 @@
+error: what `T` is in this `Box` cannot be told from the values of its fields
+  the types of a struct are found from the values given to its fields, not from where the struct goes
+  --> error_generic_struct_types_not_found.sg:9:20
+ 9 |     Box<int> box = Box { count = 1 }
+   |                    ^^^
+  hint: write them: `Box<T> { ... }`, with a type in the place of each name

@@ -1,0 +1,8 @@
+// An enum is a list of names and has no type parameters (choice 2813).
+enum Color<T> {
+    Red
+    Green
+}
+
+void main() {
+}

@@ -1,0 +1,5 @@
+error: the copies of `Deep` ask for one another without end
+  a generic struct is laid out and compiled once for each list of types it is written with, and here each copy writes the struct with a larger type, 64 deep so far: `Deep<List<List<List<List<List<List<List<List<List<List<List<...`
+  --> error_generic_struct_endless.sg:3:8
+ 3 | struct Deep<T> {
+   |        ^^^^

@@ -1,0 +1,4 @@
+error: expected `int`, found `string`
+  --> error_generic_struct_field_of_other_type.sg:9:44
+ 9 |     var pair = Pair<int, string> { first = "one", second = 1 }
+   |                                            ^^^^^

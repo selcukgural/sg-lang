@@ -1,0 +1,8 @@
+// As many types as the struct has type parameters.
+struct Box<T> {
+    T value
+}
+
+void main() {
+    var box = Box<int, int> { value = 1 }
+}

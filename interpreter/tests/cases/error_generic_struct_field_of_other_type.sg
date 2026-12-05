@@ -1,0 +1,10 @@
+// A value given to a field of a generic struct written with its types is of the type the field
+// has for them.
+struct Pair<K, V> {
+    K first
+    V second
+}
+
+void main() {
+    var pair = Pair<int, string> { first = "one", second = 1 }
+}

@@ -1,0 +1,11 @@
+// A type parameter does not take the name of a type seen where it is written (choice 2815).
+struct Point {
+    int x
+}
+
+struct Box<Point> {
+    Point value
+}
+
+void main() {
+}

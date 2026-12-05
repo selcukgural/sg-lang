@@ -1,0 +1,10 @@
+// The type in the place of a type parameter is one a value has for itself (choice 2822).
+struct Box<T> {
+    T value
+}
+
+void take(Box<read string> box) {
+}
+
+void main() {
+}

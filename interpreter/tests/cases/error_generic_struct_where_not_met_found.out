@@ -1,0 +1,8 @@
+error: `Box` asks for a `Copyable` type as `T`, and `string` is not `Copyable`
+  --> error_generic_struct_where_not_met_found.sg:7:29
+ 7 |     var box = Box { value = "a" }
+   |                             ^^^
+  asked for here:
+  --> error_generic_struct_where_not_met_found.sg:2:15
+ 2 | struct Box<T> where T : Copyable {
+   |               ^^^^^^^^^^^^^^^^^^

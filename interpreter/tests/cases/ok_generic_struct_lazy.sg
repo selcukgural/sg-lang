@@ -1,0 +1,72 @@
+// A method of a generic struct is compiled for the types it is called with, and no other
+// (choice 2827): a method that names its struct with a larger type is fine until something calls
+// it without end. A generic struct may carry a borrow, its source written before its type
+// parameters (choice 2814), and lie in raw memory when its types are plain data.
+
+struct Wrap<T> {
+    T value
+
+    // Not compiled for a type nothing wraps: `Wrap<List<List<int>>>` has no `wrap` here.
+    Wrap<List<T>> wrap(read this) where T : Clonable {
+        var inner = List<T>()
+        inner.add(this.value.clone())
+        return Wrap<List<T>> { value = inner }
+    }
+
+    // Asks for what the type of this program's values lacks, and is never called on them.
+    int order(read this, read Wrap<T> other) where T : Comparable {
+        return this.value.compare(read other.value)
+    }
+}
+
+struct Window<from items, T> {
+    read List<T> all
+    int start
+
+    read T first(read this) from items {
+        return this.all[this.start]
+    }
+
+    int left(read this) {
+        return (int)this.all.length() - this.start
+    }
+}
+
+Window<T> rest<T>(read List<T> items, int start) from items {
+    return Window<T> { all = items, start = start }
+}
+
+struct Cell<T> {
+    T low
+    T high
+}
+
+struct Opaque {
+    int handle
+}
+
+void main() {
+    var one = Wrap<int> { value = 1 }
+    var twice = one.wrap().wrap()
+    print(twice.value.length())
+    print(twice.value[0][0])
+    var hidden = Wrap<Opaque> { value = Opaque { handle = 7 } }
+    print(hidden.value.handle)
+
+    var names = List<string> { "a", "b", "c" }
+    var window = rest(read names, 1)
+    print(window.first())
+    print(window.left())
+    var numbers = List<int> { 7, 8 }
+    var view = Window<int> { all = read numbers, start = 0 }
+    print(view.first())
+
+    var block = Memory.allocate<Cell<int>>(2)
+    unsafe {
+        block[0] = Cell<int> { low = 1, high = 2 }
+        block[1] = Cell<int> { low = 3, high = 4 }
+        print(block[0].low + block[1].high)
+        Memory.free(block)
+    }
+    print(Memory.sizeOf<Cell<long>>())
+}

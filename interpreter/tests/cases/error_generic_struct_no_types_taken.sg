@@ -1,0 +1,8 @@
+// A struct without type parameters is built without types.
+struct Point {
+    int x
+}
+
+void main() {
+    var point = Point<int> { x = 1 }
+}

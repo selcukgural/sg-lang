@@ -1,0 +1,6 @@
+error: `Right` holds itself written with a larger type each time, so its copies have no end
+  a generic struct is laid out once for each list of types it is written with: a `Right<T>` holds a `Left<T?>`, which holds one with `T` deeper still, and so on
+  --> error_generic_struct_grows_together.sg:7:5
+ 7 |     Left<T?>*? other
+   |     ^^^^^^^^^^
+  hint: hold the struct with its own type parameters: `Right<T>`

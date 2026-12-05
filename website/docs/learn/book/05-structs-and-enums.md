@@ -278,6 +278,121 @@ now a `Hashable` type takes its `equals` and its hash from its fields, not from 
 Two more interfaces, `Disposable` and `Closable`, run code when a value ends: closing a file, giving back what a
 library of C made.
 
+## Structs for any type
+
+A queue of jobs and a queue of numbers are the same struct but for the type of what waits in them. A struct
+written with a *type parameter* after its name is written once for any type, as a
+[function](04-functions.md#functions-for-any-type) is:
+
+```sg
+struct Queue<T> {
+    List<T> waiting
+    int taken
+
+    Queue<T> create() {
+        return Queue<T> { waiting = List<T>(), taken = 0 }
+    }
+
+    void add(ref this, T item) {
+        this.waiting.add(item)
+    }
+
+    // The next one in line, lent; `null` when none waits.
+    read T? next(ref this) {
+        if this.taken == (int)this.waiting.length() {
+            return null
+        }
+        this.taken += 1
+        return this.waiting[this.taken - 1]
+    }
+
+    bool has(read this, read T item) where T : Equatable {
+        for at in this.taken..(int)this.waiting.length() {
+            if this.waiting[at] == item {
+                return true
+            }
+        }
+        return false
+    }
+}
+
+void main() {
+    var jobs = Queue<string>.create()
+    jobs.add("build")
+    jobs.add("test")
+    print(jobs.next() ?? "none")
+    print(jobs.has("test"))
+    var numbers = Queue<int>.create()
+    numbers.add(7)
+    print(numbers.next() ?? 0)
+    print(numbers.next() ?? 0)
+}
+```
+
+```text
+build
+true
+7
+0
+```
+
+`Queue<T>` is not a type yet: `Queue<string>` and `Queue<int>` are, each a struct of its own, laid out for
+its type as if it were written by hand. Where a type is written the struct has its types, also in its own
+body, where they are its type parameters: `Queue<T>`. The fields and the methods see `T` as a type whose
+values are moved, lent, kept and let go of, and nothing more unless a `where` asks for it. `has` compares
+two values, so it asks for `Equatable` in a `where` of its own, after its parameters: it is a method of the
+queues whose type can be compared, and calling it on a queue of another type is an error at the call. A
+`where` after the name of the struct asks of every type the struct is written with:
+`struct Tree<T> where T : Comparable`.
+
+The types can be left out where the values say them. A struct built field by field finds them from the
+values of its fields, and a function of the struct from its arguments:
+
+```sg
+struct Pair<K, V> : Copyable, Equatable, Formattable {
+    K first
+    V second
+
+    Pair<K, V> of(K first, V second) {
+        return Pair<K, V> { first = first, second = second }
+    }
+
+    bool sameFirst(read this, read Pair<K, V> other) where K : Equatable {
+        return this.first == other.first
+    }
+}
+
+void main() {
+    var written = Pair<int, string> { first = 1, second = "one" }
+    var found = Pair { first = 2, second = 2.5 }
+    var called = Pair.of(1, "uno")
+    print(written)
+    print(found)
+    var copy = found
+    print(found == copy)
+    print(written.sameFirst(read called))
+}
+```
+
+```text
+Pair { first = 1, second = "one" }
+Pair { first = 2, second = 2.5 }
+true
+true
+```
+
+`Pair { first = 2, second = 2.5 }` is a `Pair<int, double>`, and `Pair.of(1, "uno")` a `Pair<int, string>`.
+Nothing but the fields and the arguments is looked at: `Pair<int, int> p = Pair { }` does not say the types,
+and `Queue.create()`, which takes nothing, is written `Queue<string>.create()`.
+
+What the struct says after its colon holds for the types that have it: a `Pair<int, double>` is `Copyable`
+because an `int` and a `double` are, and a `Pair<int, string>` is moved, as a `string` is. The same goes for
+`Clonable`, `Equatable`, `Hashable`, `Comparable` and `Formattable`.
+
+A method is compiled for the types it is called with, so a struct with twenty methods costs a program only
+the ones it calls. A union and an enum have no type parameters, and a method has those of its struct and
+none of its own. The reference page of `f<T>` lists every form and every error.
+
 ## Tuples
 
 A struct is declared before it is used. For a few values held together for a moment, such as what a function

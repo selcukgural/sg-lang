@@ -1499,6 +1499,66 @@ fn follows_the_type_parameters_of_a_generic_function() {
     assert_eq!(client.finish(), 0);
 }
 
+/// A generic struct (choices 2813 to 2826): its type parameters are followed in its fields and its
+/// methods as those of a function are, a value of the struct written with types shows what the
+/// struct says, and its members are those of the struct as it is written.
+#[test]
+fn follows_the_type_parameters_of_a_generic_struct() {
+    let dir = folder("follows_the_type_parameters_of_a_struct");
+    let text = "// A stack of values.\nstruct Stack<T> where T : Clonable {\n    List<T> items\n\n    Stack<T> create() {\n        return Stack<T> { items = List<T>() }\n    }\n\n    // Puts one on top.\n    void push(ref this, T item) {\n        this.items.add(item)\n    }\n\n    bool has(read this, read T item) where T : Equatable {\n        return this.items.contains(read item)\n    }\n}\n\nvoid main() {\n    var numbers = Stack<int>.create()\n    numbers.push(1)\n    print(numbers.has(read 1))\n    var names = Stack<string> { items = List<string>() }\n    names.push(\"a\")\n}\n";
+    std::fs::write(dir.join("main.sg"), text).unwrap();
+    let uri = sg::lsp::path_to_uri(&dir.join("main.sg"));
+    let mut client = Client::start();
+    client.open(&uri, text);
+    assert!(client.diagnostics(&uri).is_empty());
+    let mut told = |word: &str, nth: usize| {
+        let found = client.asked_at("textDocument/hover", &uri, place(text, word, nth, 0));
+        found.get("contents").get("value").as_str().unwrap_or_else(|| panic!("nothing is shown for `{word}`")).to_string()
+    };
+    let stack = "```sg\nstruct Stack<T>\n```\n\nA stack of values\\.";
+    assert_eq!(told("Stack<T> where", 0), stack);
+    assert_eq!(told("Stack<int>", 0), stack);
+    assert_eq!(told("Stack<string>", 0), stack);
+    assert_eq!(told("T> items", 0), "```sg\nT : Clonable\n```");
+    assert_eq!(told("T item) {", 0), "```sg\nT : Clonable\n```");
+    assert_eq!(told("push(1)", 0), "```sg\nvoid push(ref this, T item)\n```\n\nPuts one on top\\.");
+    assert_eq!(told("numbers = ", 0), "```sg\nStack<int> numbers\n```");
+    // A type parameter goes to where the struct declares it, from a field, a method and a `where`.
+    let declared = Some((uri.clone(), 1, 13, 14));
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "T> items", 0), declared);
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "T item) {", 0), declared);
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "T : Clonable", 0), declared);
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "T : Equatable", 0), declared);
+    // A member of the struct written with types is the member of the struct as it is written.
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "push(1)", 0), Some((uri.clone(), 9, 9, 13)));
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "create()\n    numbers", 0), Some((uri.clone(), 4, 13, 19)));
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "Stack<string>", 0), Some((uri.clone(), 1, 7, 12)));
+    // The outline has the struct once, and none of its copies.
+    let names: Vec<String> = outline(&mut client, &uri, text).iter().map(|line| line.split(':').next().unwrap().to_string()).collect();
+    assert_eq!(names, ["0 23 Stack", "1 8 items", "1 6 create", "1 6 push", "1 6 has", "0 12 main"]);
+    // Renamed in the head of the struct, its fields, its methods and their `where`.
+    let edit = client.rename(&uri, text, "T item) {", 0, "TItem").unwrap();
+    let Json::Obj(changes) = edit.get("changes").clone() else { panic!("no changes: {edit:?}") };
+    let renamed = apply_all(text, changes[0].1.as_array());
+    assert!(renamed.contains("struct Stack<TItem> where TItem : Clonable {\n    List<TItem> items"), "{renamed}");
+    assert!(renamed.contains("bool has(read this, read TItem item) where TItem : Equatable {"), "{renamed}");
+    assert!(!renamed.contains("T>") && checks_text(&dir, &renamed), "{renamed}");
+    // Inside the struct its type parameter is offered where a type is written, and not outside
+    // it; after the dot of a value of the struct written with types, its members are.
+    let offered = client.offered_names(&uri, &text.replacen("    List<T> items", "    List<T> items\n    T| extra", 1));
+    assert!(offered.contains(&"T".to_string()), "{offered:?}");
+    let offered = client.offered_names(&uri, &text.replacen("        this.items.add(item)", "        T| other = item", 1));
+    assert!(offered.contains(&"T".to_string()), "{offered:?}");
+    let offered = client.offered_names(&uri, &text.replacen("    numbers.push(1)", "    T| x = 1", 1));
+    assert!(!offered.contains(&"T".to_string()), "{offered:?}");
+    let offered = client.offered_names(&uri, &text.replacen("    numbers.push(1)", "    numbers.|", 1));
+    assert!(offered.contains(&"push".to_string()) && offered.contains(&"has".to_string()) && offered.contains(&"items".to_string()), "{offered:?}");
+    // A call of a method shows the method as it is written.
+    let shown = Some((vec![("void push(ref this, T item)".to_string(), vec!["T item".to_string()])], 0, 0));
+    assert_eq!(signatures_at(&mut client, &uri, &text.replacen("numbers.push(1)", "numbers.push(|1)", 1)), shown);
+    assert_eq!(client.finish(), 0);
+}
+
 /// What a `where` gives a value of a type parameter by name (choices 2820, 2842) is shown with its
 /// row of the library, and offered after the dot when the `where` asks for its interface.
 #[test]

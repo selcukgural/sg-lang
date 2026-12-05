@@ -1,0 +1,5 @@
+error: type parameters of a union are not here yet: `Option<T>`
+  a struct has them, `struct Stack<T>`, and a function, `T larger<T>(T a, T b)`
+  --> error_generic_struct_union.sg:2:14
+ 2 | union Option<T> {
+   |              ^

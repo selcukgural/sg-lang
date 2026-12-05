@@ -1,0 +1,169 @@
+// What a generic struct says after `:` holds for the types that have it (choice 2825), and a
+// method may ask more of the types than the struct does (choice 2818). A `compare`, an `equals`,
+// a `format` or a `clone` the struct writes for an interface sees its type parameters with that
+// interface, and is a method only of the structs whose types have it.
+
+struct Box<T> : Clonable, Equatable, Hashable, Formattable {
+    T inner
+}
+
+// Written by hand: each sees `T` with the interface it is written for.
+struct Version<T> : Comparable, Equatable, Formattable, Clonable {
+    T major
+    T minor
+
+    int compare(read this, read Version<T> other) {
+        var first = this.major.compare(read other.major)
+        if first != 0 {
+            return first
+        }
+        return this.minor.compare(read other.minor)
+    }
+
+    bool equals(read this, read Version<T> other) {
+        return this.major == other.major && this.minor == other.minor
+    }
+
+    void format(read this, ref Formatter f) {
+        f.write($"v{this.major}.{this.minor}")
+    }
+
+    Version<T> clone(read this) {
+        return Version<T> { major = this.major.clone(), minor = this.minor.clone() }
+    }
+}
+
+// A default value written with the type parameter, and a method that asks for more.
+struct Bag<T> {
+    List<T> items = List<T>()
+    int limit = 3
+
+    bool add(ref this, T item) {
+        if (int)this.items.length() >= this.limit {
+            return false
+        }
+        this.items.add(item)
+        return true
+    }
+
+    bool has(read this, read T item) where T : Equatable {
+        for at in 0..(int)this.items.length() {
+            if this.items[at] == item {
+                return true
+            }
+        }
+        return false
+    }
+
+    T largest(read this) where T : Comparable, Copyable {
+        var found = this.items[0]
+        for at in 1..(int)this.items.length() {
+            if this.items[at] > found {
+                found = this.items[at]
+            }
+        }
+        return found
+    }
+
+    string shown(read this) where T : Formattable {
+        return $"{this.items}".toString()
+    }
+}
+
+// Let go of once, whatever it holds.
+struct Guard<T> : Disposable {
+    T kept
+    string name
+
+    Guard<T> create(T kept, string name) {
+        return Guard<T> { kept = kept, name = name }
+    }
+
+    void dispose(ref this) {
+        print($"let go of {this.name}")
+    }
+}
+
+struct Opaque {
+    int handle
+}
+
+distinct Cents = long
+
+alias Names = Bag<string>
+
+read T larger<T>(read T a, read T b) from a, b where T : Comparable {
+    if a.compare(read b) < 0 {
+        return b
+    }
+    return a
+}
+
+void main() {
+    // Made field by field for the types that have the interface.
+    var box = Box<string> { inner = "kept" }
+    var other = box.clone()
+    print(box == other)
+    print(box)
+    var keys = HashMap<Box<int>, string>()
+    keys.add(Box<int> { inner = 1 }, "one")
+    keys.add(Box<int> { inner = 2 }, "two")
+    print(keys.length())
+    print(keys.get(read Box<int> { inner = 2 }) ?? "none")
+
+    // Written by hand.
+    var old = Version<int> { major = 1, minor = 9 }
+    var next = Version<int> { major = 1, minor = 10 }
+    print(old < next)
+    print(old == next)
+    print(old.compare(read next))
+    print(next)
+    var named = Version<string> { major = "a", minor = "b" }
+    var again = named.clone()
+    print(named == again)
+    print(again)
+
+    // The fields left out take their default values.
+    var bag = Bag<int> { }
+    print(bag.add(4))
+    print(bag.add(9))
+    print(bag.add(2))
+    print(bag.add(7))
+    print(bag.has(read 9))
+    print(bag.largest())
+    print(bag.shown())
+    var small = Bag<string> { limit = 1 }
+    print(small.add("a"))
+    print(small.add("b"))
+
+    // No interface is asked of a type whose methods that ask are not called.
+    var handles = Bag<Opaque> { }
+    print(handles.add(Opaque { handle = 3 }))
+    print(handles.items.length())
+
+    // A distinct type, a tuple, a `T?`, a `shared` value and an alias in the place of `T`.
+    var prices = Bag<Cents> { }
+    print(prices.add((Cents)250))
+    print(prices.add((Cents)100))
+    print((long)prices.largest())
+    var pairs = Bag<(int, string)> { }
+    print(pairs.add((1, "one")))
+    print(pairs.items[0].1)
+    var maybe = Bag<int?> { }
+    print(maybe.add(null))
+    print(maybe.add(5))
+    int? none = null
+    print(maybe.has(read none))
+    var held = Bag<shared Opaque> { }
+    print(held.add(new shared Opaque { handle = 1 }))
+    Names names = Names { }
+    print(names.add("alias"))
+    print(names.shown())
+
+    // `create` called by the name of the struct, with its types and without.
+    var first = Guard<int>(1, "first")
+    var second = Guard("text", "second")
+    print(first.kept)
+    print(second.kept)
+    print(larger(read old, read next))
+}

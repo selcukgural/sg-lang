@@ -1,6 +1,6 @@
 NAME
-     where - asks an interface of a type parameter of a function: what a value
-     of the type can do there
+     where - asks an interface of a type parameter of a function or a struct:
+     what a value of the type can do there
 
 SYNOPSIS
      T larger<T>(T a, T b) where T : Comparable
@@ -14,6 +14,14 @@ SYNOPSIS
 
      read T pick<T>(read T a, read T b) from a, b where T : Comparable
             after from, when the function has one
+
+     struct Tree<T> where T : Comparable {
+            after the name of a struct and its interfaces: asked of every
+            Tree<...>
+
+     bool has(read this, read T item) where T : Equatable {
+            after the parameters of a method: asked of the structs it is
+            called on
 
      where T : Copyable
             a value of T is copied, and used again after it was given away
@@ -50,6 +58,15 @@ DESCRIPTION
      parameters writes a where for each one that is asked something, each
      once; a where may start a line of its own, written further in than the
      function. where is a word only there, and a name anywhere else.
+
+     A struct with type parameters writes its where after its name and the
+     interfaces it names, before its {: what it asks holds in its fields and
+     in every method, and a type written in the place of the type parameter
+     must have it, wherever the struct is written with types. A method of such
+     a struct may ask more of a type parameter of the struct in a where of its
+     own, after its parameters: the method is one of the structs whose types
+     have it, and a call on another one is an error at the call. What the
+     struct asks already is not asked again by a method.
 
      The interfaces are the ones a type names after its colon: Copyable,
      Clonable, Equatable, Hashable, Comparable and Formattable, and Sendable,

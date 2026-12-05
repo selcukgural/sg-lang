@@ -1857,3 +1857,144 @@ void f() {
             left: (parenthesized_expression
               (identifier))
             right: (identifier)))))))
+
+================================================================================
+Generic structs built and called
+================================================================================
+
+void main() {
+    var a = Pair<int, string> { first = 1, second = "a" }
+    var b = Pair { first = 1, second = "a" }
+    var c = Stack<int>.create()
+    var d = boxes.Stack<int>.create()
+    var e = boxes.Pair<int, int> { first = 1, second = 2 }
+    var f = Stack<int> { }
+    var g = Guard<int>(1, "first")
+    var h = Pair.of(1, "a")
+    Stack<Stack<int>> nested = Stack<Stack<int>>.create()
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (primitive_type)
+    (identifier)
+    (parameter_list)
+    (block
+      (variable_declaration
+        (identifier)
+        (struct_expression
+          (generic_type
+            (type_identifier)
+            (type_arguments
+              (primitive_type)
+              (primitive_type)))
+          (field_initializer_list
+            (field_initializer
+              (field_identifier)
+              (integer_literal))
+            (field_initializer
+              (field_identifier)
+              (string_literal
+                (string_content))))))
+      (variable_declaration
+        (identifier)
+        (struct_expression
+          (type_identifier)
+          (field_initializer_list
+            (field_initializer
+              (field_identifier)
+              (integer_literal))
+            (field_initializer
+              (field_identifier)
+              (string_literal
+                (string_content))))))
+      (variable_declaration
+        (identifier)
+        (call_expression
+          (member_expression
+            (generic_type
+              (type_identifier)
+              (type_arguments
+                (primitive_type)))
+            (field_identifier))
+          (argument_list)))
+      (variable_declaration
+        (identifier)
+        (call_expression
+          (member_expression
+            (generic_type
+              (scoped_type_identifier
+                (identifier)
+                (type_identifier))
+              (type_arguments
+                (primitive_type)))
+            (field_identifier))
+          (argument_list)))
+      (variable_declaration
+        (identifier)
+        (struct_expression
+          (generic_type
+            (scoped_type_identifier
+              (identifier)
+              (type_identifier))
+            (type_arguments
+              (primitive_type)
+              (primitive_type)))
+          (field_initializer_list
+            (field_initializer
+              (field_identifier)
+              (integer_literal))
+            (field_initializer
+              (field_identifier)
+              (integer_literal)))))
+      (variable_declaration
+        (identifier)
+        (collection_expression
+          (generic_type
+            (type_identifier)
+            (type_arguments
+              (primitive_type)))
+          (initializer_list)))
+      (variable_declaration
+        (identifier)
+        (collection_expression
+          (generic_type
+            (type_identifier)
+            (type_arguments
+              (primitive_type)))
+          (argument_list
+            (integer_literal)
+            (string_literal
+              (string_content)))))
+      (variable_declaration
+        (identifier)
+        (call_expression
+          (member_expression
+            (identifier)
+            (field_identifier))
+          (argument_list
+            (integer_literal)
+            (string_literal
+              (string_content)))))
+      (variable_declaration
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (generic_type
+              (type_identifier)
+              (type_arguments
+                (primitive_type)))))
+        (identifier)
+        (call_expression
+          (member_expression
+            (generic_type
+              (type_identifier)
+              (type_arguments
+                (generic_type
+                  (type_identifier)
+                  (type_arguments
+                    (primitive_type)))))
+            (field_identifier))
+          (argument_list))))))

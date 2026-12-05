@@ -34,6 +34,9 @@ SYNOPSIS
      packed struct, align(N) struct
             a struct with no padding; one kept at a multiple of N bytes
 
+     struct Stack<T> { List<T> items }, Stack<int>
+            a struct written for any type, and written with a type: see f<T>
+
 DESCRIPTION
      A struct puts several values together under one name. Each field is
      written type first, one per line. A value is built by naming its fields,
@@ -62,6 +65,13 @@ DESCRIPTION
      The fields lie in the order they are written, as C lays them out, so the
      largest first leaves the fewest gaps between them. packed struct and
      align(N) struct are for a layout that a file, a device or C expects.
+
+     A struct with type parameters after its name, struct Stack<T>, is written
+     once for any type and laid out once for each list of types it is written
+     with: Stack<int> and Stack<string> are two types. Its fields and methods
+     see T as a type; what it asks of T is written in a where after its
+     interfaces, and what it says after : holds for the types that have it.
+     The page of f<T> has the forms, the rules and the errors.
 
 EXAMPLES
    Fields and a literal
@@ -331,6 +341,6 @@ WHAT THE COMPILER REFUSES
 
 SEE ALSO
      sg help with, sg help readonly, sg help this, sg help enum, sg help
-     interface, sg help packed
+     interface, sg help packed, sg help type-parameter, sg help where
 
      https://sg-lang.org/reference/struct.html

@@ -1,0 +1,9 @@
+error: the source of what a type borrows is written before its type parameters
+  --> error_generic_struct_source_after.sg:2:18
+ 2 | struct Window<T, from items> {
+   |                  ^^^^^^^^^^
+  a type parameter:
+  --> error_generic_struct_source_after.sg:2:15
+ 2 | struct Window<T, from items> {
+   |               ^
+  hint: `Window<from items, T>`

@@ -1,0 +1,6 @@
+// A type that is not `public` is not written in the place of a type parameter outside its module.
+use boxes
+
+void main() {
+    var stack = boxes.Stack<boxes.Inner>.create()
+}

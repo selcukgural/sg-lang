@@ -1,0 +1,8 @@
+// A generic struct that holds itself by value has no finite size, as any struct.
+struct Node<T> {
+    T value
+    Node<T> next
+}
+
+void main() {
+}

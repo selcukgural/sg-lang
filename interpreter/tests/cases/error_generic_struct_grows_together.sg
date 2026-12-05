@@ -1,0 +1,11 @@
+// Two generic structs that hold each other, one of them with a larger type each time.
+struct Left<T> {
+    Right<T>*? other
+}
+
+struct Right<T> {
+    Left<T?>*? other
+}
+
+void main() {
+}

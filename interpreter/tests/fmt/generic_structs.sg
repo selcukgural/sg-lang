@@ -1,0 +1,32 @@
+struct   Pair< K,V >:Copyable,Equatable   where K:Hashable
+        where V : Copyable {
+    K first
+    V second
+    Pair<V,K> swapped(read this)   where K:Copyable
+    where V : Hashable {
+        return Pair<V,K>{first=this.second,second=this.first}
+    }
+}
+
+struct Window<from items,T>{
+    read List< T > all
+}
+
+struct Stack <T> {
+    List<T> items=List<T>()
+    Stack<T> create( ) {
+        return Stack<T>{}
+    }
+    int count(read this) {
+        return (int)this.items.length()
+    }
+}
+
+void main() {
+    var p=Pair<int,int>{first=1,second=2}
+    var q = Pair{first=1,second=2}
+    var s=Stack<Stack<int>>.create()
+    var t = Stack <int> ( )
+    print(s.count()<1||p==q)
+    print(t.count ( ) > 0)
+}

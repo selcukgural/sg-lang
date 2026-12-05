@@ -199,8 +199,8 @@
 - **Of atomics**: `fetchNand` and `fetchUpdate` (a loop of `compareExchangeWeak` does their work); atomic
   values of 128 bits; a time limit or a token on `wait` (2384); the system's own wait in place of the table of
   waiters by address (2385); an atomic `shared T`; an order given as a variable (835); a queue of
-  `examples/queue` for values of any type, which waits for a struct with type parameters and for an item of
-  any type owned in raw memory (its cells are `atomic long`). In the interpreter an atomic value in
+  `examples/queue` for values of any type, which waits for an item of any type owned in raw memory (its
+  cells are `atomic long`; a struct has type parameters now). In the interpreter an atomic value in
   raw memory is read and written as plain memory, so a thread of C that changes it at the same time is not
   seen in one step (850), and since one task runs at a time a program that leans on an order weaker than it
   needs runs right there; compiled tests run under the thread sanitizer.
@@ -274,16 +274,19 @@
   ones before it already take is not caught (256).
 - Interfaces of your own (`interface`); a `where` asks for the built-in ones. `Disposable` and
   `Closable` on an enum. A `Disposable` value that holds a `raw T` going to another task. `.toString()` on a `Formattable` struct or enum.
-- **Of generics** (choices 2812 to 2835): a function has type parameters; a struct, a union and a method
-  with them are the next step, and `struct Stack<T>` and `U convert<U>(...)` in a type are errors that say so.
-  Not in the language: an interface of your own, associated types, a number as a parameter (`Buffer<N>`),
+- **Of generics** (choices 2812 to 2857): a function and a struct have type parameters; a union with them
+  and a method with type parameters of its own are the next step, and `union Option<T>` and
+  `U convert<U>(...)` in a type are errors that say so. A generic struct written with types is not taken or
+  given by a function of C or an `export` function, nor named in a `CFunc` (choice 2845). Not in the
+  language: an interface of your own, associated types, a number as a parameter (`Buffer<N>`),
   specialization, a default type, an alias with type parameters (`alias Link<T> = ...`), the name of a
   generic function as a `Func` value, `raw T`, `atomic T`, `vector T[N]` and `Memory.allocate<T>` of a type
   parameter, a `where` that asks for a number (so no arithmetic on a `T`), a value made by the name of a type
-  parameter (`T()`, `T.MaxValue`), a cast to one, the methods `compare`, `equals` and `hash` called by name on
-  a value of one (`<` and `==` are), and types found from where the value of a call goes. A `T?` or a `shared
-  T` written by a generic function does not take every type (`int?`, `int*`): such a call is an error at the
-  call. Nothing generic is in the library yet (`min`, `max`, a `Stack`).
+  parameter (`T()`, `T.MaxValue`), a cast to one, `hash` called by name on a value of one (`compare` and
+  `equals` are, choice 2842), a `for` over a struct of your own, and types found from where a value goes. A
+  `T?` or a `shared T` written by a generic function or struct does not take every type (`int?`, `int*`): such
+  a use is an error where the types are given. The names of the items of a tuple are not kept through a
+  generic struct (choice 2857). Nothing generic is in the library yet (`min`, `max`, a `Stack`).
 - The task of `Task.whenAll` kept in a variable to be awaited later (`var all =
   Task.whenAll(tasks)`), and a `for` over a list of tasks (a `break` would leave tasks); a method or a function of a struct
   started as a task (a `Func` is a function written at the top level). Of async: `linesAsync` (a `for`

@@ -1,0 +1,189 @@
+// A generic struct (choices 2812-2827): written once for any type, laid out and compiled once
+// for each list of types it is written with. `Stack<int>` and `Stack<string>` are two structs of
+// the program, each with its own methods; the struct as it is written is read one time, with `T`
+// a type of which only its `where` is known.
+
+struct Stack<T> {
+    List<T> items
+
+    Stack<T> create() {
+        return Stack<T> { items = List<T>() }
+    }
+
+    void push(ref this, T item) {
+        this.items.add(item)
+    }
+
+    T? pop(ref this) {
+        return this.items.removeLast()
+    }
+
+    // Lent, whatever `T` is: a copy of the struct for a type that is copied lends it too.
+    read T top(read this) {
+        return this.items[(int)this.items.length() - 1]
+    }
+
+    int count(read this) {
+        return (int)this.items.length()
+    }
+
+    bool isEmpty(read this) {
+        return this.items.length() == 0
+    }
+}
+
+// Two type parameters, and a `where` after the interfaces.
+struct Pair<K, V> : Copyable, Equatable, Formattable where K : Hashable {
+    K first
+    V second
+
+    Pair<K, V> of(K first, V second) {
+        return Pair<K, V> { first = first, second = second }
+    }
+
+    Pair<V, K> swapped(read this) where K : Copyable where V : Copyable, Hashable {
+        return Pair<V, K> { first = this.second, second = this.first }
+    }
+}
+
+// A struct that holds itself behind a pointer, with what its `where` gives used by name.
+struct Tree<T> where T : Comparable {
+    T value
+    Tree<T>*? left
+    Tree<T>*? right
+
+    Tree<T>* leaf(T value) {
+        return new Tree<T> { value = value, left = null, right = null }
+    }
+
+    void insert(ref this, T value) {
+        if value.compare(read this.value) < 0 {
+            if this.left is null {
+                this.left = Tree<T>.leaf(value)
+                return
+            }
+            var left = ref this.left
+            if left is not null {
+                left.insert(value)
+            }
+            return
+        }
+        if this.right is null {
+            this.right = Tree<T>.leaf(value)
+            return
+        }
+        var right = ref this.right
+        if right is not null {
+            right.insert(value)
+        }
+    }
+
+    int size(read this) {
+        var found = 1
+        var left = read this.left
+        if left is not null {
+            found += left.size()
+        }
+        var right = read this.right
+        if right is not null {
+            found += right.size()
+        }
+        return found
+    }
+
+    // The values in their order, each lent to what is written into.
+    void inOrder(read this, ref List<string> into) where T : Formattable {
+        var left = read this.left
+        if left is not null {
+            left.inOrder(ref into)
+        }
+        into.add($"{this.value}".toString())
+        var right = read this.right
+        if right is not null {
+            right.inOrder(ref into)
+        }
+    }
+}
+
+struct Point : Copyable, Equatable, Hashable, Formattable {
+    int x
+    int y
+}
+
+// A generic function of a generic struct: the type of the struct is found from the argument.
+int total<T>(read Stack<T> stack) {
+    return stack.count()
+}
+
+Stack<T> single<T>(T item) {
+    var made = Stack<T>.create()
+    made.push(item)
+    return made
+}
+
+T firstOf<T>(read Pair<T, T> pair) where T : Copyable, Hashable {
+    return pair.first
+}
+
+void main() {
+    // The types written.
+    var numbers = Stack<int>.create()
+    numbers.push(1)
+    numbers.push(2)
+    numbers.push(3)
+    print(numbers.count())
+    print(numbers.top())
+    var last = numbers.pop()
+    print(last ?? -1)
+    print(total(read numbers))
+
+    // A type that is moved.
+    var names = Stack<string>.create()
+    names.push("ada")
+    names.push("grace")
+    print(names.top())
+    print(names.isEmpty())
+
+    // The types found: from the arguments of a function of the struct, and from the fields.
+    var pair = Pair.of(1, "one")
+    print(pair.first)
+    print(pair.second)
+    var points = Pair { first = Point { x = 1, y = 2 }, second = 2.5 }
+    print(points)
+
+    // An interface the struct is written with holds for the types that have it.
+    var twice = Pair<int, int> { first = 3, second = 4 }
+    var copy = twice
+    print(twice == copy)
+    print(twice.swapped())
+    print(firstOf(read twice))
+
+    // A generic struct written with a generic struct, and held by the collections.
+    var nested = Pair<int, Pair<int, int>> { first = 0, second = twice }
+    print(nested)
+    var stacks = Stack<Stack<int>>.create()
+    stacks.push(single(7))
+    stacks.push(single(8))
+    print(stacks.count())
+    var list = List<Pair<int, int>>()
+    list.add(twice)
+    list.add(Pair.of(5, 6))
+    print(list)
+
+    var tree = Tree<string>.leaf("m")
+    tree.insert("c")
+    tree.insert("x")
+    tree.insert("a")
+    print(tree.size())
+    var words = List<string>()
+    tree.inOrder(ref words)
+    print(words)
+
+    var ordered = Tree<int>.leaf(50)
+    for value in (List<int> { 20, 70, 10, 60, 30 }) {
+        ordered.insert(value)
+    }
+    var sorted = List<string>()
+    ordered.inOrder(ref sorted)
+    print(sorted)
+}

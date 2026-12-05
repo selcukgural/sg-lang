@@ -159,6 +159,10 @@ module.exports = grammar({
     // `vector (` starts the type of a tuple after the word, or calls a function named
     // `vector`.
     [$.vector_type, $._identifier],
+
+    // `Pair<int, int> {` builds a generic struct field by field, or a collection item by item:
+    // what follows the `{` says, `first = 1` or `1, 2`.
+    [$.struct_expression, $._collection_type],
   ],
 
   rules: {
@@ -246,13 +250,19 @@ module.exports = grammar({
       optional(seq('.', field('source', $.identifier))),
     ),
 
+    // `struct Stack<T>`, `struct Pair<K, V> : Copyable where K : Hashable`: a struct written for
+    // any types; and `struct Items<from list, T>`, the source of what it borrows first.
     struct_declaration: $ => seq(
       optional('public'),
       repeat(choice($.packed_modifier, $.align_modifier)),
       'struct',
       field('name', $._type_identifier),
-      optional(field('sources', $.source_parameters)),
+      optional(choice(
+        field('sources', $.source_parameters),
+        field('type_parameters', $.type_parameter_list),
+      )),
       optional(field('interfaces', $.interface_list)),
+      repeat(field('where', $.where_clause)),
       field('body', $.field_declaration_list),
     ),
 
@@ -272,8 +282,9 @@ module.exports = grammar({
 
     align_modifier: $ => seq('align', '(', $.integer_literal, ')'),
 
-    // `<from source>` after the name of a type that carries a borrow.
-    source_parameters: $ => seq('<', commaSep1($.source_parameter), '>'),
+    // `<from source>` after the name of a type that carries a borrow; the type parameters of a
+    // generic struct come after the sources: `<from list, T>`.
+    source_parameters: $ => seq('<', commaSep1($.source_parameter), repeat(seq(',', $.type_parameter)), '>'),
 
     source_parameter: $ => seq('from', field('name', $.identifier)),
 
@@ -862,7 +873,7 @@ module.exports = grammar({
 
     // `a.b`, `a?.b`, and a function of a collection type: `List<byte>.repeat(0, n)`.
     member_expression: $ => prec(PREC.postfix, seq(
-      field('object', choice($._expression, $._collection_type)),
+      field('object', choice($._expression, $._collection_type, alias($._scoped_generic_type, $.generic_type))),
       choice('.', '?.'),
       // `pair.0`: an item of a tuple, by its place.
       field('property', choice($._field_identifier, alias($.integer_literal, $.field_identifier))),
@@ -890,8 +901,14 @@ module.exports = grammar({
     ),
 
     // `Point { x = 3, y = 4 }`, `billing.Line { ... }`
+    // And a generic struct with its types written: `Pair<int, string> { first = 1, second = "a" }`.
     struct_expression: $ => seq(
-      field('type', choice($._type_identifier, $.scoped_type_identifier)),
+      field('type', choice(
+        $._type_identifier,
+        $.scoped_type_identifier,
+        alias($._plain_generic_type, $.generic_type),
+        alias($._scoped_generic_type, $.generic_type),
+      )),
       field('body', $.field_initializer_list),
     ),
 
@@ -928,6 +945,13 @@ module.exports = grammar({
 
     _std_generic_type: $ => seq(
       field('type', alias($._std_type_identifier, $.scoped_type_identifier)),
+      field('type_arguments', $.type_arguments),
+    ),
+
+    // A generic struct of a module written with its types where a value is: `boxes.Stack<int> {
+    // ... }`, `boxes.Stack<int>.create()`.
+    _scoped_generic_type: $ => seq(
+      field('type', $.scoped_type_identifier),
       field('type_arguments', $.type_arguments),
     ),
 

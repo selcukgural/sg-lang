@@ -1,0 +1,4 @@
+error: an enum has no type parameters: `Color` is a list of names, which hold no value of a type
+  --> error_generic_struct_enum.sg:2:12
+ 2 | enum Color<T> {
+   |            ^

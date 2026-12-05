@@ -1,0 +1,13 @@
+// A function of C does not take or give a generic struct written with types (choice 2845), nor
+// a pointer to one.
+struct Pair<T> {
+    T first
+    T second
+}
+
+extern {
+    int sum(raw Pair<int> pair)
+}
+
+void main() {
+}

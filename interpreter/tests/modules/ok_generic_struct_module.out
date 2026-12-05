@@ -1,0 +1,8 @@
+1
+Pair { first = 1, second = Point { x = 3, y = 4 } }
+Pair { first = "a", second = 2 }
+true
+1
+0
+1
+4

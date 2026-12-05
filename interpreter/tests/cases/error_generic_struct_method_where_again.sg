@@ -1,0 +1,11 @@
+// What the struct asks of a type parameter holds in every method: a method does not ask again.
+struct Box<T> where T : Copyable {
+    T value
+
+    T copy(read this) where T : Copyable {
+        return this.value
+    }
+}
+
+void main() {
+}

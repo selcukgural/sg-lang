@@ -1,0 +1,7 @@
+// The source of what a struct borrows is written before its type parameters (choice 2814).
+struct Window<T, from items> {
+    read List<T> all
+}
+
+void main() {
+}
