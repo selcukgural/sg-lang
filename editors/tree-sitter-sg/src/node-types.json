@@ -3741,7 +3741,7 @@
         ]
       },
       "owner": {
-        "multiple": false,
+        "multiple": true,
         "required": false,
         "types": [
           {

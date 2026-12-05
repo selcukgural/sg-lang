@@ -919,6 +919,9 @@ test half {
 test Path.join {
 }
 
+test shop.Point.sum {
+}
+
 --------------------------------------------------------------------------------
 
 (source_file
@@ -928,6 +931,12 @@ test Path.join {
     body: (block))
   (test_declaration
     name: (example_name
+      owner: (identifier)
+      name: (identifier))
+    body: (block))
+  (test_declaration
+    name: (example_name
+      owner: (identifier)
       owner: (identifier)
       name: (identifier))
     body: (block)))
