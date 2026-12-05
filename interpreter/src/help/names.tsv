@@ -14,6 +14,7 @@ distinct	keyword	Keywords	makes a number type under a name of its own, which mix
 else	keyword	Keywords	the block that runs when the condition of an if is false	else	https://sg-lang.org/reference/else
 embed	keyword	Keywords	embed("logo.gif"): the bytes of a file beside the source, read when the program is compiled and kept in it	embed	https://sg-lang.org/reference/embed
 enum	keyword	Keywords	declares a type whose value is one of a list of names, which can stand for numbers or be flags	enum	https://sg-lang.org/reference/enum
+exit	keyword	Keywords	exit(code): ends the program at once with an exit code, a byte, after what was printed goes out	exit	https://sg-lang.org/reference/exit
 export	keyword	Keywords	makes a function of SG that C calls by its name, or through a CFunc, a pointer to a function as C has it	export	https://sg-lang.org/reference/export
 extern	keyword	Keywords	declares the functions of a C library, or of a C file beside the program, to call inside unsafe	extern	https://sg-lang.org/reference/extern
 flags	keyword	Keywords	makes an enum whose value is a set of its variants, each a bit of an unsigned integer	flags	https://sg-lang.org/reference/flags
@@ -29,12 +30,16 @@ new	keyword	Keywords	puts a value on the heap and gives the pointer that owns it
 not	keyword	Keywords	turns the test of is around: x is not P, whose names are seen where the test failed	not	https://sg-lang.org/reference/not
 or	keyword	Keywords	joins patterns: the arm, or the is, fits when one of them does	or	https://sg-lang.org/reference/or
 packed	keyword	Keywords	a struct with no padding between its fields and an alignment of 1, or packed to N bytes, for a layout a file or a device gives	packed	https://sg-lang.org/reference/packed
+panic	keyword	Keywords	panic(message): stops the program for a bug, with the message and the place, and the exit code 1	panic	https://sg-lang.org/reference/panic
+print	keyword	Keywords	print(x): writes a value and a line break to the standard output, and gives nothing	print	https://sg-lang.org/reference/print
+printError	keyword	Keywords	printError(x): writes a value and a line break to the standard error, and gives nothing	print-error	https://sg-lang.org/reference/print-error
 public	keyword	Keywords	shows a name to other modules; without it, a name stays inside its own module	public	https://sg-lang.org/reference/public
 raw	keyword	Keywords	an address of C, which owns nothing, may be null, and is not checked by the compiler	raw	https://sg-lang.org/reference/raw
 read	keyword	Keywords	lends a value to be looked at, not changed	read	https://sg-lang.org/reference/read
 readonly	keyword	Keywords	marks a field that is given when the value is built and never changed afterwards, nor anything behind it	readonly	https://sg-lang.org/reference/readonly
 ref	keyword	Keywords	lends a value to be changed in place; the only borrow of it while it lasts	ref	https://sg-lang.org/reference/ref
 return	keyword	Keywords	ends the function, with its value	return	https://sg-lang.org/reference/return
+same	keyword	Keywords	same(a, b): whether two shared values point to one object, where == compares what they hold	same	https://sg-lang.org/reference/same
 share	keyword	Keywords	makes one more owner of a shared value, or an owner from a weak look	share	https://sg-lang.org/reference/share
 shared	keyword	Keywords	shared T: a value on the heap with several owners, only read	shared	https://sg-lang.org/reference/shared
 static	keyword	Keywords	a value made once, the first time the program uses it	static	https://sg-lang.org/reference/static
@@ -68,8 +73,13 @@ uint	type	Primitive types	an integer of 32 bits without a sign, 0 to 4 294 967 2
 ulong	type	Primitive types	an integer of 64 bits without a sign, 0 to 18 446 744 073 709 551 615: for hashes, random numbers and sets of 64 bits	ulong	https://sg-lang.org/reference/ulong
 ushort	type	Primitive types	an integer of 16 bits without a sign, from 0 to 65 535: a port, a field of a packet, a counter that wraps	ushort	https://sg-lang.org/reference/ushort
 void	type	Primitive types	the return type of a function that gives nothing back	void	https://sg-lang.org/reference/void
+Error	value	Values with a name	the variant of a Result that holds the error: Error(cause), which try passes on		https://sg-lang.org/reference/#n-Error
 false	value	Values with a name	the bool that is not true; what a comparison gives when it does not hold, and the zero value of a bool	false	https://sg-lang.org/reference/false
 null	value	Values with a name	no value; only a type written T? may hold it, and it is tested with is null	null	https://sg-lang.org/reference/null
+Ok	value	Values with a name	the variant of a Result that holds the value: Ok(value), and Ok() for a Result<void, E>		https://sg-lang.org/reference/#n-Ok
+Stderr	value	Values with a name	the standard error of the program as a StreamWriter: messages for a person, with their errors told	stderr	https://sg-lang.org/reference/stderr
+Stdin	value	Values with a name	the standard input of the program as a StreamReader: read a line at a time, as lines, or whole	stdin	https://sg-lang.org/reference/stdin
+Stdout	value	Values with a name	the standard output of the program as a StreamWriter: writes with no line break, and tells its errors	stdout	https://sg-lang.org/reference/stdout
 this	value	Values with a name	the value a method was called on; read this looks, ref this changes, this alone takes it	this	https://sg-lang.org/reference/this
 true	value	Values with a name	the bool that is not false; what a comparison gives when it holds	true	https://sg-lang.org/reference/true
 (T, U)	sign	Signs	a tuple: two values or more held together without a struct, each read by its place or by its name	tuple	https://sg-lang.org/reference/tuple
@@ -118,7 +128,6 @@ Result	library type	Types of the library	a type of the library, in What every ty
 SecureRandom	library type	Types of the library	a type of the library, in Random numbers		https://sg-lang.org/library/random#securerandom
 Signals	library type	Types of the library	a type of the library, in Programs and the system		https://sg-lang.org/library/process#signals
 SocketAddress	library type	Types of the library	a type of the library, in The network		https://sg-lang.org/library/network#socketaddress
-Stdin	library type	Types of the library	a type of the library, in Files and folders		https://sg-lang.org/library/files#stdin-stdout-and-stderr
 StreamReader	library type	Types of the library	a type of the library, in Files and folders		https://sg-lang.org/library/files#streamreader
 StreamWriter	library type	Types of the library	a type of the library, in Files and folders		https://sg-lang.org/library/files#streamwriter
 Task	library type	Types of the library	a type of the library, in Tasks		https://sg-lang.org/library/tasks#taskr

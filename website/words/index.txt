@@ -8,3 +8,5 @@
 
 
 
+value | Ok | The variant of a Result that holds the value: Ok(value), and Ok() for a Result<void, E>
+value | Error | The variant of a Result that holds the error: Error(cause), which try passes on

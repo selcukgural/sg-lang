@@ -392,6 +392,6 @@ MISTAKES IT TELLS
 
 SEE ALSO
      sg help sg-build, sg help sg-test, sg help sg-help, sg help use, sg help
-     extern
+     extern, sg help stdin
 
      https://sg-lang.org/reference/sg.html

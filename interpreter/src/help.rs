@@ -285,6 +285,21 @@ mod tests {
         assert_ne!(text(&["test".to_string()]).unwrap(), of_command(Some("test")));
     }
 
+    /// Each function of the language has a page of its own (`sg help print`), and so has each stream of the
+    /// program; `Ok` and `Error`, the variants of `Result`, have a line of the index until they have a page.
+    #[test]
+    fn every_function_of_the_language_has_its_page() {
+        let all: Vec<Name> = names().collect();
+        for name in crate::check::BUILTINS.iter().chain(["Stdin", "Stdout", "Stderr"].iter()) {
+            let n = all.iter().find(|n| n.name == *name).unwrap_or_else(|| panic!("{name}: no name of the index"));
+            let shown = text(&[name.to_lowercase()]).unwrap();
+            assert!(shown.starts_with(&format!("NAME\n     {name} - ")), "{name}");
+            if !matches!(*name, "Ok" | "Error") {
+                assert!(!n.page.is_empty() && page(n.page).is_some() && shown.contains("\nEXAMPLES\n"), "{name}: no page of its own");
+            }
+        }
+    }
+
     #[test]
     fn rows_keep_to_78_columns() {
         for text in [overview(), index()] {

@@ -1,0 +1,102 @@
+NAME
+     Stderr - the standard error of the program as a StreamWriter: messages
+     for a person, with their errors told
+
+SYNOPSIS
+     try Stderr.write(x)
+            writes x, with no line break
+
+     try Stderr.writeLine(x)
+            writes x and then \n
+
+     try Stderr.flush()
+            sends on what is held so far
+
+     Stderr.isTerminal()
+            whether the standard error goes to a terminal, a bool
+
+     f(ref Stderr)
+            lends it to a function that takes a ref StreamWriter
+
+DESCRIPTION
+     Stderr is the standard error of the program, the place
+     [printError](print-error.md) writes to, as a StreamWriter; it has the
+     methods of [Stdout](stdout.md), and every function and test has it as if
+     the program had lent it as a ref parameter. Each write gives a
+     Result<void, IoError>, and write puts no line break after what it writes.
+
+     What print and Stdout wrote goes out before Stderr writes, so on a
+     terminal the two come in the order they were written. In a test, what
+     Stderr writes is shown under the test's FAIL line, as what printError
+     writes is, and dropped when the test passes.
+
+     Stderr is never moved, closed or given another value, and no variable or
+     parameter may have its name. If what reads it has gone, the program ends
+     by the signal SIGPIPE on Linux and macOS; on Windows the write gives the
+     error.
+
+EXAMPLES
+   A warning written in pieces
+     The file sizes/sizes.sg:
+
+         Result<void, IoError> main(List<string> args) {
+             var wrong = 0
+             for word in read args {
+                 if int.parse(word) is Error(_) {
+                     if wrong == 0 {
+                         try Stderr.write("not numbers:")
+                     }
+                     try Stderr.write($" {word}")
+                     wrong += 1
+                 }
+             }
+             if wrong > 0 {
+                 try Stderr.writeLine("")
+             }
+             print($"{args.length() - wrong} numbers")
+             return Ok()
+         }
+
+         $ cd sizes
+         $ sg sizes.sg 4 x 9 y
+         not numbers: x y
+         2 numbers
+         $ sg sizes.sg 4 x 9 y 2>/dev/null
+         2 numbers
+
+   A log that goes where it is told
+         void log(ref StreamWriter to, read string what) {
+             _ = to.writeLine($"[log] {what}")
+         }
+
+         void main() {
+             log(ref Stderr, "starting")
+             log(ref Stdout, "this one on the output")
+         }
+
+         [log] this one on the output
+
+     The first line goes to the standard error, which the page does not show;
+     _ = drops the error of a log line on purpose.
+
+WHAT THE COMPILER REFUSES
+   Closing it
+         void main() {
+             _ = Stderr.close()
+         }
+
+         error: `Stderr` is the standard error of the program and stays open until it ends
+
+   A parameter of its name
+         void warn(ref StreamWriter Stderr) {
+         }
+
+         void main() {
+         }
+
+         error: `Stderr` is the standard error of the program, so a parameter cannot have its name
+
+SEE ALSO
+     sg help print-error, sg help stdout, sg help stdin, sg help try
+
+     https://sg-lang.org/reference/stderr.html
