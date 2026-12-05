@@ -1631,8 +1631,9 @@ long firstAbove(read Node root, long limit) {
 - **The walk is the function, the loop is the caller's.** `firstAbove` leaves the loop with `return`, and every
   `values` on the way down ends where it stands ([iterator functions](rules/statements.md#iterator-functions)).
 - **A function that goes over itself gives each item on as it is.** `for v in left.values() { yield v }` is then
-  no loop of its own, and a value costs one call at any depth: measured against the walk written for the job, 1.0
-  to 1.2 times its time, where filling a list first takes 1.4 to 2.9 times.
+  no loop of its own, and a value costs one call at any depth: measured against a walk written for the job, 1.01
+  to 1.18 times its time where every value is used and 1.3 to 2.0 times where the loop is left early, where filling
+  a list first takes 1.4 to 2.9 times.
 - **`yield long values(...)`, not a type that names an iterator.** The word in front and the plain type after it,
   as `async int count()` is written; what cannot be kept in a variable is given no type.
 

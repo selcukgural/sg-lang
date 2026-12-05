@@ -692,6 +692,7 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
         iter_site: None,
         side_protos: String::new(),
         side_bodies: String::new(),
+        bodies_leave: HashSet::new(),
         exit_blocks: Vec::new(),
         frames: Vec::new(),
         closing: None,
@@ -2663,6 +2664,9 @@ struct BodyFn {
     loops: usize,
     /// The loops around it the body leaves (`true`) or goes on with by name.
     jumps: Vec<(String, bool)>,
+    /// The body can end a round otherwise than by going on: it returns a number other than 0
+    /// somewhere. A body that cannot is asked nothing after a round (choice 2880).
+    leaves: std::cell::Cell<bool>,
 }
 
 struct NamedLoop {
@@ -2929,6 +2933,8 @@ struct Emitter<'a> {
     /// The bodies written as functions, and what is declared for them.
     side_protos: String,
     side_bodies: String,
+    /// The bodies written so far that can leave their loop, by their numbers (`BodyFn::leaves`).
+    bodies_leave: HashSet<usize>,
     /// The ways out of the async function being written that leave from inside an expression
     /// (`try`): written after its body, where the tasks it still has to await can be awaited.
     exit_blocks: Vec<String>,
@@ -6905,6 +6911,7 @@ impl<'a> Emitter<'a> {
         // the function around it returns: the value goes where the loop finds it, and the body
         // says so by its number.
         if let Some(body) = self.body_fns.last() {
+            body.leaves.set(true);
             return match value {
                 Some(value) => format!("sg_yr{} = {value}; return 2;", body.id),
                 None => "return 2;".to_string(),
@@ -8045,6 +8052,7 @@ impl<'a> Emitter<'a> {
         self.ways_out += 1;
         match self.body_fns.last().map(|body| (body.id, body.base)) {
             Some((id, base)) => {
+                self.body_fns.last().expect("found above").leaves.set(true);
                 let mut lines = vec![format!("sg_yl{id} = {code};")];
                 lines.extend(self.drops(base));
                 lines.push("return 3;".to_string());
@@ -8067,6 +8075,12 @@ impl<'a> Emitter<'a> {
         let item = self.written(&func.ret)?;
         let given = self.head_value(bare(value), &item)?;
         self.flush_pre(pad, out);
+        // A body that never leaves its loop is asked nothing after a round (choice 2880).
+        if !self.bodies_leave.contains(&to) {
+            let _ = writeln!(out, "{pad}(void)sg_b{to}(sg_y, {given});");
+            self.flush_post(pad, out);
+            return Ok(());
+        }
         let code = self.temp();
         let _ = writeln!(out, "{pad}int {code} = sg_b{to}(sg_y, {given});");
         self.flush_post(pad, out);
@@ -8098,6 +8112,11 @@ impl<'a> Emitter<'a> {
             self.iter_site = Some((to, "sg_y".to_string()));
             let call = self.first(iter, true)?;
             self.flush_pre(&pad, out);
+            if !self.bodies_leave.contains(&to) {
+                let _ = writeln!(out, "{pad}(void){call};");
+                self.flush_post(&pad, out);
+                return Ok(());
+            }
             let code = self.temp();
             let _ = writeln!(out, "{pad}int {code} = {call};");
             self.flush_post(&pad, out);
@@ -8135,12 +8154,15 @@ impl<'a> Emitter<'a> {
         let guards_before = self.guard_decls.len();
         let break_to = self.break_to.take();
         let unchecked = std::mem::take(&mut self.unchecked);
-        self.body_fns.push(BodyFn { id, base: self.scopes.len(), loops: self.loops.len(), jumps: Vec::new() });
+        self.body_fns.push(BodyFn { id, base: self.scopes.len(), loops: self.loops.len(), jumps: Vec::new(), leaves: std::cell::Cell::new(false) });
         self.loops.push(self.scopes.len());
         let mut text = String::new();
         let written = self.block_with(body, 1, &mut text, vec![(local, line)]);
         self.loops.pop();
         let body_fn = self.body_fns.pop().expect("pushed above");
+        if body_fn.leaves.get() {
+            self.bodies_leave.insert(id);
+        }
         self.break_to = break_to;
         self.unchecked = unchecked;
         written?;
@@ -8279,6 +8301,9 @@ impl<'a> Emitter<'a> {
                             4 + at
                         }
                     };
+                    if code != 0 {
+                        self.body_fns.last().expect("found above").leaves.set(true);
+                    }
                     let _ = writeln!(out, "{pad}return {code};");
                     return;
                 }
