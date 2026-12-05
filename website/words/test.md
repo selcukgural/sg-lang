@@ -31,7 +31,7 @@ with variables of its own, and `sg test` ends with exit code 1 if any failed. In
 tests, as in a debug build.
 
 In a function, `try` hands an error to the caller. A test has no caller, so `try` takes an error of any type,
-writes it and fails the test; the error type must be `Formattable`. `try` on a `T?` is refused there: there is
+writes it and fails the test; the error type must be `IFormattable`. `try` on a `T?` is refused there: there is
 no caller to give `null` to, so `?? panic("...")` says what was expected. There is no test that expects a panic;
 a failure that is to be tested is returned as a `Result`, and the test looks at the error.
 
@@ -196,7 +196,7 @@ The file has no `main`, since it holds only tests. The line the third test print
 ### Testing an error
 
 ```sg test
-union PortError : Formattable, Equatable {
+union PortError : IFormattable, IEquatable {
     Empty
     NotANumber(string text)
     OutOfRange(int value)
@@ -244,7 +244,7 @@ ok    each wrong text gives its own error
 ### What a failing test prints
 
 ```sg file title="ports.sg"
-union PortError : Formattable {
+union PortError : IFormattable {
     Empty
     NotANumber(string text)
 }

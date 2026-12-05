@@ -2,7 +2,7 @@
 // with `_` is dropped then, before the body, in the interpreter as in compiled code. An arm
 // whose `when` does not hold drops nothing; a borrowing `match` drops nothing.
 
-struct Door : Disposable {
+struct Door : IDisposable {
     string name
     void dispose(ref this) {
         print($"closed {this.name}")

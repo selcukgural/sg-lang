@@ -1,4 +1,4 @@
-error: `shared City` cannot be an item of a `HashSet`: it is not `Hashable`
+error: `shared City` cannot be an item of a `HashSet`: it is not `IHashable`
   --> error_shared_key.sg:6:24
  6 |     var seen = HashSet<shared City>()
    |                        ^^^^^^^^^^^

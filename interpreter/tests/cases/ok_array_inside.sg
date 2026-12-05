@@ -1,11 +1,11 @@
 // Arrays inside enums, structs and collections, and methods that give a window onto a field.
-union Shape : Formattable {
+union Shape : IFormattable {
     Dots(int[2] at)
     Named(string[2] names)
     None
 }
 
-struct Grid : Formattable, Equatable {
+struct Grid : IFormattable, IEquatable {
     int[2] size
     bool[3] flags
 }

@@ -39,7 +39,7 @@ true
 
 The length is part of the type: an `int[4]` is four `int`s, kept in the variable or inside the struct that holds
 it, with nothing on the heap. It is built from its items (`int[4] { 2, 3, 5, 7 }`), from one value for every
-item (`int[5](7)`), or with zeros (`byte[3]`; `false` and `null` for those types). An array of `Copyable` items
+item (`int[5](7)`), or with zeros (`byte[3]`; `false` and `null` for those types). An array of `ICopyable` items
 is copied like a number, as `copy` shows; any other array is moved.
 
 An index is checked. When the compiler knows it, a wrong one does not compile:
@@ -240,7 +240,7 @@ ada, edsger, grace
 A list is built empty, `List<int>()`, or with its items, `List<int> { 1, 2 }`. `add` puts an item at the end and
 `length()` counts them. `xs[i]` reads and writes an item and panics outside the list; `get(i)` gives `null`
 there. `removeLast()` takes the last item out and gives a `T?`, `null` for an empty list. `sort()` needs items
-that are `Comparable` (numbers and texts are), and `indexOf` and `contains` items that are `Equatable`.
+that are `IComparable` (numbers and texts are), and `indexOf` and `contains` items that are `IEquatable`.
 `binarySearch(v)` looks for a value in a sorted list by halving it, and gives its place or `null`. There are
 also `reverse()`, `clear()`, `addAll(...)`, and `lowerBound` and `upperBound` for ranges of sorted values.
 `sortBy(f)` puts the items in the order of a function you name, `int f(read T a, read T b)`, which gives below
@@ -295,7 +295,7 @@ not; `get(key)` gives `null` for it. `getOrAdd(key, initial)` finds the value in
 there first when the key was missing, and lends it for writing: counting words takes one line. `remove(key)`
 takes a key out.
 
-A key is a number, a `bool`, a `char`, a `string`, or a type of your own that is `Equatable, Hashable`. The hash
+A key is a number, a `bool`, a `char`, a `string`, or a type of your own that is `IEquatable, IHashable`. The hash
 has a secret key drawn when the program starts, so input chosen by someone else cannot make all the keys
 collide.
 

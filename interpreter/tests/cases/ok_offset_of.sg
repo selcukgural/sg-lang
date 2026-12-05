@@ -1,14 +1,14 @@
 // `Memory.offsetOf<T>(field)`: how many bytes from the start of a `T` a field lies, as C lays
 // it out. A path reaches a field of a field; a union's fields all start at 0; a packed struct has
 // no padding. The interpreter and compiled code must give the same numbers.
-struct Header : Copyable {
+struct Header : ICopyable {
     ushort tag
     uint length
     byte kind
     double weight
 }
 
-struct Packet : Copyable {
+struct Packet : ICopyable {
     byte version
     Header header
     ushort[3] ports
@@ -20,24 +20,24 @@ union Word {
     byte[4] bytes
 }
 
-packed struct Wire : Copyable {
+packed struct Wire : ICopyable {
     byte tag
     uint length
     Header header
 }
 
-align(64) struct Slot : Copyable {
+align(64) struct Slot : ICopyable {
     long count
 }
 
-struct Slots : Copyable {
+struct Slots : ICopyable {
     byte tag
     Slot first
     Slot second
 }
 
 // Bit fields that fill one unit of their type, laid out alike by every machine's compiler.
-struct Flags : Copyable {
+struct Flags : ICopyable {
     uint low : 4
     uint high : 28
     ushort after

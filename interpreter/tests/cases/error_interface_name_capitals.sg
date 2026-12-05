@@ -1,0 +1,10 @@
+// A short form in capitals that starts with `I` is read as the name of an interface too; the naming rule
+// writes it as a word.
+enum IRQ {
+    Timer
+    Keyboard
+}
+
+void main() {
+    print(1)
+}

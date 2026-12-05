@@ -23,7 +23,7 @@ the last one (see [`Stdout`](stdout.md)). To put several values on one line, wri
 `print($"{name}: {count}")`.
 
 It takes one value of any type that can be written as text: a number, a `bool`, a `char`, a `string`, a
-`$"..."`, a list, an array, a tuple, an enum, and a struct or a union that is `Formattable`. A number is
+`$"..."`, a list, an array, a tuple, an enum, and a struct or a union that is `IFormattable`. A number is
 written with the fewest digits that read back as the same number, so `3.0` prints `3`; a text inside a list is
 written in quotes, with what is not seen written by its code. A `T?` and a `Result` are refused: they may hold
 no value, and the hint says how to take it out first.
@@ -47,12 +47,12 @@ of two tasks never mix; which comes first is up to the tasks. In a test, what th
 ### Values of each kind
 
 ```sg
-enum Size : Formattable {
+enum Size : IFormattable {
     Small
     Large
 }
 
-struct Box : Formattable {
+struct Box : IFormattable {
     string label
     Size size
 }
@@ -155,7 +155,7 @@ error: this is `int?` and may be `null`; a `T?` alone is not written as text
   hint: give a fallback, `n ?? ...`, or test it first: `if n is not null { ... }`
 ```
 
-### A struct that is not `Formattable`
+### A struct that is not `IFormattable`
 
 ```sg error
 struct Point {
@@ -168,11 +168,11 @@ void main() {
 ```
 
 ```text
-error: `Point` cannot be written as text: it is not `Formattable`
+error: `Point` cannot be written as text: it is not `IFormattable`
   --> example.sg:6:11
  6 |     print(Point { x = 1 })
    |           ^^^^^^^^^^^^^^^
-  hint: add it to the definition: `Point : Formattable`
+  hint: add it to the definition: `Point : IFormattable`
 ```
 
 ### Two values

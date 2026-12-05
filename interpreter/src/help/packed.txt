@@ -133,7 +133,7 @@ EXAMPLES
      struct is aligned to 4.
 
    A file header
-         packed struct BmpHeader : Copyable, Formattable, Equatable {
+         packed struct BmpHeader : ICopyable, IFormattable, IEquatable {
              ushort kind
              uint size
              ushort reserved1
@@ -161,7 +161,7 @@ EXAMPLES
      and 10, where only a packed struct puts them. fromBytes takes the bytes
      as they lie in memory; the numbers of a BMP file are little-endian, as
      the memory of x86-64 and 64-bit Arm is. A packed struct can be
-     Formattable, Equatable and the rest, as any struct can.
+     IFormattable, IEquatable and the rest, as any struct can.
 
    Copied out, not lent
          packed struct Frame {
@@ -201,12 +201,12 @@ EXAMPLES
      lent as they are; the method grow is lent the whole frame.
 
    Structs inside, and around
-         struct Plain : Copyable {
+         struct Plain : ICopyable {
              byte kind
              ulong stamp
          }
 
-         packed struct Record : Copyable {
+         packed struct Record : ICopyable {
              byte tag
              Plain inside
              ushort[3] counts
@@ -236,7 +236,7 @@ EXAMPLES
      either, since its alignment is 1.
 
    At any address in raw memory
-         packed struct Entry : Copyable, Formattable {
+         packed struct Entry : ICopyable, IFormattable {
              byte kind
              uint id
              ushort size

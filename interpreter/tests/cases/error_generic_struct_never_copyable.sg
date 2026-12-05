@@ -1,6 +1,6 @@
 // An interface no type gives the struct is a mistake where the struct is written (choice 2825):
 // a `T*` is copied for no `T`.
-struct Box<T> : Copyable {
+struct Box<T> : ICopyable {
     T* value
 }
 

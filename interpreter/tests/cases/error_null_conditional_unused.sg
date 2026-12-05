@@ -1,5 +1,5 @@
 // The value of `?.` is used, as the value of `.` is.
-struct Point : Copyable {
+struct Point : ICopyable {
     int x
 }
 

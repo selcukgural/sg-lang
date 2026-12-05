@@ -140,7 +140,7 @@ void main() {
 ### Patterns inside the parentheses
 
 ```sg
-union Token : Formattable {
+union Token : IFormattable {
     Number(int value)
     Word(string text)
     Plus
@@ -197,7 +197,7 @@ The loop goes on while the next field is a number, and `n` is that number in eac
 ### Changing what a variant carries
 
 ```sg
-union Shape : Formattable {
+union Shape : IFormattable {
     Circle(int radius)
     Rect(int width, int height)
 }

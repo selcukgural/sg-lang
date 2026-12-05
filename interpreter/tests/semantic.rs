@@ -89,7 +89,7 @@ fn every_name_the_index_knows_is_coloured() {
 
 /// A program with a name of each kind, as the tests below read it.
 const PROGRAM: &str = "// What a point is.
-struct Point : Equatable {
+struct Point : IEquatable {
     int x
     int y
 
@@ -178,7 +178,7 @@ fn each_kind_of_name_has_its_colour() {
     }
     // A type of the language and an interface a type says it is are not noted as names by the
     // check: they keep the colours of the grammar.
-    for word in ["int", "File", "List", "Equatable"] {
+    for word in ["int", "File", "List", "IEquatable"] {
         assert_eq!(colour(word, 0), None, "`{word}`");
     }
 }

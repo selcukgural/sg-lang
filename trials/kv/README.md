@@ -75,7 +75,7 @@ key only when it is new (`getOrAdd` in SG, `get_mut` then `insert` in Rust, `get
 block are read where they lie in it, and only a line that goes on into the next block is copied. The answers of
 a block go into a buffer of their own, written once the block's records are on the disk, so that no `OK` leaves
 before its record is there. A compaction sorts the entries by their keys: Rust sorts references to them, Zig
-pointers, SG moves them out of the map into a list and back, a list of keys not being `Comparable`.
+pointers, SG moves them out of the map into a list and back, a list of keys not being `IComparable`.
 
 SG needed two things it did not have (choices 1852 and 1853): a writer put on the disk and cut to a length
 (`syncData`, `sync`, `setLength`, `Directory.sync`), and a `List<byte>` as the key of a map, looked up by a

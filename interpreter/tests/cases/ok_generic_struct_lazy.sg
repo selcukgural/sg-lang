@@ -7,14 +7,14 @@ struct Wrap<T> {
     T value
 
     // Not compiled for a type nothing wraps: `Wrap<List<List<int>>>` has no `wrap` here.
-    Wrap<List<T>> wrap(read this) where T : Clonable {
+    Wrap<List<T>> wrap(read this) where T : IClonable {
         var inner = List<T>()
         inner.add(this.value.clone())
         return Wrap<List<T>> { value = inner }
     }
 
     // Asks for what the type of this program's values lacks, and is never called on them.
-    int order(read this, read Wrap<T> other) where T : Comparable {
+    int order(read this, read Wrap<T> other) where T : IComparable {
         return this.value.compare(read other.value)
     }
 }

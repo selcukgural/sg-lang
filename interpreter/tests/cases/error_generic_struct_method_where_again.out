@@ -1,8 +1,8 @@
-error: `T` is `Copyable` in every method: the type asks for it
+error: `T` is `ICopyable` in every method: the type asks for it
   --> error_generic_struct_method_where_again.sg:5:33
- 5 |     T copy(read this) where T : Copyable {
-   |                                 ^^^^^^^^
+ 5 |     T copy(read this) where T : ICopyable {
+   |                                 ^^^^^^^^^
   asked for here:
   --> error_generic_struct_method_where_again.sg:2:25
- 2 | struct Box<T> where T : Copyable {
-   |                         ^^^^^^^^
+ 2 | struct Box<T> where T : ICopyable {
+   |                         ^^^^^^^^^

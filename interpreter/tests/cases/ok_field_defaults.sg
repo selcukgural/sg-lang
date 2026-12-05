@@ -1,11 +1,11 @@
 // The default value of a field: a struct literal that leaves the field out gives it that value.
 
-enum Mode : Copyable, Formattable {
+enum Mode : ICopyable, IFormattable {
     Fast
     Slow
 }
 
-struct Point : Copyable, Formattable {
+struct Point : ICopyable, IFormattable {
     int x
     int y
 }
@@ -13,7 +13,7 @@ struct Point : Copyable, Formattable {
 const int BasePort = 8000
 const int Tries = 3
 
-struct Config : Formattable {
+struct Config : IFormattable {
     string host = "localhost"
     int port = BasePort + 80
     int retries = Tries * 2            // found when the program is compiled
@@ -28,7 +28,7 @@ struct Config : Formattable {
 }
 
 // Every field has one: `{}` is enough.
-struct Counter : Copyable, Formattable {
+struct Counter : ICopyable, IFormattable {
     int count = 0
     int step = 1
 }
@@ -36,7 +36,7 @@ struct Counter : Copyable, Formattable {
 // A const of a struct leaves fields out too.
 const Counter ByTwo = Counter { step = 2 }
 
-struct Flags : Formattable {
+struct Flags : IFormattable {
     uint version : 4 = 3
     uint kind : 4
 }

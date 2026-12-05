@@ -1,6 +1,6 @@
 // An item lent from a list is a borrow of the list, also when the item itself borrows from
 // somewhere else: the list cannot be cleared while the borrow of its item is still used.
-struct Word<from source> : Copyable {
+struct Word<from source> : ICopyable {
     read string text
     int n
 }

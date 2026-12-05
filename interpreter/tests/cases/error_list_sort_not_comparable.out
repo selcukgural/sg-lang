@@ -1,5 +1,5 @@
-error: `sort` compares the items, and `Point` is not `Comparable`
+error: `sort` compares the items, and `Point` is not `IComparable`
   --> error_list_sort_not_comparable.sg:7:12
  7 |     points.sort()
    |            ^^^^
-  hint: add it to the definition: `Point : Comparable`
+  hint: add it to the definition: `Point : IComparable`

@@ -10,7 +10,7 @@ calclib/
     lexer.sg      tokens that borrow the text they were read from (`from source`)
     parser.sg     a tree of `Expr*`, and the grammar
     scope.sg      variables and functions (`Func<double, double>`), and the evaluation
-    errors.sg     what can go wrong, as one `Formattable` enum, and the number C sees for it
+    errors.sg     what can go wrong, as one `IFormattable` enum, and the number C sees for it
     tests.sg      `sg test examples/calclib` runs these, in the interpreter or compiled
   main.c          the program of C that uses the library
   main.out        what it prints

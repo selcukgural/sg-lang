@@ -1,6 +1,6 @@
-// A `compare` written for the `Comparable` of a generic struct compares values of its type
-// parameters: a struct whose types are not `Comparable` does not have it (choice 2825).
-struct Version<T> : Comparable {
+// A `compare` written for the `IComparable` of a generic struct compares values of its type
+// parameters: a struct whose types are not `IComparable` does not have it (choice 2825).
+struct Version<T> : IComparable {
     T major
 
     int compare(read this, read Version<T> other) {

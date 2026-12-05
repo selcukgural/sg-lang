@@ -3,7 +3,7 @@
 struct Deep<T> {
     T value
 
-    int depth(read this) where T : Clonable {
+    int depth(read this) where T : IClonable {
         var inner = List<T>()
         inner.add(this.value.clone())
         var next = Deep<List<T>> { value = inner }

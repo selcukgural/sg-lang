@@ -1,6 +1,6 @@
 // The message of a `panic` on the right of `??` holds a struct: it is written only when the
 // program stops there.
-struct P : Formattable {
+struct P : IFormattable {
     int x
     string name
 }

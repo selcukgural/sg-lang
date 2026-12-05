@@ -7,7 +7,7 @@
 // Where a socket is: a v4 or a v6 address of a host, and a port. Written `1.2.3.4:53` and `[::1]:53`,
 // as `parse` reads it and as it is printed; a v6 host reached through one interface of the machine,
 // as a link-local one is, carries the number of the interface: `[fe80::1%3]:53`.
-public struct SocketAddress : Copyable, Equatable, Hashable, Formattable {
+public struct SocketAddress : ICopyable, IEquatable, IHashable, IFormattable {
     // The 128 bits of a v6 address, the first 64 in `high`; a v4 address is the last 32 bits of `low`.
     ulong high
     ulong low
@@ -315,7 +315,7 @@ public struct SocketAddress : Copyable, Equatable, Hashable, Formattable {
 }
 
 // What one receive of a datagram gave: how many bytes it put into the buffer, and who sent it.
-public struct Received : Copyable, Equatable, Formattable {
+public struct Received : ICopyable, IEquatable, IFormattable {
     public readonly nint count
     public readonly SocketAddress from
 }
@@ -324,7 +324,7 @@ public struct Received : Copyable, Equatable, Formattable {
 // at all, and each `receiveFrom` takes one. Nothing is kept in order or sent again. Every method goes
 // through a `read` borrow, so a `shared` socket is used by several tasks at once. It is closed where it
 // ends; there is no `close`.
-public struct UdpSocket : Disposable {
+public struct UdpSocket : IDisposable {
     // The socket of the system.
     long fd
     // Bound to a v6 address: a v4 one is sent to as `::ffff:1.2.3.4` (1969).
@@ -719,7 +719,7 @@ void writeDotted(ulong bits, ref Formatter f) {
 }
 
 // The host of an address alone, as `SocketAddress.host` gives it.
-struct Host : Copyable, Formattable {
+struct Host : ICopyable, IFormattable {
     SocketAddress address
 
     void format(read this, ref Formatter f) {

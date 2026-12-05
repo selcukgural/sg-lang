@@ -1,5 +1,5 @@
 // A borrow is no type in the place of a type parameter (choice 2822).
-union Option<T> : Copyable {
+union Option<T> : ICopyable {
     Some(T value)
     None
 }

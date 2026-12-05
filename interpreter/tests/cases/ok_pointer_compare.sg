@@ -1,6 +1,6 @@
 // `==` and the order look through a `T*` to what it owns, as they look through `read`
 // (#15), in both back ends; a key that holds a `T*?` is hashed by what it owns (#48).
-struct Point : Equatable, Comparable {
+struct Point : IEquatable, IComparable {
     int x
     int y
 
@@ -9,7 +9,7 @@ struct Point : Equatable, Comparable {
     }
 }
 
-struct Node : Equatable, Hashable {
+struct Node : IEquatable, IHashable {
     int value
     Node*? next
 }

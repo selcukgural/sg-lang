@@ -1,6 +1,6 @@
 // A `read T?`: a borrow that may be missing. A function gives one back (`null`, or a borrow of
 // something it was lent) and takes one (`null`, a borrowed `T`, or a borrowed `T?`).
-struct Product : Formattable {
+struct Product : IFormattable {
     string code
     long price
 }

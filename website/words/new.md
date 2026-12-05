@@ -41,7 +41,7 @@ A type that holds itself, such as the node of a list or a tree, needs a pointer 
 ### A value on the heap
 
 ```sg
-struct Point : Formattable {
+struct Point : IFormattable {
     int x
     int y
 }
@@ -65,7 +65,7 @@ pointer, and `print(p)` writes the point, not an address.
 ### When it is freed
 
 ```sg
-struct Page : Disposable {
+struct Page : IDisposable {
     int number
 
     void dispose(ref this) {
@@ -98,7 +98,7 @@ page 3 at the end of `main`.
 ### Moving a pointer
 
 ```sg
-struct Page : Disposable {
+struct Page : IDisposable {
     int number
 
     void dispose(ref this) {

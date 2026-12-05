@@ -1,4 +1,4 @@
-struct Handle : Disposable, Closable {
+struct Handle : IDisposable, IClosable {
     int handle
 
     void dispose(ref this) {

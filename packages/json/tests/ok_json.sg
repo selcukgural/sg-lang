@@ -4,7 +4,7 @@
 
 use json
 
-struct Point : Copyable {
+struct Point : ICopyable {
     double x
     double y
 }
@@ -264,7 +264,7 @@ void main() {
     print(small.toJson(JsonOptions {}) == small.toJson())
     print(small.toJson(JsonOptions { indent = null }) == small.toJson())
     print(small.toJson(JsonOptions { indent = 0 }))
-    // Options kept and given again; a `Copyable` struct, given by value.
+    // Options kept and given again; an `ICopyable` struct, given by value.
     var kept = JsonOptions { maxDepth = 512, indent = 1 }
     print(small.toJson(kept))
     print(Json.parse(read small.toJson(kept), kept) ?? JsonValue.Null)

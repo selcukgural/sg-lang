@@ -1,11 +1,11 @@
 // A panic in a task of a `TaskGroup` ends that task alone (choices 2619, 2621 to 2634): it is told
-// where it happens, the frames it unwinds drop what they hold (a `Disposable` value is disposed of
+// where it happens, the frames it unwinds drop what they hold (an `IDisposable` value is disposed of
 // on the way), the tasks it started and did not wait for are let go and waited for, and whoever
 // waits for a task that panicked panics in turn, without a second message. The group goes on, and
 // the program ends with 1. The times are far apart, so that compiled code, on a real clock, prints
 // the same lines; they are written to the standard error, with the messages, to keep their order.
 
-struct Noisy : Disposable {
+struct Noisy : IDisposable {
     string name
 
     void dispose(ref this) {

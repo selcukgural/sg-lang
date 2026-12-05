@@ -1,6 +1,6 @@
-// A `Disposable` value swapped with a field that carries a borrow of a text declared after it: at
+// An `IDisposable` value swapped with a field that carries a borrow of a text declared after it: at
 // the end of the block that text is gone first, and `dispose` would still look at it.
-struct Guard<from source> : Disposable {
+struct Guard<from source> : IDisposable {
     read string text
 
     void dispose(ref this) {

@@ -107,13 +107,13 @@ async Result<int, IoError> count(read string path, int limit = 10, CancellationT
 Functions with type parameters
 ================================================================================
 
-T larger<T>(T a, T b) where T : Comparable {
+T larger<T>(T a, T b) where T : IComparable {
     return a < b ? b : a
 }
 
 public async HashMap<K, List<V>> grouped<K, V>(read List<V> items) from items
-    where K : Hashable, Clonable
-    where V : Sendable {
+    where K : IHashable, IClonable
+    where V : ISendable {
     var where = larger<int>(1, 2)
     return none<K, List<V>>()
 }
@@ -242,7 +242,7 @@ read string first(read string[] names, read Table table) from names, table.rows 
 Structs, fields and methods
 ================================================================================
 
-public struct Point : Copyable, Equatable {
+public struct Point : ICopyable, IEquatable {
     public int x
     public readonly int y = 0
     string? label = null
@@ -363,7 +363,7 @@ public struct Point : Copyable, Equatable {
 A struct that carries a borrow, and a promise of the writer
 ================================================================================
 
-struct Token<from source, from names> : unsafe Sendable, Formattable {
+struct Token<from source, from names> : unsafe ISendable, IFormattable {
     read string text
 }
 
@@ -486,7 +486,7 @@ public align(8) union Wide {
 Unions and enums: variants, values, numbers and methods
 ================================================================================
 
-public union Shape : Copyable {
+public union Shape : ICopyable {
     Empty
     Circle(int radius)
     Rect(int width, int height)
@@ -496,7 +496,7 @@ public union Shape : Copyable {
     }
 }
 
-enum Block : byte, Copyable, Equatable {
+enum Block : byte, ICopyable, IEquatable {
     Image = 0x2C
     Extension = 0x21
     Trailer = 0x3B
@@ -1050,13 +1050,13 @@ struct Stack<T> {
         return Stack<T> { items = List<T>() }
     }
 
-    bool has(read this, read T item) where T : Equatable {
+    bool has(read this, read T item) where T : IEquatable {
         return true
     }
 }
 
-public struct Pair<K, V> : Copyable, Equatable where K : Hashable
-    where V : Copyable {
+public struct Pair<K, V> : ICopyable, IEquatable where K : IHashable
+    where V : ICopyable {
     K first
     V second
 }
@@ -1162,11 +1162,11 @@ struct Window<from items, T> {
 Unions with type parameters, and methods with type parameters of their own
 ================================================================================
 
-union Option<T> : Copyable where T : Formattable {
+union Option<T> : ICopyable where T : IFormattable {
     Some(T value)
     None
 
-    Option<U> then<U>(this, Func<T, U> change) where U : Formattable {
+    Option<U> then<U>(this, Func<T, U> change) where U : IFormattable {
         return Option<U>.None
     }
 }

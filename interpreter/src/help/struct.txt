@@ -13,7 +13,7 @@ SYNOPSIS
             a field given only when the value is built; a field other modules
             see
 
-     struct Name : Copyable, Formattable
+     struct Name : ICopyable, IFormattable
             a type that takes built-in interfaces
 
      Name { field = value, ... }
@@ -57,10 +57,10 @@ DESCRIPTION
      A struct value lives where its variable is, with no allocation of its
      own. It has one owner: giving it to a variable, a field or a parameter
      moves it, and the old name can no longer be used. A struct marked
-     Copyable, whose fields are all numbers, bool, char or other Copyable
+     ICopyable, whose fields are all numbers, bool, char or other ICopyable
      types, is copied instead. Nothing else is there unless the struct asks
-     for it after the :: Formattable to be printed, Equatable for ==, Clonable
-     for .clone(), and the others in the book.
+     for it after the :: IFormattable to be printed, IEquatable for ==,
+     IClonable for .clone(), and the others in the book.
 
      The fields lie in the order they are written, as C lays them out, so the
      largest first leaves the fewest gaps between them. packed struct and
@@ -75,7 +75,7 @@ DESCRIPTION
 
 EXAMPLES
    Fields and a literal
-         struct Book : Formattable {
+         struct Book : IFormattable {
              string title
              int pages
              bool lent = false
@@ -91,7 +91,7 @@ EXAMPLES
          Dune
          Book { title = "Dune", pages = 414, lent = false }
 
-     lent is left out, so it gets its default. : Formattable lets print write
+     lent is left out, so it gets its default. : IFormattable lets print write
      the whole value, the way it is built.
 
    Methods and a constructor
@@ -134,7 +134,7 @@ EXAMPLES
      the cart, so cart cannot be used after that line.
 
    A readonly field
-         struct Reading : Formattable {
+         struct Reading : IFormattable {
              readonly string sensor
              double celsius
          }
@@ -155,7 +155,7 @@ EXAMPLES
      still be given a whole new one.
 
    A copy with with
-         struct Point : Copyable, Formattable, Equatable {
+         struct Point : ICopyable, IFormattable, IEquatable {
              int x
              int y
 
@@ -179,8 +179,8 @@ EXAMPLES
          true
 
      with makes a new value with the fields written changed and the others as
-     they were. Point is Copyable, so moved gets a copy and p is still there.
-     On a struct that is not Copyable, with and this move the value. origin
+     they were. Point is ICopyable, so moved gets a copy and p is still there.
+     On a struct that is not ICopyable, with and this move the value. origin
      has no this and is called on the type.
 
    A struct that holds a list

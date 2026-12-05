@@ -1,4 +1,4 @@
-error: this is not the `format` that `Formattable` asks for
+error: this is not the `format` that `IFormattable` asks for
   --> error_format_signature_mode.sg:5:10
  5 |     void format(read this, read Formatter out) {
    |          ^^^^^^

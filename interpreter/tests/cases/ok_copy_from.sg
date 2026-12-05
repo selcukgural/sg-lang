@@ -1,5 +1,5 @@
 // `copyFrom`: the items of a window copied over as many (choices 1597, 1609).
-struct Point : Copyable {
+struct Point : ICopyable {
     int x
     int y
 }

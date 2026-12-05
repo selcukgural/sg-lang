@@ -2,7 +2,7 @@
 //! choice 2546). Only names are coloured, and only those the index knows for certain: the words
 //! of the language (`this` among them), the numbers and the texts keep the colours of the grammar
 //! of the editor, and so does a name the check does not note: a type of the language (`int`,
-//! `File`, `List`) and an interface a type says it is (`: Equatable`).
+//! `File`, `List`) and an interface a type says it is (`: IEquatable`).
 //!
 //! The kinds are the protocol's own, so that every theme has a colour for them: a module is a
 //! `namespace`, a variant an `enumMember`, a field a `property`, a const a `variable` that is

@@ -1,5 +1,5 @@
-// `Option<T> : Copyable` is `Copyable` for the types that are: an `Option<string>` is moved.
-union Option<T> : Copyable {
+// `Option<T> : ICopyable` is `ICopyable` for the types that are: an `Option<string>` is moved.
+union Option<T> : ICopyable {
     Some(T value)
     None
 }

@@ -13,7 +13,7 @@ they describe almost all the data of a program, and `match` is how a program loo
 ## Structs and their fields
 
 ```sg
-struct Server : Formattable {
+struct Server : IFormattable {
     string host = "localhost"
     int port = 8080
     bool secure
@@ -68,12 +68,12 @@ error: `Server` is missing `secure`
 ## A copy with some fields changed: `with`
 
 ```sg
-struct Point : Copyable, Formattable {
+struct Point : ICopyable, IFormattable {
     int x
     int y
 }
 
-struct Label : Formattable {
+struct Label : IFormattable {
     string text
     int size
 }
@@ -98,7 +98,7 @@ Point { x = 5, y = 2 }
 Label { text = "Report", size = 24 }
 ```
 
-`p with { x = 5 }` is a new value, with the fields you write changed and the others as they were. A `Copyable`
+`p with { x = 5 }` is a new value, with the fields you write changed and the others as they were. An `ICopyable`
 value such as `Point` is copied, so `p` is still there. Any other value is moved into the new one: after
 `title with { ... }`, `title` can no longer be used, and the compiler says so if you try. Nothing is copied that
 you did not ask for.
@@ -109,7 +109,7 @@ A method is written inside the body of its type. Its first parameter is `this`, 
 what the method does with the value it is called on:
 
 ```sg
-struct Counter : Formattable {
+struct Counter : IFormattable {
     string name
     int count
 
@@ -150,7 +150,7 @@ hits: 5
 - `read this` looks at the value and changes nothing.
 - `ref this` may change it: `this.count += by`.
 - `this` alone takes the value itself, so the method owns it and the caller's variable is moved. After
-  `hits.finish()`, `hits` is gone. (On a `Copyable` type the method gets a copy instead.)
+  `hits.finish()`, `hits` is gone. (On an `ICopyable` type the method gets a copy instead.)
 - A function without `this` belongs to the type and is called on it: `Counter.create("hits")`. A function
   named `create` is the type's constructor, and `Counter("hits")` is short for `Counter.create("hits")`.
 
@@ -191,24 +191,28 @@ What `read`, `ref` and moving mean in full is the subject of [Ownership and borr
 
 ## Built-in interfaces
 
-A type says what it can do by naming interfaces after a colon: `struct Point : Copyable, Formattable`. Nothing is
+A type says what it can do by naming interfaces after a colon: `struct Point : ICopyable, IFormattable`. Nothing is
 there unless you ask for it, so you never pay for a copy, a comparison or a hash you did not want. The
 compiler writes the code for each interface from the fields, unless you write a method of your own.
 
+The name of an interface starts with `I` and a capital letter, and only an interface is named so: a struct
+called `IShape` is an error, and its hint is `Shape`. Where you read a signature, the `I` tells an interface
+from a type. `IoError` and `Id` are names like any other.
+
 | Interface | What it gives | What it asks for |
 |---|---|---|
-| `Copyable` | The value is copied where another would be moved | Every field is `Copyable` (numbers, `bool`, `char`, other `Copyable` types) |
-| `Clonable` | `.clone()`, a copy that owns its own memory, and `makeUnique` on a `shared` value of it | Every field can be cloned (not a `raw T`, a `Disposable` value or a borrow), or your own `T clone(read this)` |
-| `Formattable` | `print`, `$"{value}"` and the writers take it | Every field is `Formattable`, or your own `void format(read this, ref Formatter f)` |
-| `Equatable` | `==` and `!=`, `indexOf` and `contains` on a list | Every field is `Equatable`, or your own `bool equals(read this, read T other)` |
-| `Hashable` | The type can be a key of a `HashMap` and an item of a `HashSet` | The type is `Equatable` too, and every field is `Hashable` |
-| `Comparable` | `<`, `<=`, `>`, `>=`, `sort` and `binarySearch` | Your own `int compare(read this, read T other)`: negative if this comes first, 0 if equal |
+| `ICopyable` | The value is copied where another would be moved | Every field is `ICopyable` (numbers, `bool`, `char`, other `ICopyable` types) |
+| `IClonable` | `.clone()`, a copy that owns its own memory, and `makeUnique` on a `shared` value of it | Every field can be cloned (not a `raw T`, an `IDisposable` value or a borrow), or your own `T clone(read this)` |
+| `IFormattable` | `print`, `$"{value}"` and the writers take it | Every field is `IFormattable`, or your own `void format(read this, ref Formatter f)` |
+| `IEquatable` | `==` and `!=`, `indexOf` and `contains` on a list | Every field is `IEquatable`, or your own `bool equals(read this, read T other)` |
+| `IHashable` | The type can be a key of a `HashMap` and an item of a `HashSet` | The type is `IEquatable` too, and every field is `IHashable` |
+| `IComparable` | `<`, `<=`, `>`, `>=`, `sort` and `binarySearch` | Your own `int compare(read this, read T other)`: negative if this comes first, 0 if equal |
 
 A text owns memory on the heap, so copying one means allocating, which SG never does behind your back. A struct
-with a `string` field cannot be `Copyable`, and the compiler says why:
+with a `string` field cannot be `ICopyable`, and the compiler says why:
 
 ```sg error
-struct User : Copyable {
+struct User : ICopyable {
     int id
     string name
 }
@@ -218,7 +222,7 @@ void main() {
 ```
 
 ```text
-error: `User` cannot be `Copyable`: its field `name` is a `string`, and a `string` is not `Copyable`
+error: `User` cannot be `ICopyable`: its field `name` is a `string`, and a `string` is not `ICopyable`
   a `string` owns memory on the heap; a copy would have to allocate, and that is written `.clone()`
   --> example.sg:3:5
  3 |     string name
@@ -229,7 +233,7 @@ Here is one type with four of them, writing its own `format` and `compare`, and 
 its fields:
 
 ```sg
-struct Version : Copyable, Formattable, Equatable, Hashable, Comparable {
+struct Version : ICopyable, IFormattable, IEquatable, IHashable, IComparable {
     int major
     int minor
 
@@ -272,10 +276,10 @@ true
 ```
 
 `this.major.compare(other.major)` is used instead of `this.major - other.major`, which would overflow for numbers
-far apart. A fractional number is not `Hashable`, so a struct with a `double` field cannot be either; and for
-now a `Hashable` type takes its `equals` and its hash from its fields, not from methods you write.
+far apart. A fractional number is not `IHashable`, so a struct with a `double` field cannot be either; and for
+now an `IHashable` type takes its `equals` and its hash from its fields, not from methods you write.
 
-Two more interfaces, `Disposable` and `Closable`, run code when a value ends: closing a file, giving back what a
+Two more interfaces, `IDisposable` and `IClosable`, run code when a value ends: closing a file, giving back what a
 library of C made.
 
 ## Structs for any type
@@ -306,7 +310,7 @@ struct Queue<T> {
         return this.waiting[this.taken - 1]
     }
 
-    bool has(read this, read T item) where T : Equatable {
+    bool has(read this, read T item) where T : IEquatable {
         for at in this.taken..(int)this.waiting.length() {
             if this.waiting[at] == item {
                 return true
@@ -340,16 +344,16 @@ true
 its type as if it were written by hand. Where a type is written the struct has its types, also in its own
 body, where they are its type parameters: `Queue<T>`. The fields and the methods see `T` as a type whose
 values are moved, lent, kept and let go of, and nothing more unless a `where` asks for it. `has` compares
-two values, so it asks for `Equatable` in a `where` of its own, after its parameters: it is a method of the
+two values, so it asks for `IEquatable` in a `where` of its own, after its parameters: it is a method of the
 queues whose type can be compared, and calling it on a queue of another type is an error at the call. A
 `where` after the name of the struct asks of every type the struct is written with:
-`struct Tree<T> where T : Comparable`.
+`struct Tree<T> where T : IComparable`.
 
 The types can be left out where the values say them. A struct built field by field finds them from the
 values of its fields, and a function of the struct from its arguments:
 
 ```sg
-struct Pair<K, V> : Copyable, Equatable, Formattable {
+struct Pair<K, V> : ICopyable, IEquatable, IFormattable {
     K first
     V second
 
@@ -357,7 +361,7 @@ struct Pair<K, V> : Copyable, Equatable, Formattable {
         return Pair<K, V> { first = first, second = second }
     }
 
-    bool sameFirst(read this, read Pair<K, V> other) where K : Equatable {
+    bool sameFirst(read this, read Pair<K, V> other) where K : IEquatable {
         return this.first == other.first
     }
 }
@@ -385,9 +389,9 @@ true
 Nothing but the fields and the arguments is looked at: `Pair<int, int> p = Pair { }` does not say the types,
 and `Queue.create()`, which takes nothing, is written `Queue<string>.create()`.
 
-What the struct says after its colon holds for the types that have it: a `Pair<int, double>` is `Copyable`
+What the struct says after its colon holds for the types that have it: a `Pair<int, double>` is `ICopyable`
 because an `int` and a `double` are, and a `Pair<int, string>` is moved, as a `string` is. The same goes for
-`Clonable`, `Equatable`, `Hashable`, `Comparable` and `Formattable`.
+`IClonable`, `IEquatable`, `IHashable`, `IComparable` and `IFormattable`.
 
 A method is compiled for the types it is called with, so a struct with twenty methods costs a program only
 the ones it calls. A union of variants takes type parameters in the same way, `union Option<T>`: a variant
@@ -430,8 +434,8 @@ It prints:
 
 The items of `(int quotient, int remainder)` have names, and each is read by its name. Those of `(3, "three")`
 have none, and are read by their places, `point.0` and `point.1`. `var (q, r) = ...` gives the items names of
-your own, in their order; `_` passes one over. A tuple is `Copyable`, `Equatable`, `Hashable`, `Clonable` and
-`Formattable` when each of its items is, so it is compared with `==`, made a key of a `HashMap` and printed with
+your own, in their order; `_` passes one over. A tuple is `ICopyable`, `IEquatable`, `IHashable`, `IClonable` and
+`IFormattable` when each of its items is, so it is compared with `==`, made a key of a `HashMap` and printed with
 nothing written for it. It has no order and no methods: when the values stay together, or need methods, a struct
 names them.
 
@@ -441,7 +445,7 @@ An enum lists names, one per line: its variants. A value of it is one of them, w
 front:
 
 ```sg
-enum Light : Copyable, Formattable, Equatable {
+enum Light : ICopyable, IFormattable, IEquatable {
     Red
     Yellow
     Green
@@ -467,7 +471,7 @@ A union lists its variants, one per line, and a variant carries values, named an
 nothing. The union may have methods after them:
 
 ```sg
-union Shape : Formattable {
+union Shape : IFormattable {
     Circle(int radius)
     Rect(int width, int height)
     Empty
@@ -510,13 +514,13 @@ An enum can stand for numbers, as the values of a file format or a protocol do. 
 and its variants carry nothing:
 
 ```sg
-enum Block : byte, Copyable, Formattable {
+enum Block : byte, ICopyable, IFormattable {
     Extension = 0x21
     Image = 0x2C
     Trailer = 0x3B
 }
 
-enum Level : int, Copyable, Comparable, Formattable {
+enum Level : int, ICopyable, IComparable, IFormattable {
     High = 30
     Low = 10
     Middle
@@ -555,7 +559,7 @@ true
 
 A variant without a number has one more than the variant above (`Middle` is 11). A cast, `(byte)block`, gives
 the number. The other way can fail, so `Block.fromValue(b)` gives a `Block?`: the variant, or `null` for a byte
-no variant has. `Comparable` on such an enum orders by the numbers, with no `compare` to write. An enum without
+no variant has. `IComparable` on such an enum orders by the numbers, with no `compare` to write. An enum without
 numbers has none to give: `(int)Shape.Empty` is a compile error, since the order of the lines is not a number.
 
 ## Distinct types: `distinct`

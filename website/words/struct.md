@@ -13,7 +13,7 @@ learn: ../docs/learn/book/05-structs-and-enums.md#structs-and-their-fields
 | `struct Name { T field ... }` | a type with one field on each line |
 | `T field = value` | a field with a default value |
 | `readonly T field`, `public T field` | a field given only when the value is built; a field other modules see |
-| `struct Name : Copyable, Formattable` | a type that takes built-in interfaces |
+| `struct Name : ICopyable, IFormattable` | a type that takes built-in interfaces |
 | `Name { field = value, ... }` | a value, every field given or left to its default |
 | `value.field` | a field, read or written |
 | `T m(read this)`, `ref this`, `this` | a method that looks, changes, or takes the value |
@@ -37,9 +37,9 @@ the constructor, and `Book(...)` is short for calling it. A field is always reac
 and a local variable never look alike.
 
 A struct value lives where its variable is, with no allocation of its own. It has one owner: giving it to a
-variable, a field or a parameter moves it, and the old name can no longer be used. A struct marked `Copyable`,
-whose fields are all numbers, `bool`, `char` or other `Copyable` types, is copied instead. Nothing else is
-there unless the struct asks for it after the `:`: `Formattable` to be printed, `Equatable` for `==`, `Clonable`
+variable, a field or a parameter moves it, and the old name can no longer be used. A struct marked `ICopyable`,
+whose fields are all numbers, `bool`, `char` or other `ICopyable` types, is copied instead. Nothing else is
+there unless the struct asks for it after the `:`: `IFormattable` to be printed, `IEquatable` for `==`, `IClonable`
 for `.clone()`, and the others in the book.
 
 The fields lie in the order they are written, as C lays them out, so the largest first leaves the fewest gaps
@@ -55,7 +55,7 @@ after `:` holds for the types that have it. The page of `f<T>` has the forms, th
 ### Fields and a literal
 
 ```sg
-struct Book : Formattable {
+struct Book : IFormattable {
     string title
     int pages
     bool lent = false
@@ -74,7 +74,7 @@ Dune
 Book { title = "Dune", pages = 414, lent = false }
 ```
 
-`lent` is left out, so it gets its default. `: Formattable` lets `print` write the whole value, the way it is
+`lent` is left out, so it gets its default. `: IFormattable` lets `print` write the whole value, the way it is
 built.
 
 ### Methods and a constructor
@@ -123,7 +123,7 @@ void main() {
 ### A `readonly` field
 
 ```sg
-struct Reading : Formattable {
+struct Reading : IFormattable {
     readonly string sensor
     double celsius
 }
@@ -148,7 +148,7 @@ The variable that holds the value can still be given a whole new one.
 ### A copy with `with`
 
 ```sg
-struct Point : Copyable, Formattable, Equatable {
+struct Point : ICopyable, IFormattable, IEquatable {
     int x
     int y
 
@@ -174,8 +174,8 @@ Point { x = 1, y = 2 } Point { x = 5, y = 2 }
 true
 ```
 
-`with` makes a new value with the fields written changed and the others as they were. `Point` is `Copyable`,
-so `moved` gets a copy and `p` is still there. On a struct that is not `Copyable`, `with` and `this` move the
+`with` makes a new value with the fields written changed and the others as they were. `Point` is `ICopyable`,
+so `moved` gets a copy and `p` is still there. On a struct that is not `ICopyable`, `with` and `this` move the
 value. `origin` has no `this` and is called on the type.
 
 ### A struct that holds a list

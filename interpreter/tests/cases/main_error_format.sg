@@ -1,4 +1,4 @@
-struct ParseError : Formattable {
+struct ParseError : IFormattable {
     int line
     string reason
 

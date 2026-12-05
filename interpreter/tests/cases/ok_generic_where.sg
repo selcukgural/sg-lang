@@ -1,9 +1,9 @@
 // What a value of a type parameter can do is what the `where` of the parameter asks for
-// (choices 2816, 2820, 2821): a copy with `Copyable`, `.clone()` with `Clonable`, `==` with
-// `Equatable`, a key with `Hashable`, `<` with `Comparable`, its text with `Formattable`.
+// (choices 2816, 2820, 2821): a copy with `ICopyable`, `.clone()` with `IClonable`, `==` with
+// `IEquatable`, a key with `IHashable`, `<` with `IComparable`, its text with `IFormattable`.
 // Without a `where` it is moved, lent, kept and let go of.
 
-struct Point : Copyable, Equatable, Hashable, Comparable, Formattable {
+struct Point : ICopyable, IEquatable, IHashable, IComparable, IFormattable {
     int x
     int y
 
@@ -12,25 +12,25 @@ struct Point : Copyable, Equatable, Hashable, Comparable, Formattable {
     }
 }
 
-struct Name : Clonable, Equatable, Formattable {
+struct Name : IClonable, IEquatable, IFormattable {
     string text
 }
 
-enum Level : int, Comparable, Equatable, Copyable, Formattable {
+enum Level : int, IComparable, IEquatable, ICopyable, IFormattable {
     Low
     High
 }
 
-(T, T) twice<T>(T value) where T : Copyable {
+(T, T) twice<T>(T value) where T : ICopyable {
     return (value, value)
 }
 
-(T, T) cloned<T>(T value) where T : Clonable {
+(T, T) cloned<T>(T value) where T : IClonable {
     var copy = value.clone()
     return (value, copy)
 }
 
-int position<T>(read List<T> items, read T wanted) where T : Equatable {
+int position<T>(read List<T> items, read T wanted) where T : IEquatable {
     var at = 0
     for item in read items {
         if item == wanted {
@@ -41,7 +41,7 @@ int position<T>(read List<T> items, read T wanted) where T : Equatable {
     return -1
 }
 
-int distinctOnes<T>(read List<T> items) where T : Hashable, Clonable {
+int distinctOnes<T>(read List<T> items) where T : IHashable, IClonable {
     var seen = HashSet<T>()
     for item in read items {
         if !seen.contains(item) {
@@ -51,7 +51,7 @@ int distinctOnes<T>(read List<T> items) where T : Hashable, Clonable {
     return (int)seen.length()
 }
 
-HashMap<K, int> counted<K>(read List<K> keys) where K : Hashable, Clonable {
+HashMap<K, int> counted<K>(read List<K> keys) where K : IHashable, IClonable {
     var counts = HashMap<K, int>()
     for key in read keys {
         var soFar = counts.remove(key) ?? 0
@@ -60,7 +60,7 @@ HashMap<K, int> counted<K>(read List<K> keys) where K : Hashable, Clonable {
     return counts
 }
 
-T least<T>(read List<T> items) where T : Comparable, Copyable {
+T least<T>(read List<T> items) where T : IComparable, ICopyable {
     var best = items[0]
     for item in read items {
         if item < best {
@@ -70,11 +70,11 @@ T least<T>(read List<T> items) where T : Comparable, Copyable {
     return best
 }
 
-bool ordered<T>(read T a, read T b, read T c) where T : Comparable {
+bool ordered<T>(read T a, read T b, read T c) where T : IComparable {
     return a <= b && b <= c && !(a > b) && c >= a
 }
 
-string shown<T>(read T value) where T : Formattable {
+string shown<T>(read T value) where T : IFormattable {
     return $"[{value}]".toString()
 }
 

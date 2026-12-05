@@ -31,8 +31,8 @@ extern "z", "zlib", "libz" {
 // Compresses the bytes it is given, a piece at a time: `take` hands over what is compressed
 // so far, and `close` ends the stream and gives the rest. A deflater that ends without
 // `close` gives back what zlib holds and loses what it had not handed over, so a local one
-// is closed (`Closable`).
-public struct Deflater : Disposable, Closable {
+// is closed (`IClosable`).
+public struct Deflater : IDisposable, IClosable {
     raw ZStream stream
     raw byte input     // what zlib reads, 64 KB at a time
     raw byte output    // what zlib writes into, 64 KB at a time

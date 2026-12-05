@@ -1,5 +1,5 @@
 // `addAll` copies the items of a slice to the end of a list.
-struct Pixel : Copyable, Formattable {
+struct Pixel : ICopyable, IFormattable {
     byte red
     byte green
     byte blue

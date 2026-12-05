@@ -1,5 +1,5 @@
 // The body of a method is checked where it is written, against what the `where` of the struct
-// and of the method ask (choice 2819): `==` asks for `Equatable`.
+// and of the method ask (choice 2819): `==` asks for `IEquatable`.
 struct Box<T> {
     T value
 

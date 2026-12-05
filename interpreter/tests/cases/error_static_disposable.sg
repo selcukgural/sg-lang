@@ -1,5 +1,5 @@
 // A static is never dropped, so the `dispose` of a value it holds would never run.
-struct Lease : Disposable {
+struct Lease : IDisposable {
     int id
 
     void dispose(ref this) {

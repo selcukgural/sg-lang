@@ -3,7 +3,7 @@
 
 const int Base = 80
 
-struct Options : Copyable {
+struct Options : ICopyable {
     int depth = 128
     int? indent = null
 }

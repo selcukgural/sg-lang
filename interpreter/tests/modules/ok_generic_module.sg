@@ -2,7 +2,7 @@
 // and a type of the language: each copy is made once for the whole program (choice 2827).
 use pairs
 
-struct Version : Comparable, Clonable, Formattable {
+struct Version : IComparable, IClonable, IFormattable {
     int major
 
     int compare(read this, read Version other) {

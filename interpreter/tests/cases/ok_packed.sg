@@ -1,6 +1,6 @@
 // A `packed` struct has no padding: a `uint` may lie at any byte. Its fields are copied out,
 // never lent, and `fromBytes` reads it from the bytes of a file as they are.
-packed struct BmpHeader : Copyable, Formattable, Equatable {
+packed struct BmpHeader : ICopyable, IFormattable, IEquatable {
     ushort kind
     uint size
     ushort reserved1
@@ -8,7 +8,7 @@ packed struct BmpHeader : Copyable, Formattable, Equatable {
     uint offset
 }
 
-packed struct Record : Copyable {
+packed struct Record : ICopyable {
     byte tag
     BmpHeader header
     double weight

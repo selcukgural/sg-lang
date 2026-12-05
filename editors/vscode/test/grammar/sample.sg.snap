@@ -60,11 +60,11 @@
 #                   ^ keyword.operator.assignment.sg
 #                     ^^^ constant.numeric.float.sg
 >
->union Shape : Formattable {
+>union Shape : IFormattable {
 #^^^^^ storage.type.sg
 #      ^^^^^ entity.name.type.sg
 #            ^ keyword.operator.ternary.sg
-#              ^^^^^^^^^^^ entity.name.type.sg
+#              ^^^^^^^^^^^^ entity.name.type.sg
 >    Circle(int radius)
 #    ^^^^^^ entity.name.type.sg
 #           ^^^ storage.type.primitive.sg
@@ -109,11 +109,11 @@
 >    }
 >}
 >
->struct Counter : Formattable {
+>struct Counter : IFormattable {
 #^^^^^^ storage.type.sg
 #       ^^^^^^^ entity.name.type.sg
 #               ^ keyword.operator.ternary.sg
-#                 ^^^^^^^^^^^ entity.name.type.sg
+#                 ^^^^^^^^^^^^ entity.name.type.sg
 >    public readonly string name
 #    ^^^^^^ storage.modifier.sg
 #           ^^^^^^^^ storage.modifier.sg
@@ -190,7 +190,7 @@
 #                      ^ constant.numeric.integer.sg
 >}
 >
->T larger<T>(T a, T b) where T : Comparable {
+>T larger<T>(T a, T b) where T : IComparable {
 #^ entity.name.type.sg
 #  ^^^^^^ entity.name.function.sg
 #        ^ keyword.operator.comparison.sg
@@ -201,7 +201,7 @@
 #                      ^^^^^ storage.modifier.sg
 #                            ^ entity.name.type.sg
 #                              ^ keyword.operator.ternary.sg
-#                                ^^^^^^^^^^ entity.name.type.sg
+#                                ^^^^^^^^^^^ entity.name.type.sg
 >    return a < b ? b : a
 #    ^^^^^^ keyword.control.sg
 #             ^ keyword.operator.comparison.sg
@@ -223,17 +223,17 @@
 #                                           ^^^^^ entity.name.type.sg
 #                                                    ^^^^ storage.modifier.sg
 #                                                         ^^^^^^ entity.name.type.sg
->    where TItem : Clonable
+>    where TItem : IClonable
 #    ^^^^^ storage.modifier.sg
 #          ^^^^^ entity.name.type.sg
 #                ^ keyword.operator.ternary.sg
-#                  ^^^^^^^^ entity.name.type.sg
->    where TOther : Equatable, Formattable {
+#                  ^^^^^^^^^ entity.name.type.sg
+>    where TOther : IEquatable, IFormattable {
 #    ^^^^^ storage.modifier.sg
 #          ^^^^^^ entity.name.type.sg
 #                 ^ keyword.operator.ternary.sg
-#                   ^^^^^^^^^ entity.name.type.sg
-#                              ^^^^^^^^^^^ entity.name.type.sg
+#                   ^^^^^^^^^^ entity.name.type.sg
+#                               ^^^^^^^^^^^^ entity.name.type.sg
 >    var both = List<TItem> { a.clone() }
 #    ^^^ storage.type.sg
 #             ^ keyword.operator.assignment.sg

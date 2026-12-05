@@ -29,7 +29,7 @@ union Option<T> {
 }
 
 // Two type parameters, and what a `where` gives used in a method.
-union Either<L, R> where L : Formattable where R : Formattable {
+union Either<L, R> where L : IFormattable where R : IFormattable {
     Left(L value)
     Right(R value)
 
@@ -74,7 +74,7 @@ struct Holder<T> {
     List<Option<T>> all
 }
 
-struct Point : Copyable {
+struct Point : ICopyable {
     int x
     int y
 }
@@ -84,7 +84,7 @@ bool present<T>(read Option<T> value) {
     return value is Some(_)
 }
 
-Option<T> first<T>(read List<T> items) where T : Copyable {
+Option<T> first<T>(read List<T> items) where T : ICopyable {
     if items.length() == 0 {
         return Option<T>.None
     }

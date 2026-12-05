@@ -140,7 +140,7 @@ EXAMPLES
      1 + rate is a double, since rate is one, and pow is a method of it.
 
    The distance between two points
-         struct Point : Copyable {
+         struct Point : ICopyable {
              double x
              double y
          }
@@ -434,8 +434,8 @@ WHAT THE COMPILER REFUSES
              print(counts.length())
          }
 
-         error: `double` cannot be the key of a `HashMap`: it is not `Hashable`
-           a fractional number is not `Hashable`: `0.0` and `-0.0` are equal and have different bits, and a sum seldom gives the exact key back
+         error: `double` cannot be the key of a `HashMap`: it is not `IHashable`
+           a fractional number is not `IHashable`: `0.0` and `-0.0` are equal and have different bits, and a sum seldom gives the exact key back
 
    sqrt of an integer
          void main() {

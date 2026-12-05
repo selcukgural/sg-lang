@@ -1,6 +1,6 @@
 // A generic struct written with an interface has it for the types that have it (choice 2825):
 // the type that lacks it is the one told.
-struct Pair<T> : Equatable {
+struct Pair<T> : IEquatable {
     T first
     T second
 }

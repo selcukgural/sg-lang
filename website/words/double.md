@@ -138,7 +138,7 @@ after ten years: 1410.60
 ### The distance between two points
 
 ```sg
-struct Point : Copyable {
+struct Point : ICopyable {
     double x
     double y
 }
@@ -503,8 +503,8 @@ void main() {
 ```
 
 ```text
-error: `double` cannot be the key of a `HashMap`: it is not `Hashable`
-  a fractional number is not `Hashable`: `0.0` and `-0.0` are equal and have different bits, and a sum seldom gives the exact key back
+error: `double` cannot be the key of a `HashMap`: it is not `IHashable`
+  a fractional number is not `IHashable`: `0.0` and `-0.0` are equal and have different bits, and a sum seldom gives the exact key back
 ```
 
 ### `sqrt` of an integer

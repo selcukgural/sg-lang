@@ -1,5 +1,5 @@
 // An enum with numbers goes to C as its number: `(int)mode`, and back with `Mode.fromValue(n)`.
-enum Mode : int, Copyable {
+enum Mode : int, ICopyable {
     Read = 1
 }
 

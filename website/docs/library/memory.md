@@ -45,7 +45,7 @@ items, are panics. `reallocate` of `null` and 0 items makes a block, so a buffer
 access orders nothing between tasks; an `atomic T` does that. A raw pointer does not go to another task.
 
 ```sg
-struct Point : Copyable {
+struct Point : ICopyable {
     int x
     int y
 }

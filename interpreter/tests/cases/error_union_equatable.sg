@@ -1,5 +1,5 @@
 // A union is not compared by its fields.
-union Bits : Equatable {
+union Bits : IEquatable {
     uint word
     float number
 }

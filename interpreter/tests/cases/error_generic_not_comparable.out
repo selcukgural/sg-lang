@@ -1,5 +1,5 @@
-error: `<` puts the values in order, and `T` is not asked to be `Comparable`
+error: `<` puts the values in order, and `T` is not asked to be `IComparable`
   --> error_generic_not_comparable.sg:3:12
  3 |     return a < b
    |            ^^^^^
-  hint: ask for it: `where T : Equatable, Comparable`
+  hint: ask for it: `where T : IEquatable, IComparable`

@@ -1,19 +1,19 @@
-struct Point : Copyable {
+struct Point : ICopyable {
     int x
     int y
 
-    int sum(this) {                      // takes the value: a copy, for a Copyable type
+    int sum(this) {                      // takes the value: a copy, for an ICopyable type
         this.x += 100
         return this.x + this.y
     }
 }
 
-union Color : Copyable {
+union Color : ICopyable {
     Red
     Mix(int red, int blue)
 }
 
-struct Pixel : Copyable {
+struct Pixel : ICopyable {
     Point at
     Color color
 }

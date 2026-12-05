@@ -181,7 +181,7 @@ public struct Multicast {
 }
 
 // The levels and the numbers of the options, as each system gives them.
-struct Names : Copyable {
+struct Names : ICopyable {
     int socketLevel
     int broadcast
     int reuseAddress

@@ -1,7 +1,7 @@
 // A struct without fields is written by its name alone.
-struct Marker : Copyable, Formattable, Equatable { }
+struct Marker : ICopyable, IFormattable, IEquatable { }
 
-struct Holder : Formattable {
+struct Holder : IFormattable {
     Marker marker
     int count
 }

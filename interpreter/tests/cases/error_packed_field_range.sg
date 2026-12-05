@@ -1,5 +1,5 @@
 // A range of an array field of a `packed` struct would be a slice whose items lie where a `uint` cannot be reached.
-packed struct P : Copyable {
+packed struct P : ICopyable {
     byte tag
     uint[4] arr
 }

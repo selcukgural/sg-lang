@@ -610,7 +610,7 @@ impl<'a> Parser<'a> {
         match self.peek() {
             // An interface of one's own was put off (12 November), in the language.
             Tok::Ident(name) if name == "interface" => diag.note(
-                "an `interface` of your own is not in the language yet; the built-in ones are written after the name of a struct, an enum or a union, `struct Label : Formattable`, and asked of a type parameter with `where`",
+                "an `interface` of your own is not in the language yet; the built-in ones are written after the name of a struct, an enum or a union, `struct Label : IFormattable`, and asked of a type parameter with `where`",
             ),
             Tok::Ident(name) if WORDS.contains(&name.as_str()) => {
                 diag.note(format!("`{name}` is a word of the language, not a name"))
@@ -2026,7 +2026,7 @@ impl<'a> Parser<'a> {
         Ok((list, generics))
     }
 
-    /// `: Copyable, Formattable` after the name of a struct or an enum.
+    /// `: ICopyable, IFormattable` after the name of a struct or an enum.
     fn interfaces(&mut self) -> Res<Vec<(String, Span)>> {
         match self.eat(&Tok::Colon) {
             true => self.interface_list(),
@@ -2038,7 +2038,7 @@ impl<'a> Parser<'a> {
     fn interface_list(&mut self) -> Res<Vec<(String, Span)>> {
         let mut list = Vec::new();
         loop {
-            // `: unsafe Sendable`: a promise of the writer, kept with the name.
+            // `: unsafe ISendable`: a promise of the writer, kept with the name.
             if self.at_word("unsafe") {
                 let start = self.bump().span;
                 let (name, span) = self.ident("an interface name")?;
@@ -2066,7 +2066,7 @@ impl<'a> Parser<'a> {
         if let (Some(param), false) = (generics.first(), union) {
             return Err(Diag::error(param.span, format!("an enum has no type parameters: `{name}` is a list of names, which hold no value of a type")));
         }
-        // `enum Block : byte, Copyable`: the integer type of its numbers comes first.
+        // `enum Block : byte, ICopyable`: the integer type of its numbers comes first.
         let mut numbers = None;
         if *self.peek() == Tok::Colon {
             if let Tok::Ident(word) = self.peek_at(1).clone() {
@@ -2109,9 +2109,9 @@ impl<'a> Parser<'a> {
         if flags.is_some() {
             if let Some((interface, span)) = interfaces.first() {
                 return Err(Diag::error(*span, format!("a `flags enum` takes no interface, and `{interface}` is written"))
-                    .note("it is `Copyable`, `Equatable`, `Hashable` and `Formattable` as the language gives it, and a set has no order"));
+                    .note("it is `ICopyable`, `IEquatable`, `IHashable` and `IFormattable` as the language gives it, and a set has no order"));
             }
-            interfaces = ["Copyable", "Equatable", "Hashable", "Formattable"].iter().map(|interface| (interface.to_string(), name_span)).collect();
+            interfaces = ["ICopyable", "IEquatable", "IHashable", "IFormattable"].iter().map(|interface| (interface.to_string(), name_span)).collect();
         }
         if union {
             self.where_of_type = Some("union");
@@ -2461,7 +2461,7 @@ impl<'a> Parser<'a> {
         Ok(list)
     }
 
-    /// `where T : Comparable, Hashable` after the parameters of a function, one for each type
+    /// `where T : IComparable, IHashable` after the parameters of a function, one for each type
     /// parameter that is asked for an interface (choices 2816-2817). A `where` may start a line.
     ///
     /// After the head of a struct too, for its own type parameters; and after the parameters of
@@ -2478,7 +2478,7 @@ impl<'a> Parser<'a> {
             }
             let at_where = matches!(self.peek_at(ahead), Tok::Ident(word) if word == "where") && matches!(self.peek_at(ahead + 1), Tok::Ident(_));
             if !at_where {
-                // `where T : Comparable from a`: where a borrow comes from is said first.
+                // `where T : IComparable from a`: where a borrow comes from is said first.
                 if clauses.iter().any(Option::is_some) && self.at_word("from") && matches!(self.peek_at(1), Tok::Ident(_)) {
                     return Err(Diag::error(self.span(), "what a returned borrow comes from is written before the `where`")
                         .hint(format!("`{func}(...) from ... where ...`")));
@@ -2499,9 +2499,9 @@ impl<'a> Parser<'a> {
                     ([], true) => diag.note("the `where` of a method asks an interface of a type parameter of its own or of its type, and neither has one"),
                     ([], false) if self.where_of_type.is_some() => {
                         let word = self.where_of_type.unwrap_or("struct");
-                        diag.note(format!("`where` asks an interface of a type parameter, and this {word} has none")).hint(format!("`{word} {func}<{name}> where {name} : Comparable`"))
+                        diag.note(format!("`where` asks an interface of a type parameter, and this {word} has none")).hint(format!("`{word} {func}<{name}> where {name} : IComparable`"))
                     }
-                    ([], false) => diag.note("`where` asks an interface of a type parameter, and this function has none").hint(format!("`{func}<{name}>(...) where {name} : Comparable`")),
+                    ([], false) => diag.note("`where` asks an interface of a type parameter, and this function has none").hint(format!("`{func}<{name}>(...) where {name} : IComparable`")),
                     (all, _) => diag.hint(format!("its type parameters: {}", all.iter().map(|param| format!("`{}`", param.name)).collect::<Vec<_>>().join(", "))),
                 });
             };
@@ -2509,7 +2509,7 @@ impl<'a> Parser<'a> {
             if let Some(clause) = clauses[place] {
                 return Err(Diag::error(span, format!("`{name}` has a `where` already"))
                     .related(clause, "the other one")
-                    .hint(format!("one `where` names every interface of a type parameter: `where {name} : Comparable, Hashable`")));
+                    .hint(format!("one `where` names every interface of a type parameter: `where {name} : IComparable, IHashable`")));
             }
             self.expect(Tok::Colon, "`:`")?;
             loop {

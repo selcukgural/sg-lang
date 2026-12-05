@@ -1,5 +1,5 @@
 // Nor can the text change while the list is used.
-struct Word<from source> : Copyable {
+struct Word<from source> : ICopyable {
     read string text
 }
 void main() {

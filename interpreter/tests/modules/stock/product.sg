@@ -1,4 +1,4 @@
-public struct Product : Formattable {
+public struct Product : IFormattable {
     public readonly string code
     public long price
     int quantity
@@ -20,7 +20,7 @@ public struct Product : Formattable {
     }
 }
 
-public union Color : Formattable, Copyable {
+public union Color : IFormattable, ICopyable {
     Red
     Green
     Custom(int rgb)
@@ -43,7 +43,7 @@ public union Color : Formattable, Copyable {
     }
 }
 
-public struct Point : Copyable, Formattable {
+public struct Point : ICopyable, IFormattable {
     public int x
     public int y
 }

@@ -1,11 +1,11 @@
 // A type parameter inside the types a function writes in its body: an array, a `T?`, a
 // tuple, a `Result`, a map, a list of lists, a `T*` and a `shared` value of it.
 
-T[3] thrice<T>(T value) where T : Copyable {
+T[3] thrice<T>(T value) where T : ICopyable {
     return T[3] { value, value, value }
 }
 
-T middle<T>(read T[3] items) where T : Copyable {
+T middle<T>(read T[3] items) where T : ICopyable {
     return items[1]
 }
 
@@ -31,7 +31,7 @@ Result<T, string> firstOf<T>(List<T> items) {
     return Error("empty")
 }
 
-HashMap<K, List<V>> grouped<K, V>(List<(K, V)> pairs) where K : Hashable {
+HashMap<K, List<V>> grouped<K, V>(List<(K, V)> pairs) where K : IHashable {
     var groups = HashMap<K, List<V>>()
     for pair in pairs {
         var (key, value) = pair

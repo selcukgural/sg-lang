@@ -1,7 +1,7 @@
 // A module of generic functions: a copy of one is made in the program that calls it, for the
 // types of the call, and reads the names of this module as this file does (choice 2827).
 
-public struct Counted : Formattable {
+public struct Counted : IFormattable {
     public int count
 }
 
@@ -10,11 +10,11 @@ int noted() {
     return 1
 }
 
-public T larger<T>(T a, T b) where T : Comparable {
+public T larger<T>(T a, T b) where T : IComparable {
     return a < b ? b : a
 }
 
-public List<T> twice<T>(T item) where T : Clonable {
+public List<T> twice<T>(T item) where T : IClonable {
     var items = List<T>()
     items.add(item.clone())
     items.add(passed(item))

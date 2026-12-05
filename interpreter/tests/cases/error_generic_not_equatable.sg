@@ -1,4 +1,4 @@
-// `==` needs `Equatable` in the `where` of the type parameter (choice 2820).
+// `==` needs `IEquatable` in the `where` of the type parameter (choice 2820).
 bool alike<T>(read T a, read T b) {
     return a == b
 }

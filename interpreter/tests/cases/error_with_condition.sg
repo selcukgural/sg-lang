@@ -1,5 +1,5 @@
 // In a condition `{` starts the block, so `with` needs parentheses.
-struct Point : Copyable, Equatable {
+struct Point : ICopyable, IEquatable {
     int x
     int y
 }

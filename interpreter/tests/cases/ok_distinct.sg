@@ -17,7 +17,7 @@ struct Order {
     Meters distance = 0
 }
 
-struct Reading : Copyable, Equatable, Hashable {
+struct Reading : ICopyable, IEquatable, IHashable {
     UserId who
     Level level
 }
@@ -27,7 +27,7 @@ union Lookup {
     Missing
 }
 
-union Fault : Formattable {
+union Fault : IFormattable {
     Unknown(UserId id)
 }
 

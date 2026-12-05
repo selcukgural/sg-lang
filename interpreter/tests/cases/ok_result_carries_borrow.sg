@@ -1,5 +1,5 @@
 // A `Result` whose success is a look at a value someone else owns: a struct, a window.
-struct Point : Formattable {
+struct Point : IFormattable {
     int x
 }
 

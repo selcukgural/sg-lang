@@ -61,7 +61,7 @@ number at byte 1.
 ### An error of your own
 
 ```sg
-union ConfigError : Formattable {
+union ConfigError : IFormattable {
     BadNumber(NumberError cause)
     OutOfRange(int value)
 }

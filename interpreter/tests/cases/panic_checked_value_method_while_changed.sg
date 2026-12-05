@@ -1,6 +1,6 @@
 // A method that takes `this` by value, called on a `shared checked` value, copies what it holds:
 // while another owner lends it to change, that stops the program.
-struct Point : Copyable {
+struct Point : ICopyable {
     long x
 
     public long doubled(this) {

@@ -1,4 +1,4 @@
-struct Version : Comparable, Equatable, Formattable {
+struct Version : IComparable, IEquatable, IFormattable {
     int major
     int minor
 
@@ -15,7 +15,7 @@ struct Version : Comparable, Equatable, Formattable {
 }
 
 // Larger first.
-struct Ranked : Comparable {
+struct Ranked : IComparable {
     string name
     long bytes
 

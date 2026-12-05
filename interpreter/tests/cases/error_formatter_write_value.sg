@@ -2,7 +2,7 @@ struct Point {
     int x
 }
 
-struct Line : Formattable {
+struct Line : IFormattable {
     Point from
 
     void format(read this, ref Formatter f) {

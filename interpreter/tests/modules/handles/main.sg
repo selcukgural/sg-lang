@@ -5,7 +5,7 @@ extern "./native.c" {
     int drive()
 }
 
-struct Tally : Disposable {
+struct Tally : IDisposable {
     string name
     List<int> seen
 

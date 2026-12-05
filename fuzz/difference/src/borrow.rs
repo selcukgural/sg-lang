@@ -1,7 +1,7 @@
 //! Stage 3, borrows (choice 1593): programs that borrow text and lists, keep the borrows in
 //! variables, in structs and in lists of structs, give them to functions as `ref` and `read`, and
 //! change, replace and move what they borrow from, in `if`, `match`, `for`, `while`, with `break`
-//! and `continue`, over `shared` lists and with `Disposable` values whose `dispose` runs at the end
+//! and `continue`, over `shared` lists and with `IDisposable` values whose `dispose` runs at the end
 //! of a block.
 //!
 //! Unlike stages 1 and 2, these programs are not written to be right: many break the rules of
@@ -15,7 +15,7 @@ use crate::rng::Rng;
 
 /// The types and functions every program starts with.
 const PRELUDE: &str = "\
-struct Word<from source> : Copyable {
+struct Word<from source> : ICopyable {
     read string text
     int n
 }
@@ -28,14 +28,14 @@ struct Shelf<from source> {
     ref List<Word> words
 }
 
-struct Guard<from source> : Disposable {
+struct Guard<from source> : IDisposable {
     read string text
     void dispose(ref this) {
         print($\"done {this.text}\")
     }
 }
 
-struct Sweeper<from source> : Disposable {
+struct Sweeper<from source> : IDisposable {
     ref List<string> items
     void dispose(ref this) {
         refill(ref this.items)
@@ -115,11 +115,11 @@ enum Kind {
     Words,
     /// A `Shelf`, which holds a `ref List<Word>`.
     Shelf,
-    /// A `Guard`, `Disposable`, which holds a `read string`.
+    /// A `Guard`, `IDisposable`, which holds a `read string`.
     Guard,
     /// A `List<Guard>` or a `Guard[1]`.
     Guards,
-    /// A `Sweeper`, `Disposable`, whose `dispose` changes the list it holds.
+    /// A `Sweeper`, `IDisposable`, whose `dispose` changes the list it holds.
     Sweeper,
     /// A `ref List<string>`: a parameter, or a variable `var p = ref xs`.
     RefList,

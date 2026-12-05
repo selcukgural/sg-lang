@@ -1,9 +1,9 @@
 // So when the type is written.
-struct Point : Formattable {
+struct Point : IFormattable {
     int x
 }
 
-void show<T>(read T value) where T : Formattable, Equatable {
+void show<T>(read T value) where T : IFormattable, IEquatable {
     print(value)
 }
 

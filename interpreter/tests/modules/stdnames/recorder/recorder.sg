@@ -1,7 +1,7 @@
 // Types named as types of the language's own module are: a module that names them is not
 // overruled by the language, now or when the language adds a type of that name later.
 
-public enum LogLevel : Formattable {
+public enum LogLevel : IFormattable {
     Quiet
     Loud
 }

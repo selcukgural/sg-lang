@@ -11,7 +11,7 @@ extern "z", "zlib", "libz" {
 }
 
 // What zlib says went wrong.
-public enum ZlibError : Formattable, Equatable {
+public enum ZlibError : IFormattable, IEquatable {
     NoMemory        // Z_MEM_ERROR
     BufferTooSmall  // Z_BUF_ERROR: the data is longer than it was said to be
     BadData         // Z_DATA_ERROR: not what zlib makes

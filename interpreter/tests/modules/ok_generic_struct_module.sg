@@ -2,7 +2,7 @@
 // and a type of the module, with its types written and with them found.
 use boxes
 
-struct Point : Formattable, Equatable {
+struct Point : IFormattable, IEquatable {
     int x
     int y
 }

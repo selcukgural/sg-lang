@@ -1,0 +1,8 @@
+struct Point : Copyable {
+    int x
+    int y
+}
+
+void main() {
+    print(1)
+}

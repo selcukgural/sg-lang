@@ -50,12 +50,16 @@ pub fn refused(index: &Index, id: usize) -> Option<String> {
     }
 }
 
-/// Why `id` is not renamed `to`, if it is not: also a name the language calls a method by.
+/// Why `id` is not renamed `to`, if it is not: also a name the language calls a method by, and
+/// for a type a name kept for interfaces (choice 2899).
 pub fn refused_as(index: &Index, id: usize, to: &str) -> Option<String> {
     let symbol = index.symbols.get(id)?;
     match () {
         _ if !is_name(to) => Some(format!("`{to}` is not a name a program can declare")),
         _ if symbol.kind == SymbolKind::Method && CALLED_BY_THE_LANGUAGE.contains(&to) => Some(format!("the language calls a method named `{to}` by its name")),
+        _ if matches!(symbol.kind, SymbolKind::Struct | SymbolKind::Enum | SymbolKind::Alias | SymbolKind::TypeParameter) && !symbol.c_name && crate::diag::named_as_interface(to) => {
+            Some(format!("`{to}` is named as an interface is: only the name of an interface starts with `I` and a capital letter"))
+        }
         _ => refused(index, id),
     }
 }

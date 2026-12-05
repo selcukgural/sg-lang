@@ -1,0 +1,5 @@
+error: `IAccess` is named as an interface is: only the name of an interface starts with `I` and a capital letter
+  --> error_interface_name_flags.sg:1:12
+ 1 | flags enum IAccess : uint {
+   |            ^^^^^^^
+  hint: `Access`

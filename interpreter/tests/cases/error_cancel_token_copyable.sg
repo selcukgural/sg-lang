@@ -1,4 +1,4 @@
-struct Job : Copyable {
+struct Job : ICopyable {
     CancellationToken token
 }
 

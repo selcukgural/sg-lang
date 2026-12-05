@@ -2,7 +2,7 @@
 // `equals` of its field, which takes a lock.
 static locked int Count = 0
 
-struct Key : Equatable {
+struct Key : IEquatable {
     int n
 
     bool equals(read this, read Key other) {
@@ -13,7 +13,7 @@ struct Key : Equatable {
     }
 }
 
-struct Pair : Equatable {
+struct Pair : IEquatable {
     Key key
     int count
 }

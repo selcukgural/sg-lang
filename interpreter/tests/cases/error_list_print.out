@@ -2,4 +2,4 @@ error: a `List<Point>` cannot be written as text
   --> error_list_print.sg:7:11
  7 |     print(points)
    |           ^^^^^^
-  hint: its items are written one by one, so add `Formattable` to the definition: `Point : Formattable`
+  hint: its items are written one by one, so add `IFormattable` to the definition: `Point : IFormattable`

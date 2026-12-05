@@ -55,7 +55,8 @@ outside it. Blocks side by side can reuse a name.
 A variable, like a function, a parameter and a field, is named in camelCase: `count`, `totalSize`, `readLine`.
 A type, a variant, a const and a static are named in PascalCase: `Point`, `MaxSize`. `_` is a name only alone. The
 compiler takes any name, but `sg fmt` tells of one that is not written so, with the name it would be, and
-`sg fmt --check` fails for it.
+`sg fmt --check` fails for it. One name the compiler does look at: only an interface starts with `I` and a
+capital letter ([chapter 5](05-structs-and-enums.md#built-in-interfaces)).
 
 A variable that is never read is an error too, since it is either a leftover or a mistake:
 

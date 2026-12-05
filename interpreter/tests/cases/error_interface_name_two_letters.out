@@ -1,0 +1,5 @@
+error: `ID` is named as an interface is: only the name of an interface starts with `I` and a capital letter
+  --> error_interface_name_two_letters.sg:1:10
+ 1 | distinct ID = long
+   |          ^^
+  hint: `Id`

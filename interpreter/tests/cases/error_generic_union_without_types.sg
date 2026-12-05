@@ -1,5 +1,5 @@
 // A generic union is written with its types where a type is written.
-union Option<T> : Copyable {
+union Option<T> : ICopyable {
     Some(T value)
     None
 }

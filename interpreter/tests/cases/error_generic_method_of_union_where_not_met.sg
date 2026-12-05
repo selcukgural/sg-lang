@@ -3,7 +3,7 @@ union Option<T> {
     Some(T value)
     None
 
-    string with<U>(read this, read U other) where T : Formattable where U : Formattable {
+    string with<U>(read this, read U other) where T : IFormattable where U : IFormattable {
         match this {
             Some(value) => { return $"{value} {other}".toString() }
             None => { return $"{other}".toString() }

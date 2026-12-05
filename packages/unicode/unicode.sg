@@ -24,7 +24,7 @@
 // are one text. KC and KD also make one of what differs only in how it is shown: `ﬁ` and `fi`, `²`
 // and `2`, a full-width `Ａ` and `A`; they are for comparing and finding, not for keeping a text,
 // since what they drop is gone.
-public enum NormalizationForm : Copyable, Equatable, Hashable, Formattable {
+public enum NormalizationForm : ICopyable, IEquatable, IHashable, IFormattable {
     // NFC, composed: a character and its marks as one character where Unicode has one. What the
     // web and most files write.
     C

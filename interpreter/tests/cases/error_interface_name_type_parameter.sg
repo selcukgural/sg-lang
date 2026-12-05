@@ -1,0 +1,7 @@
+IItem first<IItem>(read List<IItem> items) where IItem : ICopyable {
+    return items[0]
+}
+
+void main() {
+    print(first(List<int> { 1, 2 }))
+}

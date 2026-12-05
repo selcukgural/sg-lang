@@ -1,4 +1,4 @@
-struct City : Equatable, Hashable {
+struct City : IEquatable, IHashable {
     int id
 }
 

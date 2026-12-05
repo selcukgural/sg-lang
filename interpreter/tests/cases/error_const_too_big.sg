@@ -1,5 +1,5 @@
 // A const takes at most 64 MB: it is written into the program.
-struct Huge : Copyable {
+struct Huge : ICopyable {
     long[1048576] items
 }
 

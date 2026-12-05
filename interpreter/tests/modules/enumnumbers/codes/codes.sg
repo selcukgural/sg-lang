@@ -2,7 +2,7 @@
 
 const byte Introducer = 0x21
 
-public enum Block : byte, Copyable, Equatable, Comparable, Formattable {
+public enum Block : byte, ICopyable, IEquatable, IComparable, IFormattable {
     Extension = Introducer
     Image = 0x2C
     Trailer = (byte)Block.Image + 0x0F

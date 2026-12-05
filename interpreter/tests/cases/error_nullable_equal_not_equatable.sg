@@ -1,4 +1,4 @@
-// `==` on a `T?` compares the values, so `T` is `Equatable`.
+// `==` on a `T?` compares the values, so `T` is `IEquatable`.
 struct Box {
     int n
 }

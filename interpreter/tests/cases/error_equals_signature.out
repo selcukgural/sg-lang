@@ -1,4 +1,4 @@
-error: this is not the `equals` that `Equatable` asks for
+error: this is not the `equals` that `IEquatable` asks for
   --> error_equals_signature.sg:4:10
  4 |     bool equals(read this, read string other) {
    |          ^^^^^^

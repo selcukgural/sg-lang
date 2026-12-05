@@ -21,7 +21,7 @@
 
 // ---- options
 
-public struct HttpOptions : Copyable {
+public struct HttpOptions : ICopyable {
     // The most bytes of a head, the request line and the headers; more is answered 414 when the
     // request line has not ended by then, 431 when it has.
     public int maxHeadBytes = 8192

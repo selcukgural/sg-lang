@@ -1,4 +1,4 @@
-struct Point : Equatable, Formattable {
+struct Point : IEquatable, IFormattable {
     int x
     int y
 }

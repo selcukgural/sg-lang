@@ -43,7 +43,7 @@ DESCRIPTION
 
 EXAMPLES
    A value on the heap
-         struct Point : Formattable {
+         struct Point : IFormattable {
              int x
              int y
          }
@@ -63,7 +63,7 @@ EXAMPLES
      an address.
 
    When it is freed
-         struct Page : Disposable {
+         struct Page : IDisposable {
              int number
 
              void dispose(ref this) {
@@ -91,7 +91,7 @@ EXAMPLES
      page 1 when page is written over, and page 3 at the end of main.
 
    Moving a pointer
-         struct Page : Disposable {
+         struct Page : IDisposable {
              int number
 
              void dispose(ref this) {

@@ -1,4 +1,4 @@
-error: this is not the `format` that `Formattable` asks for
+error: this is not the `format` that `IFormattable` asks for
   --> error_format_signature.sg:4:12
  4 |     string format(read this) {
    |            ^^^^^^

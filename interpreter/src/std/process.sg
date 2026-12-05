@@ -8,7 +8,7 @@
 // whether a file can be run) are the compiler's own, and only this module can call them.
 
 // How a program ended.
-public union ExitStatus : Copyable, Equatable, Hashable, Formattable {
+public union ExitStatus : ICopyable, IEquatable, IHashable, IFormattable {
     // It ended by itself, with this code: 0 says it did its work. From 0 to 255 on Linux and
     // macOS; on Windows a code of 32 bits, where one with its highest bit set (negative here)
     // is the system's (`0xC0000005` for memory read where there is none).
@@ -33,7 +33,7 @@ public union ExitStatus : Copyable, Equatable, Hashable, Formattable {
 }
 
 // What became of a program that runs: `Process.waitChange` gives it, as a shell sees its jobs.
-public union ProcessChange : Copyable, Equatable, Formattable {
+public union ProcessChange : ICopyable, IEquatable, IFormattable {
     // A signal paused it: Ctrl-Z at the terminal (`Signal.TerminalStop`), a read of the terminal
     // while not in front (`TerminalInput`), or `SIGSTOP`. Its number, as `ExitStatus.Signal` has
     // one: 20 for Ctrl-Z on Linux, 18 on macOS.
@@ -54,7 +54,7 @@ public union ProcessChange : Copyable, Equatable, Formattable {
 }
 
 // Why `run` or `output` did not give what the program did.
-public union ProcessError : Equatable, Formattable {
+public union ProcessError : IEquatable, IFormattable {
     // The program could not be started (`NotFound`, `PermissionDenied`, `InvalidInput` for a word
     // with a zero byte in it), or what it wrote was not UTF-8 (`InvalidText`).
     Io(IoError cause)
@@ -709,7 +709,7 @@ public struct Command {
 // `waitAsync`, which give how it ended, or let go of with `detach`; one that ends without that (an
 // error that leaves the function, a field or an item that ends) is stopped with the signal 9 and
 // waited for there. The pipes `Command` asked for are taken out of it as streams of their own.
-public struct Process : Disposable {
+public struct Process : IDisposable {
     // The number the system knows the program by.
     long pid
     // What names the program to the calls of the system: the number on Linux and macOS, its

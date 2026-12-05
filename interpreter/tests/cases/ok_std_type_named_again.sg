@@ -9,7 +9,7 @@ struct Duration {
     }
 }
 
-enum Path : Formattable {
+enum Path : IFormattable {
     Up
     Down
 }

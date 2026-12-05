@@ -1,6 +1,6 @@
 // A field of an enum type that carries a borrow, moved out into a variable that outlives the text
 // it borrowed.
-struct Word<from source> : Copyable {
+struct Word<from source> : ICopyable {
     read string text
 }
 

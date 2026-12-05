@@ -6,7 +6,7 @@ extern {
     CLong strtol(read CString text, raw raw byte end, int base)
 }
 
-struct Holder : Copyable, Equatable, Hashable {
+struct Holder : ICopyable, IEquatable, IHashable {
     CLong value
 }
 

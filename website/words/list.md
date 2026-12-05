@@ -206,7 +206,7 @@ void main() {
 ```
 
 ```text
-error: `addAll` copies the items, and `string` is not `Copyable`
+error: `addAll` copies the items, and `string` is not `ICopyable`
   --> example.sg:4:10
  4 |     more.addAll(read names)
    |          ^^^^^^

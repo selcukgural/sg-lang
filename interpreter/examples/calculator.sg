@@ -12,7 +12,7 @@ union Token<from source> {
     End
 }
 
-union SyntaxError : Formattable {
+union SyntaxError : IFormattable {
     BadCharacter(int position)
     NumberTooLarge(int position)
     Unexpected(int position)
@@ -87,7 +87,7 @@ struct Lexer<from source> {
     }
 }
 
-enum Operator : Copyable {
+enum Operator : ICopyable {
     Add
     Subtract
     Multiply
@@ -175,7 +175,7 @@ Result<Expr*, SyntaxError> parse(read string input) {
     return Ok(tree)
 }
 
-union EvalError : Formattable {
+union EvalError : IFormattable {
     UnknownName(string name)  // owned: the error can outlive the tree
     DivideByZero
     Overflow
@@ -204,7 +204,7 @@ Result<int, EvalError> eval(read Expr e, read HashMap<string, int> vars) {
     }
 }
 
-union AppError : Formattable {
+union AppError : IFormattable {
     Syntax(SyntaxError cause)
     Eval(EvalError cause)
 }

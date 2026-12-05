@@ -1,9 +1,9 @@
 // Two structs that hold each other, one of them in an array, are found too.
-struct A : Hashable {
+struct A : IHashable {
     B[2] b
 }
 
-struct B : Hashable {
+struct B : IHashable {
     A a
 }
 

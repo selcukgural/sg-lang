@@ -10,7 +10,7 @@ SYNOPSIS
      Name.Empty, Name.Circle(2)
             a value of a variant, built with the union's name in front
 
-     union Name : Copyable, Formattable
+     union Name : ICopyable, IFormattable
             a union that takes built-in interfaces
 
      T m(read this), ref this, this
@@ -73,9 +73,9 @@ DESCRIPTION
      them all small.
 
      A union has one owner and is moved like a struct, unless it is marked
-     Copyable. It is printed only when it is Formattable, and compared with ==
-     only when it is Equatable. It may have methods, as a struct does, but no
-     fields beside its variants: a value every variant needs is written in
+     ICopyable. It is printed only when it is IFormattable, and compared with
+     == only when it is IEquatable. It may have methods, as a struct does, but
+     no fields beside its variants: a value every variant needs is written in
      each variant.
 
      A union with type parameters after its name, union Option<T>, is written
@@ -91,7 +91,7 @@ DESCRIPTION
      alignment is that of its most aligned field, and its size that of its
      largest field, rounded up to a multiple of the alignment: a byte[3] and a
      ushort take four bytes. It is written as a struct is, one field to a
-     line, and has methods, public and : Copyable as a struct has. It holds
+     line, and has methods, public and : ICopyable as a struct has. It holds
      plain data only: numbers, bool, char, raw pointers, CFunc, and arrays,
      structs and unions of them. A field has no default value, and a union has
      no bit fields.
@@ -114,9 +114,9 @@ DESCRIPTION
      of the union itself is lent the whole value as usual.
 
      A union of fields is not compared, hashed or ordered by them: :
-     Equatable, : Hashable and : Comparable are errors, and so is :
-     Formattable without a format of its own. There is no match on it. Each of
-     these reads the field it holds inside unsafe.
+     IEquatable, : IHashable and : IComparable are errors, and so is :
+     IFormattable without a format of its own. There is no match on it. Each
+     of these reads the field it holds inside unsafe.
 
      Bits.fromBytes(bytes) reads a union out of exactly as many bytes as it
      takes, as they lie in memory, with no unsafe, when every pattern of bits
@@ -131,7 +131,7 @@ DESCRIPTION
 
 EXAMPLES
    Variants that carry values
-         union Reply : Formattable {
+         union Reply : IFormattable {
              Found(string name, int age)
              Missing(string key)
              Busy
@@ -168,7 +168,7 @@ EXAMPLES
      written without parentheses.
 
    Methods
-         union Shape : Formattable {
+         union Shape : IFormattable {
              Circle(int radius)
              Rect(int width, int height)
              Empty
@@ -216,7 +216,7 @@ EXAMPLES
      values inside, and changing them changes the shape.
 
    is: one variant
-         union Reply : Formattable {
+         union Reply : IFormattable {
              Found(string name, int age)
              Missing(string key)
              Busy
@@ -239,7 +239,7 @@ EXAMPLES
      in the block and along &&.
 
    A union that holds itself
-         union Json : Formattable {
+         union Json : IFormattable {
              Number(double value)
              Text(string value)
              Items(List<Json> items)
@@ -319,7 +319,7 @@ EXAMPLES
      writes its one byte and leaves the other seven as whole left them.
 
    Methods, a format, and fromBytes
-         union Address : Copyable, Formattable {
+         union Address : ICopyable, IFormattable {
              uint whole
              byte[4] parts
 
@@ -369,7 +369,7 @@ EXAMPLES
              Spot
          }
 
-         struct Point : Copyable {
+         struct Point : ICopyable {
              int x
              int y
          }
@@ -631,7 +631,7 @@ WHAT THE COMPILER REFUSES
      number, or a number as a text; and nothing would know to free the text.
 
    Compared by its fields
-         union Bits : Equatable {
+         union Bits : IEquatable {
              uint word
              float number
          }
@@ -639,11 +639,11 @@ WHAT THE COMPILER REFUSES
          void main() {
          }
 
-         error: union `Bits` cannot be `Equatable`
+         error: union `Bits` cannot be `IEquatable`
            a union does not know which of its fields it holds, so it is not compared by them
            --> example.sg:1:14
-          1 | union Bits : Equatable {
-            |              ^^^^^^^^^
+          1 | union Bits : IEquatable {
+            |              ^^^^^^^^^^
            hint: read the field it holds inside `unsafe` and compare that
 
 SEE ALSO

@@ -26,18 +26,18 @@ DESCRIPTION
      in the braces get the values written there; every other field is taken as
      it was. It is C#'s with on a record, and Rust's Point { x: 3, ..p }.
 
-     The value on the left is taken, as var q = p takes it. A Copyable struct
-     is copied, so p is still there after. Any other struct is moved into the
-     new value, and its old name cannot be used again: nothing is copied that
-     is not written. To keep the old value, clone it where the copy is made:
-     p.clone() with { ... }. A value that is only lent, such as a read
-     parameter, is taken only when it is Copyable.
+     The value on the left is taken, as var q = p takes it. An ICopyable
+     struct is copied, so p is still there after. Any other struct is moved
+     into the new value, and its old name cannot be used again: nothing is
+     copied that is not written. To keep the old value, clone it where the
+     copy is made: p.clone() with { ... }. A value that is only lent, such as
+     a read parameter, is taken only when it is ICopyable.
 
      The left side runs first, then the values in the braces in the order
      written, and only then are the old values of the changed fields dropped;
-     a Disposable one is disposed of there. A value in the braces cannot read
-     a struct that the left side has moved, so what it needs is read into a
-     variable first.
+     an IDisposable one is disposed of there. A value in the braces cannot
+     read a struct that the left side has moved, so what it needs is read into
+     a variable first.
 
      Compiled, with costs what moving the struct costs: its bytes are moved or
      copied once and the fields written are set, with no allocation. A text or
@@ -59,12 +59,12 @@ DESCRIPTION
 
 EXAMPLES
    A copy with a field changed
-         struct Point : Copyable, Formattable {
+         struct Point : ICopyable, IFormattable {
              int x
              int y
          }
 
-         struct Label : Formattable {
+         struct Label : IFormattable {
              string text
              int size
              bool bold = false
@@ -83,12 +83,12 @@ EXAMPLES
          Point { x = 1, y = 2 } Point { x = 5, y = 2 }
          Label { text = "Report", size = 24, bold = true }
 
-     Point is Copyable, so p is copied and still there. Label holds a string
+     Point is ICopyable, so p is copied and still there. Label holds a string
      and is not: title is moved into big, its text with it, and is not used
      again.
 
    Keeping the old value
-         struct Label : Formattable, Clonable {
+         struct Label : IFormattable, IClonable {
              string text
              int size
          }
@@ -109,7 +109,7 @@ EXAMPLES
      takes its place.
 
    In a method
-         struct Settings : Formattable {
+         struct Settings : IFormattable {
              string host
              int port = 80
              bool secure = false
@@ -131,7 +131,7 @@ EXAMPLES
      plain is used up by the call.
 
    A lent value
-         struct Point : Copyable, Formattable {
+         struct Point : ICopyable, IFormattable {
              int x
              int y
          }
@@ -149,16 +149,16 @@ EXAMPLES
          Point { x = 2, y = 2 }
          Point { x = 1, y = 2 }
 
-     p is only lent to shifted, and with copies it, since Point is Copyable.
+     p is only lent to shifted, and with copies it, since Point is ICopyable.
      As the left side is copied, the braces may still read p.
 
    A field inside a field
-         struct Point : Copyable, Formattable, Equatable {
+         struct Point : ICopyable, IFormattable, IEquatable {
              int x
              int y
          }
 
-         struct Box : Copyable, Formattable, Equatable {
+         struct Box : ICopyable, IFormattable, IEquatable {
              Point corner
              int width
              int height
@@ -181,7 +181,7 @@ EXAMPLES
      box with a width of 2 is compared with box.
 
    The old value of a field is dropped
-         struct LogFile : Disposable {
+         struct LogFile : IDisposable {
              string path
 
              void dispose(ref this) {
@@ -229,7 +229,7 @@ WHAT THE COMPILER REFUSES
            hint: `size`
 
    A field written twice
-         struct Point : Copyable {
+         struct Point : ICopyable {
              int x
              int y
          }
@@ -246,7 +246,7 @@ WHAT THE COMPILER REFUSES
             |                             ^
 
    Nothing changed
-         struct Point : Copyable {
+         struct Point : ICopyable {
              int x
              int y
          }
@@ -263,7 +263,7 @@ WHAT THE COMPILER REFUSES
             |             ^^^^^^^^^^
            hint: write at least one field: `p with { x = 3 }`
 
-     A copy of a Copyable value is var q = p; of another one, p.clone().
+     A copy of an ICopyable value is var q = p; of another one, p.clone().
 
    A value that is not a struct
          union Shape {
@@ -286,7 +286,7 @@ WHAT THE COMPILER REFUSES
      A variant is built again instead: Shape.Rect(5, 4).
 
    A T* or a shared value
-         struct Point : Copyable, Formattable {
+         struct Point : ICopyable, IFormattable {
              int x
              int y
          }
@@ -331,7 +331,7 @@ WHAT THE COMPILER REFUSES
           8 |     var big = title with { size = 24 }
             |               ^^^^^
 
-     title.clone() with { ... } keeps title, when Label is : Clonable.
+     title.clone() with { ... } keeps title, when Label is : IClonable.
 
    The moved value read in the braces
          struct Label {
@@ -354,7 +354,7 @@ WHAT THE COMPILER REFUSES
      The left side runs first and moves title. var size = title.size * 2 on
      the line before, and title with { size = size }, make the program right.
 
-   A lent value that is not Copyable
+   A lent value that is not ICopyable
          struct Label {
              string text
              int size
@@ -369,16 +369,16 @@ WHAT THE COMPILER REFUSES
              print(bigger(read title).size)
          }
 
-         error: `with` takes the value of `label`, which is lent here, and a `Label` is not `Copyable`
+         error: `with` takes the value of `label`, which is lent here, and a `Label` is not `ICopyable`
            --> example.sg:7:12
           7 |     return label with { size = 24 }
             |            ^^^^^
 
      with would move the text out of a label the caller still owns. With :
-     Clonable on Label, label.clone() with { ... } makes a copy first.
+     IClonable on Label, label.clone() with { ... } makes a copy first.
 
    Without parentheses in an if
-         struct Point : Copyable, Equatable {
+         struct Point : ICopyable, IEquatable {
              int x
              int y
          }

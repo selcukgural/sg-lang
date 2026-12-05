@@ -5,5 +5,5 @@ error: `Option` is written with its types: `Option<T>`
    |           ^^^^^^
   it has type parameters:
   --> error_generic_union_without_types.sg:2:7
- 2 | union Option<T> : Copyable {
+ 2 | union Option<T> : ICopyable {
    |       ^^^^^^

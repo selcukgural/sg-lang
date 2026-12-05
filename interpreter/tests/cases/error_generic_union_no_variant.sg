@@ -1,5 +1,5 @@
 // A variant the union does not have.
-union Option<T> : Copyable {
+union Option<T> : ICopyable {
     Some(T value)
     None
 }

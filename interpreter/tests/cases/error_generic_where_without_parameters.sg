@@ -1,5 +1,5 @@
 // A function without type parameters has no `where`.
-int pass(int value) where T : Copyable {
+int pass(int value) where T : ICopyable {
     return value
 }
 

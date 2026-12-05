@@ -1,7 +1,7 @@
 // The order of the operators, a line for each two rows of the table that stand next to each
 // other (the book's page on values, the rule "Order of the operators"): the line as written,
 // the grouping the table gives it, and the other grouping where the types allow one.
-struct Point : Copyable, Equatable {
+struct Point : ICopyable, IEquatable {
     int x
     int y
 }

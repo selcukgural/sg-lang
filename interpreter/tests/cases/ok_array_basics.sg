@@ -1,4 +1,4 @@
-struct Point : Copyable, Formattable, Equatable {
+struct Point : ICopyable, IFormattable, IEquatable {
     int x
     int y
 }

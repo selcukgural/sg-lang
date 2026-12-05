@@ -1,5 +1,5 @@
-// An owner declared after a `Disposable` value that borrows it is gone first at the end of the block.
-struct Guard<from source> : Disposable {
+// An owner declared after an `IDisposable` value that borrows it is gone first at the end of the block.
+struct Guard<from source> : IDisposable {
     read string text
 
     void dispose(ref this) {

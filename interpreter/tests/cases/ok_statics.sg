@@ -12,7 +12,7 @@ struct Stats {
     atomic long misses
 }
 
-struct Point : Copyable {
+struct Point : ICopyable {
     int x
     int y
 
@@ -21,7 +21,7 @@ struct Point : Copyable {
     }
 }
 
-union Level : Copyable {
+union Level : ICopyable {
     Low
     High(int level)
 }

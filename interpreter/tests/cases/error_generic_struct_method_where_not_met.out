@@ -1,8 +1,8 @@
-error: `same` asks for an `Equatable` type as `T`, and `Opaque` is not `Equatable`
+error: `same` asks for an `IEquatable` type as `T`, and `Opaque` is not `IEquatable`
   --> error_generic_struct_method_where_not_met.sg:18:11
  18 |     print(a.same(read b))
     |           ^^^^^^^^^^^^^^
   asked for here:
   --> error_generic_struct_method_where_not_met.sg:6:45
- 6 |     bool same(read this, read Box<T> other) where T : Equatable {
-   |                                             ^^^^^^^^^^^^^^^^^^^
+ 6 |     bool same(read this, read Box<T> other) where T : IEquatable {
+   |                                             ^^^^^^^^^^^^^^^^^^^^

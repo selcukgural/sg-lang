@@ -246,7 +246,7 @@ in the official package [`netoptions`](./packages/netoptions.md).
 | `List<byte> hostBytes(read this)` | The bytes of the host, first byte first: 4 for v4, 16 for v6 |
 | `uint scope(read this)` | The zone of a v6 host, the number of the interface it is reached through; 0 for none and for v4 |
 
-A `SocketAddress` is `Copyable`, `Equatable` and `Hashable`, and prints as `parse` reads it, as RFC 5952 asks.
+A `SocketAddress` is `ICopyable`, `IEquatable` and `IHashable`, and prints as `parse` reads it, as RFC 5952 asks.
 A v6 host may name its zone, by number or by the name of an interface of the machine (`[fe80::1%en0]:53`), and is
 printed by its number; two zones are two addresses. `[::ffff:1.2.3.4]:53` is not `1.2.3.4:53`, though it reaches
 the same host. `lookup` holds the thread while the name is looked up; `lookupAsync` looks it up on a thread of

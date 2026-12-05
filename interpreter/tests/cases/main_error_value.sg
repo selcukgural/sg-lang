@@ -1,9 +1,9 @@
-struct Place : Formattable {
+struct Place : IFormattable {
     int line
     string? file
 }
 
-union LoadError : Formattable {
+union LoadError : IFormattable {
     NotFound(Place where, int? code)
 }
 

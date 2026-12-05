@@ -5,7 +5,7 @@
 // `||`, an arm of `?:` or of a `match`, the right side of `??`) at its own end, and what a
 // `for` goes over before the first round. Values that end together end newest first (2351).
 // `a?.b` hands a value with no name to a name of its own, which ends where the `?.` ends.
-struct Res : Disposable {
+struct Res : IDisposable {
     string name
 
     void dispose(ref this) {

@@ -1,5 +1,5 @@
-error: a `where` does not ask for `Closable`
+error: a `where` does not ask for `IClosable`
   a value of any type is let go of when it ends, whatever `T` is, so there is nothing to ask for
   --> error_generic_where_closable.sg:2:30
- 2 | T pass<T>(T value) where T : Closable {
-   |                              ^^^^^^^^
+ 2 | T pass<T>(T value) where T : IClosable {
+   |                              ^^^^^^^^^

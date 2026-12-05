@@ -195,25 +195,25 @@ number	fromLittleEndian	static	T T.fromLittleEndian(read byte[] bytes)	the numbe
 number	fromBigEndian	static	T T.fromBigEndian(read byte[] bytes)	the same, the highest first	https://sg-lang.org/library/numbers#numbers-as-bytes
 number	toLittleEndian	method	byte[N] toLittleEndian(), byte[N] toBigEndian()	the bytes of the number	https://sg-lang.org/library/numbers#numbers-as-bytes
 number	toBigEndian	method	byte[N] toLittleEndian(), byte[N] toBigEndian()	the bytes of the number	https://sg-lang.org/library/numbers#numbers-as-bytes
-List	repeat	static	List<T> List<T>.repeat(T item, nint count)	count copies of a Copyable item, in one block: List<byte>.repeat(0, 65536) is a buffer of a size known when the program runs. Zeros come from fresh zeroed memory, nothing written; fewer than 0 items is a panic	https://sg-lang.org/library/collections#listt
+List	repeat	static	List<T> List<T>.repeat(T item, nint count)	count copies of an ICopyable item, in one block: List<byte>.repeat(0, 65536) is a buffer of a size known when the program runs. Zeros come from fresh zeroed memory, nothing written; fewer than 0 items is a panic	https://sg-lang.org/library/collections#listt
 List	withCapacity	static	List<T> List<T>.withCapacity(nint count)	An empty list with room for count items, taken at once, so that adding that many never moves it; fewer than 0 is a panic	https://sg-lang.org/library/collections#listt
 List	add	method	void add(ref this, T item)	Adds the item at the end	https://sg-lang.org/library/collections#listt
-List	addAll	method	void addAll(ref this, read T[] items)	Copies the items to the end, when they are Copyable	https://sg-lang.org/library/collections#listt
+List	addAll	method	void addAll(ref this, read T[] items)	Copies the items to the end, when they are ICopyable	https://sg-lang.org/library/collections#listt
 List	length	method	nint length(read this)	The number of items	https://sg-lang.org/library/collections#listt
 List	clone	method	List<T> clone(read this)	A copy that owns its items: each one cloned, for items that can be	https://sg-lang.org/library/collections#listt
 List	get	method	read T? get(read this, nint i)	The item, or null outside the list	https://sg-lang.org/library/collections#listt
 List	removeLast	method	T? removeLast(ref this)	Takes the last item out, or gives null when the list is empty	https://sg-lang.org/library/collections#listt
 List	clear	method	void clear(ref this)	Removes every item, and keeps the memory	https://sg-lang.org/library/collections#listt
 List	reverse	method	void reverse(ref this)	Puts the items in the other order	https://sg-lang.org/library/collections#listt
-List	indexOf	method	nint? indexOf(read this, read T item), bool contains(read this, read T item)	Where the first equal item is; for Equatable items	https://sg-lang.org/library/collections#listt
-List	contains	method	nint? indexOf(read this, read T item), bool contains(read this, read T item)	Where the first equal item is; for Equatable items	https://sg-lang.org/library/collections#listt
+List	indexOf	method	nint? indexOf(read this, read T item), bool contains(read this, read T item)	Where the first equal item is; for IEquatable items	https://sg-lang.org/library/collections#listt
+List	contains	method	nint? indexOf(read this, read T item), bool contains(read this, read T item)	Where the first equal item is; for IEquatable items	https://sg-lang.org/library/collections#listt
 List	indexOf	method	nint? indexOf(read this, read byte[] run)	Of bytes: where the run of bytes first lies, as indexOf of a text finds a text: data.indexOf(read "\r\n".asBytes())	https://sg-lang.org/library/collections#listt
-List	sort	method	void sort(ref this)	Puts Comparable items in order (numbers and text are)	https://sg-lang.org/library/collections#listt
-List	copyFrom	method	void copyFrom(ref this, read T[] items)	Copies Copyable items over as many; a panic if the lengths differ. The two may look at one place, as memmove	https://sg-lang.org/library/collections#listt
+List	sort	method	void sort(ref this)	Puts IComparable items in order (numbers and text are)	https://sg-lang.org/library/collections#listt
+List	copyFrom	method	void copyFrom(ref this, read T[] items)	Copies ICopyable items over as many; a panic if the lengths differ. The two may look at one place, as memmove	https://sg-lang.org/library/collections#listt
 List	binarySearch	method	nint? binarySearch(read this, read T item)	On items in order: the place of the first equal one, or null, found by halving	https://sg-lang.org/library/collections#listt
 List	lowerBound	method	nint lowerBound(read this, read T item), nint upperBound(read this, read T item)	On items in order: the first place whose item is not less than item, or is greater than it	https://sg-lang.org/library/collections#listt
 List	upperBound	method	nint lowerBound(read this, read T item), nint upperBound(read this, read T item)	On items in order: the first place whose item is not less than item, or is greater than it	https://sg-lang.org/library/collections#listt
-List	sortBy	method	void sortBy(ref this, Func<read T, read T, int> f)	Puts any items in the order of a named function: f(a, b) is below zero when a comes first, zero when the two are equal, above zero when b does. Equal items keep their order. A Copyable item is given as it is: Func<int, int, int> for a List<int>	https://sg-lang.org/library/collections#listt
+List	sortBy	method	void sortBy(ref this, Func<read T, read T, int> f)	Puts any items in the order of a named function: f(a, b) is below zero when a comes first, zero when the two are equal, above zero when b does. Equal items keep their order. An ICopyable item is given as it is: Func<int, int, int> for a List<int>	https://sg-lang.org/library/collections#listt
 List	binarySearchBy	method	nint? binarySearchBy(read this, K key, Func<read T, K, int> f)	On items in the order of f: the place of the first one for which f(item, key) is zero, or null. The key may be of any type, copied or read	https://sg-lang.org/library/collections#listt
 List	lowerBoundBy	method	nint lowerBoundBy(read this, K key, Func<read T, K, int> f), nint upperBoundBy(...)	The first place where f(item, key) is not below zero, or is above it	https://sg-lang.org/library/collections#listt
 List	upperBoundBy	method	nint lowerBoundBy(read this, K key, Func<read T, K, int> f), nint upperBoundBy(...)	The first place where f(item, key) is not below zero, or is above it	https://sg-lang.org/library/collections#listt
@@ -511,24 +511,24 @@ C	errno	static	int C.errno()	What the last call of C left in errno, read right a
 C	setErrno	static	void C.setErrno(int code)	What the next call of C finds in errno	https://sg-lang.org/library/memory#c
 C	lastError	static	int C.lastError()	The last error of the system: errno on Linux and macOS, GetLastError() on Windows	https://sg-lang.org/library/memory#c
 C	setLastError	static	void C.setLastError(int code)	Sets it the same way	https://sg-lang.org/library/memory#c
-struct	clone	method	T clone(read this)	For a Clonable struct: a copy that owns its own memory, each field cloned, unless the struct writes its own clone	https://sg-lang.org/library/types#struct
-struct	equals	method	bool equals(read this, read T other)	For an Equatable struct: field by field, what == is short for, unless the struct writes its own equals	https://sg-lang.org/library/types#struct
+struct	clone	method	T clone(read this)	For an IClonable struct: a copy that owns its own memory, each field cloned, unless the struct writes its own clone	https://sg-lang.org/library/types#struct
+struct	equals	method	bool equals(read this, read T other)	For an IEquatable struct: field by field, what == is short for, unless the struct writes its own equals	https://sg-lang.org/library/types#struct
 struct	fromBytes	static	T T.fromBytes(read byte[] bytes)	For a struct that every pattern of bits is a value of (numbers, arrays of them, such structs): the value those bytes are, with no unsafe; bytes of another length are a panic	https://sg-lang.org/library/types#struct
-enum	clone	method	T clone(read this)	For a Clonable union: a copy that owns what its variant holds	https://sg-lang.org/library/types#union-and-enum
-enum	equals	method	bool equals(read this, read T other)	For an Equatable union or enum: the same variant holding equal values, what == is short for	https://sg-lang.org/library/types#union-and-enum
-enum	compare	method	int compare(read this, read T other)	For an enum with numbers (enum Level : int, Comparable): by the numbers, with nothing to write	https://sg-lang.org/library/types#union-and-enum
+enum	clone	method	T clone(read this)	For an IClonable union: a copy that owns what its variant holds	https://sg-lang.org/library/types#union-and-enum
+enum	equals	method	bool equals(read this, read T other)	For an IEquatable union or enum: the same variant holding equal values, what == is short for	https://sg-lang.org/library/types#union-and-enum
+enum	compare	method	int compare(read this, read T other)	For an enum with numbers (enum Level : int, IComparable): by the numbers, with nothing to write	https://sg-lang.org/library/types#union-and-enum
 enum	fromValue	static	T? T.fromValue(N value)	For an enum with numbers: the variant that has the number, or null. For a flags enum: the set whose bits the number is, or null when a bit of it is no flag	https://sg-lang.org/library/types#union-and-enum
 enum	has	method	bool has(this, T flags)	For a flags enum: whether the set has every flag of flags	https://sg-lang.org/library/types#union-and-enum
 enum	isEmpty	method	bool isEmpty(this)	For a flags enum: whether the set has no flag	https://sg-lang.org/library/types#union-and-enum
 enum	none	static	T T.none()	For a flags enum: the set with no flag	https://sg-lang.org/library/types#union-and-enum
 T?	take	method	T? take(ref this)	Gives the value and leaves null in its place, of a variable or a field	https://sg-lang.org/library/types#t
 T	replace	method	T replace(ref this, T value)	Puts value in the place, of a variable or a field, and gives the old one	https://sg-lang.org/library/types#any-value
-type parameter	clone	method	T clone(read this)	With Clonable or Copyable: a copy of the whole value, made as the copy of a field of its type is	https://sg-lang.org/library/types#a-value-of-a-type-parameter
-type parameter	equals	method	bool equals(read this, read T other)	With Equatable: what == is short for	https://sg-lang.org/library/types#a-value-of-a-type-parameter
-type parameter	compare	method	int compare(read this, read T other)	With Comparable: what < is short for, negative when this one comes first, 0 when they are equal	https://sg-lang.org/library/types#a-value-of-a-type-parameter
+type parameter	clone	method	T clone(read this)	With IClonable or ICopyable: a copy of the whole value, made as the copy of a field of its type is	https://sg-lang.org/library/types#a-value-of-a-type-parameter
+type parameter	equals	method	bool equals(read this, read T other)	With IEquatable: what == is short for	https://sg-lang.org/library/types#a-value-of-a-type-parameter
+type parameter	compare	method	int compare(read this, read T other)	With IComparable: what < is short for, negative when this one comes first, 0 when they are equal	https://sg-lang.org/library/types#a-value-of-a-type-parameter
 bool	toString	method	string toString(read this)	true or false, as a new string	https://sg-lang.org/library/types#bool
 bool	equals	method	bool equals(read this, bool other)	What == is short for	https://sg-lang.org/library/types#bool
-shared	makeUnique	method	ref T makeUnique(ref this)	For a Clonable value that is only read: the value itself when this is its only owner and nothing looks at it, otherwise a copy this owns alone from then on	https://sg-lang.org/library/types#shared-t
+shared	makeUnique	method	ref T makeUnique(ref this)	For an IClonable value that is only read: the value itself when this is its only owner and nothing looks at it, otherwise a copy this owns alone from then on	https://sg-lang.org/library/types#shared-t
 Result	Ok	variant	Ok(T value)	The value; Ok() alone in a Result<void, E>	https://sg-lang.org/library/types#resultt-e
 Result	Error	variant	Error(E cause)	What went wrong	https://sg-lang.org/library/types#resultt-e
 	print	method	void print(x)	Writes whatever a $"..." takes to the standard output, with a line end	https://sg-lang.org/library/types#functions-of-the-language

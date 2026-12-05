@@ -1,12 +1,12 @@
 // An `async` function has type parameters as any function has (choice 2831): each copy is an
 // async function of its own.
 
-async T later<T>(T value) where T : Sendable {
+async T later<T>(T value) where T : ISendable {
     await Task.delay(1)
     return value
 }
 
-async List<T> gathered<T>(T a, T b) where T : Clonable, Sendable {
+async List<T> gathered<T>(T a, T b) where T : IClonable, ISendable {
     var out = List<T>()
     out.add(await later(a.clone()))
     out.add(await later(b))

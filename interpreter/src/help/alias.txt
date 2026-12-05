@@ -95,7 +95,7 @@ EXAMPLES
      name of its type, HashMap<string, Scores> { }.
 
    A struct under a second name
-         struct Point : Formattable, Equatable {
+         struct Point : IFormattable, IEquatable {
              int x
              int y
 
@@ -221,7 +221,7 @@ EXAMPLES
      as a shared Node is given where a read shared Node? goes.
 
    A union and a Result
-         union Problem : Formattable {
+         union Problem : IFormattable {
              Empty
              NotANumber(string text)
              OutOfRange(int value)
@@ -268,7 +268,7 @@ EXAMPLES
 
      The file trip/route/stop.sg:
 
-         public struct Stop : Formattable {
+         public struct Stop : IFormattable {
              public string name
              public int minutes
          }

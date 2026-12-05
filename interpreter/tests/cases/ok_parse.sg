@@ -1,7 +1,7 @@
 // `int.parse` and the other `parse` functions: the number a text writes, or a `NumberError`
 // that says where the text stops being a number, or that the type does not hold it.
 
-struct Point : Formattable {
+struct Point : IFormattable {
     int x
     int y
 }
@@ -13,7 +13,7 @@ Result<Point, NumberError> point(read string text) {
     return Ok(Point { x = x, y = y })
 }
 
-union Problem : Formattable {
+union Problem : IFormattable {
     BadNumber(NumberError cause)
     Negative
 }

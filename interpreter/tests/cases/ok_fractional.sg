@@ -1,6 +1,6 @@
 // `float` and `double`: written, mixed with integers, converted, compared, printed.
 
-struct Point : Formattable, Equatable, Copyable {
+struct Point : IFormattable, IEquatable, ICopyable {
     double x
     double y
 }

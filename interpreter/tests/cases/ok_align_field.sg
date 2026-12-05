@@ -1,12 +1,12 @@
 // `align(N)` on a field: the field lies at a multiple of N bytes, and what holds it is aligned to
 // at least N, wherever it is kept; C's `_Alignas` on a member.
-struct Vector : Copyable {
+struct Vector : ICopyable {
     byte tag
     align(16) float[4] lanes
     short count
 }
 
-struct Holder : Copyable {
+struct Holder : ICopyable {
     byte kind
     Vector vector
 }

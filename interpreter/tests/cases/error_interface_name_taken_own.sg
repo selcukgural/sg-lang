@@ -1,0 +1,12 @@
+// The name without its `I` is a type of the program already, so no name is offered.
+struct Shape {
+    int sides
+}
+
+struct IShape {
+    int sides
+}
+
+void main() {
+    print(1)
+}

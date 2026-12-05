@@ -1,0 +1,5 @@
+error: there is no interface named `Copyable`
+  --> error_interface_without_i.sg:1:16
+ 1 | struct Point : Copyable {
+   |                ^^^^^^^^
+  hint: `ICopyable`

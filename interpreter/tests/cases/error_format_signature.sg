@@ -1,4 +1,4 @@
-struct Version : Formattable {
+struct Version : IFormattable {
     int major
 
     string format(read this) {

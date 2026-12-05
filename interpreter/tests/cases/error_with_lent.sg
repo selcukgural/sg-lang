@@ -1,4 +1,4 @@
-// `with` takes the value; one that is lent is copied only when it is `Copyable`.
+// `with` takes the value; one that is lent is copied only when it is `ICopyable`.
 struct Line {
     string text
     int number

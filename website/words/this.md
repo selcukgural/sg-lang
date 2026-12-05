@@ -12,7 +12,7 @@ learn: ../docs/learn/book/05-structs-and-enums.md#methods
 |---|---|
 | `T m(read this)` | a method that only looks at the value |
 | `void m(ref this)` | a method that may change the value, or give it a new one with `this = ...` |
-| `T m(this)` | a method that takes the value: the caller's variable is used up, a `Copyable` one copied |
+| `T m(this)` | a method that takes the value: the caller's variable is used up, an `ICopyable` one copied |
 | `this.field`, `this.m()` | a field of the value, and another method called on it |
 | `match this`, `this is Red` | in a method of a union or an enum, the variant it was called on |
 | `return this`, `this with { ... }` | in a method that takes `this`, the value given back, as it is or changed |
@@ -32,7 +32,7 @@ name a program can give: a function without a `this` parameter has none, belongs
 it, `Counter.create()`.
 
 A method that takes `this` owns the value: it may change it, move its fields out, and give it back with
-`return this`. The caller's variable is used up, unless the type is `Copyable`; then the method gets a copy.
+`return this`. The caller's variable is used up, unless the type is `ICopyable`; then the method gets a copy.
 A `read this` or `ref this` method only borrows the value, so it moves no field out of it: the caller still
 owns it whole. `take()` and `replace` give a field's value and leave another in its place.
 
@@ -85,10 +85,10 @@ hits: 5
 `add` changes the counter and calls `log` on it; a `ref this` lends itself where a `read this` is asked for.
 `finish` takes the counter, so `hits` cannot be used after that line.
 
-### A `Copyable` value, and a method of an interface
+### An `ICopyable` value, and a method of an interface
 
 ```sg
-struct Money : Copyable, Formattable {
+struct Money : ICopyable, IFormattable {
     long cents
 
     Money plus(this, Money other) {
@@ -111,13 +111,13 @@ void main() {
 12.50 EUR + 1.99 = 14.49 EUR
 ```
 
-`plus` takes `this`, but `Money` is `Copyable`, so it gets a copy and `price` is still there. `format` is the
-method `Formattable` asks for; `print` and `$"{price}"` call it.
+`plus` takes `this`, but `Money` is `ICopyable`, so it gets a copy and `price` is still there. `format` is the
+method `IFormattable` asks for; `print` and `$"{price}"` call it.
 
 ### An enum
 
 ```sg
-enum Light : Formattable {
+enum Light : IFormattable {
     Red
     Yellow
     Green
@@ -157,7 +157,7 @@ caller's variable a new value.
 ### Giving `this` back
 
 ```sg
-struct Request : Formattable {
+struct Request : IFormattable {
     string url
     List<string> headers
     int timeout = 30
@@ -266,7 +266,7 @@ no draft
 ### Behind a pointer, with `dispose`
 
 ```sg
-struct Connection : Disposable {
+struct Connection : IDisposable {
     string host
     int sent
 
@@ -292,7 +292,7 @@ done
 close db after 8 bytes
 ```
 
-`link` is a `Connection*`, and its methods are called as on the value. `dispose` is the method `Disposable`
+`link` is a `Connection*`, and its methods are called as on the value. `dispose` is the method `IDisposable`
 asks for: the program never calls it, and it runs once where the last owner ends, with `this` the value that
 ends.
 

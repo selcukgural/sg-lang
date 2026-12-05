@@ -1,5 +1,5 @@
 // `with` uses the value up before the new values are worked out.
-struct Label : Formattable {
+struct Label : IFormattable {
     string text
     int size
 }

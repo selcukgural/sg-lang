@@ -1,0 +1,5 @@
+error: there is no interface named `Comparable`
+  --> error_interface_without_i_where.sg:2:33
+ 2 | T larger<T>(T a, T b) where T : Comparable {
+   |                                 ^^^^^^^^^^
+  hint: `IComparable`

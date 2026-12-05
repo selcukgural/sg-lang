@@ -94,7 +94,7 @@ EXAMPLES
    In a struct and a list, with a name
          alias Quad = vector float[4]
 
-         struct Particle : Copyable {
+         struct Particle : ICopyable {
              byte kind
              Quad place
          }

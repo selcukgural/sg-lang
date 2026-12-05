@@ -3,7 +3,7 @@
 static locked int A = 0
 static locked int B = 0
 
-struct KeyA : Equatable {
+struct KeyA : IEquatable {
     int n
 
     bool equals(read this, read KeyA other) {
@@ -14,7 +14,7 @@ struct KeyA : Equatable {
     }
 }
 
-struct KeyB : Equatable {
+struct KeyB : IEquatable {
     int n
 
     bool equals(read this, read KeyB other) {

@@ -1,4 +1,4 @@
-struct Point : Copyable {
+struct Point : ICopyable {
     int x
 }
 

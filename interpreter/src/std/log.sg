@@ -10,7 +10,7 @@
 // one line always comes from one call (1416, 1417).
 
 // The levels, from the most said to the least; `Off` writes nothing.
-public enum LogLevel : byte, Copyable, Equatable, Hashable, Comparable, Formattable {
+public enum LogLevel : byte, ICopyable, IEquatable, IHashable, IComparable, IFormattable {
     Trace = 0
     Debug
     Info

@@ -1,0 +1,5 @@
+error: `IColor` is named as an interface is: only the name of an interface starts with `I` and a capital letter
+  --> error_interface_name_enum.sg:1:6
+ 1 | enum IColor {
+   |      ^^^^^^
+  hint: `Color`

@@ -2,7 +2,7 @@
 // and each line read is whole; which task reads which line is theirs, so they add up what
 // they read; a struct printed by two tasks at once is written whole by each. The input is
 // `ok_task_streams.in`.
-struct Pair : Formattable {
+struct Pair : IFormattable {
     int left
     string right
 }

@@ -54,8 +54,8 @@ fn programs() -> Vec<PathBuf> {
 /// The language's own names: those with a page of their own, and those the checker knows.
 fn is_of_the_language(name: &str, pages: &HashSet<&str>) -> bool {
     // `_` takes any value; `System` is the door of the language's own module to the system;
-    // `Formatter` and `Sendable` are written only in the head of `format` and after `unsafe`.
-    pages.contains(name) || sg::check::is_language_name(name) || ["_", "System", "Entropy", "Formatter", "Sendable", "from", "not", "this", "std", "select", "ended", "cancelled"].contains(&name)
+    // `Formatter` and `ISendable` are written only in the head of `format` and after `unsafe`.
+    pages.contains(name) || sg::check::is_language_name(name) || ["_", "System", "Entropy", "Formatter", "ISendable", "from", "not", "this", "std", "select", "ended", "cancelled"].contains(&name)
 }
 
 #[test]

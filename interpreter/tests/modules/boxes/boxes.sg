@@ -20,7 +20,7 @@ public struct Stack<T> {
     }
 }
 
-public struct Pair<K, V> : Formattable, Equatable {
+public struct Pair<K, V> : IFormattable, IEquatable {
     public K first
     public V second
 }

@@ -1,5 +1,5 @@
-// A `Disposable` value that borrows uses the borrow where its block ends: its `dispose` runs there.
-struct Guard<from source> : Disposable {
+// An `IDisposable` value that borrows uses the borrow where its block ends: its `dispose` runs there.
+struct Guard<from source> : IDisposable {
     read string text
 
     void dispose(ref this) {

@@ -1,5 +1,5 @@
-error: `K` cannot be the key of a `HashMap`: it is not `Equatable` and `Hashable`
+error: `K` cannot be the key of a `HashMap`: it is not `IEquatable` and `IHashable`
   --> error_generic_not_a_key.sg:3:24
  3 |     var seen = HashMap<K, int>()
    |                        ^
-  hint: ask for it after the parameters of the function: `where K : Hashable`
+  hint: ask for it after the parameters of the function: `where K : IHashable`

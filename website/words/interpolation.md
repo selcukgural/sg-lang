@@ -26,7 +26,7 @@ library: ../docs/library/string.md#writing-values-into-text
 
 `$"..."` writes values into a text. Each `{ }` holds an expression, and its value is written where the braces
 are. The values are computed from left to right, all of them before the text is written. A value can be
-anything `print` takes: a number, a `bool`, a `char`, a text, a list, a struct or an enum that is `Formattable`.
+anything `print` takes: a number, a `bool`, a `char`, a text, a list, a struct or an enum that is `IFormattable`.
 A `T?` is not one: it is given a fallback with `??` first.
 
 It is part of the language and checked when the program is compiled: the format, and that each letter fits its
@@ -70,7 +70,7 @@ as in a [text](string.md); in the raw form, which has no escapes, it is a value:
 ### Values in a text
 
 ```sg
-struct Point : Formattable {
+struct Point : IFormattable {
     int x
     int y
 }
@@ -213,7 +213,7 @@ is taken off every line, as in `"""..."""`.
 ### A `string`, a builder and a `Formatter`
 
 ```sg
-struct Money : Formattable {
+struct Money : IFormattable {
     long cents
 
     void format(read this, ref Formatter f) {

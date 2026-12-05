@@ -111,7 +111,7 @@ EXAMPLES
    Read into a struct
      The file screen/main.sg:
 
-         packed struct Screen : Formattable {
+         packed struct Screen : IFormattable {
              byte[6] signature
              ushort width
              ushort height

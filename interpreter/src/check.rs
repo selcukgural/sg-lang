@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::ast::*;
-use crate::diag::{nearest, nearest_or_start, Diag, Diags, Span};
+use crate::diag::{named_as_interface, nearest, nearest_interface, nearest_or_start, without_interface_i, Diag, Diags, Span};
 use crate::exhaust;
 use crate::source::{std_types, STD_MODULE, STD_STREAM_CALLS};
 use crate::types::{base_name, instance, instance_of, type_param_at, type_param_seen, with_type_params, Bounds, FloatTy, Instance, IntTy, Net, Num, TextIter, Ty};
@@ -25,7 +25,7 @@ const TEXT_ITERATORS: &[&str] = &["Chars", "Split", "SplitWhitespace", "Lines"];
 
 const INTERFACES_NOT_YET: &[&str] = &["Iterator"];
 
-const INTERFACES: &[&str] = &["Copyable", "Clonable", "Formattable", "Equatable", "Hashable", "Comparable", "Disposable", "Closable"];
+const INTERFACES: &[&str] = &["ICopyable", "IClonable", "IFormattable", "IEquatable", "IHashable", "IComparable", "IDisposable", "IClosable"];
 
 pub const BUILTINS: &[&str] = &["print", "printError", "assert", "panic", "exit", "same", "swap", "Ok", "Error", "embed"];
 
@@ -69,9 +69,9 @@ struct StructInfo {
     defaults: Vec<Option<FieldDefault>>,
     /// Functions written in the struct body, with or without `this`.
     methods: HashMap<String, FuncSig>,
-    /// Written with `: Disposable`: its `dispose` runs when its last owner ends.
+    /// Written with `: IDisposable`: its `dispose` runs when its last owner ends.
     disposable: bool,
-    /// Written with `: Closable`: a local that holds one is closed before it ends.
+    /// Written with `: IClosable`: a local that holds one is closed before it ends.
     closable: bool,
     /// A type of C declared in an `extern` block, seen only behind a raw pointer.
     opaque: bool,
@@ -292,7 +292,7 @@ pub(crate) struct AllSaid {
 
 /// The types that have one interface: those written with it after `:`. A generic struct
 /// written with it has it for the types that have it too (choice 2825): `Pair<int>` of
-/// `struct Pair<T> : Copyable` is `Copyable`, and `Pair<string>` is not.
+/// `struct Pair<T> : ICopyable` is `ICopyable`, and `Pair<string>` is not.
 #[derive(Clone, Default)]
 pub(crate) struct Said {
     all: Rc<AllSaid>,
@@ -303,7 +303,7 @@ pub(crate) struct Said {
 
 impl Said {
     fn of(all: &Rc<AllSaid>, interface: &'static str) -> Said {
-        let which = ["Copyable", "Clonable", "Formattable", "Equatable", "Hashable"].iter().position(|known| *known == interface).unwrap_or(5) as u8;
+        let which = ["ICopyable", "IClonable", "IFormattable", "IEquatable", "IHashable"].iter().position(|known| *known == interface).unwrap_or(5) as u8;
         Said { all: all.clone(), interface, which }
     }
 
@@ -344,15 +344,15 @@ impl Said {
     /// Whether a type has the interface, as a `where` asks for it (choice 2816).
     fn has(&self, ty: &Ty) -> bool {
         match self.interface {
-            "Copyable" => ty.is_copyable(self),
-            "Clonable" => can_clone(ty, self, &self.other("Copyable")),
-            "Formattable" => can_format(ty, self),
-            "Equatable" => has(ty, self, true),
-            "Hashable" => has(ty, self, false) && !matches!(ty, Ty::Ptr(_) | Ty::Nullable(_) | Ty::Shared(..) | Ty::Weak(..)),
+            "ICopyable" => ty.is_copyable(self),
+            "IClonable" => can_clone(ty, self, &self.other("ICopyable")),
+            "IFormattable" => can_format(ty, self),
+            "IEquatable" => has(ty, self, true),
+            "IHashable" => has(ty, self, false) && !matches!(ty, Ty::Ptr(_) | Ty::Nullable(_) | Ty::Shared(..) | Ty::Weak(..)),
             _ => match ty {
                 Ty::Int(_) | Ty::Float(_) | Ty::Distinct(..) | Ty::Char | Ty::Str => true,
                 Ty::Struct(name) | Ty::Enum(name) => self.contains(name),
-                Ty::Param(_, bounds) => bounds.has("Comparable"),
+                Ty::Param(_, bounds) => bounds.has("IComparable"),
                 _ => false,
             },
         }
@@ -428,7 +428,7 @@ enum TypeKind {
 #[derive(Default)]
 struct Names {
     kinds: HashMap<String, TypeKind>,
-    /// Types written with `: Hashable`: they can be the key of a `HashMap`.
+    /// Types written with `: IHashable`: they can be the key of a `HashMap`.
     keys: Said,
     /// The generic structs, by full name: their type parameters as their fields see them, and
     /// the interfaces written after `:`.
@@ -436,7 +436,7 @@ struct Names {
     /// The aliases resolved so far, by their full names, so that a chain of aliases is
     /// resolved once and not again at every link.
     resolved_aliases: std::cell::RefCell<HashMap<String, Ty>>,
-    /// Types written with `: Clonable`: `.clone()` makes a copy of them, field by field unless
+    /// Types written with `: IClonable`: `.clone()` makes a copy of them, field by field unless
     /// they write their own `clone` (choice 1818).
     clonable: Said,
     /// Types that carry a borrow, each with the name of its source: `struct Token<from source>`.
@@ -452,7 +452,7 @@ struct Names {
     /// Where each type and function is defined.
     spans: HashMap<String, Span>,
     /// What the definition of each struct and enum of the program says of it before its `{`, as
-    /// written (`Token<from source> : Copyable`), and whether it names an interface: an
+    /// written (`Token<from source> : ICopyable`), and whether it names an interface: an
     /// interface it lacks is added there (choice 2526).
     heads: HashMap<String, (Span, bool)>,
     /// The `flags enum`s: they take no interface.
@@ -469,7 +469,7 @@ struct Names {
     cvars: HashSet<String>,
     /// What each of them holds, once the types are known.
     cvar_types: HashMap<String, Ty>,
-    /// Types written with `: unsafe Sendable`: what their raw pointers reach, their writer
+    /// Types written with `: unsafe ISendable`: what their raw pointers reach, their writer
     /// promises, may be reached from several tasks, so they go to another task.
     sendable: HashSet<String>,
     /// The consts of the modules, by full name.
@@ -779,7 +779,7 @@ fn add_to_definition(diag: Diag, names: &Names, src: &str, name: &str, interface
     if names.flags.contains(name) {
         let short = short_name(name);
         return match interface {
-            "Comparable" => diag.note(format!("`{short}` is a `flags enum`: a set of flags has no order, and it takes no interface")),
+            "IComparable" => diag.note(format!("`{short}` is a `flags enum`: a set of flags has no order, and it takes no interface")),
             _ => diag.note(format!("`{short}` is a `flags enum`, which takes no interface")),
         };
     }
@@ -801,7 +801,7 @@ fn lacks(diag: Diag, names: &Names, src: &str, name: &str, interface: &str) -> D
         return add_to_definition(diag, names, src, name, interface);
     }
     match (short_name(name), interface) {
-        ("Instant", "Formattable") => diag
+        ("Instant", "IFormattable") => diag
             .note("an `Instant` means something only next to another one")
             .hint("the time between two is a `Duration`, which is written: `start.elapsed()`, `later.since(earlier)`"),
         (short, _) => diag.note(format!("`{short}` is a built-in type, and it is not `{interface}`")),
@@ -1223,12 +1223,12 @@ fn is_error_type(full: &str) -> bool {
 /// What `string.fromUtf8` gives when the bytes are not text.
 pub const TEXT_ERROR: &str = "std.TextError";
 
-/// The built-in `struct TextError : Copyable, Formattable, Equatable { public readonly nint
+/// The built-in `struct TextError : ICopyable, IFormattable, IEquatable { public readonly nint
 /// position }`: where the first byte lies that is not valid UTF-8. It is put among the structs
 /// of the program, so everything that works on a struct works on it.
 fn text_error() -> StructDecl {
     let nowhere = Span::new(0, 0);
-    let interfaces = ["Copyable", "Formattable", "Equatable"].iter().map(|name| (name.to_string(), nowhere)).collect();
+    let interfaces = ["ICopyable", "IFormattable", "IEquatable"].iter().map(|name| (name.to_string(), nowhere)).collect();
     let ty = TypeExpr { mode: None, holder: None, checked: false, locked: false, atomic: None, raw: 0, vector: false, name: "nint".to_string(), args: Vec::new(), suffixes: Vec::new(), span: nowhere };
     let position = FieldDecl { public: true, readonly: true, ty, name: "position".to_string(), span: nowhere, bits: None, align: None, default: None };
     StructDecl { public: true, name: TEXT_ERROR.to_string(), name_span: nowhere, sources: Vec::new(), generics: Vec::new(), made_of: None, interfaces, fields: vec![position], methods: Vec::new(), generic_methods: Vec::new(), opaque: false, layout: LayoutDecl::default() }
@@ -1237,12 +1237,12 @@ fn text_error() -> StructDecl {
 /// What `int.parse` and the other `parse` functions give when the text is not a number.
 pub const NUMBER_ERROR: &str = "std.NumberError";
 
-/// The built-in `enum NumberError : Copyable, Formattable, Equatable { Invalid(nint position),
+/// The built-in `enum NumberError : ICopyable, IFormattable, IEquatable { Invalid(nint position),
 /// OutOfRange }`: the text is not a number from the byte at `position` on (the length of the
 /// text when it ends too early), or it is one that the type does not hold.
 fn number_error() -> EnumDecl {
     let nowhere = Span::new(0, 0);
-    let interfaces = ["Copyable", "Formattable", "Equatable"].iter().map(|name| (name.to_string(), nowhere)).collect();
+    let interfaces = ["ICopyable", "IFormattable", "IEquatable"].iter().map(|name| (name.to_string(), nowhere)).collect();
     let ty = TypeExpr { mode: None, holder: None, checked: false, locked: false, atomic: None, raw: 0, vector: false, name: "nint".to_string(), args: Vec::new(), suffixes: Vec::new(), span: nowhere };
     let position = FieldDecl { public: true, readonly: true, ty, name: "position".to_string(), span: nowhere, bits: None, align: None, default: None };
     let variants = vec![
@@ -1255,18 +1255,18 @@ fn number_error() -> EnumDecl {
 /// What a cancelled wait gives: `token.check()`, `Task.delay(ms, read token)`.
 pub const CANCELLED: &str = "std.Cancelled";
 
-/// The built-in `struct Cancelled : Copyable, Formattable, Equatable { }`: the token of the
+/// The built-in `struct Cancelled : ICopyable, IFormattable, IEquatable { }`: the token of the
 /// work was cancelled. It carries nothing; `Cancelled { }` makes one.
 fn cancelled() -> StructDecl {
     let nowhere = Span::new(0, 0);
-    let interfaces = ["Copyable", "Formattable", "Equatable"].iter().map(|name| (name.to_string(), nowhere)).collect();
+    let interfaces = ["ICopyable", "IFormattable", "IEquatable"].iter().map(|name| (name.to_string(), nowhere)).collect();
     StructDecl { public: true, name: CANCELLED.to_string(), name_span: nowhere, sources: Vec::new(), generics: Vec::new(), made_of: None, interfaces, fields: Vec::new(), methods: Vec::new(), generic_methods: Vec::new(), opaque: false, layout: LayoutDecl::default() }
 }
 
 /// What reading or writing a file, or the input of the program, gives when it fails.
 pub const IO_ERROR: &str = "std.IoError";
 
-/// The built-in `enum IoError : Formattable, Equatable { NotFound, PermissionDenied,
+/// The built-in `enum IoError : IFormattable, IEquatable { NotFound, PermissionDenied,
 /// IsDirectory, NoSpace, InvalidText(long position), Other(int code), Cancelled(Cancelled
 /// cancelled), ConnectionRefused, ConnectionReset, AddressInUse, HostNotFound, LineTooLong,
 /// AlreadyExists, NotDirectory, DirectoryNotEmpty, InvalidInput, MessageTooLong, NotSeekable,
@@ -1292,7 +1292,7 @@ pub const IO_ERROR: &str = "std.IoError";
 /// `Command.foreground`), 2033. `OutsideRoot`: a path given to a `DirectoryRoot` leads out of its
 /// folder, by `..`, by starting at the root of the system, or through a link (2068).
 /// It owns the path of the call that failed, which is not one of its variants' values: so it is
-/// not `Copyable`, `==` and `match` do not see it, `e.path()` gives it, and it is written in front
+/// not `ICopyable`, `==` and `match` do not see it, `e.path()` gives it, and it is written in front
 /// (`nope.txt: not found`, choices 2443 to 2451).
 /// What an `IoError` is written as (1537), by variant: a short sentence in lower case, as Go's
 /// errors are, followed by the number a variant carries (`invalid text at byte 812`,
@@ -1326,7 +1326,7 @@ pub const IO_ERROR_TEXTS: [&str; 23] = [
 
 fn io_error() -> EnumDecl {
     let nowhere = Span::new(0, 0);
-    let interfaces = ["Formattable", "Equatable"].iter().map(|name| (name.to_string(), nowhere)).collect();
+    let interfaces = ["IFormattable", "IEquatable"].iter().map(|name| (name.to_string(), nowhere)).collect();
     let field = |ty: &str, name: &str| {
         let ty = TypeExpr { mode: None, holder: None, checked: false, locked: false, atomic: None, raw: 0, vector: false, name: ty.to_string(), args: Vec::new(), suffixes: Vec::new(), span: nowhere };
         FieldDecl { public: true, readonly: true, ty, name: name.to_string(), span: nowhere, bits: None, align: None, default: None }
@@ -1543,8 +1543,8 @@ fn func_sig(func: &Func, names: &Names, owner: Option<&str>) -> Res<FuncSig> {
 
 /// What a method of a generic struct written with an interface asks of every type of the
 /// struct without a `where`, by the name of the method (choice 2825): `compare` of a struct
-/// written `: Comparable` compares values of its type parameters.
-const WRITTEN_FOR: [(&str, &str); 5] = [("compare", "Comparable"), ("equals", "Equatable"), ("hash", "Hashable"), ("format", "Formattable"), ("clone", "Clonable")];
+/// written `: IComparable` compares values of its type parameters.
+const WRITTEN_FOR: [(&str, &str); 5] = [("compare", "IComparable"), ("equals", "IEquatable"), ("hash", "IHashable"), ("format", "IFormattable"), ("clone", "IClonable")];
 
 /// The type parameters of the generic struct a method is written in, each as the type it is in
 /// that method, and what the method asks of them beyond what the struct asks (choice 2818).
@@ -1571,12 +1571,36 @@ fn owner_params(func: &Func, names: &Names, owner: Option<&str>) -> Res<(Vec<Gen
     Ok((seen, asks))
 }
 
+/// `name`, which starts with `I` and a capital letter, with that `I` read as the first letter of
+/// a word: the capitals after it small, as the naming rule writes a short form (`IPAddress` is
+/// `IpAddress`, `IRQ` is `Irq`), and where a word follows at once its first letter (`IPv4` is
+/// `Ipv4`).
+fn i_as_a_word(name: &str) -> String {
+    let letters: Vec<char> = name.chars().collect();
+    let mut at = 1;
+    while at < letters.len() && letters[at].is_uppercase() && !letters.get(at + 1).is_some_and(|next| next.is_lowercase()) {
+        at += 1;
+    }
+    let at = at.max(2).min(letters.len());
+    letters[..1].iter().copied().chain(letters[1..at].iter().flat_map(|c| c.to_lowercase())).chain(letters[at..].iter().copied()).collect()
+}
+
+/// The error for a type or a type parameter named as an interface is (choice 2899): the `I` in
+/// front of a capital letter says "interface" to who reads a signature, and only a rule
+/// without exceptions lets them be sure of it.
+fn named_as_an_interface(name: &str, at: Span) -> Diag {
+    Diag::error(at, format!("`{name}` is named as an interface is: only the name of an interface starts with `I` and a capital letter"))
+}
+
 /// The type parameters of a function or of a struct, each as the type it is where that is read
 /// as it is written: a name, with what its `where` asks of it (choices 2815-2817). `fresh`:
 /// they are declared here, and not those of a struct seen again in one of its methods.
 fn type_params(written: &[TypeParam], names: &Names, fresh: bool) -> Res<Vec<Generic>> {
     let mut found = Vec::new();
     for param in written {
+        if fresh && named_as_interface(&param.name) && !INTERFACES.contains(&param.name.as_str()) {
+            return Err(named_as_an_interface(&param.name, param.span).hint(format!("another name, as `T` or `T{}`", without_interface_i(&param.name))));
+        }
         // A type parameter does not take the name of a type seen where it is written (2815).
         let taken = match Ty::from_name(&param.name).is_some() || is_builtin_name(&param.name) || INTERFACES.contains(&param.name.as_str()) {
             _ if !fresh => None,
@@ -1586,7 +1610,7 @@ fn type_params(written: &[TypeParam], names: &Names, fresh: bool) -> Res<Vec<Gen
         if let Some(other) = taken {
             let what = if INTERFACES.contains(&param.name.as_str()) { "an interface" } else { "a type" };
             let diag = Diag::error(param.span, format!("`{}` is the name of {what} already, so a type parameter cannot have it", param.name))
-                .hint(format!("another name, as `T` or `T{}`", param.name));
+                .hint(format!("another name, as `T` or `T{}`", without_interface_i(&param.name)));
             return Err(match other.and_then(|full| names.spans.get(&full).copied()) {
                 Some(at) => diag.related(at, "the type of that name"),
                 None => diag,
@@ -1608,14 +1632,14 @@ fn type_params(written: &[TypeParam], names: &Names, fresh: bool) -> Res<Vec<Gen
 fn not_asked(bound: &str, at: Span, param: &str, names: &Names) -> Res<Diag> {
     let asked = Bounds::NAMES.iter().map(|name| format!("`{name}`")).collect::<Vec<_>>().join(", ");
     Ok(match bound {
-        "Disposable" | "Closable" => Diag::error(at, format!("a `where` does not ask for `{bound}`"))
+        "IDisposable" | "IClosable" => Diag::error(at, format!("a `where` does not ask for `{bound}`"))
             .note(format!("a value of any type is let go of when it ends, whatever `{param}` is, so there is nothing to ask for")),
         _ if Ty::from_name(bound).is_some() || names.full(bound, at)?.is_some_and(|full| names.kinds.contains_key(&full)) => {
             Diag::error(at, format!("`{bound}` is a type, and a `where` asks for an interface")).note(format!("the interfaces a `where` asks for: {asked}"))
         }
         _ => {
             let diag = Diag::error(at, format!("there is no interface named `{bound}`"));
-            match nearest(bound, Bounds::NAMES.iter().copied()) {
+            match nearest_interface(bound, Bounds::NAMES.iter().copied()) {
                 Some(close) => diag.meant(close),
                 None => diag.note(format!("the interfaces a `where` asks for: {asked}")),
             }
@@ -2067,6 +2091,36 @@ fn declared(prog: &mut Program, src: &str, tests: bool, names: &mut Names) -> Re
             return Err(Diag::error(span, format!("`{}` is already the name of a static", short_name(name))).related(names.spans[name], "the static"));
         }
     }
+    // Only an interface is named with `I` and a capital letter (choice 2899). A type of C
+    // declared in an `extern` block keeps the name C gave it (2900).
+    let named = prog
+        .structs
+        .iter()
+        .filter(|decl| !decl.opaque)
+        .map(|decl| (&decl.name, decl.name_span))
+        .chain(prog.enums.iter().map(|decl| (&decl.name, decl.name_span)))
+        .chain(prog.aliases.iter().map(|decl| (&decl.name, decl.name_span)));
+    for (name, span) in named {
+        let short = short_name(name);
+        if named_as_interface(short) {
+            let without = without_interface_i(short);
+            let other = format!("{}{without}", &name[..name.len() - short.len()]);
+            let free = Ty::from_name(without).is_none() && !is_reserved_type(without) && !is_builtin_name(without) && !names.kinds.contains_key(&other);
+            let diag = named_as_an_interface(short, span);
+            // `IPAddress`: the `I` is the first letter of a short form, which the naming rule
+            // writes as a word. `IPv4`, with one or two letters before the next word, can be read
+            // both ways, so both names are shown.
+            let word = i_as_a_word(short);
+            let first = without.chars().skip(1).take_while(|c| c.is_lowercase()).count() + 1;
+            return Err(match (first, free) {
+                (1, _) => diag.meant(&word),
+                (2, true) => diag.hint(format!("`{without}`, or `{word}` where the `I` starts a word")).guess(span, without),
+                (2, false) => diag.meant(&word),
+                (_, true) => diag.meant(without),
+                (_, false) => diag,
+            });
+        }
+    }
     let heads = prog.structs.iter().map(|decl| (&decl.name, decl.name_span, &decl.sources, &decl.interfaces)).chain(prog.enums.iter().map(|decl| (&decl.name, decl.name_span, &decl.sources, &decl.interfaces)));
     names.flags = prog.enums.iter().filter(|decl| decl.flags.is_some()).map(|decl| decl.name.clone()).collect();
     for (name, span, sources, interfaces) in heads {
@@ -2153,38 +2207,38 @@ fn declared(prog: &mut Program, src: &str, tests: bool, names: &mut Names) -> Re
                 return Err(Diag::error(*span, format!("`{interface}` is written twice")));
             }
             match interface.as_str() {
-                "Copyable" => copyable.insert(name.clone()),
-                "Formattable" => formattable.insert(name.clone()),
-                "Equatable" => equatable.insert(name.clone()),
-                "Hashable" => keys.insert(name.clone()),
-                "Clonable" => clonable.insert(name.clone()),
-                "Comparable" => comparable.insert(name.clone()),
-                "Disposable" | "Closable" if prog.enums.iter().any(|decl| decl.name == *name) => {
-                    let method = if interface == "Closable" { "close" } else { "dispose" };
+                "ICopyable" => copyable.insert(name.clone()),
+                "IFormattable" => formattable.insert(name.clone()),
+                "IEquatable" => equatable.insert(name.clone()),
+                "IHashable" => keys.insert(name.clone()),
+                "IClonable" => clonable.insert(name.clone()),
+                "IComparable" => comparable.insert(name.clone()),
+                "IDisposable" | "IClosable" if prog.enums.iter().any(|decl| decl.name == *name) => {
+                    let method = if interface == "IClosable" { "close" } else { "dispose" };
                     let word = prog.enums.iter().find(|decl| decl.name == *name).map_or("enum", |decl| decl.word());
                     let a = if word == "enum" { "an" } else { "a" };
                     return Err(Diag::error(*span, format!("{a} {word} cannot be `{interface}` for now: a struct can"))
                         .note(format!("a struct that holds the {word} can be, and its `{method}` sees the {word} whole")));
                 }
-                "Disposable" | "Closable" => false,
-                "unsafe Sendable" => names.sendable.insert(name.clone()),
-                "Sendable" => {
-                    return Err(Diag::error(*span, "`Sendable` is a promise the checker cannot check, so it is written `unsafe Sendable`")
+                "IDisposable" | "IClosable" => false,
+                "unsafe ISendable" => names.sendable.insert(name.clone()),
+                "ISendable" => {
+                    return Err(Diag::error(*span, "`ISendable` is a promise the checker cannot check, so it is written `unsafe ISendable`")
                         .note("a type whose raw pointers reach what several tasks may reach at once, as its writer has made sure"));
                 }
                 _ if interface.starts_with("unsafe ") => {
-                    return Err(Diag::error(*span, format!("`{interface}` is not an interface: `unsafe` goes only in front of `Sendable`"))
+                    return Err(Diag::error(*span, format!("`{interface}` is not an interface: `unsafe` goes only in front of `ISendable`"))
                         .note("the other interfaces are checked by the compiler, so they need no promise"));
                 }
                 _ if INTERFACES_NOT_YET.contains(&interface.as_str()) => {
                     return Err(Diag::error(*span, format!("`{interface}` is not in the language yet"))
-                        .note("interfaces for now: `Copyable`, `Clonable`, `Formattable`, `Equatable`, `Hashable`, `Comparable`, `Disposable` and `Closable`"));
+                        .note("interfaces for now: `ICopyable`, `IClonable`, `IFormattable`, `IEquatable`, `IHashable`, `IComparable`, `IDisposable` and `IClosable`"));
                 }
                 _ => {
                     let diag = Diag::error(*span, format!("there is no interface named `{interface}`"));
-                    return Err(match nearest(interface, INTERFACES.iter().copied()) {
+                    return Err(match nearest_interface(interface, INTERFACES.iter().copied()) {
                         Some(close) => diag.meant(close),
-                        None => diag.note("interfaces for now: `Copyable`, `Clonable`, `Formattable`, `Equatable`, `Hashable`, `Comparable`, `Disposable` and `Closable`; your own are not in the language yet"),
+                        None => diag.note("interfaces for now: `ICopyable`, `IClonable`, `IFormattable`, `IEquatable`, `IHashable`, `IComparable`, `IDisposable` and `IClosable`; your own are not in the language yet"),
                     });
                 }
             };
@@ -2195,9 +2249,9 @@ fn declared(prog: &mut Program, src: &str, tests: bool, names: &mut Names) -> Re
     // it (choice 2825).
     let all = Rc::new(AllSaid { copyable, clonable, formattable, equatable, keys, comparable });
     let said = |interface: &'static str| Said::of(&all, interface);
-    let (copyable, formattable, equatable, comparable) = (said("Copyable"), said("Formattable"), said("Equatable"), said("Comparable"));
-    names.keys = said("Hashable");
-    names.clonable = said("Clonable");
+    let (copyable, formattable, equatable, comparable) = (said("ICopyable"), said("IFormattable"), said("IEquatable"), said("IComparable"));
+    names.keys = said("IHashable");
+    names.clonable = said("IClonable");
     let heads = prog.structs.iter().map(|decl| (&decl.name, &decl.generics, &decl.interfaces)).chain(prog.enums.iter().map(|decl| (&decl.name, &decl.generics, &decl.interfaces)));
     for (name, written, interfaces) in heads.filter(|(_, written, _)| !written.is_empty()) {
         let generics = type_params(written, names, true)?;
@@ -2255,7 +2309,7 @@ fn declared(prog: &mut Program, src: &str, tests: bool, names: &mut Names) -> Re
         let readonly = decl.fields.iter().map(|field| field.readonly).collect();
         let defaults = decl.fields.iter().map(|field| field.default.clone()).collect();
         let said = |interface: &str| decl.interfaces.iter().any(|(name, _)| name == interface);
-        let (disposable, closable, opaque) = (said("Disposable"), said("Closable"), decl.opaque);
+        let (disposable, closable, opaque) = (said("IDisposable"), said("IClosable"), decl.opaque);
         let shape = crate::raw::Plain {
             fields: Vec::new(),
             bits: decl.fields.iter().map(|field| field.bits.map(|(width, _)| width as u32)).collect(),
@@ -2269,11 +2323,11 @@ fn declared(prog: &mut Program, src: &str, tests: bool, names: &mut Names) -> Re
         structs.insert(decl.name.clone(), StructInfo { fields, open, readonly, defaults, methods, disposable, closable, opaque, shape, generics, asked: Asked::default() });
     }
 
-    // An enum with numbers that is `Comparable` and writes no `compare` is put in the order of
+    // An enum with numbers that is `IComparable` and writes no `compare` is put in the order of
     // its numbers.
     for decl in prog.enums.iter_mut() {
         if let Some((numbers, _)) = decl.numbers {
-            if decl.interfaces.iter().any(|(name, _)| name == "Comparable") && !decl.methods.iter().any(|func| func.name == "compare") {
+            if decl.interfaces.iter().any(|(name, _)| name == "IComparable") && !decl.methods.iter().any(|func| func.name == "compare") {
                 decl.methods.push(number_compare(decl, numbers));
             }
         }
@@ -2704,9 +2758,9 @@ fn declared(prog: &mut Program, src: &str, tests: bool, names: &mut Names) -> Re
                     other => can_format(other, &formattable),
                 };
                 if !written {
-                    let diag = Diag::error(main.ret.args[1].span, format!("the error `main` ends with is printed, so `{error}` must be `Formattable`"));
+                    let diag = Diag::error(main.ret.args[1].span, format!("the error `main` ends with is printed, so `{error}` must be `IFormattable`"));
                     return Err(match &**error {
-                        Ty::Struct(name) | Ty::Enum(name) => add_to_definition(diag, names, src, name, "Formattable"),
+                        Ty::Struct(name) | Ty::Enum(name) => add_to_definition(diag, names, src, name, "IFormattable"),
                         _ => diag,
                     });
                 }
@@ -3680,7 +3734,7 @@ fn plain_constant(expr: &Expr) -> bool {
     }
 }
 
-/// Whether a value of `ty` holds a `Disposable` value by value anywhere: in a field, an item, a
+/// Whether a value of `ty` holds an `IDisposable` value by value anywhere: in a field, an item, a
 /// variant or a `T?` (choice 1592). Its `dispose` runs where such a value ends.
 fn holds_disposable(ty: &Ty, structs: &Structs, enums: &Enums, seen: &mut Vec<String>) -> bool {
     match ty {
@@ -4139,7 +4193,7 @@ fn points_at_opaque(ty: &Ty, structs: &Structs) -> bool {
 }
 
 /// Whether a local of this type is closed before it ends: `None` for a `StreamWriter`, the
-/// short name of a struct written with `: Closable`.
+/// short name of a struct written with `: IClosable`.
 /// A `Process` of the language's own module: a program that runs until it is waited for.
 fn is_process(ty: &Ty) -> bool {
     matches!(ty, Ty::Struct(name) if name == PROCESS)
@@ -4155,7 +4209,7 @@ fn closable<'s>(ty: &'s Ty, structs: &Structs) -> Option<Option<&'s str>> {
     }
 }
 
-/// `: Disposable` and `: Closable` on a struct of the program: `dispose` is the one method that
+/// `: IDisposable` and `: IClosable` on a struct of the program: `dispose` is the one method that
 /// runs when the last owner ends, written as `void dispose(ref this)`, and only there; `close`
 /// takes the value and says how closing went.
 fn disposal_rules(prog: &Program, structs: &Structs, copyable: &Said) -> Res<()> {
@@ -4164,14 +4218,14 @@ fn disposal_rules(prog: &Program, structs: &Structs, copyable: &Said) -> Res<()>
         let short = short_name(&decl.name);
         let said = |interface: &str| decl.interfaces.iter().find(|(name, _)| name == interface).map(|(_, span)| *span);
         let dispose = decl.methods.iter().find(|method| method.name == "dispose");
-        match (said("Disposable"), dispose) {
+        match (said("IDisposable"), dispose) {
             (Some(span), None) => {
-                return Err(Diag::error(span, format!("`{short}` is `Disposable`, so it says what is done when it ends"))
+                return Err(Diag::error(span, format!("`{short}` is `IDisposable`, so it says what is done when it ends"))
                     .hint("a method `void dispose(ref this) { ... }`"));
             }
             (None, Some(method)) => {
-                return Err(Diag::error(method.name_span, "`dispose` runs by itself only on a `Disposable` type, and it is called by nothing else")
-                    .hint(format!("`struct {short} : Disposable`, or another name for the method")));
+                return Err(Diag::error(method.name_span, "`dispose` runs by itself only on an `IDisposable` type, and it is called by nothing else")
+                    .hint(format!("`struct {short} : IDisposable`, or another name for the method")));
             }
             (Some(_), Some(method)) => {
                 let sig = &info.methods["dispose"];
@@ -4180,23 +4234,23 @@ fn disposal_rules(prog: &Program, structs: &Structs, copyable: &Said) -> Res<()>
                     let diag = Diag::error(method.name_span, "`dispose` is written `void dispose(ref this)`: it takes the value it ends and nothing else, and gives nothing");
                     return Err(match (sig.is_async, sig.ret == Ty::Void) {
                         (true, _) => diag.note("it runs where the value ends, which may be in code that is not async, so it does not await"),
-                        (false, false) => diag.note("nobody calls it, so there is nobody to give a value or an error to; a `close(this)` that gives a `Result` can, with `: Closable`"),
+                        (false, false) => diag.note("nobody calls it, so there is nobody to give a value or an error to; a `close(this)` that gives a `Result` can, with `: IClosable`"),
                         _ => diag,
                     });
                 }
                 if copyable.contains(&decl.name) {
-                    let span = said("Copyable").expect("it is copyable");
-                    return Err(Diag::error(span, format!("`{short}` cannot be both `Copyable` and `Disposable`: each copy would be disposed of"))
+                    let span = said("ICopyable").expect("it is copyable");
+                    return Err(Diag::error(span, format!("`{short}` cannot be both `ICopyable` and `IDisposable`: each copy would be disposed of"))
                         .note("a copy of a value that gives something back when it ends would give it back twice"));
                 }
             }
             (None, None) => {}
         }
-        if let Some(span) = said("Closable") {
+        if let Some(span) = said("IClosable") {
             let close = info.methods.get("close");
             let shaped = close.is_some_and(|sig| sig.this == Some(This::Value) && sig.holder.is_none() && matches!(sig.ret, Ty::Result(..)) && !sig.is_async);
             if !shaped {
-                let diag = Diag::error(span, format!("`{short}` is `Closable`, so it has a `close` that takes the value and says how closing went"));
+                let diag = Diag::error(span, format!("`{short}` is `IClosable`, so it has a `close` that takes the value and says how closing went"));
                 return Err(diag.hint(format!("`Result<void, E> close(this) {{ ... }}`, with the error type `{short}` gives")));
             }
         }
@@ -4214,10 +4268,10 @@ fn async_method_rules(prog: &Program) -> Res<()> {
         for method in methods.iter().filter(|method| method.is_async) {
             let used_by = match method.name.as_str() {
                 "create" => "`T(...)`",
-                "format" if said("Formattable") => "`print` and `$\"...\"`",
-                "equals" if said("Equatable") => "`==` and `!=`",
-                "hash" if said("Hashable") => "a `HashMap` and a `HashSet`",
-                "compare" if said("Comparable") => "`<` and `sort`",
+                "format" if said("IFormattable") => "`print` and `$\"...\"`",
+                "equals" if said("IEquatable") => "`==` and `!=`",
+                "hash" if said("IHashable") => "a `HashMap` and a `HashSet`",
+                "compare" if said("IComparable") => "`<` and `sort`",
                 _ => continue,
             };
             let diag = Diag::error(method.name_span, format!("`{}` is called by {used_by} without `await`, so it cannot be async", method.name));
@@ -4239,11 +4293,11 @@ fn default_method_rules(prog: &Program) -> Res<()> {
         for method in methods {
             let Some(param) = method.params.iter().find(|param| param.default.is_some()) else { continue };
             let used_by = match method.name.as_str() {
-                "format" if said("Formattable") => "`print` and `$\"...\"`",
-                "equals" if said("Equatable") => "`==` and `!=`",
-                "hash" if said("Hashable") => "a `HashMap` and a `HashSet`",
-                "compare" if said("Comparable") => "`<` and `sort`",
-                "dispose" if said("Disposable") => "the end of the value",
+                "format" if said("IFormattable") => "`print` and `$\"...\"`",
+                "equals" if said("IEquatable") => "`==` and `!=`",
+                "hash" if said("IHashable") => "a `HashMap` and a `HashSet`",
+                "compare" if said("IComparable") => "`<` and `sort`",
+                "dispose" if said("IDisposable") => "the end of the value",
                 _ => continue,
             };
             return Err(Diag::error(param.span, format!("`{}` is called by {used_by}, which gives it every argument, so `{}` has no default value", method.name, param.name)));
@@ -4312,7 +4366,7 @@ fn fields_of<'a>(name: &str, structs: &'a Structs, enums: &'a Enums) -> impl Ite
 }
 
 /// The part of a type that is closed or disposed of when it ends, and where it lies: a file, a
-/// stream, a socket, a `Closable` or `Disposable` struct.
+/// stream, a socket, an `IClosable` or `IDisposable` struct.
 fn kept_open(ty: &Ty, structs: &Structs, enums: &Enums, seen: &mut Vec<String>) -> Option<(Ty, String)> {
     let inner = |ty: &Ty, seen: &mut Vec<String>| kept_open(ty, structs, enums, seen);
     match ty {
@@ -4899,7 +4953,7 @@ fn resolve_type(ty: &TypeExpr, names: &Names, allow_void: bool) -> Res<Ty> {
             if let Some(hint) = names.use_hint(&ty.name, ty.span) {
                 return Err(diag.hint(hint));
             }
-            // `read Formattable value`: an interface is written after the name of a type.
+            // `read IFormattable value`: an interface is written after the name of a type.
             if INTERFACES.contains(&ty.name.as_str()) {
                 return Err(diag.note(format!(
                     "`{0}` is an interface, and an interface is not a type: it is written after the name of a struct, an enum or a union, `struct Label : {0}`, and a parameter takes a type",
@@ -5252,13 +5306,13 @@ fn not_const_type(ty: &Ty, top: bool, structs: &Structs, enums: &Enums, copyable
                 return Some(format!("`{}` is a union, which is read inside `unsafe`", short_name(name)));
             }
             if !copyable.contains(name) {
-                return Some(format!("`{}` is not `Copyable`", short_name(name)));
+                return Some(format!("`{}` is not `ICopyable`", short_name(name)));
             }
             once(&info.asked.not_const, || info.fields.iter().find_map(|(_, field)| not_const_type(field, false, structs, enums, copyable)))
         }
         Ty::Enum(name) => {
             if !copyable.contains(name) {
-                return Some(format!("`{}` is not `Copyable`", short_name(name)));
+                return Some(format!("`{}` is not `ICopyable`", short_name(name)));
             }
             once(&enums[name].asked.not_const, || enums[name].variants.iter().flat_map(|(_, fields)| fields).find_map(|(_, field)| not_const_type(field, false, structs, enums, copyable)))
         }
@@ -5577,7 +5631,7 @@ fn not_a_type_of_call(at: Span, param: &str, of: &str, ty: &Ty, why: &str) -> Di
 /// Whether a type has what an interface a `where` asks for gives (choice 2816).
 fn where_gives(ty: &Ty, interface: &str, said: &Said, structs: &Structs, enums: &Enums, names: &Names) -> bool {
     match Bounds::NAMES.iter().find(|name| **name == interface) {
-        Some(&"Sendable") => stays(ty, structs, enums, names, &mut Vec::new()).is_none(),
+        Some(&"ISendable") => stays(ty, structs, enums, names, &mut Vec::new()).is_none(),
         Some(name) => said.other(name).has(ty),
         None => false,
     }
@@ -5595,19 +5649,19 @@ fn where_of_types(written: &[Written], said: &Said, structs: &Structs, enums: &E
                 if where_gives(ty, interface, said, structs, enums, names) {
                     continue;
                 }
-                let diag = Diag::error(at, format!("`{short}` asks for a `{interface}` type as `{}`, and `{ty}` is not `{interface}`", generic.name));
+                let diag = Diag::error(at, format!("`{short}` asks for an `{interface}` type as `{}`, and `{ty}` is not `{interface}`", generic.name));
                 let diag = match generic.clause {
                     Some(clause) => diag.related(clause, "asked for here"),
                     None => diag,
                 };
-                if let ("Sendable", Some((part, held))) = (interface, stays(ty, structs, enums, names, &mut Vec::new())) {
+                if let ("ISendable", Some((part, held))) = (interface, stays(ty, structs, enums, names, &mut Vec::new())) {
                     let what = if part == *ty { String::new() } else { format!("it holds a `{part}`{held}: ") };
                     return Err(diag.note(format!("{what}{}", why_it_stays(&part, names))));
                 }
                 return Err(match peel(ty) {
                     Ty::Param(param, _) => diag.hint(format!("ask for it where `{param}` is declared: `where {param} : {interface}`")),
                     Ty::Struct(lacking) | Ty::Enum(lacking) if !said.other(interface).written(lacking) && names.spans.contains_key(base_name(lacking)) => match interface {
-                        "Comparable" if module_of(lacking) != STD_MODULE => diag.hint(format!("add `: Comparable` to the definition and write `int compare(read this, read {} other)`", short_name(lacking))),
+                        "IComparable" if module_of(lacking) != STD_MODULE => diag.hint(format!("add `: IComparable` to the definition and write `int compare(read this, read {} other)`", short_name(lacking))),
                         _ => lacks(diag, names, src, base_name(lacking), interface),
                     },
                     _ => diag,
@@ -5988,15 +6042,15 @@ fn stays(ty: &Ty, structs: &Structs, enums: &Enums, names: &Names, seen: &mut Ve
     stays_in(ty, structs, enums, names, seen, false)
 }
 
-/// `stays`, inside a type written with `: unsafe Sendable` when `promised`: there a raw pointer
+/// `stays`, inside a type written with `: unsafe ISendable` when `promised`: there a raw pointer
 /// goes to another task, as its writer has promised.
 fn stays_in(ty: &Ty, structs: &Structs, enums: &Enums, names: &Names, seen: &mut Vec<(String, bool)>, promised: bool) -> Option<(Ty, String)> {
     let stays = |ty: &Ty, seen: &mut Vec<(String, bool)>| stays_in(ty, structs, enums, names, seen, promised);
     match ty {
         Ty::Read(_) | Ty::Ref(_) | Ty::Slice(_) | Ty::TextIter(_) | Ty::Reader(true) | Ty::Entry(..) | Ty::Formatter | Ty::Task(_) | Ty::Group => Some((ty.clone(), String::new())),
         // What a type parameter is, each call says: it goes to another task where its `where`
-        // asks for `Sendable` (choice 2816).
-        Ty::Param(_, bounds) if bounds.has("Sendable") => None,
+        // asks for `ISendable` (choice 2816).
+        Ty::Param(_, bounds) if bounds.has("ISendable") => None,
         Ty::Param(..) => Some((ty.clone(), String::new())),
         Ty::Raw(_) if promised => None,
         Ty::Shared(_, true) | Ty::Weak(_, true) | Ty::Raw(_) => Some((ty.clone(), String::new())),
@@ -6056,9 +6110,9 @@ fn why_it_stays(part: &Ty, names: &Names) -> String {
         Ty::Weak(..) => format!("a `{part}` is checked within one task; a look at one that several tasks change is `weak locked`"),
         Ty::Task(_) => "a task is waited for by the task that started it, and by no other".to_string(),
         Ty::Group => "a group of tasks is waited for by the task that made it, and by no other".to_string(),
-        Ty::Raw(_) => "the checker does not follow a raw pointer, and two tasks could reach what it points at at once; a struct that keeps what it reaches safe for several tasks says so with `: unsafe Sendable`".to_string(),
+        Ty::Raw(_) => "the checker does not follow a raw pointer, and two tasks could reach what it points at at once; a struct that keeps what it reaches safe for several tasks says so with `: unsafe ISendable`".to_string(),
         Ty::Reader(true) => "this `StreamReader` reads a connection it borrows, and the task could outlive the connection".to_string(),
-        Ty::Param(..) => format!("what `{part}` is, each call says, and its `where` does not ask that it may go to another task: `where {part} : Sendable`"),
+        Ty::Param(..) => format!("what `{part}` is, each call says, and its `where` does not ask that it may go to another task: `where {part} : ISendable`"),
         Ty::Struct(name) | Ty::Enum(name) if names.carriers.contains_key(base_name(name)) => format!("a `{part}` carries a borrow, and the task could outlive what it borrows from"),
         _ => format!("a `{part}` is a borrow, and the task could outlive what it borrows from"),
     }
@@ -6490,20 +6544,20 @@ fn as_slice(from: &Ty, to: &Ty) -> bool {
 
 fn not_a_key(span: Span, ty: &Ty, what: &str) -> Diag {
     if let Ty::Shared(..) | Ty::Weak(..) = ty {
-        return Diag::error(span, format!("`{ty}` cannot be {what}: it is not `Hashable`"))
+        return Diag::error(span, format!("`{ty}` cannot be {what}: it is not `IHashable`"))
             .hint("keep something that tells the values apart instead, such as an `id` field: `HashSet<int>`");
     }
     if let Ty::Float(_) | Ty::Distinct(_, Num::Float(_)) = ty {
-        return Diag::error(span, format!("`{ty}` cannot be {what}: it is not `Hashable`"))
-            .note("a fractional number is not `Hashable`: `0.0` and `-0.0` are equal and have different bits, and a sum seldom gives the exact key back");
+        return Diag::error(span, format!("`{ty}` cannot be {what}: it is not `IHashable`"))
+            .note("a fractional number is not `IHashable`: `0.0` and `-0.0` are equal and have different bits, and a sum seldom gives the exact key back");
     }
-    let diag = Diag::error(span, format!("`{ty}` cannot be {what}: it is not `Equatable` and `Hashable`"));
+    let diag = Diag::error(span, format!("`{ty}` cannot be {what}: it is not `IEquatable` and `IHashable`"));
     match ty {
-        Ty::Param(name, _) => diag.hint(format!("ask for it after the parameters of the function: `where {name} : Hashable`")),
-        Ty::Struct(name) | Ty::Enum(name) => diag.hint(format!("add them to the definition: `{name} : Equatable, Hashable`")),
-        Ty::List(_) => diag.note("a list is a key when what it holds is: integers, `bool`, `char`, `string` and the types written with `: Equatable, Hashable`"),
-        Ty::Set(_) | Ty::Map(..) => diag.note("a set or a map can be compared with `==`, but it is not `Hashable`; a `List` is"),
-        _ => diag.note("integers, `bool`, `char`, `string` and the types written with `: Equatable, Hashable` are"),
+        Ty::Param(name, _) => diag.hint(format!("ask for it after the parameters of the function: `where {name} : IHashable`")),
+        Ty::Struct(name) | Ty::Enum(name) => diag.hint(format!("add them to the definition: `{name} : IEquatable, IHashable`")),
+        Ty::List(_) => diag.note("a list is a key when what it holds is: integers, `bool`, `char`, `string` and the types written with `: IEquatable, IHashable`"),
+        Ty::Set(_) | Ty::Map(..) => diag.note("a set or a map can be compared with `==`, but it is not `IHashable`; a `List` is"),
+        _ => diag.note("integers, `bool`, `char`, `string` and the types written with `: IEquatable, IHashable` are"),
     }
 }
 
@@ -6534,12 +6588,12 @@ fn type_methods<'t>(
         if methods.insert(method.name.clone(), func_sig(method, names, Some(owner))?).is_some() {
             return Err(Diag::error(method.name_span, format!("method `{}` is defined twice", method.name)));
         }
-        // The body of `Formattable`, when the type writes its own.
+        // The body of `IFormattable`, when the type writes its own.
         if method.name == "format" && formattable.contains(owner) {
             let sig = &methods["format"];
             let fits = sig.this == Some(This::Read) && sig.ret == Ty::Void && sig.params == [Ty::Ref(Box::new(Ty::Formatter))];
             if !fits {
-                let diag = Diag::error(method.name_span, "this is not the `format` that `Formattable` asks for");
+                let diag = Diag::error(method.name_span, "this is not the `format` that `IFormattable` asks for");
                 return Err(asked_for(diag, src, method, |param| format!("void format(read this, ref Formatter {param})"), "f"));
             }
         }
@@ -6635,11 +6689,11 @@ where
     if sets.equatable.contains(name) {
         match own("equals") {
             Some(func) if !takes_other("equals") || methods["equals"].ret != Ty::Bool => {
-                let diag = Diag::error(func.name_span, "this is not the `equals` that `Equatable` asks for");
+                let diag = Diag::error(func.name_span, "this is not the `equals` that `IEquatable` asks for");
                 return Err(asked_for(diag, sets.src, func, |param| format!("bool equals(read this, read {short_written} {param})"), "other"));
             }
             Some(_) => {}
-            None => all_have(name, fields(), "Equatable", sets.equatable)?,
+            None => all_have(name, fields(), "IEquatable", sets.equatable)?,
         }
     }
     if sets.clonable.contains(name) {
@@ -6647,7 +6701,7 @@ where
             Some(func) => {
                 let sig = &methods["clone"];
                 if sig.this != Some(This::Read) || !sig.params.is_empty() || sig.ret != this_ty {
-                    return Err(Diag::error(func.name_span, "this is not the `clone` that `Clonable` asks for")
+                    return Err(Diag::error(func.name_span, "this is not the `clone` that `IClonable` asks for")
                         .hint(format!("`{name_written} clone(read this)`, or no `clone` at all: then it is made field by field")));
                 }
             }
@@ -6656,23 +6710,23 @@ where
     }
     if sets.keys.contains(name) {
         if !sets.equatable.contains(name) {
-            let diag = Diag::error(name_span, format!("`{name}` is `Hashable`, so it must be `Equatable` too: a key is found by its hash and then compared"));
-            return Err(add_to_definition(diag, sets.names, sets.src, name, "Equatable"));
+            let diag = Diag::error(name_span, format!("`{name}` is `IHashable`, so it must be `IEquatable` too: a key is found by its hash and then compared"));
+            return Err(add_to_definition(diag, sets.names, sets.src, name, "IEquatable"));
         }
         if let Some(func) = own("hash").or_else(|| own("equals")) {
-            return Err(Diag::error(func.name_span, "a `Hashable` type with its own `equals` or `hash` is not in the interpreter yet")
+            return Err(Diag::error(func.name_span, "an `IHashable` type with its own `equals` or `hash` is not in the interpreter yet")
                 .note("leave both out: they are made from the fields"));
         }
-        all_have(name, fields(), "Hashable", sets.keys)?;
+        all_have(name, fields(), "IHashable", sets.keys)?;
     }
     if sets.comparable.contains(name) {
         match own("compare") {
             None => {
-                return Err(Diag::error(name_span, format!("`{name}` is `Comparable`, so it needs a `compare` method"))
+                return Err(Diag::error(name_span, format!("`{name}` is `IComparable`, so it needs a `compare` method"))
                     .hint(format!("`int compare(read this, read {name_written} other)`: negative if this one comes first, 0 if they are equal")));
             }
             Some(func) if !takes_other("compare") || methods["compare"].ret != Ty::Int(IntTy::Int) => {
-                let diag = Diag::error(func.name_span, "this is not the `compare` that `Comparable` asks for");
+                let diag = Diag::error(func.name_span, "this is not the `compare` that `IComparable` asks for");
                 return Err(asked_for(diag, sets.src, func, |param| format!("int compare(read this, read {short_written} {param})"), "other"));
             }
             Some(_) => {}
@@ -6682,14 +6736,14 @@ where
 }
 
 /// Whether `.clone()` makes a copy of a value of this type (choice 1818): numbers, `bool`, `char`,
-/// text, the types written `: Clonable` or `: Copyable`, a `shared` or `weak` value (one more
+/// text, the types written `: IClonable` or `: ICopyable`, a `shared` or `weak` value (one more
 /// owner or looker, not a copy of what it points to), and a `T*`, a `T?`, a collection or an
 /// array of those.
 fn can_clone(ty: &Ty, clonable: &Said, copyable: &Said) -> bool {
     match ty {
         Ty::Int(_) | Ty::Float(_) | Ty::Distinct(..) | Ty::Bool | Ty::Char | Ty::Str => true,
         Ty::Struct(name) | Ty::Enum(name) => clonable.contains(name) || ty.is_copyable(copyable),
-        Ty::Param(_, bounds) => bounds.has("Clonable") || bounds.has("Copyable"),
+        Ty::Param(_, bounds) => bounds.has("IClonable") || bounds.has("ICopyable"),
         Ty::Shared(..) | Ty::Weak(..) => true,
         Ty::Ptr(inner) | Ty::Nullable(inner) | Ty::List(inner) | Ty::Set(inner) | Ty::Array(inner, _) => can_clone(inner, clonable, copyable),
         Ty::Map(key, value) => can_clone(key, clonable, copyable) && can_clone(value, clonable, copyable),
@@ -6700,15 +6754,15 @@ fn can_clone(ty: &Ty, clonable: &Said, copyable: &Said) -> bool {
     }
 }
 
-/// `: Clonable` without a `clone` of its own is made field by field, so every field can be cloned.
+/// `: IClonable` without a `clone` of its own is made field by field, so every field can be cloned.
 fn all_clonable<'d>(name: &str, fields: impl Iterator<Item = (&'d FieldDecl, &'d (String, Ty))>, sets: &Promised) -> Res<()> {
     for (field, (_, ty)) in fields {
         if can_clone(ty, sets.clonable, sets.copyable) {
             continue;
         }
-        let diag = Diag::error(field.ty.span, format!("`{name}` cannot be `Clonable` field by field: `{}` is a `{ty}`, which `clone` cannot copy", field.name));
+        let diag = Diag::error(field.ty.span, format!("`{name}` cannot be `IClonable` field by field: `{}` is a `{ty}`, which `clone` cannot copy", field.name));
         return Err(match lacking(ty, sets.clonable) {
-            Some(inner) if !matches!(ty, Ty::Read(_) | Ty::Ref(_)) => diag.hint(format!("make `{inner}` `Clonable` too")),
+            Some(inner) if !matches!(ty, Ty::Read(_) | Ty::Ref(_)) => diag.hint(format!("make `{inner}` `IClonable` too")),
             _ => match ty {
                 Ty::Read(_) | Ty::Ref(_) => diag.note("a borrow is not copied: the copy would borrow from what the original does"),
                 Ty::Atomic(_) => diag.note("a copy of an atomic value would be a second value, which the tasks that change the first never change"),
@@ -6719,16 +6773,16 @@ fn all_clonable<'d>(name: &str, fields: impl Iterator<Item = (&'d FieldDecl, &'d
     Ok(())
 }
 
-/// `: Copyable` holds only if everything the type carries can be copied.
+/// `: ICopyable` holds only if everything the type carries can be copied.
 fn all_copyable<'d>(name: &str, fields: impl Iterator<Item = (&'d FieldDecl, &'d (String, Ty))>, copyable: &Said) -> Res<()> {
     for (field, (_, ty)) in fields {
         if ty.is_copyable(copyable) {
             continue;
         }
-        let diag = Diag::error(field.ty.span, format!("`{name}` cannot be `Copyable`: its field `{}` is a `{ty}`, and a `{ty}` is not `Copyable`", field.name));
+        let diag = Diag::error(field.ty.span, format!("`{name}` cannot be `ICopyable`: its field `{}` is a `{ty}`, and a `{ty}` is not `ICopyable`", field.name));
         return Err(match ty {
             Ty::Atomic(_) => diag.note("a copy of an atomic value would be a second value, which the tasks that change the first never change"),
-            Ty::Struct(inner) | Ty::Enum(inner) => diag.hint(format!("make `{inner}` `Copyable` too, or take `Copyable` off `{name}`")),
+            Ty::Struct(inner) | Ty::Enum(inner) => diag.hint(format!("make `{inner}` `ICopyable` too, or take `ICopyable` off `{name}`")),
             Ty::Str | Ty::Ptr(_) | Ty::List(_) | Ty::Map(..) | Ty::Set(_) => diag.note(format!("a `{ty}` owns memory on the heap; a copy would have to allocate, and that is written `.clone()`")),
             Ty::Shared(..) | Ty::Weak(..) => diag.note(format!("a `{ty}` counts its owners; one more is made with `share`, so that the count changes where it can be seen")),
             _ => diag,
@@ -6737,12 +6791,12 @@ fn all_copyable<'d>(name: &str, fields: impl Iterator<Item = (&'d FieldDecl, &'d
     Ok(())
 }
 
-/// Whether a value of this type is `Equatable` (or `Hashable`): numbers, `bool`, text, the
+/// Whether a value of this type is `IEquatable` (or `IHashable`): numbers, `bool`, text, the
 /// types in `declared`, and a `T*` or `T?` of those. With `collections`, a collection counts
-/// if what it holds does: that is so for `Equatable`; for `Hashable`, only a `List` is
+/// if what it holds does: that is so for `IEquatable`; for `IHashable`, only a `List` is
 /// (choice 1853), looked up by a slice of what it holds.
 ///
-/// A fractional number is `Equatable` and not `Hashable`, like a collection: two values that
+/// A fractional number is `IEquatable` and not `IHashable`, like a collection: two values that
 /// `equals` calls the same, `0.0` and `-0.0`, have different bits.
 fn has(ty: &Ty, declared: &Said, collections: bool) -> bool {
     match ty {
@@ -6750,14 +6804,14 @@ fn has(ty: &Ty, declared: &Said, collections: bool) -> bool {
         Ty::Float(_) | Ty::Distinct(_, Num::Float(_)) => collections,
         Ty::Struct(name) | Ty::Enum(name) => declared.contains(name),
         // A type parameter has what its `where` asks for: `collections` tells the two apart.
-        Ty::Param(_, bounds) => bounds.has(if collections { "Equatable" } else { "Hashable" }),
+        Ty::Param(_, bounds) => bounds.has(if collections { "IEquatable" } else { "IHashable" }),
         Ty::Ptr(inner) | Ty::Nullable(inner) | Ty::Read(inner) | Ty::Ref(inner) => has(inner, declared, collections),
         // `==` looks at what a `shared` value points to; a key it is not, as a collection is not.
         Ty::Shared(inner, _) => collections && has(inner, declared, collections),
         Ty::List(item) => has(item, declared, collections),
         Ty::Set(item) | Ty::Array(item, _) | Ty::Slice(item) => collections && has(item, declared, collections),
         Ty::Map(key, value) => collections && has(key, declared, collections) && has(value, declared, collections),
-        // A tuple is `Equatable` and `Hashable` when each of its items is (choice 2747).
+        // A tuple is `IEquatable` and `IHashable` when each of its items is (choice 2747).
         Ty::Tuple(items, _) => items.iter().all(|item| has(item, declared, collections)),
         _ => false,
     }
@@ -6774,19 +6828,19 @@ fn lacking<'t>(ty: &'t Ty, declared: &Said) -> Option<&'t str> {
     }
 }
 
-/// `: Equatable` and `: Hashable` without a body are made field by field, so every field
+/// `: IEquatable` and `: IHashable` without a body are made field by field, so every field
 /// must have them.
 fn all_have<'d>(name: &str, fields: impl Iterator<Item = (&'d FieldDecl, &'d (String, Ty))>, word: &str, declared: &Said) -> Res<()> {
     for (field, (_, ty)) in fields {
-        if has(ty, declared, word == "Equatable") {
+        if has(ty, declared, word == "IEquatable") {
             continue;
         }
         let diag = Diag::error(field.ty.span, format!("`{name}` cannot be `{word}` field by field: `{}` is a `{ty}`, which is not `{word}`", field.name));
         return Err(match (ty, lacking(ty, declared)) {
-            (Ty::Set(_) | Ty::Map(..), _) if word == "Hashable" => diag.note("a set or a map can be compared with `==`, but it is not a key; a `List` is"),
-            (Ty::Shared(..), _) if word == "Hashable" => diag.note("a `shared` value can be compared with `==`, but it is not a key"),
+            (Ty::Set(_) | Ty::Map(..), _) if word == "IHashable" => diag.note("a set or a map can be compared with `==`, but it is not a key; a `List` is"),
+            (Ty::Shared(..), _) if word == "IHashable" => diag.note("a `shared` value can be compared with `==`, but it is not a key"),
             (Ty::Weak(..), _) => diag.note("a `weak` value may point to nothing any more, so it has no content to compare; `same(share a, share b)` tells whether two point to one object"),
-            (Ty::Float(_) | Ty::Distinct(_, Num::Float(_)), _) => diag.note("a fractional number is not `Hashable`"),
+            (Ty::Float(_) | Ty::Distinct(_, Num::Float(_)), _) => diag.note("a fractional number is not `IHashable`"),
             (_, Some(inner)) => diag.hint(format!("make `{inner}` `{word}` too")),
             _ => diag,
         });
@@ -6802,14 +6856,14 @@ fn peel(mut ty: &Ty) -> &Ty {
     ty
 }
 
-/// Without a `format` of its own, a `Formattable` type is written field by field.
+/// Without a `format` of its own, an `IFormattable` type is written field by field.
 fn all_formattable<'d>(name: &str, fields: impl Iterator<Item = (&'d FieldDecl, &'d (String, Ty))>, formattable: &Said) -> Res<()> {
     for (field, (_, ty)) in fields {
         if can_format(ty, formattable) {
             continue;
         }
         let article = if matches!(ty, Ty::Atomic(_)) { "an" } else { "a" };
-        let diag = Diag::error(field.ty.span, format!("`{name}` cannot be written as text field by field: `{}` is {article} `{ty}`, which is not `Formattable`", field.name));
+        let diag = Diag::error(field.ty.span, format!("`{name}` cannot be written as text field by field: `{}` is {article} `{ty}`, which is not `IFormattable`", field.name));
         let mut inner = ty;
         while let Ty::Nullable(behind) | Ty::List(behind) | Ty::Set(behind) | Ty::Array(behind, _) = inner {
             inner = behind;
@@ -6820,7 +6874,7 @@ fn all_formattable<'d>(name: &str, fields: impl Iterator<Item = (&'d FieldDecl, 
                 .hint("write `format` yourself, with the fields that say what the value is"));
         }
         return Err(match unformattable(ty, formattable) {
-            Some(inner) => diag.hint(format!("make `{inner}` `Formattable` too, or write `format` yourself")),
+            Some(inner) => diag.hint(format!("make `{inner}` `IFormattable` too, or write `format` yourself")),
             None => diag,
         });
     }
@@ -6832,7 +6886,7 @@ fn can_format(ty: &Ty, formattable: &Said) -> bool {
     match ty {
         Ty::Int(_) | Ty::Float(_) | Ty::Distinct(..) | Ty::Bool | Ty::Char | Ty::Str | Ty::Void => true,
         Ty::Struct(_) | Ty::Enum(_) => unformattable(ty, formattable).is_none(),
-        Ty::Param(_, bounds) => bounds.has("Formattable"),
+        Ty::Param(_, bounds) => bounds.has("IFormattable"),
         Ty::Ptr(inner) | Ty::Shared(inner, _) | Ty::Nullable(inner) | Ty::Read(inner) | Ty::Ref(inner) => can_format(inner, formattable),
         Ty::Result(ok, error) | Ty::Map(ok, error) => can_format(ok, formattable) && can_format(error, formattable),
         Ty::Tuple(items, _) => items.iter().all(|item| can_format(item, formattable)),
@@ -7383,13 +7437,13 @@ struct Checker<'a> {
     /// The initializer of a const is being checked: what it is made of is known when the
     /// program is compiled.
     in_const: bool,
-    /// Structs and enums written with `: Copyable`.
+    /// Structs and enums written with `: ICopyable`.
     copyable: &'a Said,
-    /// Structs and enums written with `: Formattable`.
+    /// Structs and enums written with `: IFormattable`.
     formattable: &'a Said,
-    /// Structs and enums written with `: Equatable`.
+    /// Structs and enums written with `: IEquatable`.
     equatable: &'a Said,
-    /// Structs and enums written with `: Comparable`.
+    /// Structs and enums written with `: IComparable`.
     comparable: &'a Said,
     structs: &'a Structs,
     enums: &'a Enums,
@@ -8024,7 +8078,7 @@ impl<'a> Checker<'a> {
         Ok(())
     }
 
-    /// The `Closable` check: a `StreamWriter` kept in a local of the scopes from `from` on must
+    /// The `IClosable` check: a `StreamWriter` kept in a local of the scopes from `from` on must
     /// be closed, or moved somewhere, before they end, since `close` is where the error of
     /// writing its buffer shows up. `exit`: the `return`, `break`, `continue` or `exit` that
     /// ends them, or `None` for the end of the innermost block.
@@ -8892,7 +8946,7 @@ impl<'a> Checker<'a> {
             // A generator is not copied, so that two never give the same numbers.
             if matches!(peel(&var.declared), Ty::Struct(ty) if ty == &format!("{STD_MODULE}.Random")) {
                 return Err(diag
-                    .note("a `Random` is not `Copyable`: a copy would give the same numbers again")
+                    .note("a `Random` is not `ICopyable`: a copy would give the same numbers again")
                     .hint(format!("lend it where it is needed: `ref {name}`; for numbers of their own, another `Random.fromSeed(seed)` or `Random.fromSystem()`")));
             }
             return Err(diag);
@@ -9493,7 +9547,7 @@ impl<'a> Checker<'a> {
             let mut diag = diag.related(clash.loan.span, format!("`{holder}` borrowed it here"));
             if self.borrows.disposed.contains(&later.seq) {
                 return Err(diag
-                    .note(format!("`{holder}` is `Disposable`: its `dispose` runs at the end of its block and uses it there"))
+                    .note(format!("`{holder}` is `IDisposable`: its `dispose` runs at the end of its block and uses it there"))
                     .hint(format!("put `{holder}` in a block of its own that ends before this line")));
             }
             if self.borrows.let_go.contains(&later.seq) {
@@ -9942,7 +9996,7 @@ impl<'a> Checker<'a> {
             self.unclosed(self.scopes.len() - 1, None)?;
         }
         let scope = self.scopes.pop().expect("an open scope");
-        // A `Disposable` value that borrows is used once more where its block ends: its
+        // An `IDisposable` value that borrows is used once more where its block ends: its
         // `dispose` runs there. What it borrows from must still be there then, also an owner of
         // the same block declared after it, which is gone before it.
         for (index, var) in scope.vars.iter().enumerate() {
@@ -10656,7 +10710,7 @@ impl<'a> Checker<'a> {
                     clash.at.pos = value.span.end;
                     clash.at.placed = Some(value.span.start);
                 }
-                // The old value of a variable whose type holds a `Disposable` is disposed of
+                // The old value of a variable whose type holds an `IDisposable` is disposed of
                 // here, and its `dispose` still looks at what it borrowed (choice 1592).
                 if let (None, ExprKind::Var(name)) = (*op, &target.kind) {
                     let old = self.var_named(name).filter(|var| !var.declared.is_borrow() && !var.loans.is_empty()).map(|var| (var.id, var.declared.clone()));
@@ -12236,7 +12290,7 @@ impl<'a> Checker<'a> {
                 let diag = diag.note("the struct a `T*` points at stays with its owner; `with` takes a copy of it");
                 match clonable {
                     true => diag.hint(format!("`{text}.clone() with {{ ... }}`")),
-                    false => diag.hint(format!("make `{short}` `Clonable` (`{short} : Clonable`), then `{text}.clone() with {{ ... }}`")),
+                    false => diag.hint(format!("make `{short}` `IClonable` (`{short} : IClonable`), then `{text}.clone() with {{ ... }}`")),
                 }
             }
             Some(word) => {
@@ -12246,7 +12300,7 @@ impl<'a> Checker<'a> {
                 match (copyable, clonable) {
                     (true, _) => diag.hint(format!("`{word} {text} as {value} {{ ... {value} with {{ ... }} ... }}`")),
                     (false, true) => diag.hint(format!("`{word} {text} as {value} {{ ... {value}.clone() with {{ ... }} ... }}`")),
-                    (false, false) => diag.hint(format!("make `{short}` `Clonable` (`{short} : Clonable`), then `{word} {text} as {value} {{ ... {value}.clone() with {{ ... }} ... }}`")),
+                    (false, false) => diag.hint(format!("make `{short}` `IClonable` (`{short} : IClonable`), then `{word} {text} as {value} {{ ... {value}.clone() with {{ ... }} ... }}`")),
                 }
             }
         }
@@ -12263,7 +12317,7 @@ impl<'a> Checker<'a> {
     }
 
     /// How a `T?` that is not narrowed is tested before it is used: a variable in place; anything
-    /// else in a variable first: a copy if `T` is `Copyable`, one more owner of a `shared` or
+    /// else in a variable first: a copy if `T` is `ICopyable`, one more owner of a `shared` or
     /// `weak` value (`share`), or else lent with `read`, which leaves the value where it is (`var
     /// nick = read person.nick`); a field of a `shared checked` value is lent within a block that
     /// opens it, since a borrow of it ends with its line.
@@ -13130,7 +13184,7 @@ impl<'a> Checker<'a> {
             };
             return Err(Diag::error(span, format!("a `{ty}` cannot be moved out of an item of a collection")).hint(hint));
         }
-        // A `Disposable` value is whole when its `dispose` runs.
+        // An `IDisposable` value is whole when its `dispose` runs.
         let mut part = expr;
         while let ExprKind::Field { recv, .. } = &part.kind {
             let mut holder = recv.ty.strip_borrow();
@@ -13143,7 +13197,7 @@ impl<'a> Checker<'a> {
                         Ty::Nullable(_) => format!("take it with `{text}.take()`, which leaves `null` there, or borrow it: `read {text}`"),
                         _ => format!("swap it with `{text}.replace(value)`, or borrow it: `read {text}`"),
                     };
-                    return Err(Diag::error(span, format!("a `{ty}` field cannot be moved out of a `{}`: it is `Disposable`, and its `dispose` sees it whole", short_name(owner))).hint(hint));
+                    return Err(Diag::error(span, format!("a `{ty}` field cannot be moved out of a `{}`: it is `IDisposable`, and its `dispose` sees it whole", short_name(owner))).hint(hint));
                 }
             }
             part = recv;
@@ -13475,7 +13529,7 @@ impl<'a> Checker<'a> {
     /// copy. A number, a `char`, a text, a `bool`, a struct and a union or an enum have the method
     /// by name, and the call stays. A distinct type has the operators of its base and none of its
     /// methods: the call is made on the base, as its writer would have cast it. Every other type
-    /// that is `Equatable` (a `T*`, a `T?`, a `shared` value, a collection, a tuple) has `==` and
+    /// that is `IEquatable` (a `T*`, a `T?`, a `shared` value, a collection, a tuple) has `==` and
     /// no `equals` of its own, or one that looks through it: the call is the `==` it is short for.
     fn named_of_param(expr: &mut Expr) {
         let ExprKind::Method { recv, name, name_span, args, .. } = &mut expr.kind else { return };
@@ -13598,7 +13652,7 @@ impl<'a> Checker<'a> {
                 if self.meets(&ask.ty, interface, at) {
                     continue;
                 }
-                let diag = Diag::error(at, format!("`{name}` asks for a `{interface}` type as `{}`, and `{}` is not `{interface}`", ask.param, ask.ty));
+                let diag = Diag::error(at, format!("`{name}` asks for an `{interface}` type as `{}`, and `{}` is not `{interface}`", ask.param, ask.ty));
                 let diag = match ask.clause {
                     Some(clause) => diag.related(clause, "asked for here"),
                     None => diag.note(format!("`{name}` is written for the `{interface}` of its struct, which a struct of these types does not have")),
@@ -14336,7 +14390,7 @@ impl<'a> Checker<'a> {
                     (None, [value]) => {
                         let item = innermost(item);
                         if !item.is_copyable(self.copyable) {
-                            return Err(Diag::error(value.span, format!("`{item}` is not `Copyable`, so one value cannot be put in every item")).hint(one_by_one));
+                            return Err(Diag::error(value.span, format!("`{item}` is not `ICopyable`, so one value cannot be put in every item")).hint(one_by_one));
                         }
                         self.typed(value, item)?;
                     }
@@ -14835,7 +14889,7 @@ impl<'a> Checker<'a> {
                 let info = &self.structs[name.as_str()];
                 if found.is_borrow() && !found.strip_borrow().is_copyable(self.copyable) {
                     let text = &self.src[base.span.start..base.span.end];
-                    let diag = Diag::error(base.span, format!("`with` takes the value of `{text}`, which is lent here, and a `{}` is not `Copyable`", short_name(&name)));
+                    let diag = Diag::error(base.span, format!("`with` takes the value of `{text}`, which is lent here, and a `{}` is not `ICopyable`", short_name(&name)));
                     return Err(match info.methods.contains_key("clone") || self.names.clonable.contains(&name) {
                         true => diag.hint(format!("make a copy: `{text}.clone() with {{ ... }}`")),
                         false => diag,
@@ -15556,9 +15610,9 @@ impl<'a> Checker<'a> {
                     other => can_format(other, self.formattable),
                 };
                 if !written {
-                    let diag = Diag::error(span, format!("an error that fails a test is printed, so `{error}` must be `Formattable`"));
+                    let diag = Diag::error(span, format!("an error that fails a test is printed, so `{error}` must be `IFormattable`"));
                     return Err(match &*error {
-                        Ty::Struct(name) | Ty::Enum(name) => add_to_definition(diag, self.names, self.src, name, "Formattable"),
+                        Ty::Struct(name) | Ty::Enum(name) => add_to_definition(diag, self.names, self.src, name, "IFormattable"),
                         _ => diag,
                     });
                 }
@@ -16872,7 +16926,7 @@ impl<'a> Checker<'a> {
         })
     }
 
-    /// An arm of `?:`, of the type `want` when it is known. A borrow of a `Copyable` value
+    /// An arm of `?:`, of the type `want` when it is known. A borrow of an `ICopyable` value
     /// (the `v` of `r is Ok(v)`, a `read int` parameter) gives the value, as `??` does, unless the
     /// arm lends it on purpose (`read x`) or the place wants a borrow.
     fn cond_arm(&mut self, arm: &mut Expr, want: Option<&Ty>, expected: Option<&Ty>) -> Res<Ty> {
@@ -17043,7 +17097,7 @@ impl<'a> Checker<'a> {
             }
         }
         // `==` and the order look through a `T*` to what it owns, as they look through `read`
-        // (`Equatable` and `Hashable` details, #15): a side that is a pointer is lent as a
+        // (`IEquatable` and `IHashable` details, #15): a side that is a pointer is lent as a
         // `read` of its value.
         let (mut left_ty, mut right_ty) = (left_ty, right_ty);
         // A `T*?` beside it is compared as a `T?` (choice 2131), whose values are then looked through.
@@ -17070,7 +17124,7 @@ impl<'a> Checker<'a> {
         }
         let undefined = || Diag::error(span, format!("operator `{}` is not defined for `{left_ty}` and `{right_ty}`", op.symbol()));
         // A `flags enum` is a set: `|`, `&` and `^` between two values of the one enum give the
-        // enum (choice 2718). `==` and `!=` are those of every `Equatable` type; it has no
+        // enum (choice 2718). `==` and `!=` are those of every `IEquatable` type; it has no
         // arithmetic and no order.
         if let Some((owner, _)) = self.flags_of(&left_ty).or_else(|| self.flags_of(&right_ty)) {
             let same = left_ty.strip_borrow() == right_ty.strip_borrow();
@@ -17125,9 +17179,9 @@ impl<'a> Checker<'a> {
                 return Err(undefined().note(format!("a `{inner}?` is compared with a `{inner}?` or a `{inner}`")));
             }
             if !has(&inner, self.equatable, true) {
-                let diag = Diag::error(span, format!("`{}` compares the values, and `{inner}` is not `Equatable`", op.symbol()));
+                let diag = Diag::error(span, format!("`{}` compares the values, and `{inner}` is not `IEquatable`", op.symbol()));
                 return Err(match lacking(&inner, self.equatable) {
-                    Some(name) => add_to_definition(diag, self.names, self.src, name, "Equatable"),
+                    Some(name) => add_to_definition(diag, self.names, self.src, name, "IEquatable"),
                     None => diag,
                 });
             }
@@ -17137,8 +17191,8 @@ impl<'a> Checker<'a> {
         if let (Ty::Param(name, bounds), true, true) = (peel(&left_ty), peel(&left_ty) == peel(&right_ty), op.is_comparison()) {
             let symbol = op.symbol();
             let (interface, does) = match op {
-                BinOp::Eq | BinOp::Ne => ("Equatable", "compares the values"),
-                _ => ("Comparable", "puts the values in order"),
+                BinOp::Eq | BinOp::Ne => ("IEquatable", "compares the values"),
+                _ => ("IComparable", "puts the values in order"),
             };
             if bounds.has(interface) {
                 return Ok(Ty::Bool);
@@ -17152,31 +17206,31 @@ impl<'a> Checker<'a> {
                 if self.equatable.contains(name) {
                     return Ok(Ty::Bool);
                 }
-                let diag = Diag::error(span, format!("`{symbol}` compares the values, and `{name}` is not `Equatable`"));
+                let diag = Diag::error(span, format!("`{symbol}` compares the values, and `{name}` is not `IEquatable`"));
                 // Two `shared` values may be asked whether they are one object instead.
                 if matches!(left_ty.strip_borrow(), Ty::Shared(..)) && matches!(right_ty.strip_borrow(), Ty::Shared(..)) {
                     let (a, b) = (&self.src[left.span.start..left.span.end], &self.src[right.span.start..right.span.end]);
                     let not = if op == BinOp::Ne { "!" } else { "" };
                     return Err(diag
                         .note("`==` looks at what two `shared` values point to; `same` tells whether they point to one object")
-                        .hint(format!("`{not}same({a}, {b})`, or add `Equatable` to the definition: `{name} : Equatable`")));
+                        .hint(format!("`{not}same({a}, {b})`, or add `IEquatable` to the definition: `{name} : IEquatable`")));
                 }
-                // A union cannot be `Equatable` (#42): what it holds is compared.
+                // A union cannot be `IEquatable` (#42): what it holds is compared.
                 if self.structs.get(name).is_some_and(|info| info.shape.union) {
                     return Err(diag.note("a union does not know which of its fields it holds, so it is not compared by them").hint("read the field it holds inside `unsafe` and compare that"));
                 }
-                return Err(add_to_definition(diag, self.names, self.src, name, "Equatable"));
+                return Err(add_to_definition(diag, self.names, self.src, name, "IEquatable"));
             }
             if self.comparable.contains(name) {
                 return Ok(Ty::Bool);
             }
-            let diag = Diag::error(span, format!("`{symbol}` puts the values in order, and `{name}` is not `Comparable`"));
+            let diag = Diag::error(span, format!("`{symbol}` puts the values in order, and `{name}` is not `IComparable`"));
             if module_of(name) == STD_MODULE {
-                return Err(lacks(diag, self.names, self.src, name, "Comparable"));
+                return Err(lacks(diag, self.names, self.src, name, "IComparable"));
             }
-            return Err(diag.hint(format!("add `: Comparable` to the definition and write `int compare(read this, read {name} other)`")));
+            return Err(diag.hint(format!("add `: IComparable` to the definition and write `int compare(read this, read {name} other)`")));
         }
-        // A collection is `Equatable` if what it holds is; it has no order of its own.
+        // A collection is `IEquatable` if what it holds is; it has no order of its own.
         if let (collection @ (Ty::List(_) | Ty::Set(_) | Ty::Map(..) | Ty::Array(..) | Ty::Slice(_)), true, true) = (peel(&left_ty), peel(&left_ty) == peel(&right_ty), op.is_comparison()) {
             let symbol = op.symbol();
             if !matches!(op, BinOp::Eq | BinOp::Ne) {
@@ -17186,13 +17240,13 @@ impl<'a> Checker<'a> {
             if has(collection, self.equatable, true) {
                 return Ok(Ty::Bool);
             }
-            let diag = Diag::error(span, format!("`{symbol}` compares what the collections hold, and a `{collection}` is not `Equatable`"));
+            let diag = Diag::error(span, format!("`{symbol}` compares what the collections hold, and a `{collection}` is not `IEquatable`"));
             return Err(match lacking(collection, self.equatable) {
-                Some(inner) => add_to_definition(diag, self.names, self.src, inner, "Equatable"),
+                Some(inner) => add_to_definition(diag, self.names, self.src, inner, "IEquatable"),
                 None => diag,
             });
         }
-        // A tuple is `Equatable` when each of its items is, and has no order (choice 2747).
+        // A tuple is `IEquatable` when each of its items is, and has no order (choice 2747).
         if let (tuple @ Ty::Tuple(..), true, true) = (peel(&left_ty), peel(&left_ty).unlabeled() == peel(&right_ty).unlabeled(), op.is_comparison()) {
             let symbol = op.symbol();
             if !matches!(op, BinOp::Eq | BinOp::Ne) {
@@ -17203,9 +17257,9 @@ impl<'a> Checker<'a> {
             if has(tuple, self.equatable, true) {
                 return Ok(Ty::Bool);
             }
-            let diag = Diag::error(span, format!("`{symbol}` compares the items of the tuples, and a `{tuple}` is not `Equatable`"));
+            let diag = Diag::error(span, format!("`{symbol}` compares the items of the tuples, and a `{tuple}` is not `IEquatable`"));
             return Err(match lacking(tuple, self.equatable) {
-                Some(inner) => add_to_definition(diag, self.names, self.src, inner, "Equatable"),
+                Some(inner) => add_to_definition(diag, self.names, self.src, inner, "IEquatable"),
                 None => diag,
             });
         }
@@ -17568,7 +17622,7 @@ impl<'a> Checker<'a> {
     }
 
     /// What `print`, `$"..."` and `f.write` accept: numbers, `bool`, text, a struct or an enum
-    /// that is `Formattable`, and a collection of such values; also behind a pointer.
+    /// that is `IFormattable`, and a collection of such values; also behind a pointer.
     /// The letter after `:` in `{x:X2}` fits the value: `x`, `X`, `b` and `D` are for an
     /// integer, `F`, `e`, `E`, `g` and `G` for a fractional number (also behind a pointer, as
     /// `print` looks).
@@ -17615,10 +17669,10 @@ impl<'a> Checker<'a> {
             Ty::Task(_) => Err(Diag::error(span, format!("a `{inner}` cannot be written as text")).hint("wait for it and write what it gives: `print(task.wait())`")),
             Ty::Group => Err(Diag::error(span, "a `TaskGroup` cannot be written as text").hint("`group.count()` is how many of its tasks run")),
             Ty::Int(_) | Ty::Float(_) | Ty::Distinct(..) | Ty::Bool | Ty::Char | Ty::Str | Ty::Fmt => Ok(()),
-            Ty::Param(_, bounds) if bounds.has("Formattable") => Ok(()),
-            Ty::Param(name, _) => Err(self.ask_for(Diag::error(span, format!("a `{name}` cannot be written as text: it is not asked to be `Formattable`")), name, "Formattable")),
+            Ty::Param(_, bounds) if bounds.has("IFormattable") => Ok(()),
+            Ty::Param(name, _) => Err(self.ask_for(Diag::error(span, format!("a `{name}` cannot be written as text: it is not asked to be `IFormattable`")), name, "IFormattable")),
             Ty::Struct(name) | Ty::Enum(name) if self.formattable.contains(name) => Ok(()),
-            Ty::Struct(name) | Ty::Enum(name) => Err(lacks(Diag::error(span, format!("`{name}` cannot be written as text: it is not `Formattable`")), self.names, self.src, name, "Formattable")),
+            Ty::Struct(name) | Ty::Enum(name) => Err(lacks(Diag::error(span, format!("`{name}` cannot be written as text: it is not `IFormattable`")), self.names, self.src, name, "IFormattable")),
             Ty::Void => Err(Diag::error(span, "this call does not return a value, and one is needed here")),
             // Inside a list or a struct a missing value is written `null` (`[90, null, 75]`);
             // a `T?` alone is opened first, so that a missing value is not printed by mistake.
@@ -17647,7 +17701,7 @@ impl<'a> Checker<'a> {
             Ty::List(_) | Ty::Map(..) | Ty::Set(_) | Ty::Array(..) | Ty::Slice(_) | Ty::Tuple(..) => {
                 let diag = Diag::error(span, format!("a `{inner}` cannot be written as text"));
                 Err(match unformattable(inner, self.formattable) {
-                    Some(item) => diag.hint(format!("its items are written one by one, so add `Formattable` to the definition: `{item} : Formattable`")),
+                    Some(item) => diag.hint(format!("its items are written one by one, so add `IFormattable` to the definition: `{item} : IFormattable`")),
                     None => diag,
                 })
             }
@@ -18050,18 +18104,18 @@ impl<'a> Checker<'a> {
                 if self.meets(ty, interface, at) {
                     continue;
                 }
-                let diag = Diag::error(at, format!("`{short}` asks for a `{interface}` type as `{}`, and `{ty}` is not `{interface}`", generic.name));
+                let diag = Diag::error(at, format!("`{short}` asks for an `{interface}` type as `{}`, and `{ty}` is not `{interface}`", generic.name));
                 let diag = match generic.clause {
                     Some(clause) => diag.related(clause, "asked for here"),
                     None => diag,
                 };
                 // Why a type of the language is not written as text, as `print` tells it.
                 let diag = match (interface, self.printable(ty, at), peel(ty)) {
-                    ("Formattable", Err(why), other) if !matches!(other, Ty::Struct(_) | Ty::Enum(_) | Ty::Param(..)) => diag.note(why.msg),
+                    ("IFormattable", Err(why), other) if !matches!(other, Ty::Struct(_) | Ty::Enum(_) | Ty::Param(..)) => diag.note(why.msg),
                     _ => diag,
                 };
                 // What of the type cannot go to another task, as the thread rule tells it.
-                if let ("Sendable", Some((part, held))) = (interface, stays(ty, self.structs, self.enums, self.names, &mut Vec::new())) {
+                if let ("ISendable", Some((part, held))) = (interface, stays(ty, self.structs, self.enums, self.names, &mut Vec::new())) {
                     let what = if part == *ty { String::new() } else { format!("it holds a `{part}`{held}: ") };
                     let diag = diag.note(format!("{what}{}", why_it_stays(&part, self.names)));
                     return Err(match &part {
@@ -18072,7 +18126,7 @@ impl<'a> Checker<'a> {
                 return Err(match peel(ty) {
                     Ty::Param(param, _) => self.ask_for(diag, param, interface),
                     Ty::Struct(lacking) | Ty::Enum(lacking) if !self.meets(&Ty::Struct(lacking.clone()), interface, at) && !self.meets(&Ty::Enum(lacking.clone()), interface, at) => match interface {
-                        "Comparable" if module_of(lacking) != STD_MODULE => diag.hint(format!("add `: Comparable` to the definition and write `int compare(read this, read {} other)`", short_name(lacking))),
+                        "IComparable" if module_of(lacking) != STD_MODULE => diag.hint(format!("add `: IComparable` to the definition and write `int compare(read this, read {} other)`", short_name(lacking))),
                         _ => lacks(diag, self.names, self.src, lacking, interface),
                     },
                     _ => diag,
@@ -18169,7 +18223,7 @@ impl<'a> Checker<'a> {
     /// What is said of an operator between values of a type parameter that no `where` gives.
     fn param_operator(&self, diag: Diag, left: &Ty, right: &Ty) -> Diag {
         match (peel(left), peel(right)) {
-            (Ty::Param(name, _), _) | (_, Ty::Param(name, _)) => diag.note(format!("a value of `{name}` has what the `where` of `{name}` asks for: `==` with `Equatable`, `<` with `Comparable`; no `where` asks for arithmetic")),
+            (Ty::Param(name, _), _) | (_, Ty::Param(name, _)) => diag.note(format!("a value of `{name}` has what the `where` of `{name}` asks for: `==` with `IEquatable`, `<` with `IComparable`; no `where` asks for arithmetic")),
             _ => diag,
         }
     }
@@ -18177,18 +18231,18 @@ impl<'a> Checker<'a> {
     /// Whether a type has what an interface a `where` asks for gives (choice 2816).
     fn meets(&self, ty: &Ty, interface: &str, at: Span) -> bool {
         match interface {
-            "Copyable" => ty.is_copyable(self.copyable),
-            "Clonable" => can_clone(ty, &self.names.clonable, self.copyable),
-            "Equatable" => has(ty, self.equatable, true),
-            "Hashable" => has(ty, &self.names.keys, false) && !matches!(ty, Ty::Ptr(_) | Ty::Nullable(_) | Ty::Shared(..) | Ty::Weak(..)),
-            "Comparable" => match ty {
+            "ICopyable" => ty.is_copyable(self.copyable),
+            "IClonable" => can_clone(ty, &self.names.clonable, self.copyable),
+            "IEquatable" => has(ty, self.equatable, true),
+            "IHashable" => has(ty, &self.names.keys, false) && !matches!(ty, Ty::Ptr(_) | Ty::Nullable(_) | Ty::Shared(..) | Ty::Weak(..)),
+            "IComparable" => match ty {
                 Ty::Int(_) | Ty::Float(_) | Ty::Distinct(..) | Ty::Char | Ty::Str => true,
                 Ty::Struct(name) | Ty::Enum(name) => self.comparable.contains(name),
-                Ty::Param(_, bounds) => bounds.has("Comparable"),
+                Ty::Param(_, bounds) => bounds.has("IComparable"),
                 _ => false,
             },
-            "Formattable" => self.printable(ty, at).is_ok(),
-            "Sendable" => stays(ty, self.structs, self.enums, self.names, &mut Vec::new()).is_none(),
+            "IFormattable" => self.printable(ty, at).is_ok(),
+            "ISendable" => stays(ty, self.structs, self.enums, self.names, &mut Vec::new()).is_none(),
             _ => false,
         }
     }
@@ -20678,7 +20732,7 @@ impl<'a> Checker<'a> {
                         .note("functions for now: repeat, withCapacity; an empty list is `List<T>()`"));
                 }
                 if !item.is_copyable(self.copyable) {
-                    return Err(Diag::error(name_span, format!("`{item}` is not `Copyable`, so one item cannot be put in every place"))
+                    return Err(Diag::error(name_span, format!("`{item}` is not `ICopyable`, so one item cannot be put in every place"))
                         .hint(format!("add the items one by one to a `{built}()`")));
                 }
                 self.args(name, args, &[(**item).clone(), Ty::Int(IntTy::Nint)], span)?;
@@ -21008,9 +21062,9 @@ impl<'a> Checker<'a> {
         // it means one thing for every type: a `T*` gives a `T*`, a `shared T` one more owner.
         if name == "clone" {
             let of_param = match recv_ty.strip_borrow() {
-                Ty::Param(_, bounds) if bounds.has("Clonable") || bounds.has("Copyable") => true,
+                Ty::Param(_, bounds) if bounds.has("IClonable") || bounds.has("ICopyable") => true,
                 Ty::Param(param, _) => {
-                    return Err(self.ask_for(Diag::error(name_span, format!("a `{param}` cannot be cloned: it is not asked to be `Clonable`")), param, "Clonable"));
+                    return Err(self.ask_for(Diag::error(name_span, format!("a `{param}` cannot be cloned: it is not asked to be `IClonable`")), param, "IClonable"));
                 }
                 _ => COPY.with(|copy| copy.borrow().is_some()) && PARAM_CLONES.with(|clones| clones.borrow().contains(&name_span.start)),
             };
@@ -21029,7 +21083,7 @@ impl<'a> Checker<'a> {
         // them, the other value lent. Where a generic function wrote the call is kept with the
         // type parameter, and its copies read it there (`named_of_param`).
         if let (Ty::Param(param, bounds), "compare" | "equals") = (recv_ty.strip_borrow(), name) {
-            let (interface, short, gives) = if name == "compare" { ("Comparable", "<", Ty::Int(IntTy::Int)) } else { ("Equatable", "==", Ty::Bool) };
+            let (interface, short, gives) = if name == "compare" { ("IComparable", "<", Ty::Int(IntTy::Int)) } else { ("IEquatable", "==", Ty::Bool) };
             if !bounds.has(interface) {
                 let diag = Diag::error(name_span, format!("a `{param}` has no `{name}`: it is not asked to be `{interface}`")).note(format!("`{name}` is what `{short}` is short for"));
                 return Err(self.ask_for(diag, param, interface));
@@ -21076,7 +21130,7 @@ impl<'a> Checker<'a> {
                 if !can_clone(inner, &self.names.clonable, self.copyable) {
                     let diag = Diag::error(name_span, format!("`makeUnique` copies the value when it has other owners, and a `{inner}` cannot be cloned"));
                     return Err(match lacking(inner, &self.names.clonable) {
-                        Some(lacks) => diag.hint(format!("make `{lacks}` `Clonable`")),
+                        Some(lacks) => diag.hint(format!("make `{lacks}` `IClonable`")),
                         None => diag,
                     });
                 }
@@ -21092,7 +21146,7 @@ impl<'a> Checker<'a> {
                 return Ok(Ty::Ref(inner.clone()));
             }
         }
-        // `.clone()` of a `Clonable` type without a `clone` of its own, and of a collection of what
+        // `.clone()` of an `IClonable` type without a `clone` of its own, and of a collection of what
         // can be cloned, is made by the language: a copy, field by field and item by item (1818).
         if name == "clone" {
             let mut target = recv_ty.strip_borrow();
@@ -21115,7 +21169,7 @@ impl<'a> Checker<'a> {
                 if !can_clone(target, &self.names.clonable, self.copyable) {
                     let diag = Diag::error(name_span, format!("a `{target}` cannot be cloned: what it holds cannot be copied"));
                     return Err(match lacking(target, &self.names.clonable) {
-                        Some(inner) => diag.hint(format!("make `{inner}` `Clonable`: `{} : Clonable`", inner.rsplit('.').next().unwrap_or(inner))),
+                        Some(inner) => diag.hint(format!("make `{inner}` `IClonable`: `{} : IClonable`", inner.rsplit('.').next().unwrap_or(inner))),
                         None => diag.note("a task, a stream, a process and the like have one owner; they are not copied"),
                     });
                 }
@@ -21180,7 +21234,7 @@ impl<'a> Checker<'a> {
                     false => diag.hint("to end it sooner, hand it to a function or a method that takes it by value; it ends where that one does"),
                 });
             }
-            // The `equals` and `hash` the language makes for `Equatable` and `Hashable`.
+            // The `equals` and `hash` the language makes for `IEquatable` and `IHashable`.
             let own = self.methods_of(owner).contains_key(name);
             if name == "equals" && !own && self.equatable.contains(owner) {
                 self.args(name, args, &[Ty::Read(Box::new(target.clone()))], span)?;
@@ -21204,7 +21258,7 @@ impl<'a> Checker<'a> {
             }
             if name == "clone" && !own {
                 return Err(Diag::error(name_span, format!("type `{}` has no method `clone`", short_name(owner)))
-                    .hint(format!("add `Clonable` to the definition, and the language makes it: `{} : Clonable`", short_name(owner))));
+                    .hint(format!("add `IClonable` to the definition, and the language makes it: `{} : IClonable`", short_name(owner))));
             }
             if let Some(sig) = self.methods_of(owner).get(name) {
                 if !sig.public && !self.inside(owner) {
@@ -21268,7 +21322,7 @@ impl<'a> Checker<'a> {
                             .hint("take the value as `ref` instead of `read`")));
                     }
                     This::Ref => self.not_locked(recv, Access::Write)?,
-                    // A `Copyable` receiver is copied in, like an argument.
+                    // An `ICopyable` receiver is copied in, like an argument.
                     This::Value if target.is_copyable(self.copyable) => {}
                     This::Value if borrowed => {
                         if through_shared(recv) {
@@ -22065,7 +22119,7 @@ impl<'a> Checker<'a> {
                 return Err(diag.note(format!("`{name}` changes the {what}")));
             }
         }
-        // What `indexOf`, `contains` and `sort` can compare until `Equatable` and `Comparable` exist.
+        // What `indexOf`, `contains` and `sort` can compare until `IEquatable` and `IComparable` exist.
         let item = match target {
             Ty::List(item) | Ty::Set(item) => Some(&**item),
             _ => None,
@@ -22075,17 +22129,17 @@ impl<'a> Checker<'a> {
         let can_order = item.is_some_and(|item| match item.strip_borrow() {
             Ty::Int(_) | Ty::Float(_) | Ty::Distinct(..) | Ty::Char | Ty::Str => true,
             Ty::Struct(name) | Ty::Enum(name) => self.comparable.contains(name),
-            Ty::Param(_, bounds) => bounds.has("Comparable"),
+            Ty::Param(_, bounds) => bounds.has("IComparable"),
             _ => false,
         });
         let compares = |item: &Ty, needs: &str| match item {
-            _ if needs == "Equatable" && can_equal => Ok(()),
-            _ if needs == "Comparable" && can_order => Ok(()),
+            _ if needs == "IEquatable" && can_equal => Ok(()),
+            _ if needs == "IComparable" && can_order => Ok(()),
             Ty::Param(param, _) => Err(self.ask_for(Diag::error(name_span, format!("`{name}` compares the items, and `{param}` is not asked to be `{needs}`")), param, needs)),
             Ty::Struct(inner) | Ty::Enum(inner) => Err(lacks(Diag::error(name_span, format!("`{name}` compares the items, and `{inner}` is not `{needs}`")), self.names, self.src, inner, needs)),
-            Ty::List(_) | Ty::Set(_) | Ty::Map(..) if needs == "Comparable" => Err(Diag::error(name_span, format!("`{name}` {} the items in order, and a collection has no order of its own", if name == "sort" { "puts" } else { "looks for a place among" }))),
+            Ty::List(_) | Ty::Set(_) | Ty::Map(..) if needs == "IComparable" => Err(Diag::error(name_span, format!("`{name}` {} the items in order, and a collection has no order of its own", if name == "sort" { "puts" } else { "looks for a place among" }))),
             other => Err(Diag::error(name_span, format!("`{name}` compares the items, and `{other}` is not `{needs}`"))
-                .note(format!("`{needs}`: numbers{}, `char`, `string` and the types written with `: {needs}`", if needs == "Equatable" { ", `bool`" } else { "" }))),
+                .note(format!("`{needs}`: numbers{}, `char`, `string` and the types written with `: {needs}`", if needs == "IEquatable" { ", `bool`" } else { "" }))),
         };
         let changes = || {
             if writable {
@@ -22128,10 +22182,10 @@ impl<'a> Checker<'a> {
                         .hint("add them one by one with `add`"));
                 }
                 if !item.is_copyable(self.copyable) {
-                    let diag = Diag::error(name_span, format!("`addAll` copies the items, and `{item}` is not `Copyable`"));
+                    let diag = Diag::error(name_span, format!("`addAll` copies the items, and `{item}` is not `ICopyable`"));
                     return Err(match &**item {
                         Ty::Str => diag.hint(format!("add them one by one, each a copy: `{}.add(item.clone())`", &self.src[recv.span.start..recv.span.end])),
-                        Ty::Struct(inner) | Ty::Enum(inner) => diag.hint(format!("make `{inner}` `Copyable`, or add the items one by one with `add`")),
+                        Ty::Struct(inner) | Ty::Enum(inner) => diag.hint(format!("make `{inner}` `ICopyable`, or add the items one by one with `add`")),
                         _ => diag.hint("add them one by one with `add`"),
                     });
                 }
@@ -22150,10 +22204,10 @@ impl<'a> Checker<'a> {
                         .hint("copy them one by one: `xs[i] = ys[i]`"));
                 }
                 if !item.is_copyable(self.copyable) {
-                    let diag = Diag::error(name_span, format!("`copyFrom` copies the items, and `{item}` is not `Copyable`"));
+                    let diag = Diag::error(name_span, format!("`copyFrom` copies the items, and `{item}` is not `ICopyable`"));
                     return Err(match &**item {
                         Ty::Str => diag.hint("copy them one by one, each a copy: `xs[i] = ys[i].clone()`"),
-                        Ty::Struct(inner) | Ty::Enum(inner) => diag.hint(format!("make `{inner}` `Copyable`, or copy the items one by one")),
+                        Ty::Struct(inner) | Ty::Enum(inner) => diag.hint(format!("make `{inner}` `ICopyable`, or copy the items one by one")),
                         _ => diag.hint("copy them one by one"),
                     });
                 }
@@ -22182,7 +22236,7 @@ impl<'a> Checker<'a> {
             }
             (Ty::List(item), "indexOf") => {
                 arity(1)?;
-                compares(item, "Equatable")?;
+                compares(item, "IEquatable")?;
                 // Bytes look for a run of bytes too, lent with `read`, as a text looks for a text:
                 // `data.indexOf(read "\r\n".asBytes())` (choice 1843).
                 let byte = Ty::Int(IntTy::Byte);
@@ -22198,7 +22252,7 @@ impl<'a> Checker<'a> {
             }
             (Ty::List(item), "contains") => {
                 arity(1)?;
-                compares(item, "Equatable")?;
+                compares(item, "IEquatable")?;
                 self.typed(&mut args[0], &self.key_param(item))?;
                 Ok(Ty::Bool)
             }
@@ -22207,7 +22261,7 @@ impl<'a> Checker<'a> {
             // some place in the list or `null`.
             (Ty::List(item), "binarySearch" | "lowerBound" | "upperBound") => {
                 arity(1)?;
-                compares(item, "Comparable")?;
+                compares(item, "IComparable")?;
                 self.typed(&mut args[0], &self.key_param(item))?;
                 Ok(match name {
                     "binarySearch" => nullable(&Ty::Int(IntTy::Nint)),
@@ -22217,7 +22271,7 @@ impl<'a> Checker<'a> {
             (Ty::List(item), "sort") => {
                 arity(0)?;
                 changes()?;
-                compares(item, "Comparable")?;
+                compares(item, "IComparable")?;
                 Ok(Ty::Void)
             }
             // The order is a named function's, which compares two items (2438): any item, and
@@ -23592,7 +23646,7 @@ fn layout_rules(prog: &Program, structs: &Structs) -> Res<()> {
                 }
             }
             for (interface, span) in &decl.interfaces {
-                if matches!(interface.as_str(), "Disposable" | "Closable") {
+                if matches!(interface.as_str(), "IDisposable" | "IClosable") {
                     return Err(Diag::error(*span, format!("{named} holds plain data, which has nothing to give back when it ends")));
                 }
             }
@@ -23605,13 +23659,13 @@ fn layout_rules(prog: &Program, structs: &Structs) -> Res<()> {
             }
             for (interface, span) in &decl.interfaces {
                 let why = match interface.as_str() {
-                    "Equatable" | "Hashable" | "Comparable" => "a union does not know which of its fields it holds, so it is not compared by them",
-                    "Formattable" if !decl.methods.iter().any(|method| method.name == "format") => "a union does not know which of its fields it holds, so its text is not made from them",
+                    "IEquatable" | "IHashable" | "IComparable" => "a union does not know which of its fields it holds, so it is not compared by them",
+                    "IFormattable" if !decl.methods.iter().any(|method| method.name == "format") => "a union does not know which of its fields it holds, so its text is not made from them",
                     _ => continue,
                 };
                 let diag = Diag::error(*span, format!("union `{short}` cannot be `{interface}`")).note(why);
                 return Err(match interface.as_str() {
-                    "Formattable" => diag.hint("write its own `void format(read this, ref Formatter f)`, which reads the field it holds inside `unsafe`"),
+                    "IFormattable" => diag.hint("write its own `void format(read this, ref Formatter f)`, which reads the field it holds inside `unsafe`"),
                     _ => diag.hint("read the field it holds inside `unsafe` and compare that"),
                 });
             }
@@ -23861,7 +23915,7 @@ fn raw_rule(structs: &Structs) -> Vec<Diag> {
                 false => diag.note(format!("it holds a `{part}`")),
             };
             broken.push(match matches!(&part, Ty::Struct(name) if structs[name].disposable) {
-                true => diag.note("a `Disposable` value is disposed of when it ends, and nothing in raw memory ends"),
+                true => diag.note("an `IDisposable` value is disposed of when it ends, and nothing in raw memory ends"),
                 false => diag.note("plain data is numbers, `bool`, `char`, raw pointers, and arrays and structs of them: what owns nothing and can be copied byte by byte"),
             });
         }

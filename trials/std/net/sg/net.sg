@@ -228,7 +228,7 @@ Result<long, IoError> connectBlocking(long count) {
 
 // ---- stream: what was received, and the sum of every 64th byte of it.
 
-struct Streamed : Copyable {
+struct Streamed : ICopyable {
     long bytes
     long sum
 }
@@ -311,7 +311,7 @@ Result<Streamed, IoError> streamBlocking(long megabytes, nint size) {
 
 // ---- lines: the file is read whole first, then sent in pieces of 64 KB.
 
-struct Lines : Copyable {
+struct Lines : ICopyable {
     long lines
     long bytes
     long longest

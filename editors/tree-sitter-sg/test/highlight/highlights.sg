@@ -5,13 +5,13 @@ use shop.stock
 // <- keyword
 //  ^ variable
 
-public struct Empty : Copyable {}
+public struct Empty : ICopyable {}
 // <- keyword
 //     ^ keyword
 //            ^ type
 //                  ^ punctuation.delimiter
 //                    ^ type
-//                             ^ punctuation.bracket
+//                              ^ punctuation.bracket
 
 struct Point {
     public readonly int x = 0
@@ -189,7 +189,7 @@ test "a name" {
 //   ^ string
 }
 
-T larger<T>(T a, T b) where T : Comparable { return a < b ? b : a }
+T larger<T>(T a, T b) where T : IComparable { return a < b ? b : a }
 // <- type
 //      ^ punctuation.bracket
 //       ^ type

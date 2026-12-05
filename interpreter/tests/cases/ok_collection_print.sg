@@ -1,10 +1,10 @@
-struct Point : Copyable, Formattable {
+struct Point : ICopyable, IFormattable {
     int x
     int y
 }
 
 // A struct that holds a list is written field by field like any other.
-struct Team : Formattable {
+struct Team : IFormattable {
     string name
     List<string> members
 }

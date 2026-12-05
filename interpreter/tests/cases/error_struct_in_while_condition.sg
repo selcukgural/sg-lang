@@ -1,4 +1,4 @@
-struct Point : Equatable {
+struct Point : IEquatable {
     int x
     int y
 }

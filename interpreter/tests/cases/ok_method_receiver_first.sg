@@ -15,7 +15,7 @@ char letter(char c) {
     return c
 }
 
-struct Point : Equatable {
+struct Point : IEquatable {
     int x
     int y
 }

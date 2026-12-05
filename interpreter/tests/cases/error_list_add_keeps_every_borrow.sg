@@ -1,5 +1,5 @@
 // Each item added to a list adds what it borrows: the list borrows from both texts.
-struct Word<from source> : Copyable {
+struct Word<from source> : ICopyable {
     read string text
 }
 

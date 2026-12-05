@@ -37,7 +37,7 @@ const Tiny Nothing = Tiny.none()
 const Mode[2] Pair = { Mode.Exec, Mode.Read | Mode.Sticky }
 static Mode Kept = Mode.Sticky | Default
 
-struct Entry : Copyable, Equatable, Hashable, Formattable {
+struct Entry : ICopyable, IEquatable, IHashable, IFormattable {
     int id
     Mode mode
     Tiny tiny = Tiny.A | Tiny.C

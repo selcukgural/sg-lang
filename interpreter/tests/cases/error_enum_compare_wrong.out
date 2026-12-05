@@ -1,4 +1,4 @@
-error: this is not the `compare` that `Comparable` asks for
+error: this is not the `compare` that `IComparable` asks for
   --> error_enum_compare_wrong.sg:4:9
  4 |     int compare(read this, read int other) {
    |         ^^^^^^^

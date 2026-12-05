@@ -1,6 +1,6 @@
 // A borrow that comes from what a carrier holds is named by its source: `words.source` for
 // one taken as a borrow, the plain name for one taken by value.
-struct Word<from source> : Copyable {
+struct Word<from source> : ICopyable {
     read string text
 }
 

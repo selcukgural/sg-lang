@@ -3,7 +3,7 @@
 // one looking is asked in one step, so `makeUnique` never hands out, to be changed, a value that
 // another task reads as `shared`. And an owner that makes a new look while `makeUnique` counts
 // waits for the count, which stays right: the value is freed once, after its last owner.
-struct Box : Clonable {
+struct Box : IClonable {
     List<long> items
 }
 

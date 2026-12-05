@@ -35,9 +35,16 @@ fn programs() -> Vec<PathBuf> {
 /// program costs no more than a few small ones.
 const PER_PROGRAM: usize = 12;
 
+/// The name a symbol is renamed to: its own with letters after it that no program has. A type
+/// parameter `I` gets a name kept for interfaces so, which the rename refuses as the compiler
+/// would.
+fn new_name(index: &Index, id: usize) -> String {
+    format!("{}Qz9", index.symbols[id].name)
+}
+
 /// Renames one symbol of a checked program and tells what went wrong, if anything did.
 fn renamed(program: &Path, sources: &sg::source::Sources, index: &Index, id: usize) -> Result<(), String> {
-    let to = format!("{}Qz9", index.symbols[id].name);
+    let to = new_name(index, id);
     let edits = rename::edits(index, &[(id, to)])?;
     let mut texts: HashMap<PathBuf, String> = HashMap::new();
     for (file, list) in &edits {
@@ -71,7 +78,7 @@ fn a_rename_leaves_every_name_meaning_what_it_meant() {
                 // `SG_RENAME_ALL` renames every name, as a slower look for holes.
                 let step = if std::env::var_os("SG_RENAME_ALL").is_some() { 1 } else { own.len().div_ceil(PER_PROGRAM).max(1) };
                 for id in own.into_iter().step_by(step) {
-                    if rename::refused(&index, id).is_some() {
+                    if rename::refused_as(&index, id, &new_name(&index, id)).is_some() {
                         refused.fetch_add(1, Ordering::Relaxed);
                         continue;
                     }

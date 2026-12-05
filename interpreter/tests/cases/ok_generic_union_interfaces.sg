@@ -1,16 +1,16 @@
 // A generic union written with an interface has it for the types that have it (choice 2825):
-// `Option<int>` is `Copyable`, and `Option<string>` is moved. What the language makes for an
+// `Option<int>` is `ICopyable`, and `Option<string>` is moved. What the language makes for an
 // interface, it makes for each union written with types; the text of one names the variant
 // without the types (choice 2829).
 
-union Option<T> : Copyable, Equatable, Hashable, Formattable, Clonable {
+union Option<T> : ICopyable, IEquatable, IHashable, IFormattable, IClonable {
     Some(T value)
     None
 }
 
 // Its own `format`, `equals` and `compare`: in each, `T` has the interface the method is written
 // for.
-union Ranked<T> : Formattable, Equatable, Comparable {
+union Ranked<T> : IFormattable, IEquatable, IComparable {
     Low(T value)
     High(T value)
 
@@ -50,7 +50,7 @@ union Ranked<T> : Formattable, Equatable, Comparable {
     }
 
     // A method that asks more of the type parameter than the union does (choice 2818).
-    bool above(read this, read T limit) where T : Comparable {
+    bool above(read this, read T limit) where T : IComparable {
         match this {
             Low(value) => { return value.compare(read limit) > 0 }
             High(value) => { return value.compare(read limit) > 0 }
@@ -59,7 +59,7 @@ union Ranked<T> : Formattable, Equatable, Comparable {
 }
 
 // What its `where` asks is there in every method.
-union Sorted<T> where T : Comparable, Copyable {
+union Sorted<T> where T : IComparable, ICopyable {
     One(T value)
     Two(T first, T second)
 
@@ -76,13 +76,13 @@ union Sorted<T> where T : Comparable, Copyable {
     }
 }
 
-struct Point : Copyable, Equatable, Hashable, Formattable {
+struct Point : ICopyable, IEquatable, IHashable, IFormattable {
     int x
     int y
 }
 
-// Not `Copyable`: an `Option<Name>` is moved.
-struct Name : Equatable, Formattable, Clonable {
+// Not `ICopyable`: an `Option<Name>` is moved.
+struct Name : IEquatable, IFormattable, IClonable {
     string text
 }
 

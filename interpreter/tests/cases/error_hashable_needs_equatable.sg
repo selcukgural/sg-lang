@@ -1,4 +1,4 @@
-struct Point : Hashable {
+struct Point : IHashable {
     int x
 }
 

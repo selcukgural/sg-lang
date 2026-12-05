@@ -1,7 +1,7 @@
 // The names of `is not` are seen where its test fails: on the right of `||`, in `else`, after
 // an `if` whose block leaves, and after a `while` that only its test ends. The names of `is`
 // are seen after an `if` whose `else` leaves.
-union Shape : Formattable {
+union Shape : IFormattable {
     Circle(int radius)
     Square(int side)
 }

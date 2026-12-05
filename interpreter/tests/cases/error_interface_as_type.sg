@@ -1,5 +1,5 @@
 // An interface is not a type: it is written after the name of a struct or an enum.
-void show(read Formattable value) {
+void show(read IFormattable value) {
     print(value)
 }
 

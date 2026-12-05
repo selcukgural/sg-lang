@@ -1,5 +1,5 @@
-error: `indexOf` compares the items, and `Point` is not `Equatable`
+error: `indexOf` compares the items, and `Point` is not `IEquatable`
   --> error_list_index_of_not_equatable.sg:7:18
  7 |     print(points.indexOf(Point { x = 1 }) ?? -1)
    |                  ^^^^^^^
-  hint: add it to the definition: `Point : Equatable`
+  hint: add it to the definition: `Point : IEquatable`

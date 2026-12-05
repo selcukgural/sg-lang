@@ -1,9 +1,9 @@
 // A struct with no fields takes one byte, as in C++: C's compiler and C++'s then lay out a struct
 // that holds it alike, and a list of them grows as any other.
-struct Marker : Copyable {
+struct Marker : ICopyable {
 }
 
-struct Message : Copyable {
+struct Message : ICopyable {
     Marker kind
     int code
     Marker[3] marks

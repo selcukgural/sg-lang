@@ -12,7 +12,7 @@ learn: ../docs/learn/book/12-unsafe.md#what-unsafe-marks
 |---|---|
 | `unsafe { ... }` | a block of statements that reach what the checker cannot follow |
 | `unsafe value` | the same for one expression: `unsafe p[0]`, `unsafe abs(-7)` |
-| `struct T : unsafe Sendable` | the writer's promise that a struct holding raw pointers may go to another task |
+| `struct T : unsafe ISendable` | the writer's promise that a struct holding raw pointers may go to another task |
 | `require name address version unsafe` | a line of `sg.project` that allows a package with `unsafe` or `extern` in it |
 
 ## What it means
@@ -162,7 +162,7 @@ it reads the bytes as its own type, whichever field was written last.
 ### Unsafe kept inside a struct
 
 ```sg
-struct Stack : Disposable {
+struct Stack : IDisposable {
     raw int items
     nint capacity
     nint count
@@ -217,7 +217,7 @@ the stack's owner ends. `main` writes no `unsafe` at all.
 ### A raw pointer for another task
 
 ```sg
-struct Buffer : unsafe Sendable {
+struct Buffer : unsafe ISendable {
     raw long items
     nint count
 }
@@ -247,7 +247,7 @@ void main() {
 4950
 ```
 
-`: unsafe Sendable` is the writer's promise that no two tasks change what the pointer reaches at once: here only
+`: unsafe ISendable` is the writer's promise that no two tasks change what the pointer reaches at once: here only
 the task reads it, and `main` frees it after `wait`. `Memory.view` lends the items as a `read long[]`, which
 `for` walks with its usual checks.
 
@@ -361,5 +361,5 @@ void main() {
 ```
 
 ```text
-error: `sum` takes a `Buffer` here, which holds a `raw long` (the field `items` of `Buffer`), which cannot go to another task: the checker does not follow a raw pointer, and two tasks could reach what it points at at once; a struct that keeps what it reaches safe for several tasks says so with `: unsafe Sendable`
+error: `sum` takes a `Buffer` here, which holds a `raw long` (the field `items` of `Buffer`), which cannot go to another task: the checker does not follow a raw pointer, and two tasks could reach what it points at at once; a struct that keeps what it reaches safe for several tasks says so with `: unsafe ISendable`
 ```

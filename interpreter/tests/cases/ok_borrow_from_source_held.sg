@@ -1,6 +1,6 @@
 // A function that returns what its argument holds (`from h.source`) borrows the text, not the
 // holder: the holder may change, and a holder built in the call itself is fine.
-struct Holder<from source> : Copyable {
+struct Holder<from source> : ICopyable {
     read string text
     int uses
 }

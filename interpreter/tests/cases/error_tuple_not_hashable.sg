@@ -1,4 +1,4 @@
-// A tuple is a key of a map only when each of its items is `Equatable` and `Hashable`.
+// A tuple is a key of a map only when each of its items is `IEquatable` and `IHashable`.
 struct P {
     int x
 }

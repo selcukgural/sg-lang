@@ -43,7 +43,7 @@ DESCRIPTION
 
 EXAMPLES
    A case that cannot happen
-         enum Suit : Formattable {
+         enum Suit : IFormattable {
              Hearts
              Spades
          }

@@ -18,7 +18,7 @@ struct View<from source> {
     read string text
 }
 
-struct Res : Disposable {
+struct Res : IDisposable {
     string name
 
     void dispose(ref this) {
@@ -27,7 +27,7 @@ struct Res : Disposable {
 }
 
 // Nothing ends during a swap: each value is only somewhere else.
-struct Crate : Disposable {
+struct Crate : IDisposable {
     Res inner
     Res other
 
@@ -45,12 +45,12 @@ struct Node {
     Node*? next
 }
 
-union Shape : Formattable {
+union Shape : IFormattable {
     Circle(double radius)
     Square(double side)
 }
 
-struct Account : Formattable {
+struct Account : IFormattable {
     readonly string owner
     long balance
 }
@@ -97,7 +97,7 @@ void main() {
     swap(ref v, ref w)
     print($"{v.text} {w.text}")
 
-    // `Disposable` fields, owning pointers.
+    // `IDisposable` fields, owning pointers.
     var crate = Crate { inner = Res { name = "a" }, other = Res { name = "b" } }
     crate.flip()
     print($"{crate.inner.name} {crate.other.name}")

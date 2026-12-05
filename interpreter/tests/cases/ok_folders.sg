@@ -76,7 +76,7 @@ public struct TopList {
     }
 }
 
-struct Ranked : Comparable, Formattable {
+struct Ranked : IComparable, IFormattable {
     long bytes
     string path
 

@@ -2,7 +2,7 @@
 // their turn with the outer ones, and every value is written after all are there, so a `format`
 // method runs after a later value is computed. One with a width is written whole and filled out.
 
-struct Loud : Formattable {
+struct Loud : IFormattable {
     int n
 
     void format(read this, ref Formatter f) {
@@ -11,7 +11,7 @@ struct Loud : Formattable {
     }
 }
 
-struct Point : Formattable {
+struct Point : IFormattable {
     int x
     int y
 

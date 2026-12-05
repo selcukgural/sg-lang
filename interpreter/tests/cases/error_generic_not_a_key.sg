@@ -1,5 +1,5 @@
-// The key of a `HashMap` is `Hashable`.
-void count<K>(read List<K> keys) where K : Equatable {
+// The key of a `HashMap` is `IHashable`.
+void count<K>(read List<K> keys) where K : IEquatable {
     var seen = HashMap<K, int>()
     print(seen.length())
 }

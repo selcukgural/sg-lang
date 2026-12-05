@@ -12,7 +12,7 @@ learn: ../docs/learn/book/05-structs-and-enums.md#enums
 |---|---|
 | `enum Name { A ... }` | a type with one name on each line, its variants |
 | `Name.A` | a value, written with the enum's name in front |
-| `enum Name : Copyable, Formattable` | an enum that takes built-in interfaces |
+| `enum Name : ICopyable, IFormattable` | an enum that takes built-in interfaces |
 | `T m(read this)`, `ref this`, `this` | a method, written after or between the variants |
 | `enum Name : byte { A = 1 ... }` | an enum with numbers: an integer type first, a number for each variant |
 | `flags enum Name : uint { A ... }` | an enum whose value is a set of its variants: see `flags` |
@@ -27,8 +27,8 @@ written with its name in front, `Light.Red`, and in a pattern without it: `Red`.
 `match` on an enum must have an arm for every variant, so a variant added later shows each place that has to
 handle it. `is` tests for one variant in a condition.
 
-An enum has one owner and is moved like a struct, unless it is marked `Copyable`. It is printed only when it is
-`Formattable`, and compared with `==` only when it is `Equatable`. An enum may have methods, as a struct does,
+An enum has one owner and is moved like a struct, unless it is marked `ICopyable`. It is printed only when it is
+`IFormattable`, and compared with `==` only when it is `IEquatable`. An enum may have methods, as a struct does,
 but no fields.
 
 An enum with numbers names its integer type first, `enum Block : byte`: any of `byte`, `sbyte`, `short`,
@@ -44,7 +44,7 @@ A value that is several of its variants at once, a file both read and written, i
 ### Plain variants
 
 ```sg
-enum Light : Copyable, Formattable, Equatable {
+enum Light : ICopyable, IFormattable, IEquatable {
     Red
     Yellow
     Green
@@ -64,18 +64,18 @@ Red then Green
 true
 ```
 
-`Copyable` makes `var before = light` a copy, so both can be used. A variant is printed by its name alone.
+`ICopyable` makes `var before = light` a copy, so both can be used. A variant is printed by its name alone.
 
 ### Numbers
 
 ```sg
-enum Block : byte, Copyable, Formattable {
+enum Block : byte, ICopyable, IFormattable {
     Extension = 0x21
     Image = 0x2C
     Trailer = 0x3B
 }
 
-enum Level : int, Copyable, Comparable, Formattable {
+enum Level : int, ICopyable, IComparable, IFormattable {
     Low = 10
     Middle
     High = 30
@@ -106,7 +106,7 @@ no block starts with 00
 ```
 
 `Middle` is one more than `Low`. A byte read from a file may be no variant at all, so `fromValue` gives a
-`Block?`. `Comparable` orders the variants by their numbers.
+`Block?`. `IComparable` orders the variants by their numbers.
 
 ## What the compiler refuses
 

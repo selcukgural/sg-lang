@@ -1,0 +1,9 @@
+// A struct laid out as C lays it out is a struct of SG, named by the program.
+packed struct IHeader {
+    byte kind
+    uint size
+}
+
+void main() {
+    print(1)
+}

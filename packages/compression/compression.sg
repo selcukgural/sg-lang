@@ -35,7 +35,7 @@
 // formats need (no preset dictionary, no strategies, no flushing in the middle of a stream).
 
 // Why compressed data could not be opened.
-public union CompressError : Equatable, Formattable {
+public union CompressError : IEquatable, IFormattable {
     // The data is not what the format says, at this byte of the compressed input (counted from 0).
     Corrupt(long position)
     // The data ends before the stream does.
@@ -137,7 +137,7 @@ public struct Gzip {
 // Compresses what it is given into a `StreamWriter`, a piece at a time. The bytes are the same as
 // those of compressing all of it at once, at levels 1 to 9; at level 0 the stored blocks follow
 // the pieces, as zlib's do. A local one is closed: `close` writes the end of the stream.
-public struct Compressor : Closable {
+public struct Compressor : IClosable {
     DeflateState state
     StreamWriter target
 

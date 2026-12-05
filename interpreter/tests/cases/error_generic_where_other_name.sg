@@ -1,5 +1,5 @@
 // A `where` names a type parameter of its function.
-T pass<T>(T value) where U : Copyable {
+T pass<T>(T value) where U : ICopyable {
     return value
 }
 

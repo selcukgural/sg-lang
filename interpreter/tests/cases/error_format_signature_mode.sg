@@ -1,5 +1,5 @@
-// The `format` of a `Formattable` type takes its `Formatter` as `ref`; the one parameter keeps its name.
-struct Version : Formattable {
+// The `format` of an `IFormattable` type takes its `Formatter` as `ref`; the one parameter keeps its name.
+struct Version : IFormattable {
     int major
 
     void format(read this, read Formatter out) {

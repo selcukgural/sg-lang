@@ -107,7 +107,7 @@ other consts are made of them, and a file that is not a GIF stops the compiler, 
 ### Read into a struct
 
 ```sg file title="screen/main.sg"
-packed struct Screen : Formattable {
+packed struct Screen : IFormattable {
     byte[6] signature
     ushort width
     ushort height

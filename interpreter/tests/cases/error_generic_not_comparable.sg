@@ -1,5 +1,5 @@
-// `<` needs `Comparable`; the hint adds it to the `where` the parameter has.
-bool before<T>(read T a, read T b) where T : Equatable {
+// `<` needs `IComparable`; the hint adds it to the `where` the parameter has.
+bool before<T>(read T a, read T b) where T : IEquatable {
     return a < b
 }
 

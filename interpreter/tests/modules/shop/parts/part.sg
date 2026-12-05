@@ -1,6 +1,6 @@
 use stock
 
-public struct Part : Formattable {
+public struct Part : IFormattable {
     public string name
     public Color color
 

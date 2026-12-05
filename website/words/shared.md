@@ -104,7 +104,7 @@ When `config` gets a new value, the old one has no owner left. `share look` then
 ### Changed by copying first
 
 ```sg
-struct Config : Clonable {
+struct Config : IClonable {
     string host
     int port
 }
@@ -291,7 +291,7 @@ void main() {
 ```
 
 ```text
-error: `shared City` cannot be an item of a `HashSet`: it is not `Hashable`
+error: `shared City` cannot be an item of a `HashSet`: it is not `IHashable`
   --> example.sg:6:24
  6 |     var seen = HashSet<shared City>()
    |                        ^^^^^^^^^^^

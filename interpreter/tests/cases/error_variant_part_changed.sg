@@ -7,7 +7,7 @@ string take(ref List<string> xs) {
     xs.clear()
     return "x".clone()
 }
-struct Word<from source> : Copyable {
+struct Word<from source> : ICopyable {
     read string text
     int n
 }

@@ -81,7 +81,7 @@ vector of eight `double` is 64 bytes, at a multiple of 64.
 ```sg
 alias Quad = vector float[4]
 
-struct Particle : Copyable {
+struct Particle : ICopyable {
     byte kind
     Quad place
 }

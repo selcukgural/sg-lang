@@ -1,6 +1,6 @@
 // A struct of plain data whose second field the module keeps to itself: `Memory.offsetOf` from
 // another module reaches only the public one.
-public struct Record : Copyable {
+public struct Record : ICopyable {
     public ushort tag
     uint secret
 }

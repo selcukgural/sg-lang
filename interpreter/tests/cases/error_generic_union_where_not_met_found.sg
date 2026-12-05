@@ -1,5 +1,5 @@
 // Also of a type found from what a variant carries.
-union Sorted<T> where T : Comparable {
+union Sorted<T> where T : IComparable {
     One(T value)
     Empty
 }

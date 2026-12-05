@@ -30,7 +30,7 @@ that of `||` only when it is `false`. So `i < xs.length() && xs[i] > 0` never re
 `bool` around. `&`, `|`, `^` and `~` are the operators of the bits of an integer, not of a `bool`.
 
 A `bool` is not a number. It has no order, `true == 1` is refused, and `(int)flag` too: `flag ? 1 : 0` says
-which number each value is. It is `Equatable` and `Hashable`, so it can be compared with `==` and kept in a
+which number each value is. It is `IEquatable` and `IHashable`, so it can be compared with `==` and kept in a
 `HashSet`. It prints as `true` or `false`.
 
 A `match` on a `bool` has an arm for `true` and one for `false`, or a `_`. A `bool` can be a const, a field, an

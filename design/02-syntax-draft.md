@@ -18,7 +18,7 @@
 | `&mut T` | `ref T` |
 | `'a` | `from x` |
 | `trait` | `interface` |
-| `T: Ord` | `where T : Comparable` |
+| `T: Ord` | `where T : IComparable` |
 | `Result<T, E>`, `Err(e)` | `Result<T, E>`, `Error(e)` |
 | `x?` | `try x` |
 | `if let P = x` | `if x is P` |
@@ -30,7 +30,7 @@
 
 Names (2470): camelCase for functions, methods, parameters, variables, fields and the names a pattern binds
 (`readLine`, `count`); PascalCase for structs, unions, enums, variants, aliases, distinct types, consts and statics (`Point`,
-`MaxSize`). `_` is a name only alone. A word of capitals is written as a word (`IoError`, `fromUtf8`), `NaN`
+`MaxSize`). The name of an interface starts with `I` and a capital letter, and only an interface is named so: the one name the compiler holds ([names of interfaces](rules/types.md#names-of-interfaces)). `_` is a name only alone. A word of capitals is written as a word (`IoError`, `fromUtf8`), `NaN`
 alone keeping its capitals. Rust's `snake_case` and `SCREAMING_CASE` have no place: `sg fmt` tells of such a
 name with the name it would be, and `--check` fails for it (2471-2475).
 
@@ -92,7 +92,7 @@ read string get(read this, read string key)          // comes from this
 read string pick(read this, read string key) from key
 
 // from describes the return value, where describes the type constraint
-read T max<T>(read T a, read T b) from a, b where T : Comparable
+read T max<T>(read T a, read T b) from a, b where T : IComparable
 
 // Every type that holds a borrow declares its source
 public struct Token<from source> {
@@ -377,7 +377,7 @@ The row ["Waiting on several channels"](rules/concurrency.md#waiting-on-several-
 > **Deferred on 12 November 2026.** Generics of your own, `where` and your own `interface` are not in the first
 > version; this section is kept as the record of what was designed. What stays: the built-in generic types
 > (`Result<T, E>`, `T?`, `List<T>`, `HashMap<K, V>`, `HashSet<T>`), the built-in interfaces written after `:`
-> (`Copyable`, `Formattable`, `Equatable`, `Hashable`, `Comparable`), methods in the body of a struct, a union or an enum, and the rule that
+> (`ICopyable`, `IFormattable`, `IEquatable`, `IHashable`, `IComparable`), methods in the body of a struct, a union or an enum, and the rule that
 > `==` is `equals` and `<` is `compare`. A container of your own is written for the type it holds.
 >
 > **5 December 2026 (choices 2812 to 2835).** Generics of your own came back in their smallest form, in two
@@ -385,12 +385,12 @@ The row ["Waiting on several channels"](rules/concurrency.md#waiting-on-several-
 > them, which are next. Your own `interface` stays deferred. What is in the language:
 >
 > ```
-> T larger<T>(T a, T b) where T : Comparable {
+> T larger<T>(T a, T b) where T : IComparable {
 >     return a < b ? b : a
 > }
 >
 > HashMap<K, int> tally<K>(read List<K> keys)
->     where K : Hashable, Clonable {
+>     where K : IHashable, IClonable {
 >     ...
 > }
 >
@@ -398,8 +398,8 @@ The row ["Waiting on several channels"](rules/concurrency.md#waiting-on-several-
 > larger<long>(1, 2)      // or written, all of them
 > ```
 >
-> A `where` asks for an interface of the language (`Copyable`, `Clonable`, `Equatable`, `Hashable`,
-> `Comparable`, `Formattable`, `Sendable`), one `where` for each type parameter, after the parameters and the
+> A `where` asks for an interface of the language (`ICopyable`, `IClonable`, `IEquatable`, `IHashable`,
+> `IComparable`, `IFormattable`, `ISendable`), one `where` for each type parameter, after the parameters and the
 > `from`. The body is checked once against it, and a copy is made for each list of types the function is
 > called with. The rows ["Generics"](rules/types.md#generics) and ["Form of `where`"](rules/types.md#form-of-where)
 > have the rules.
@@ -433,11 +433,11 @@ No `read` or `ref` is written for the receiver at the call: `p.setLeft(1)`.
 An interface is written as in C#, and the implementing type states it next to its name. `Self` is the implementing type:
 
 ```
-public interface Comparable {
+public interface IComparable {
     int compare(read this, read Self other)
 }
 
-public struct Version : Comparable {
+public struct Version : IComparable {
     int major
     int minor
 
@@ -449,7 +449,7 @@ public struct Version : Comparable {
     }
 }
 
-read T max<T>(read T a, read T b) from a, b where T : Comparable {
+read T max<T>(read T a, read T b) from a, b where T : IComparable {
     if a.compare(b) > 0 {
         return a
     }
@@ -461,47 +461,47 @@ Multiple constraints are separated by commas, and each subject gets its own `whe
 the type's parameter; if the type does not satisfy it, only that call is an error:
 
 ```
-void report<T>(read TopList<T> top) where T : Comparable, Formattable
+void report<T>(read TopList<T> top) where T : IComparable, IFormattable
 
-public struct TopList<T> where T : Comparable { ... }
+public struct TopList<T> where T : IComparable { ... }
 
 public struct List<T> {
-    public void sort(ref this) where T : Comparable
+    public void sort(ref this) where T : IComparable
 }
 ```
 
 `==` and `<` are shorthand: `a == b` means `a.equals(b)`; `a < b` means `a.compare(b) < 0`. `==` on a type that is not
-`Equatable` is a compile error. If the body is not written, the compiler generates it field by field:
+`IEquatable` is a compile error. If the body is not written, the compiler generates it field by field:
 
 ```
-public interface Equatable {
+public interface IEquatable {
     bool equals(read this, read Self other)
 }
 
-public interface Hashable {
+public interface IHashable {
     long hash(read this)
 }
 
-public struct Point : Equatable, Hashable {      // can be a HashMap key
+public struct Point : IEquatable, IHashable {      // can be a HashMap key
     int x
     int y
 }
 ```
 
-Copying and cleanup are interfaces too. Since there are no macros, the bodies of `Copyable` and `Clonable` are
+Copying and cleanup are interfaces too. Since there are no macros, the bodies of `ICopyable` and `IClonable` are
 generated field by field by the compiler:
 
 ```
-public struct Point : Copyable {                 // assignment copies, does not move
+public struct Point : ICopyable {                 // assignment copies, does not move
     int x
     int y
 }
 
-public struct Config : Clonable {                // config.clone() is a deep copy
+public struct Config : IClonable {                // config.clone() is a deep copy
     string name
 }
 
-public struct Connection : Disposable {          // Rust: Drop
+public struct Connection : IDisposable {          // Rust: Drop
     raw sqlite3 db
 
     void dispose(ref this) {                     // runs by itself when the last owner ends
@@ -510,19 +510,19 @@ public struct Connection : Disposable {          // Rust: Drop
 }
 ```
 
-All fields of a `Copyable` type must be `Copyable`, and it cannot be combined with `Disposable`. On a generic type,
-`: Copyable` is valid if the type parameters are also `Copyable`. Because a panic does not unwind, `dispose` does not
+All fields of an `ICopyable` type must be `ICopyable`, and it cannot be combined with `IDisposable`. On a generic type,
+`: ICopyable` is valid if the type parameters are also `ICopyable`. Because a panic does not unwind, `dispose` does not
 run during a panic, nor after `exit`.
 
 `dispose` is written `void dispose(ref this)` and is never called by the program (`x.dispose()` is an error): it runs
 once, where the last owner of the value ends, and then what the value holds ends, field by field. A method that takes
 `this` ends the value where it ends, so its `dispose` runs there too; a type that frees something in such a method
-keeps a field that says so. A field is never moved out of a `Disposable` value (`take` and `replace` leave it whole).
-A type that can fail while it ends is also `Closable`: it has a `close(this)` that gives a `Result`, and a local of
+keeps a field that says so. A field is never moved out of an `IDisposable` value (`take` and `replace` leave it whole).
+A type that can fail while it ends is also `IClosable`: it has a `close(this)` that gives a `Result`, and a local of
 it that is not closed is an error, as for a `StreamWriter`:
 
 ```
-public struct Deflater : Disposable, Closable {
+public struct Deflater : IDisposable, IClosable {
     raw ZStream stream
     bool ended
 
@@ -569,7 +569,7 @@ static calls.
 Left for later:
 
 - Implementing an interface outside the type's definition (`extend`). Conditional implementations, such as `List<T>`
-  being `Comparable` only if `T` is comparable, need this.
+  being `IComparable` only if `T` is comparable, need this.
 - Using an interface as a type: `read Shape`, `Shape*`, the counterpart of Rust's `dyn Shape`.
 - Associated types, default method bodies, operator definitions, constant parameters such as `<int N>`.
 
@@ -704,7 +704,7 @@ number, or a number that does not fit, are compile errors. An enum that names no
 lines is not one.
 
 ```
-enum Block : byte, Copyable, Equatable, Comparable {
+enum Block : byte, ICopyable, IEquatable, IComparable {
     Extension = 0x21
     Image = 0x2C
     Trailer = 0x3B
@@ -843,8 +843,8 @@ Every item has a name or none has; a name is camelCase and written once. A value
 takes them from the type it goes to; a tuple with names and one without, of the same item types, go into each
 other, and two with other names do not. `result.0` on a tuple with names is an error whose fix writes
 `result.quotient`, and `var (remainder, quotient) = divide(...)`, a name at another item's place, is an error too.
-A tuple owns its items as a struct its fields; it is `Copyable`, `Equatable`, `Hashable`, `Clonable` and
-`Formattable` when each item is, never `Comparable`, and is written `(1, "one")` without its names. In compiled
+A tuple owns its items as a struct its fields; it is `ICopyable`, `IEquatable`, `IHashable`, `IClonable` and
+`IFormattable` when each item is, never `IComparable`, and is written `(1, "one")` without its names. In compiled
 code it is a plain struct of C, one for each list of item types. `(a, b) = (b, a)` is refused (`swap(ref a, ref b)`
 exchanges two values), and so are `for (k, v) in map`, a tuple in a signature of C and a cast written with a
 comma: `(Name)x` is a cast as before.
@@ -891,7 +891,7 @@ cache?.items.add(key)                                      // a method that chan
 none?.items.get(expensive())                               // `expensive` does not run
 ```
 
-A field that is not `Copyable` is lent, not moved: `person?.name` is a `read string?`, and `person` stays lent while it
+A field that is not `ICopyable` is lent, not moved: `person?.name` is a `read string?`, and `person` stays lent while it
 is used; `person?.name.clone()` owns its copy. A method that takes `this` uses the value up, as `.` does; from a value
 with no name, a field is taken, as `make().name` takes it. `a?.b is not null` says that `a` is there:
 
@@ -924,7 +924,7 @@ print($"{(n % 2 == 0 ? "even" : "odd")}")                // in parentheses insid
 
 The condition is a `bool`: a number or a `T?` is not one. The arms have one type, the rule of the arms of a `match`;
 an arm that is only a number or `null` takes the type of the other arm, `null` making it a `T?`, and a borrow of a
-`Copyable` value (the `v` above) gives the value, as with `??`. A borrow from an `is` name keeps what it was tested
+`ICopyable` value (the `v` above) gives the value, as with `??`. A borrow from an `is` name keeps what it was tested
 on lent: after `var t = r is Ok(s) ? s : "none"`, `r` is lent while `t` is used. `?:` binds more
 loosely than every other operator, `??` too: `a ?? b ? c : d` is `(a ?? b) ? c : d`. It gives a value, so it is not
 a statement (`ready ? start() : stop()` is an error whose hint is the `if`), an arm that gives nothing is an error, and
@@ -1006,7 +1006,7 @@ _ = try cmd.status()                             // run for what it does; how it
 A local variable whose value nothing reads is a compile error too, as in Go. Writing it is not reading it: not `x = 1`,
 not `x += 1`, not a write to one of its fields or items. A write that goes through a borrow, a `shared` value or raw
 memory reaches a place that lives on, and counts as a use; so does every other use, a method called on the variable
-and `ref x` given to a call among them. A parameter may go unused, and so may a variable of a `Disposable` type (or of a
+and `ref x` given to a call among them. A parameter may go unused, and so may a variable of an `IDisposable` type (or of a
 struct that holds one), whose use is its end. The name of a `for` or of a pattern that is not needed is written `_`:
 
 ```
@@ -1091,11 +1091,11 @@ with or without a default. A field that borrows, and one of a union, has none.
 `with` makes a new value from a struct, with the fields written changed (C#'s `with`, Rust's `Point { x: 3, ..p }`):
 
 ```
-var moved = p with { x = 3 }                     // `p` is moved, or copied when it is `Copyable`
+var moved = p with { x = 3 }                     // `p` is moved, or copied when it is `ICopyable`
 var kept = job.clone() with { title = "copy" }   // a copy is written where it is made
 ```
 
-The values the fields written held are dropped where `with` is, and a `Disposable` one is disposed of there. `with`
+The values the fields written held are dropped where `with` is, and an `IDisposable` one is disposed of there. `with`
 follows the rule of a literal: a struct with a field another module does not see is not copied with `with` there.
 In a condition, where `{` starts the block, it needs parentheses, as a literal does.
 
@@ -1318,7 +1318,7 @@ double nan = 0.0 / 0.0
 nan == nan                                       // false
 nan.equals(nan)                                  // true
 values.sort()                                    // works, NaN comes first
-var m = HashMap<double, int>()                   // error: double is not Hashable
+var m = HashMap<double, int>()                   // error: double is not IHashable
 p == q                                           // two structs: their double fields are compared with equals
 match x { 0.5 => ... }                           // error: a fractional number cannot be a pattern
 ```
@@ -1410,7 +1410,7 @@ Memory.zeroSecurely(ref key)                     // a list, an array or a window
 
 `$"..."` is written as in C#; since there are no macros, it is a language feature. The expression inside `{}` is
 checked at compile time, and `{{` writes a brace. It does not allocate on the heap: the result is a value that borrows
-its arguments and implements `Formattable`:
+its arguments and implements `IFormattable`:
 
 ```
 print($"{name}: {count}")                        // no allocation
@@ -1438,11 +1438,11 @@ print($"{name,width}")                           // error: a width is a number w
 ```
 
 ```
-public interface Formattable {
+public interface IFormattable {
     void format(read this, ref Formatter f)
 }
 
-public struct Version : Formattable {
+public struct Version : IFormattable {
     int major
     int minor
 
@@ -1451,7 +1451,7 @@ public struct Version : Formattable {
     }
 }
 
-public union LogError : Formattable {            // if the body is not written, the compiler generates it
+public union LogError : IFormattable {            // if the body is not written, the compiler generates it
     Io(IoError cause)
     BadLine(long number, string text)
 }
@@ -1639,7 +1639,7 @@ each call gives a `Result` whose error is the built-in `IoError`. The words of t
 line into one text:
 
 ```
-public union IoError : Formattable, Equatable {  // built in; owns the path it names, e.path()
+public union IoError : IFormattable, IEquatable {  // built in; owns the path it names, e.path()
     NotFound
     PermissionDenied
     IsDirectory
@@ -1761,7 +1761,7 @@ exit(256)                                        // error: 256 does not fit in b
 int n = int.parse(text) ?? exit(2)
 var loaded = File.readText(path)
 if loaded is Error(cause) {
-    if cause == IoError.NotFound {               // IoError is Equatable
+    if cause == IoError.NotFound {               // IoError is IEquatable
         print("no such file")
     }
 }
@@ -1780,7 +1780,7 @@ Result<void, IoError> save(read string path) {
 }
 ```
 
-`StreamWriter : Closable` is a marker, an empty one like `Copyable`. If a local variable of this type is dropped on a
+`StreamWriter : IClosable` is a marker, an empty one like `ICopyable`. If a local variable of this type is dropped on a
 normal exit without being closed or moved elsewhere, it is a compile error. A normal exit is the end of its block,
 `return`, `break`, `continue`, `exit`, and giving the variable another writer; an exit with an error (`try`,
 `return Error(...)`) is exempt, because the caller gets the error that made the function stop:
@@ -1926,7 +1926,7 @@ buffer.addAll(block[..size])                     // the items copied to the end 
                                                  // Rust: extend_from_slice, C#: AddRange
 buffer.addAll(read buffer)                       // error: buffer is added to itself; it may move while it grows.
                                                  // Hint: buffer.add(buffer[i])
-names.addAll(read others)                        // error: addAll copies the items, and string is not Copyable
+names.addAll(read others)                        // error: addAll copies the items, and string is not ICopyable
 scores[2..5].sort()                              // a range in front of sort or reverse is lent as ref:
                                                  // those items are put in order where they are
 void sortAll(ref int[] items) { items.sort() }   // sort and reverse through a ref T[] and on an array;
@@ -1974,11 +1974,11 @@ struct Window {
 
 var readings = int[5] { 20, 22, 21, 90, 23 }     // elements one by one; a compile error if the count does not match
 var buffer = byte[4096]                          // all 0. Only for numbers, bool and T?
-var mask = byte[16](255)                         // all 255; the value must be Copyable
+var mask = byte[16](255)                         // all 255; the value must be ICopyable
 
 buffer[4096] = 1                                 // error: index 4096, length 4096
 buffer[i] = 1                                    // i depends on data: panics if out of bounds
-var copy = readings                              // 5 elements are copied because int is Copyable
+var copy = readings                              // 5 elements are copied because int is ICopyable
 toHex(read id, ref text)                         // lent where a slice is expected, like List
 ```
 
@@ -1988,7 +1988,7 @@ A buffer whose size is known only when the program runs is a list, made at its s
 
 ```
 var window = List<byte>.repeat(0, size)         // `size` zeros; zeros are fresh zeroed memory, nothing written
-var marks = List<bool>.repeat(false, count)     // any Copyable item: Rust's vec![false; count]
+var marks = List<bool>.repeat(false, count)     // any ICopyable item: Rust's vec![false; count]
 var entries = List<Entry>.withCapacity(count)   // empty, with room for `count`: adding them never moves it
 ```
 
@@ -2004,7 +2004,7 @@ public const double Tau = double.Pi * 2
 const uint[] Masks = { 0x1, 0x3, 0x7, 0xF }              // the items counted: uint[4]
 const byte[] Logo = embed("logo.gif")                    // the bytes of the file beside this one
 const string Greeting = "hello"
-const Point Origin = Point { x = 0, y = 0 }              // a Copyable struct of numbers
+const Point Origin = Point { x = 0, y = 0 }              // an ICopyable struct of numbers
 const int Twice = Masks[1] * 2                           // an item of another const
 const int[256] Crc = crcTable()                          // error: a const calls no function (a `static` does)
 
@@ -2165,7 +2165,7 @@ struct Div {                                     // the fields of C's div_t, in 
 ```
 
 A module that declares the functions of a library without `public` can give its users a safe interface, and they
-write no `unsafe`: a `Disposable` type holds what C made and gives it back when it ends.
+write no `unsafe`: an `IDisposable` type holds what C made and gives it back when it ends.
 
 What a header gives and a library does not (a macro, a `static inline` function, a builtin of the compiler,
 assembly) comes through a C file beside the program, compiled with it in one unit; a variable of C is declared
@@ -2382,7 +2382,7 @@ var key = byte[32]
 SecureRandom.fill(ref key)
 ```
 
-A `Random` is not `Copyable`, because a copy would give the same numbers again. Its algorithm is xoshiro256\*\*,
+A `Random` is not `ICopyable`, because a copy would give the same numbers again. Its algorithm is xoshiro256\*\*,
 seeded with SplitMix64; whoever sees some of its numbers can work out the rest, so it is never for a secret.
 `SecureRandom` does not return an error: if the system ever gave no bytes, the program stops with a panic rather
 than go on with bytes someone could guess. Shuffling a list and picking one of its items come later.
@@ -2675,7 +2675,7 @@ The methods are `load`, `store`, `exchange`, `compareExchange` and `compareExcha
 `MemoryOrder` (`Relaxed`, `Acquire`, `Release`, `AcquireRelease`, `SequentiallyConsistent`): an order the operation
 cannot keep, such as a `load` that is `Release`, is a compile error. `count += 1` and `print(count)` are errors whose
 hints are `fetchAdd` and `load`: an atomic value is never read or written without saying so. A struct whose raw
-pointers reach memory that several tasks may use is written `struct Pool : unsafe Sendable`, the writer's promise,
+pointers reach memory that several tasks may use is written `struct Pool : unsafe ISendable`, the writer's promise,
 and goes to another task.
 
 `volatile` is not a type: a place in raw memory is read or written once, where it is written, with
@@ -2691,7 +2691,7 @@ functions. A library has no `main`. What C cannot see into, a struct of SG that 
 union, goes to C by its address:
 
 ```
-struct Calculator : Disposable {                    // C sees: typedef struct Calculator Calculator;
+struct Calculator : IDisposable {                    // C sees: typedef struct Calculator Calculator;
     Scope scope
     string lastError
     ...

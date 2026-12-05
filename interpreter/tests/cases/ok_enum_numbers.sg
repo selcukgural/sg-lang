@@ -3,14 +3,14 @@
 const byte Introducer = 0x21
 
 // The blocks of a GIF file, by the byte that starts each.
-enum Block : byte, Copyable, Equatable, Hashable, Comparable, Formattable {
+enum Block : byte, ICopyable, IEquatable, IHashable, IComparable, IFormattable {
     Extension = Introducer
     Image = 0x2C
     Trailer = 0x3B
 }
 
 // Without numbers written: 0, 1, 2, and one more than the variant above.
-enum Weekday : int, Copyable, Equatable {
+enum Weekday : int, ICopyable, IEquatable {
     Monday
     Tuesday
     Wednesday = 10
@@ -18,13 +18,13 @@ enum Weekday : int, Copyable, Equatable {
 }
 
 // Written out of order, negative, and wide.
-enum Level : sbyte, Copyable, Comparable {
+enum Level : sbyte, ICopyable, IComparable {
     High = 100
     Low = -100
     Middle = 0
 }
 
-enum Mask : ulong, Copyable {
+enum Mask : ulong, ICopyable {
     Low = 1
     High = 0x8000_0000_0000_0000
 }

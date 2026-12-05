@@ -25,7 +25,7 @@ extern "curl", "libcurl" {
 
 // What libcurl says went wrong: its code (`CURLE_COULDNT_CONNECT` is 7,
 // `CURLE_OPERATION_TIMEDOUT` 28, `CURLE_PEER_FAILED_VERIFICATION` 60) and its message.
-public struct CurlError : Formattable {
+public struct CurlError : IFormattable {
     public int code
     public string message
 
@@ -145,7 +145,7 @@ export nuint takeHeader(raw byte data, nuint size, nuint count, raw void state) 
 }
 
 // The header lines of a request, in a list libcurl made with its own allocator.
-struct HeaderList : Disposable {
+struct HeaderList : IDisposable {
     raw curl_slist items
 
     Result<void, CurlError> add(ref this, read string line) {
@@ -165,7 +165,7 @@ struct HeaderList : Disposable {
 }
 
 // A client of HTTP and HTTPS. Its fields may be changed between requests.
-public struct Client : Disposable {
+public struct Client : IDisposable {
     raw CURL handle
     // Where libcurl writes the message of an error, as long as the handle lives.
     raw byte errors

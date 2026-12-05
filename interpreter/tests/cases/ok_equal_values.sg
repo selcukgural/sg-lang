@@ -1,25 +1,25 @@
 // `==` on structs, enums and lists, and how they are written: the same in the interpreter
 // and in compiled code.
-struct Point : Copyable, Equatable, Formattable {
+struct Point : ICopyable, IEquatable, IFormattable {
     int x
     int y
 }
 
-struct User : Equatable, Formattable {
+struct User : IEquatable, IFormattable {
     string name
     Point? home
     List<string> tags
     User*? manager
 }
 
-union StockError : Equatable, Formattable {
+union StockError : IEquatable, IFormattable {
     NotFound(string code)
     Insufficient(int available, Point where)
     Closed
 }
 
 // Its own `equals`: the case of the letters does not count.
-struct Tag : Equatable, Formattable {
+struct Tag : IEquatable, IFormattable {
     string text
 
     bool equals(read this, read Tag other) {

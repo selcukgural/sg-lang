@@ -60,7 +60,7 @@ void main() {
     print(a?.next?.next?.value ?? -1)
     print(a?.twice() ?? 0)
 
-    // A field that is not `Copyable` is lent, not moved.
+    // A field that is not `ICopyable` is lent, not moved.
     show(a?.name)
     show(none?.name)
     var name = a?.name

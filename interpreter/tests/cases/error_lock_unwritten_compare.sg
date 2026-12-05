@@ -1,7 +1,7 @@
 // `sort` calls `compare`, which takes a lock.
 static locked int Count = 0
 
-struct Rank : Comparable {
+struct Rank : IComparable {
     int n
 
     int compare(read this, read Rank other) {

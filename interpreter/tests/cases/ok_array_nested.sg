@@ -12,11 +12,11 @@ static int[2][2] Counts = int[2][2] { {1, 2}, {3, 4} }
 
 alias Row = int[4]
 
-struct Board : Copyable {
+struct Board : ICopyable {
     int[3][3] cells
 }
 
-packed struct Header : Copyable {
+packed struct Header : ICopyable {
     byte kind
     short[2][2] pairs
 }

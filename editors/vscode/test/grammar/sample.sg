@@ -14,7 +14,7 @@ const byte Flags = 0b0000_0101
 const double Half = 0.5
 const double Large = 1e9
 
-union Shape : Formattable {
+union Shape : IFormattable {
     Circle(int radius)
     Rect(int width, int height)
     Empty
@@ -29,7 +29,7 @@ union Shape : Formattable {
     }
 }
 
-struct Counter : Formattable {
+struct Counter : IFormattable {
     public readonly string name
     int count = 0
 
@@ -51,13 +51,13 @@ Result<int, NumberError> twice(read string text) {
     return Ok(value * 2)
 }
 
-T larger<T>(T a, T b) where T : Comparable {
+T larger<T>(T a, T b) where T : IComparable {
     return a < b ? b : a
 }
 
 List<TItem> paired<TItem, TOther>(TItem a, TItem b, read TOther other)
-    where TItem : Clonable
-    where TOther : Equatable, Formattable {
+    where TItem : IClonable
+    where TOther : IEquatable, IFormattable {
     var both = List<TItem> { a.clone() }
     both.add(larger<int>(1, 2) < 2 || other == other ? a : b)
     return both

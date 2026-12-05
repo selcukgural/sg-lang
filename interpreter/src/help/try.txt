@@ -57,7 +57,7 @@ EXAMPLES
      Invalid(1) says the text stopped being a number at byte 1.
 
    An error of your own
-         union ConfigError : Formattable {
+         union ConfigError : IFormattable {
              BadNumber(NumberError cause)
              OutOfRange(int value)
          }

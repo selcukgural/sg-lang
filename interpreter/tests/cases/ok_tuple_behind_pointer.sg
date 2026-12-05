@@ -1,7 +1,7 @@
 // A tuple behind a `T*` in `match` and after `is` (choice 2777), as an enum behind one: looked
 // at through `read`, the box stays; taken apart, its items are moved out and the box is freed.
 
-struct Note : Disposable {
+struct Note : IDisposable {
     string text
 
     void dispose(ref this) {

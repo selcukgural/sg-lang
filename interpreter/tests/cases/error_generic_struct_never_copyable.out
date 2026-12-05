@@ -1,4 +1,4 @@
-error: `Box` cannot be `Copyable`: its field `value` is a `T*`, and a `T*` is not `Copyable`
+error: `Box` cannot be `ICopyable`: its field `value` is a `T*`, and a `T*` is not `ICopyable`
   a `T*` owns memory on the heap; a copy would have to allocate, and that is written `.clone()`
   --> error_generic_struct_never_copyable.sg:4:5
  4 |     T* value

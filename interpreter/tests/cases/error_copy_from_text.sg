@@ -1,4 +1,4 @@
-// `copyFrom` copies bytes, and a `string` is not `Copyable` (choice 1597).
+// `copyFrom` copies bytes, and a `string` is not `ICopyable` (choice 1597).
 void main() {
     var into = List<string> { "a", "b" }
     var from = List<string> { "c", "d" }

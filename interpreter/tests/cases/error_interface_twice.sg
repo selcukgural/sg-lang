@@ -1,4 +1,4 @@
-enum Color : Copyable, Copyable {
+enum Color : ICopyable, ICopyable {
     Red
 }
 

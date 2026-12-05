@@ -1,11 +1,11 @@
 // `p with { x = 3 }`: a new value of a struct, with the fields written changed.
 
-struct Point : Copyable, Formattable {
+struct Point : ICopyable, IFormattable {
     int x
     int y
 }
 
-struct Handle : Disposable, Formattable {
+struct Handle : IDisposable, IFormattable {
     string name
 
     void dispose(ref this) {
@@ -13,7 +13,7 @@ struct Handle : Disposable, Formattable {
     }
 }
 
-struct Job : Formattable {
+struct Job : IFormattable {
     string title
     Handle handle
     List<int> steps
@@ -24,7 +24,7 @@ Job make() {
 }
 
 Point moved(read Point p) {
-    return p with { y = 9 }       // a `Copyable` value lent is copied
+    return p with { y = 9 }       // an `ICopyable` value lent is copied
 }
 
 void main() {

@@ -4,7 +4,7 @@ struct Holder {
     int[3] sizes
 }
 
-struct Point : Copyable, Formattable, Equatable {
+struct Point : ICopyable, IFormattable, IEquatable {
     int x
     int y
 }

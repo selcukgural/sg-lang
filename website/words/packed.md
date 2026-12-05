@@ -127,7 +127,7 @@ and the struct is aligned to 4.
 ### A file header
 
 ```sg
-packed struct BmpHeader : Copyable, Formattable, Equatable {
+packed struct BmpHeader : ICopyable, IFormattable, IEquatable {
     ushort kind
     uint size
     ushort reserved1
@@ -156,7 +156,7 @@ false
 
 The first fourteen bytes of a BMP file: its `uint` fields lie at bytes 2 and 10, where only a packed struct
 puts them. `fromBytes` takes the bytes as they lie in memory; the numbers of a BMP file are little-endian, as
-the memory of x86-64 and 64-bit Arm is. A packed struct can be `Formattable`, `Equatable` and the rest, as any
+the memory of x86-64 and 64-bit Arm is. A packed struct can be `IFormattable`, `IEquatable` and the rest, as any
 struct can.
 
 ### Copied out, not lent
@@ -203,12 +203,12 @@ are bytes, which lie anywhere, so they are lent as they are; the method `grow` i
 ### Structs inside, and around
 
 ```sg
-struct Plain : Copyable {
+struct Plain : ICopyable {
     byte kind
     ulong stamp
 }
 
-packed struct Record : Copyable {
+packed struct Record : ICopyable {
     byte tag
     Plain inside
     ushort[3] counts
@@ -242,7 +242,7 @@ void main() {
 ### At any address in raw memory
 
 ```sg
-packed struct Entry : Copyable, Formattable {
+packed struct Entry : ICopyable, IFormattable {
     byte kind
     uint id
     ushort size

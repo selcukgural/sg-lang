@@ -1,6 +1,6 @@
 // A text that a `ref` parameter holds is not the parameter: a call may look at it while a
 // later argument changes the parameter's other fields.
-struct Word<from source> : Copyable {
+struct Word<from source> : ICopyable {
     read string text
     int count
 }

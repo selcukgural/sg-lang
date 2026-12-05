@@ -1,4 +1,4 @@
-struct Pool : Sendable {
+struct Pool : ISendable {
     raw byte bytes
 }
 

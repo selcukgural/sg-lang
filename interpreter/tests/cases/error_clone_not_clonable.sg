@@ -1,4 +1,4 @@
-// `clone` on a struct that is not `Clonable`: the hint adds the interface.
+// `clone` on a struct that is not `IClonable`: the hint adds the interface.
 struct Tag {
     int x
 }

@@ -1,10 +1,10 @@
 // What the hints of `with` on a `T*` and on a `shared T` write (choice 2212).
-struct Point : Formattable, Copyable {
+struct Point : IFormattable, ICopyable {
     int x
     int y
 }
 
-struct Label : Formattable, Clonable {
+struct Label : IFormattable, IClonable {
     string text
     int size
 }

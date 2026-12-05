@@ -8,7 +8,7 @@ SYNOPSIS
 
      Name.A a value, written with the enum's name in front
 
-     enum Name : Copyable, Formattable
+     enum Name : ICopyable, IFormattable
             an enum that takes built-in interfaces
 
      T m(read this), ref this, this
@@ -36,9 +36,9 @@ DESCRIPTION
      a condition.
 
      An enum has one owner and is moved like a struct, unless it is marked
-     Copyable. It is printed only when it is Formattable, and compared with ==
-     only when it is Equatable. An enum may have methods, as a struct does,
-     but no fields.
+     ICopyable. It is printed only when it is IFormattable, and compared with
+     == only when it is IEquatable. An enum may have methods, as a struct
+     does, but no fields.
 
      An enum with numbers names its integer type first, enum Block : byte: any
      of byte, sbyte, short, ushort, int, uint, long, ulong and nint. Each
@@ -53,7 +53,7 @@ DESCRIPTION
 
 EXAMPLES
    Plain variants
-         enum Light : Copyable, Formattable, Equatable {
+         enum Light : ICopyable, IFormattable, IEquatable {
              Red
              Yellow
              Green
@@ -70,17 +70,17 @@ EXAMPLES
          Red then Green
          true
 
-     Copyable makes var before = light a copy, so both can be used. A variant
+     ICopyable makes var before = light a copy, so both can be used. A variant
      is printed by its name alone.
 
    Numbers
-         enum Block : byte, Copyable, Formattable {
+         enum Block : byte, ICopyable, IFormattable {
              Extension = 0x21
              Image = 0x2C
              Trailer = 0x3B
          }
 
-         enum Level : int, Copyable, Comparable, Formattable {
+         enum Level : int, ICopyable, IComparable, IFormattable {
              Low = 10
              Middle
              High = 30
@@ -108,8 +108,8 @@ EXAMPLES
          [Low, Middle, High]
 
      Middle is one more than Low. A byte read from a file may be no variant at
-     all, so fromValue gives a Block?. Comparable orders the variants by their
-     numbers.
+     all, so fromValue gives a Block?. IComparable orders the variants by
+     their numbers.
 
 WHAT THE COMPILER REFUSES
    A variant that carries data

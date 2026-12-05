@@ -1,6 +1,6 @@
 // A tuple owns its items, as a struct owns its fields: one is moved out on its own, and the
 // tuple is used whole again once it has been given a value. A tuple is lent with `read` and
-// `ref`, and is `Copyable` when every item is.
+// `ref`, and is `ICopyable` when every item is.
 
 (List<int> evens, List<int> odds) split(read List<int> numbers) {
     var evens = List<int>()

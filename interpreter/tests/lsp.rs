@@ -1447,7 +1447,7 @@ fn shows_the_example_of_a_declaration() {
 #[test]
 fn follows_the_type_parameters_of_a_generic_function() {
     let dir = folder("follows_the_type_parameters");
-    let text = "// The larger of two values.\nT larger<T>(T a, T b) where T : Comparable {\n    T best = a < b ? b : a\n    return best\n}\n\nList<TItem> one<TItem>(TItem item) {\n    var items = List<TItem>()\n    items.add(item)\n    return items\n}\n\nvoid main() {\n    print(larger(1, 2))\n    print(larger<string>(\"a\", \"b\"))\n    print(one(larger(3, 4)))\n}\n";
+    let text = "// The larger of two values.\nT larger<T>(T a, T b) where T : IComparable {\n    T best = a < b ? b : a\n    return best\n}\n\nList<TItem> one<TItem>(TItem item) {\n    var items = List<TItem>()\n    items.add(item)\n    return items\n}\n\nvoid main() {\n    print(larger(1, 2))\n    print(larger<string>(\"a\", \"b\"))\n    print(one(larger(3, 4)))\n}\n";
     std::fs::write(dir.join("main.sg"), text).unwrap();
     let uri = sg::lsp::path_to_uri(&dir.join("main.sg"));
     let mut client = Client::start();
@@ -1457,24 +1457,24 @@ fn follows_the_type_parameters_of_a_generic_function() {
         let found = client.asked_at("textDocument/hover", &uri, place(text, word, nth, 0));
         found.get("contents").get("value").as_str().unwrap_or_else(|| panic!("nothing is shown for `{word}`")).to_string()
     };
-    let larger = "```sg\nT larger<T>(T a, T b) where T : Comparable\n```\n\nThe larger of two values\\.";
+    let larger = "```sg\nT larger<T>(T a, T b) where T : IComparable\n```\n\nThe larger of two values\\.";
     assert_eq!(told("larger(1", 0), larger);
     assert_eq!(told("larger<string>", 0), larger);
     assert_eq!(told("larger<T>", 0), larger);
-    assert_eq!(told("T a", 0), "```sg\nT : Comparable\n```");
-    assert_eq!(told("T best", 0), "```sg\nT : Comparable\n```");
+    assert_eq!(told("T a", 0), "```sg\nT : IComparable\n```");
+    assert_eq!(told("T best", 0), "```sg\nT : IComparable\n```");
     assert_eq!(told("best = ", 0), "```sg\nT best\n```");
     assert_eq!(told("TItem item", 0), "```sg\nTItem\n```");
     assert_eq!(told("one(larger", 0), "```sg\nList<TItem> one<TItem>(TItem item)\n```");
     // A type parameter goes to where it is declared, from its `where` too.
     assert_eq!(client.goes("textDocument/definition", &uri, text, "T best", 0), Some((uri.clone(), 1, 9, 10)));
-    assert_eq!(client.goes("textDocument/definition", &uri, text, "T : Comparable", 0), Some((uri.clone(), 1, 9, 10)));
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "T : IComparable", 0), Some((uri.clone(), 1, 9, 10)));
     assert_eq!(client.goes("textDocument/definition", &uri, text, "TItem>()", 0), Some((uri.clone(), 6, 16, 21)));
     assert_eq!(client.goes("textDocument/definition", &uri, text, "larger<string>", 0), Some((uri.clone(), 1, 2, 8)));
     // The outline has the function once, and none of its copies.
     let names: Vec<String> = outline(&mut client, &uri, text).iter().map(|line| line.split(':').next().unwrap().to_string()).collect();
     assert_eq!(names, ["0 12 larger", "0 12 one", "0 12 main"]);
-    for (word, nth, to, written) in [("T best", 0, "TValue", "TValue larger<TValue>(TValue a, TValue b) where TValue : Comparable {\n    TValue best"), ("TItem item", 0, "T", "List<T> one<T>(T item) {\n    var items = List<T>()"), ("larger<string>", 0, "greater", "print(greater<string>(\"a\", \"b\"))")] {
+    for (word, nth, to, written) in [("T best", 0, "TValue", "TValue larger<TValue>(TValue a, TValue b) where TValue : IComparable {\n    TValue best"), ("TItem item", 0, "T", "List<T> one<T>(T item) {\n    var items = List<T>()"), ("larger<string>", 0, "greater", "print(greater<string>(\"a\", \"b\"))")] {
         let edit = client.rename(&uri, text, word, nth, to).unwrap();
         let Json::Obj(changes) = edit.get("changes").clone() else { panic!("no changes: {edit:?}") };
         let renamed = apply_all(text, changes[0].1.as_array());
@@ -1489,11 +1489,11 @@ fn follows_the_type_parameters_of_a_generic_function() {
     assert!(offered.contains(&"TItem".to_string()) && !offered.contains(&"T".to_string()), "{offered:?}");
     let offered = client.offered_names(&uri, &text.replacen("    print(larger(1, 2))", "    T| x = 1", 1));
     assert!(!offered.contains(&"T".to_string()) && !offered.contains(&"TItem".to_string()), "{offered:?}");
-    let interfaces = ["Copyable", "Clonable", "Equatable", "Hashable", "Comparable", "Formattable", "Sendable"];
-    assert_eq!(client.offered_names(&uri, &text.replacen("where T : Comparable {", "where T : C| {", 1)), interfaces);
-    assert_eq!(client.offered_names(&uri, &text.replacen("where T : Comparable {", "where T : Comparable, | {", 1)), interfaces);
+    let interfaces = ["ICopyable", "IClonable", "IEquatable", "IHashable", "IComparable", "IFormattable", "ISendable"];
+    assert_eq!(client.offered_names(&uri, &text.replacen("where T : IComparable {", "where T : C| {", 1)), interfaces);
+    assert_eq!(client.offered_names(&uri, &text.replacen("where T : IComparable {", "where T : IComparable, | {", 1)), interfaces);
     // A call with its types written shows the function it calls, as one without them does.
-    let shown = Some((vec![("T larger<T>(T a, T b) where T : Comparable".to_string(), vec!["T a".to_string(), "T b".to_string()])], 0, 1));
+    let shown = Some((vec![("T larger<T>(T a, T b) where T : IComparable".to_string(), vec!["T a".to_string(), "T b".to_string()])], 0, 1));
     assert_eq!(signatures_at(&mut client, &uri, &text.replacen("larger<string>(\"a\", \"b\")", "larger<string>(\"a\", |\"b\")", 1)), shown);
     assert_eq!(signatures_at(&mut client, &uri, &text.replacen("larger(1, 2)", "larger(1, |2)", 1)), shown);
     assert_eq!(client.finish(), 0);
@@ -1505,7 +1505,7 @@ fn follows_the_type_parameters_of_a_generic_function() {
 #[test]
 fn follows_the_type_parameters_of_a_generic_struct() {
     let dir = folder("follows_the_type_parameters_of_a_struct");
-    let text = "// A stack of values.\nstruct Stack<T> where T : Clonable {\n    List<T> items\n\n    Stack<T> create() {\n        return Stack<T> { items = List<T>() }\n    }\n\n    // Puts one on top.\n    void push(ref this, T item) {\n        this.items.add(item)\n    }\n\n    bool has(read this, read T item) where T : Equatable {\n        return this.items.contains(read item)\n    }\n}\n\nvoid main() {\n    var numbers = Stack<int>.create()\n    numbers.push(1)\n    print(numbers.has(read 1))\n    var names = Stack<string> { items = List<string>() }\n    names.push(\"a\")\n}\n";
+    let text = "// A stack of values.\nstruct Stack<T> where T : IClonable {\n    List<T> items\n\n    Stack<T> create() {\n        return Stack<T> { items = List<T>() }\n    }\n\n    // Puts one on top.\n    void push(ref this, T item) {\n        this.items.add(item)\n    }\n\n    bool has(read this, read T item) where T : IEquatable {\n        return this.items.contains(read item)\n    }\n}\n\nvoid main() {\n    var numbers = Stack<int>.create()\n    numbers.push(1)\n    print(numbers.has(read 1))\n    var names = Stack<string> { items = List<string>() }\n    names.push(\"a\")\n}\n";
     std::fs::write(dir.join("main.sg"), text).unwrap();
     let uri = sg::lsp::path_to_uri(&dir.join("main.sg"));
     let mut client = Client::start();
@@ -1519,16 +1519,16 @@ fn follows_the_type_parameters_of_a_generic_struct() {
     assert_eq!(told("Stack<T> where", 0), stack);
     assert_eq!(told("Stack<int>", 0), stack);
     assert_eq!(told("Stack<string>", 0), stack);
-    assert_eq!(told("T> items", 0), "```sg\nT : Clonable\n```");
-    assert_eq!(told("T item) {", 0), "```sg\nT : Clonable\n```");
+    assert_eq!(told("T> items", 0), "```sg\nT : IClonable\n```");
+    assert_eq!(told("T item) {", 0), "```sg\nT : IClonable\n```");
     assert_eq!(told("push(1)", 0), "```sg\nvoid push(ref this, T item)\n```\n\nPuts one on top\\.");
     assert_eq!(told("numbers = ", 0), "```sg\nStack<int> numbers\n```");
     // A type parameter goes to where the struct declares it, from a field, a method and a `where`.
     let declared = Some((uri.clone(), 1, 13, 14));
     assert_eq!(client.goes("textDocument/definition", &uri, text, "T> items", 0), declared);
     assert_eq!(client.goes("textDocument/definition", &uri, text, "T item) {", 0), declared);
-    assert_eq!(client.goes("textDocument/definition", &uri, text, "T : Clonable", 0), declared);
-    assert_eq!(client.goes("textDocument/definition", &uri, text, "T : Equatable", 0), declared);
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "T : IClonable", 0), declared);
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "T : IEquatable", 0), declared);
     // A member of the struct written with types is the member of the struct as it is written.
     assert_eq!(client.goes("textDocument/definition", &uri, text, "push(1)", 0), Some((uri.clone(), 9, 9, 13)));
     assert_eq!(client.goes("textDocument/definition", &uri, text, "create()\n    numbers", 0), Some((uri.clone(), 4, 13, 19)));
@@ -1540,8 +1540,8 @@ fn follows_the_type_parameters_of_a_generic_struct() {
     let edit = client.rename(&uri, text, "T item) {", 0, "TItem").unwrap();
     let Json::Obj(changes) = edit.get("changes").clone() else { panic!("no changes: {edit:?}") };
     let renamed = apply_all(text, changes[0].1.as_array());
-    assert!(renamed.contains("struct Stack<TItem> where TItem : Clonable {\n    List<TItem> items"), "{renamed}");
-    assert!(renamed.contains("bool has(read this, read TItem item) where TItem : Equatable {"), "{renamed}");
+    assert!(renamed.contains("struct Stack<TItem> where TItem : IClonable {\n    List<TItem> items"), "{renamed}");
+    assert!(renamed.contains("bool has(read this, read TItem item) where TItem : IEquatable {"), "{renamed}");
     assert!(!renamed.contains("T>") && checks_text(&dir, &renamed), "{renamed}");
     // Inside the struct its type parameter is offered where a type is written, and not outside
     // it; after the dot of a value of the struct written with types, its members are.
@@ -1625,10 +1625,39 @@ fn a_for_over_a_type_goes_over_its_items_method() {
     assert_eq!(client.finish(), 0);
 }
 
+/// Only an interface is named with `I` and a capital letter (choice 2899): a type and a type
+/// parameter are not renamed to such a name, a function and a field are, and a type is renamed
+/// to a name whose `I` is followed by a small letter. The quick fix of the error writes the
+/// name without its `I`.
+#[test]
+fn a_type_is_not_renamed_to_the_name_of_an_interface() {
+    let dir = folder("a_type_named_as_an_interface");
+    let text = "struct Shape {\n    int sides\n}\n\nenum Kind : IFormattable {\n    Round\n}\n\nalias Shapes = List<Shape>\n\nTItem first<TItem>(TItem item) {\n    return item\n}\n\nint count(read Shapes shapes) {\n    return (int)shapes.length()\n}\n\nvoid main() {\n    Shapes shapes = List<Shape> { Shape { sides = 3 } }\n    print(count(read shapes))\n    print(first(Kind.Round))\n}\n";
+    std::fs::write(dir.join("main.sg"), text).unwrap();
+    let uri = sg::lsp::path_to_uri(&dir.join("main.sg"));
+    let mut client = Client::start();
+    client.open(&uri, text);
+    assert!(client.diagnostics(&uri).is_empty());
+    for (word, to) in [("Shape {", "IShape"), ("Kind :", "IKind"), ("Shapes =", "IShapes"), ("TItem first", "IItem"), ("Shape {", "IP")] {
+        let why = client.rename(&uri, text, word, 0, to).unwrap_err();
+        assert!(why.contains("is named as an interface is"), "{word} to {to}: {why}");
+    }
+    assert!(client.rename(&uri, text, "Shape {", 0, "Icon").is_ok());
+    assert!(client.rename(&uri, text, "count(read Shapes", 0, "ICount").is_ok());
+    assert!(client.rename(&uri, text, "sides\n", 0, "ISides").is_ok());
+    // The error of a type named so offers the name without its `I`.
+    let wrong = text.replace("Shape", "IShape");
+    client.change(&uri, &wrong);
+    let found = client.diagnostics(&uri);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].get("message").as_str().unwrap().contains("`IShape` is named as an interface is"));
+    assert_eq!(client.finish(), 0);
+}
+
 #[test]
 fn follows_the_type_parameters_of_a_generic_union_and_of_a_method() {
     let dir = folder("follows_the_type_parameters_of_a_union");
-    let text = "// A value, or none.\nunion Option<T> where T : Clonable {\n    Some(T value)\n    None\n\n    // What it holds, changed.\n    Option<U> then<U>(this, Func<T, U> change) where U : Clonable {\n        match this {\n            Some(value) => { return Option<U>.Some(change(value)) }\n            None => { return Option<U>.None }\n        }\n    }\n}\n\nstruct Box {\n    int value\n\n    // One of the two.\n    U pick<U>(read this, U first, U second) {\n        U kept = first\n        return kept\n    }\n}\n\nstring text(int n) {\n    return \"n\"\n}\n\nvoid main() {\n    var some = Option.Some(1)\n    var none = Option<int>.None\n    var shown = some.then(text)\n    var box = Box { value = 1 }\n    print(box.pick<long>(1, 2))\n    print(box.pick(\"a\", \"b\"))\n    print(none is None)\n    print(shown is None)\n}\n";
+    let text = "// A value, or none.\nunion Option<T> where T : IClonable {\n    Some(T value)\n    None\n\n    // What it holds, changed.\n    Option<U> then<U>(this, Func<T, U> change) where U : IClonable {\n        match this {\n            Some(value) => { return Option<U>.Some(change(value)) }\n            None => { return Option<U>.None }\n        }\n    }\n}\n\nstruct Box {\n    int value\n\n    // One of the two.\n    U pick<U>(read this, U first, U second) {\n        U kept = first\n        return kept\n    }\n}\n\nstring text(int n) {\n    return \"n\"\n}\n\nvoid main() {\n    var some = Option.Some(1)\n    var none = Option<int>.None\n    var shown = some.then(text)\n    var box = Box { value = 1 }\n    print(box.pick<long>(1, 2))\n    print(box.pick(\"a\", \"b\"))\n    print(none is None)\n    print(shown is None)\n}\n";
     std::fs::write(dir.join("main.sg"), text).unwrap();
     let uri = sg::lsp::path_to_uri(&dir.join("main.sg"));
     let mut client = Client::start();
@@ -1642,11 +1671,11 @@ fn follows_the_type_parameters_of_a_generic_union_and_of_a_method() {
     assert_eq!(told("Option<T> where", 0), option);
     assert_eq!(told("Option<int>", 0), option);
     assert_eq!(told("Option.Some(1)", 0), option);
-    assert_eq!(told("T value", 0), "```sg\nT : Clonable\n```");
-    assert_eq!(told("U> then", 0), "```sg\nU : Clonable\n```");
-    assert_eq!(told("U>.None", 0), "```sg\nU : Clonable\n```");
+    assert_eq!(told("T value", 0), "```sg\nT : IClonable\n```");
+    assert_eq!(told("U> then", 0), "```sg\nU : IClonable\n```");
+    assert_eq!(told("U>.None", 0), "```sg\nU : IClonable\n```");
     assert_eq!(told("U kept", 0), "```sg\nU\n```");
-    assert_eq!(told("then(text)", 0), "```sg\nOption<U> then<U>(this, Func<T, U> change) where U : Clonable\n```\n\nWhat it holds\\, changed\\.");
+    assert_eq!(told("then(text)", 0), "```sg\nOption<U> then<U>(this, Func<T, U> change) where U : IClonable\n```\n\nWhat it holds\\, changed\\.");
     assert_eq!(told("pick<long>", 0), "```sg\nU pick<U>(read this, U first, U second)\n```\n\nOne of the two\\.");
     assert_eq!(told("pick(\"a\"", 0), "```sg\nU pick<U>(read this, U first, U second)\n```\n\nOne of the two\\.");
     assert_eq!(told("some = ", 0), "```sg\nOption<int> some\n```");
@@ -1655,7 +1684,7 @@ fn follows_the_type_parameters_of_a_generic_union_and_of_a_method() {
     assert_eq!(client.goes("textDocument/definition", &uri, text, "T value", 0), Some((uri.clone(), 1, 13, 14)));
     assert_eq!(client.goes("textDocument/definition", &uri, text, "T, U> change", 0), Some((uri.clone(), 1, 13, 14)));
     assert_eq!(client.goes("textDocument/definition", &uri, text, "U> change", 0), Some((uri.clone(), 6, 19, 20)));
-    assert_eq!(client.goes("textDocument/definition", &uri, text, "U : Clonable", 0), Some((uri.clone(), 6, 19, 20)));
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "U : IClonable", 0), Some((uri.clone(), 6, 19, 20)));
     assert_eq!(client.goes("textDocument/definition", &uri, text, "U kept", 0), Some((uri.clone(), 18, 11, 12)));
     // A variant and a method of the union written with types are those of the union as written.
     assert_eq!(client.goes("textDocument/definition", &uri, text, "None\n    var shown", 0), Some((uri.clone(), 3, 4, 8)));
@@ -1671,7 +1700,7 @@ fn follows_the_type_parameters_of_a_generic_union_and_of_a_method() {
     let Json::Obj(changes) = edit.get("changes").clone() else { panic!("no changes: {edit:?}") };
     let renamed = apply_all(text, changes[0].1.as_array());
     assert!(renamed.contains("TItem pick<TItem>(read this, TItem first, TItem second) {\n        TItem kept = first"), "{renamed}");
-    assert!(renamed.contains("Option<U> then<U>(this, Func<T, U> change) where U : Clonable {") && checks_text(&dir, &renamed), "{renamed}");
+    assert!(renamed.contains("Option<U> then<U>(this, Func<T, U> change) where U : IClonable {") && checks_text(&dir, &renamed), "{renamed}");
     // Inside a method its own type parameter is offered where a type is written, beside that of
     // its type, and not in another method; after the dot of a union written with its types, its
     // variants and its functions are.
@@ -1697,7 +1726,7 @@ fn follows_the_type_parameters_of_a_generic_union_and_of_a_method() {
 #[test]
 fn offers_what_a_where_gives_by_name() {
     let dir = folder("offers_what_a_where_gives");
-    let text = "int order<T>(read T a, read T b) where T : Comparable, Equatable {\n    if a.equals(read b) {\n        return 0\n    }\n    return a.compare(read b)\n}\n\nT copy<T>(read T a) where T : Clonable {\n    return a.clone()\n}\n\nint pass<T>(read T a) {\n    return 1\n}\n\nvoid main() {\n    print(order(read 1, read 2))\n    print(copy(read \"a\"))\n    print(pass(read 1))\n}\n";
+    let text = "int order<T>(read T a, read T b) where T : IComparable, IEquatable {\n    if a.equals(read b) {\n        return 0\n    }\n    return a.compare(read b)\n}\n\nT copy<T>(read T a) where T : IClonable {\n    return a.clone()\n}\n\nint pass<T>(read T a) {\n    return 1\n}\n\nvoid main() {\n    print(order(read 1, read 2))\n    print(copy(read \"a\"))\n    print(pass(read 1))\n}\n";
     std::fs::write(dir.join("main.sg"), text).unwrap();
     let uri = sg::lsp::path_to_uri(&dir.join("main.sg"));
     let mut client = Client::start();
@@ -1708,9 +1737,9 @@ fn offers_what_a_where_gives_by_name() {
         found.get("contents").get("value").as_str().unwrap_or_else(|| panic!("nothing is shown for `{word}`")).to_string()
     };
     let library = "[`type parameter` in the library](https://sg-lang.org/library/types#a-value-of-a-type-parameter)";
-    assert_eq!(told("compare(read b)"), format!("```sg\nint compare(read this, read T other)\n```\n\nWith Comparable\\: what \\< is short for\\, negative when this one comes first\\, 0 when they are equal\n\n{library}"));
-    assert!(told("equals(read b)").starts_with("```sg\nbool equals(read this, read T other)\n```\n\nWith Equatable"), "{}", told("equals(read b)"));
-    assert!(told("clone()").starts_with("```sg\nT clone(read this)\n```\n\nWith Clonable or Copyable"), "{}", told("clone()"));
+    assert_eq!(told("compare(read b)"), format!("```sg\nint compare(read this, read T other)\n```\n\nWith IComparable\\: what \\< is short for\\, negative when this one comes first\\, 0 when they are equal\n\n{library}"));
+    assert!(told("equals(read b)").starts_with("```sg\nbool equals(read this, read T other)\n```\n\nWith IEquatable"), "{}", told("equals(read b)"));
+    assert!(told("clone()").starts_with("```sg\nT clone(read this)\n```\n\nWith IClonable or ICopyable"), "{}", told("clone()"));
     let by_name = |offered: &[String]| ["clone", "equals", "compare"].map(|name| offered.contains(&name.to_string()));
     let offered = client.offered_names(&uri, &text.replacen("    return a.compare(read b)", "    return a.|", 1));
     assert_eq!(by_name(&offered), [false, true, true], "{offered:?}");
@@ -2307,7 +2336,7 @@ fn renames_a_name_everywhere_the_program_writes_it() {
 #[test]
 fn does_not_rename_what_is_called_by_its_name() {
     let dir = folder("does_not_rename_c");
-    let text = "extern {\n    nuint strlen(read CString text)\n}\n\nstruct Version : Comparable {\n    int number\n\n    int compare(read this, read Version other) {\n        return this.number - other.number\n    }\n\n    int next(read this) {\n        return this.number + 1\n    }\n}\n\nvoid main() {\n    var one = Version { number = 1 }\n    var two = Version { number = 2 }\n    print(one.next())\n    print(one < two)\n}\n";
+    let text = "extern {\n    nuint strlen(read CString text)\n}\n\nstruct Version : IComparable {\n    int number\n\n    int compare(read this, read Version other) {\n        return this.number - other.number\n    }\n\n    int next(read this) {\n        return this.number + 1\n    }\n}\n\nvoid main() {\n    var one = Version { number = 1 }\n    var two = Version { number = 2 }\n    print(one.next())\n    print(one < two)\n}\n";
     let path = dir.join("main.sg");
     std::fs::write(&path, text).unwrap();
     let uri = sg::lsp::path_to_uri(&path);
@@ -2749,10 +2778,10 @@ fn shows_lenses_to_run_and_to_count_the_places_of_names() {
 /// A program whose functions call each other in every way the call hierarchy shows: a static's
 /// value, a method, a `Func`, a function of C, a module, the language's own module and a test;
 /// with types that say interfaces of the language, one of them in the module.
-const CALLS: &str = "use stock\n\nextern {\n    int abs(int x)\n}\n\nstatic int Base = seed()\n\nint seed() {\n    return 3\n}\n\nstruct Point : Equatable, Formattable {\n    int x\n\n    int twice(read this) {\n        return double(this.x)\n    }\n\n    void format(read this, ref Formatter f) {\n        f.write($\"{double(this.x)}\")\n    }\n}\n\nenum Shade : Equatable {\n    Light\n    Dark\n}\n\nint double(int x) {\n    return x * 2\n}\n\nint apply(Func<int, int> f, int x) {\n    return f(x)\n}\n\nvoid main() {\n    var point = Point { x = Base }\n    print(point.twice() + apply(double, 4) + half(2))\n    print(Path.join(\"a\", \"b\"))\n    print(point.equals(read Point { x = 1 }) || Shade.Light == Shade.Dark)\n    unsafe {\n        print(abs(-2))\n    }\n}\n\ntest \"twice\" {\n    assert(Point { x = 2 }.twice() == double(2))\n}\n";
+const CALLS: &str = "use stock\n\nextern {\n    int abs(int x)\n}\n\nstatic int Base = seed()\n\nint seed() {\n    return 3\n}\n\nstruct Point : IEquatable, IFormattable {\n    int x\n\n    int twice(read this) {\n        return double(this.x)\n    }\n\n    void format(read this, ref Formatter f) {\n        f.write($\"{double(this.x)}\")\n    }\n}\n\nenum Shade : IEquatable {\n    Light\n    Dark\n}\n\nint double(int x) {\n    return x * 2\n}\n\nint apply(Func<int, int> f, int x) {\n    return f(x)\n}\n\nvoid main() {\n    var point = Point { x = Base }\n    print(point.twice() + apply(double, 4) + half(2))\n    print(Path.join(\"a\", \"b\"))\n    print(point.equals(read Point { x = 1 }) || Shade.Light == Shade.Dark)\n    unsafe {\n        print(abs(-2))\n    }\n}\n\ntest \"twice\" {\n    assert(Point { x = 2 }.twice() == double(2))\n}\n";
 
 /// The module of `CALLS`.
-const STOCK: &str = "public struct Box : Equatable {\n    int size\n}\n\npublic int half(int x) {\n    return x / 2\n}\n";
+const STOCK: &str = "public struct Box : IEquatable {\n    int size\n}\n\npublic int half(int x) {\n    return x / 2\n}\n";
 
 /// The folder of `CALLS`, with its module: the URIs of the two files.
 fn calls_folder(name: &str) -> (String, String) {
@@ -2880,10 +2909,10 @@ fn goes_to_the_types_that_say_an_interface_and_their_methods() {
     // From an interface after `:`: the types of the program and its module that say it, from
     // any letter of its name.
     let equatable = ["main.sg 12:7", "main.sg 24:5", "stock.sg 0:14"];
-    assert_eq!(goes(&mut client, "Equatable", 0, 0), equatable);
-    assert_eq!(goes(&mut client, "Equatable", 1, 9), equatable);
-    assert_eq!(goes(&mut client, "Formattable", 0, 3), ["main.sg 12:7"]);
-    assert_eq!(goes_in(&mut client, (&stock_uri, STOCK), "Equatable", 0, 0), equatable);
+    assert_eq!(goes(&mut client, "IEquatable", 0, 0), equatable);
+    assert_eq!(goes(&mut client, "IEquatable", 1, 9), equatable);
+    assert_eq!(goes(&mut client, "IFormattable", 0, 3), ["main.sg 12:7"]);
+    assert_eq!(goes_in(&mut client, (&stock_uri, STOCK), "IEquatable", 0, 0), equatable);
     // From a method an interface asks for: the method a type writes; for one the language makes,
     // the type.
     assert_eq!(goes(&mut client, "format", 0, 0), ["main.sg 19:9"]);

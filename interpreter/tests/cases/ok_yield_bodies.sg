@@ -3,7 +3,7 @@
 // holds loops of its own. Where the loop is left, the iterator function ends at its `yield`
 // and lets go of what it holds there (2875).
 
-struct Probe : Disposable {
+struct Probe : IDisposable {
     string name
 
     void dispose(ref this) {

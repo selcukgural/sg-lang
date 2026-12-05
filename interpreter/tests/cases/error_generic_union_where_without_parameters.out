@@ -1,6 +1,6 @@
 error: `T` is not a type parameter of `Shape`
   `where` asks an interface of a type parameter, and this union has none
   --> error_generic_union_where_without_parameters.sg:2:19
- 2 | union Shape where T : Copyable {
+ 2 | union Shape where T : ICopyable {
    |                   ^
-  hint: `union Shape<T> where T : Comparable`
+  hint: `union Shape<T> where T : IComparable`

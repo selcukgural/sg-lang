@@ -1,9 +1,9 @@
-struct Pair<K, V> : Copyable, Equatable where K : Hashable
-    where V : Copyable {
+struct Pair<K, V> : ICopyable, IEquatable where K : IHashable
+    where V : ICopyable {
     K first
     V second
-    Pair<V, K> swapped(read this) where K : Copyable
-        where V : Hashable {
+    Pair<V, K> swapped(read this) where K : ICopyable
+        where V : IHashable {
         return Pair<V, K> { first = this.second, second = this.first }
     }
 }

@@ -38,8 +38,8 @@ DESCRIPTION
      value is written where the braces are. The values are computed from left
      to right, all of them before the text is written. A value can be anything
      print takes: a number, a bool, a char, a text, a list, a struct or an
-     enum that is Formattable. A T? is not one: it is given a fallback with ??
-     first.
+     enum that is IFormattable. A T? is not one: it is given a fallback with
+     ?? first.
 
      It is part of the language and checked when the program is compiled: the
      format, and that each letter fits its value. Nothing of it is read while
@@ -93,7 +93,7 @@ DESCRIPTION
 
 EXAMPLES
    Values in a text
-         struct Point : Formattable {
+         struct Point : IFormattable {
              int x
              int y
          }
@@ -215,7 +215,7 @@ EXAMPLES
      """...""".
 
    A string, a builder and a Formatter
-         struct Money : Formattable {
+         struct Money : IFormattable {
              long cents
 
              void format(read this, ref Formatter f) {

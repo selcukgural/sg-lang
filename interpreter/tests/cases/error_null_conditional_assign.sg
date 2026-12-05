@@ -1,5 +1,5 @@
 // `a?.b = 5` is not in the language: test `a` first.
-struct Point : Copyable {
+struct Point : ICopyable {
     int x
 }
 

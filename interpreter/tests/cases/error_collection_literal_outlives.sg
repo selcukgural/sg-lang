@@ -1,5 +1,5 @@
 // The items of a list being built carry what they borrow: the list cannot outlive the text.
-struct Word<from source> : Copyable {
+struct Word<from source> : ICopyable {
     read string text
 }
 void main() {

@@ -1,4 +1,4 @@
-// A `T?` field is not narrowed; one that is not `Copyable` is lent to a variable, which is
+// A `T?` field is not narrowed; one that is not `ICopyable` is lent to a variable, which is
 // tested (choice 1401).
 struct Person {
     string? nick

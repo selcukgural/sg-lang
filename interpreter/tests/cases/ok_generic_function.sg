@@ -2,7 +2,7 @@
 // is called with (choices 2812-2814, 2822-2824, 2827). The types are found from the arguments
 // of a call, or written between `<` and `>`, all of them.
 
-struct Version : Comparable, Equatable, Copyable, Formattable {
+struct Version : IComparable, IEquatable, ICopyable, IFormattable {
     int major
     int minor
 
@@ -14,11 +14,11 @@ struct Version : Comparable, Equatable, Copyable, Formattable {
     }
 }
 
-T larger<T>(T a, T b) where T : Comparable {
+T larger<T>(T a, T b) where T : IComparable {
     return a < b ? b : a
 }
 
-// A value of a type parameter is moved, as a value of any type that is not `Copyable` is.
+// A value of a type parameter is moved, as a value of any type that is not `ICopyable` is.
 T passed<T>(T value) {
     var kept = value
     return kept
@@ -26,8 +26,8 @@ T passed<T>(T value) {
 
 // Several type parameters, each with a `where` of its own, a `where` on a line of its own.
 bool agree<A, B>(read A first, read A second, read B third, read B fourth)
-    where A : Equatable
-    where B : Equatable, Formattable {
+    where A : IEquatable
+    where B : IEquatable, IFormattable {
     return first == second && third == fourth
 }
 

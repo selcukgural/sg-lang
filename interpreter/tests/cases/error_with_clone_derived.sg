@@ -1,5 +1,5 @@
-// A struct that is `Clonable` without a `clone` of its own gets the hint to copy it too.
-struct Label : Formattable, Clonable {
+// A struct that is `IClonable` without a `clone` of its own gets the hint to copy it too.
+struct Label : IFormattable, IClonable {
     string text
     int size
 }

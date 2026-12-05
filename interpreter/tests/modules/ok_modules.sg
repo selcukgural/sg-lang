@@ -2,7 +2,7 @@ use stock
 use shop.parts
 
 // A name of the file's own module comes first: this is not `stock.Point`.
-struct Point : Formattable {
+struct Point : IFormattable {
     int x
 }
 

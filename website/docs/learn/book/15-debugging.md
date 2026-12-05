@@ -121,7 +121,7 @@ it starts:
 | Visual Studio, `cppvsdbg` of VS Code | `sg.natvis` | added to the project, or named in `launch.json`: `"visualizerFile": "/path/to/sg.natvis"` |
 
 ```sg
-struct Point : Copyable {
+struct Point : ICopyable {
     int x
     int y
 }

@@ -140,7 +140,7 @@ EXAMPLES
      it stays until the end of the function.
 
    Patterns inside the parentheses
-         union Token : Formattable {
+         union Token : IFormattable {
              Number(int value)
              Word(string text)
              Plus
@@ -189,7 +189,7 @@ EXAMPLES
      in each round. It stops at "x7".
 
    Changing what a variant carries
-         union Shape : Formattable {
+         union Shape : IFormattable {
              Circle(int radius)
              Rect(int width, int height)
          }

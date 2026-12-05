@@ -1,12 +1,12 @@
 // Writing values that hold other values: a `format` that writes a field with its own
 // `format`, one that prints while it writes, and lines with several such values. Compiled
 // code writes them into one block that is used again, so the lines must not mix.
-struct P : Formattable {
+struct P : IFormattable {
     int x
     string name
 }
 
-struct Q : Formattable {
+struct Q : IFormattable {
     P inner
     int n
 
@@ -20,7 +20,7 @@ int loud(int n) {
     return n
 }
 
-struct R : Formattable {
+struct R : IFormattable {
     Q q
 
     void format(read this, ref Formatter f) {
@@ -36,7 +36,7 @@ struct R : Formattable {
     }
 }
 
-union Tree : Formattable {
+union Tree : IFormattable {
     Leaf(int value)
     Node(Tree* left, Tree* right)
 }

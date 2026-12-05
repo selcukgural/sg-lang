@@ -2,7 +2,7 @@
 struct Box<T> {
     T value
 
-    T copy(read this) where U : Copyable {
+    T copy(read this) where U : ICopyable {
         return this.value
     }
 }

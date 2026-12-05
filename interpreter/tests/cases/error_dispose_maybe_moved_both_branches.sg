@@ -1,6 +1,6 @@
-// A `Disposable` value moved on every way of the `else` but on only some of the `then` may
+// An `IDisposable` value moved on every way of the `else` but on only some of the `then` may
 // still be there where its block ends, so what it borrows cannot change before that.
-struct Guard<from source> : Disposable {
+struct Guard<from source> : IDisposable {
     read string text
 
     void dispose(ref this) {

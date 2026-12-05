@@ -18,7 +18,7 @@ In the signatures, `read T` is how a method that only looks takes an item or a k
 string`, a number or a `bool` by value. `read T?` is what such a method gives: an `int?` for numbers, a
 `read string?` for text.
 
-A collection is `Equatable` when its items are (`==`), and printed when its items can be: `[1, 2, 3]`,
+A collection is `IEquatable` when its items are (`==`), and printed when its items can be: `[1, 2, 3]`,
 `{"ada": 36}`, `{1, 2}`. A `HashMap` and a `HashSet` promise no order: go over a map's keys in order by
 putting them in a list and sorting it.
 
@@ -78,10 +78,10 @@ For the same reason a collection that a `for` goes over by borrowing cannot be c
 | Signature | What it does |
 |---|---|
 | `List<T>()`, `List<T> { a, b }` | An empty list, or one with these items |
-| `List<T> List<T>.repeat(T item, nint count)` | `count` copies of a `Copyable` item, in one block: `List<byte>.repeat(0, 65536)` is a buffer of a size known when the program runs. Zeros come from fresh zeroed memory, nothing written; fewer than 0 items is a panic |
+| `List<T> List<T>.repeat(T item, nint count)` | `count` copies of an `ICopyable` item, in one block: `List<byte>.repeat(0, 65536)` is a buffer of a size known when the program runs. Zeros come from fresh zeroed memory, nothing written; fewer than 0 items is a panic |
 | `List<T> List<T>.withCapacity(nint count)` | An empty list with room for `count` items, taken at once, so that adding that many never moves it; fewer than 0 is a panic |
 | `void add(ref this, T item)` | Adds the item at the end |
-| `void addAll(ref this, read T[] items)` | Copies the items to the end, when they are `Copyable` |
+| `void addAll(ref this, read T[] items)` | Copies the items to the end, when they are `ICopyable` |
 | `nint length(read this)` | The number of items |
 | `List<T> clone(read this)` | A copy that owns its items: each one cloned, for items that can be |
 | `xs[i]`, `xs[i] = v`, `xs[i] += 1`, `ref xs[i]` | Reads, writes or lends one item; a panic outside the list |
@@ -90,13 +90,13 @@ For the same reason a collection that a `for` goes over by borrowing cannot be c
 | `T? removeLast(ref this)` | Takes the last item out, or gives `null` when the list is empty |
 | `void clear(ref this)` | Removes every item, and keeps the memory |
 | `void reverse(ref this)` | Puts the items in the other order |
-| `nint? indexOf(read this, read T item)`, `bool contains(read this, read T item)` | Where the first equal item is; for `Equatable` items |
+| `nint? indexOf(read this, read T item)`, `bool contains(read this, read T item)` | Where the first equal item is; for `IEquatable` items |
 | `nint? indexOf(read this, read byte[] run)` | Of bytes: where the run of bytes first lies, as `indexOf` of a text finds a text: `data.indexOf(read "\r\n".asBytes())` |
-| `void sort(ref this)` | Puts `Comparable` items in order (numbers and text are) |
-| `void copyFrom(ref this, read T[] items)` | Copies `Copyable` items over as many; a panic if the lengths differ. The two may look at one place, as `memmove` |
+| `void sort(ref this)` | Puts `IComparable` items in order (numbers and text are) |
+| `void copyFrom(ref this, read T[] items)` | Copies `ICopyable` items over as many; a panic if the lengths differ. The two may look at one place, as `memmove` |
 | `nint? binarySearch(read this, read T item)` | On items in order: the place of the first equal one, or `null`, found by halving |
 | `nint lowerBound(read this, read T item)`, `nint upperBound(read this, read T item)` | On items in order: the first place whose item is not less than `item`, or is greater than it |
-| `void sortBy(ref this, Func<read T, read T, int> f)` | Puts any items in the order of a named function: `f(a, b)` is below zero when `a` comes first, zero when the two are equal, above zero when `b` does. Equal items keep their order. A `Copyable` item is given as it is: `Func<int, int, int>` for a `List<int>` |
+| `void sortBy(ref this, Func<read T, read T, int> f)` | Puts any items in the order of a named function: `f(a, b)` is below zero when `a` comes first, zero when the two are equal, above zero when `b` does. Equal items keep their order. An `ICopyable` item is given as it is: `Func<int, int, int>` for a `List<int>` |
 | `nint? binarySearchBy(read this, K key, Func<read T, K, int> f)` | On items in the order of `f`: the place of the first one for which `f(item, key)` is zero, or `null`. The key may be of any type, copied or `read` |
 | `nint lowerBoundBy(read this, K key, Func<read T, K, int> f)`, `nint upperBoundBy(...)` | The first place where `f(item, key)` is not below zero, or is above it |
 
@@ -363,8 +363,8 @@ says so.
 
 ## `HashMap<K, V>`
 
-A key is an integer, a `bool`, a `string`, a `List` of keys, or a type of your own written `: Equatable,
-Hashable`. A method that only looks a key up takes text as `read string`, so a literal or a part of a text goes
+A key is an integer, a `bool`, a `string`, a `List` of keys, or a type of your own written `: IEquatable,
+IHashable`. A method that only looks a key up takes text as `read string`, so a literal or a part of a text goes
 in as it is, and a list as a `read T[]` of what it holds, so a part of a buffer finds its key without being
 copied into a list; `getOrAdd` keeps a list of its own when the key is new.
 
@@ -460,8 +460,8 @@ again: a
 again: a
 ```
 
-A list is `Hashable` when what it holds is, and is a key: the bytes of a key-value store, a path
-as a `List<string>`. A set and a map are not keys, and no collection is `Comparable`: `xs < ys` is an error.
+A list is `IHashable` when what it holds is, and is a key: the bytes of a key-value store, a path
+as a `List<string>`. A set and a map are not keys, and no collection is `IComparable`: `xs < ys` is an error.
 
 ```sg
 void main() {

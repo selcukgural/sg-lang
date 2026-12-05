@@ -56,7 +56,7 @@ DESCRIPTION
 
 EXAMPLES
    A value, and a value behind a pointer
-         struct Point : Formattable {
+         struct Point : IFormattable {
              int x
              int y
          }
@@ -78,7 +78,7 @@ EXAMPLES
      the heap. Both are read and written the same way.
 
    The pointer moves, the value stays
-         struct Image : Disposable {
+         struct Image : IDisposable {
              string name
              byte[65536] pixels
 

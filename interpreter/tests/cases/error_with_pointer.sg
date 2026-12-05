@@ -1,5 +1,5 @@
 // `with` takes a struct, not the `T*` that owns it (choice 2212).
-struct Label : Formattable {
+struct Label : IFormattable {
     string text
     int size
 }

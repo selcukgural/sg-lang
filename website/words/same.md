@@ -11,7 +11,7 @@ learn: ../docs/learn/book/07-ownership.md#several-owners-shared-t-and-weak-t
 | Form | What it is |
 |---|---|
 | `same(a, b)` | `true` when the two owners point to the same value, `false` when they point to two |
-| `a == b` | whether the two values are equal, the same object or not; needs `Equatable` |
+| `a == b` | whether the two values are equal, the same object or not; needs `IEquatable` |
 
 ## What it means
 
@@ -24,7 +24,7 @@ Both arguments are `shared` values of one type. They are only looked at: neither
 needed in front of them, and no owner is added. A `T?` is tested for `null` first, and a `weak` look is turned
 into an owner with `share w`, which may be `null`.
 
-`same` costs a comparison of two addresses. It works on a type that is not `Equatable` too, such as a node of a
+`same` costs a comparison of two addresses. It works on a type that is not `IEquatable` too, such as a node of a
 graph whose roads point back to it, for which the compiler cannot make `==`.
 
 `same` is a function of the language: a function, a static or a const of the program cannot be named `same`.
@@ -34,7 +34,7 @@ graph whose roads point back to it, for which the compiler cannot make `==`.
 ### One value, or two equal ones
 
 ```sg
-struct City : Equatable {
+struct City : IEquatable {
     string name
 }
 
@@ -83,7 +83,7 @@ true
 false
 ```
 
-`Node` is not `Equatable`, so `==` is refused on it; `same` needs nothing of the type.
+`Node` is not `IEquatable`, so `==` is refused on it; `same` needs nothing of the type.
 
 ## What the compiler refuses
 
@@ -127,7 +127,7 @@ error: a `weak` value may point to nothing any more; `same` compares two `shared
   hint: `share w` gives a `shared` one, or `null` if it is gone
 ```
 
-### `==` on a type that is not `Equatable`
+### `==` on a type that is not `IEquatable`
 
 ```sg error
 struct Node {
@@ -142,10 +142,10 @@ void main() {
 ```
 
 ```text
-error: `==` compares the values, and `Node` is not `Equatable`
+error: `==` compares the values, and `Node` is not `IEquatable`
   `==` looks at what two `shared` values point to; `same` tells whether they point to one object
   --> example.sg:8:11
  8 |     print(a == b)
    |           ^^^^^^
-  hint: `same(a, b)`, or add `Equatable` to the definition: `Node : Equatable`
+  hint: `same(a, b)`, or add `IEquatable` to the definition: `Node : IEquatable`
 ```

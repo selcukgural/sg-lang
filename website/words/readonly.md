@@ -37,7 +37,7 @@ the value is then not used as a whole again until it is replaced.
 The value that holds the field can still be replaced as a whole: a variable given a new value, a `ref`
 parameter given one, `this = ...` in a method that takes `ref this`, an item of a list set again. That builds a
 new value, which gives the field its value again. So does `with`, which makes a new value from an old one. A
-`Copyable` value copies its `readonly` fields, and they stay `readonly` in the copy.
+`ICopyable` value copies its `readonly` fields, and they stay `readonly` in the copy.
 
 `readonly` is not `read`. `read` lends a value for a while; a `readonly` field owns its value, for as long as
 the value it belongs to lives. It goes on fields of structs only: a value of the program that never changes is
@@ -54,7 +54,7 @@ is made by the compiler and costs nothing when the program runs.
 ### A field given once
 
 ```sg
-struct Ticket : Formattable {
+struct Ticket : IFormattable {
     readonly long number
     readonly string event
     string seat
@@ -82,7 +82,7 @@ Ticket { number = 1041, event = "Concert", seat = "B12" }
 ### A new value in place of the old
 
 ```sg
-struct Reading : Formattable {
+struct Reading : IFormattable {
     readonly string sensor
     double celsius
 
@@ -156,7 +156,7 @@ is behind the `readonly` field. The clone is a list of its own, and changes free
 ### A value that is never changed, only replaced
 
 ```sg
-struct Point : Copyable, Formattable {
+struct Point : ICopyable, IFormattable {
     readonly int x
     readonly int y
 
@@ -181,13 +181,13 @@ Point { x = 0, y = 0 } [Point { x = 0, y = 0 }, Point { x = 15, y = 2 }]
 ```
 
 With every field `readonly`, a point is never changed in place. `shifted` gets a copy, since `Point` is
-`Copyable`, and gives back a new point. Through `ref`, and in a list, a whole point takes the place of another;
+`ICopyable`, and gives back a new point. Through `ref`, and in a list, a whole point takes the place of another;
 `p.x = 0` or `points[1].x = 0` would be refused.
 
 ### Read outside the module, not written
 
 ```sg file title="library/catalog/book.sg"
-public struct Book : Formattable {
+public struct Book : IFormattable {
     public readonly string isbn
     public string shelf
     int loans

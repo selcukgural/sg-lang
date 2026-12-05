@@ -1,4 +1,4 @@
-struct Version : Comparable {
+struct Version : IComparable {
     int major
 }
 

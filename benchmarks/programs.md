@@ -203,7 +203,7 @@ warming run, being the disk's time: a sync with `F_FULLFSYNC` takes about 4 ms o
 - The log of 1 GB is read in 2.70 s against Rust's 2.37 s: the map's work, the reading and the CRC-32 taking
   0.3 s of it. <!-- site: leave out -->Measured the same day before the table kept its hashes, SG took 2.67 s against Rust's 2.16 s (a quieter run) and the compaction of ten million keys 6.53 s against 4.82 s: the search compared the key of each entry it passed, and growing hashed every key again.<!-- site: end --> In [Slower than C](slower-than-c.md).
 - A compaction sorts the keys by their bytes. SG moves the entries out of the map to sort them and puts them
-  back, since a list is not `Comparable`; Rust and Zig sort references to them. Zig's map grows by hashing
+  back, since a list is not `IComparable`; Rust and Zig sort references to them. Zig's map grows by hashing
   each key again, which the compaction of ten million keys shows.
 - The checked builds differ by the noise of the disk; with nothing on the disk, by 2% or less either way.
 

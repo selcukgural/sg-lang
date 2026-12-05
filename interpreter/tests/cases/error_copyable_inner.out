@@ -1,5 +1,5 @@
-error: `Shape` cannot be `Copyable`: its field `at` is a `Point`, and a `Point` is not `Copyable`
+error: `Shape` cannot be `ICopyable`: its field `at` is a `Point`, and a `Point` is not `ICopyable`
   --> error_copyable_inner.sg:6:9
  6 |     Dot(Point at)
    |         ^^^^^
-  hint: make `Point` `Copyable` too, or take `Copyable` off `Shape`
+  hint: make `Point` `ICopyable` too, or take `ICopyable` off `Shape`

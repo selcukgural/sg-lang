@@ -2,7 +2,7 @@
 // first, in its turn, and a way out drops each value made before it that owns something; on the
 // way that goes on, nothing is dropped twice.
 
-struct Ticket : Disposable {
+struct Ticket : IDisposable {
     int number
 
     void dispose(ref this) {
@@ -14,7 +14,7 @@ string text(int number) {
     return $"text{number}".toString()
 }
 
-struct Pair : Disposable {
+struct Pair : IDisposable {
     Ticket first
     int second
 

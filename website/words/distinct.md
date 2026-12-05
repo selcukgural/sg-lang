@@ -256,7 +256,7 @@ shop/
 public distinct ItemId = int
 distinct Shelf = int
 
-public struct Item : Formattable {
+public struct Item : IFormattable {
     public ItemId id
     public string name
 }

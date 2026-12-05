@@ -38,7 +38,7 @@ is the zero value: `bool[30]` alone holds thirty `false`.
 ### A default
 
 ```sg
-struct Job : Formattable {
+struct Job : IFormattable {
     string title
     bool done = false
 }

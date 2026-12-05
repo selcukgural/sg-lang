@@ -10,7 +10,7 @@
 // Linux. A program that listens for one takes the place of what it does by default: a listener of
 // `TerminalStop` is not paused by Ctrl-Z, as a shell is not. Windows sends a program only
 // `Interrupt` and `Terminate`; the others come there only from `Signals.raise`.
-public enum Signal : Copyable, Equatable, Hashable, Formattable {
+public enum Signal : ICopyable, IEquatable, IHashable, IFormattable {
     // Ctrl-C at a terminal: SIGINT.
     Interrupt
     // The polite stop, `kill` without a number: SIGTERM.
@@ -117,7 +117,7 @@ public struct Signals {
 // order they came. Several of one kind before a `next` are one, as the system does not count them
 // either. Every listener of a signal gets it. When the listener ends, it no longer keeps the
 // signals from ending the program, unless another listener of them lives.
-public struct SignalListener : Disposable {
+public struct SignalListener : IDisposable {
     // The listener of the system.
     long id
 

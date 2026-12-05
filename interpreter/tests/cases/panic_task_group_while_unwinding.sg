@@ -2,7 +2,7 @@
 // `dispose` panics as the first panic drops the value. The second is told after the first. Its
 // lines go to the standard error, with the messages, to keep their order.
 
-struct Fragile : Disposable {
+struct Fragile : IDisposable {
     int n
 
     void dispose(ref this) {

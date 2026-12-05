@@ -15,7 +15,7 @@ struct Pair {
     int second
 }
 
-union Shape : Formattable {
+union Shape : IFormattable {
     Circle(int r)
     Label(string text)
     Empty

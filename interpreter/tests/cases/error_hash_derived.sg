@@ -1,5 +1,5 @@
-// The `hash` the language makes for `Hashable` serves `HashMap` and `HashSet` only (choice 2213).
-struct Point : Equatable, Hashable {
+// The `hash` the language makes for `IHashable` serves `HashMap` and `HashSet` only (choice 2213).
+struct Point : IEquatable, IHashable {
     int x
 }
 

@@ -1,11 +1,11 @@
 // `==` and `!=` with a `T?` on a side (2131): equal when both are `null` or both hold equal
 // values; the other side is a `T?` or a `T`, lent, owned, a call or an item.
-struct Point : Equatable {
+struct Point : IEquatable {
     int x
     int y
 }
 
-union Shape : Equatable {
+union Shape : IEquatable {
     Circle(int r)
     Empty
 }
@@ -28,7 +28,7 @@ bool alike(read int? a, read string? s, string? t) {
     return a == 3 && s == t
 }
 
-struct Node : Equatable {
+struct Node : IEquatable {
     int v
 }
 

@@ -3,7 +3,7 @@
 // lists of its own; when it ends they are put at the end of the program's (`Program`), so that the
 // code of every function lies in one list and a jump, which is relative, needs no change.
 
-enum Op : byte, Copyable, Equatable {
+enum Op : byte, ICopyable, IEquatable {
     Constant
     Nil
     True
@@ -57,20 +57,20 @@ const int PrecPrimary = 10
 
 const nint Uint8Count = 256
 
-enum FunctionType : byte, Copyable, Equatable {
+enum FunctionType : byte, ICopyable, IEquatable {
     Function
     Initializer
     Method
     Script
 }
 
-struct Local : Copyable {
+struct Local : ICopyable {
     Token name
     int depth
     bool isCaptured
 }
 
-struct UpvalueRef : Copyable {
+struct UpvalueRef : ICopyable {
     byte index
     bool isLocal
 }

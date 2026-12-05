@@ -1,11 +1,11 @@
-union Expr : Formattable {
+union Expr : IFormattable {
     Number(int value)
     Name(string text)
     Add(Expr* left, Expr* right)
     Negate(Expr* inner)
 }
 
-union Tree : Formattable {
+union Tree : IFormattable {
     Leaf(string label)
     Node(Tree*? left, Tree*? right)
 }

@@ -1,5 +1,5 @@
 // The same for a value that carries a borrow.
-struct Word<from source> : Copyable {
+struct Word<from source> : ICopyable {
     read string text
 }
 void main() {

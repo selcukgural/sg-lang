@@ -1,4 +1,4 @@
-enum Level : Comparable {
+enum Level : IComparable {
     Low
     High
 }

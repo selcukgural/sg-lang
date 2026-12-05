@@ -1,8 +1,8 @@
-struct A : Equatable {
+struct A : IEquatable {
     int x
 }
 
-struct B : Equatable {
+struct B : IEquatable {
     int x
 }
 

@@ -119,7 +119,7 @@ corrupt compressed data at byte 11
 
 `Compressor` compresses into a `StreamWriter` a piece at a time, with `writeBytes`, and `close` ends the
 stream, writes what is left and closes the writer; like a `StreamWriter`, a local one is closed before it ends
-(`Closable`). At levels 1 to 9 the bytes are the same however the data is cut into pieces; at level 0 the stored
+(`IClosable`). At levels 1 to 9 the bytes are the same however the data is cut into pieces; at level 0 the stored
 blocks follow the pieces, as zlib's do.
 
 `Decompressor` reads a `StreamReader` and gives what it opens with the calls a `StreamReader` has:

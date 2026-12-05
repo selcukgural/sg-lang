@@ -1,11 +1,11 @@
-// The `equals` the language makes for `Equatable` is called by name too: `a.equals(read b)` is
+// The `equals` the language makes for `IEquatable` is called by name too: `a.equals(read b)` is
 // `a == b` (choice 2213), through a `T*` as well.
-struct Point : Equatable, Hashable {
+struct Point : IEquatable, IHashable {
     int x
     string name
 }
 
-union Shape : Equatable {
+union Shape : IEquatable {
     Circle(int radius)
     Dot
 }

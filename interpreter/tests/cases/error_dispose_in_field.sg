@@ -1,5 +1,5 @@
-// A `Disposable` in a field is disposed of where the value it is in ends (choice 1592).
-struct Guard<from source> : Disposable {
+// An `IDisposable` in a field is disposed of where the value it is in ends (choice 1592).
+struct Guard<from source> : IDisposable {
     read string text
 
     void dispose(ref this) {

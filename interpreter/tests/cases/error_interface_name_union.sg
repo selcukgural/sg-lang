@@ -1,0 +1,8 @@
+union IShape {
+    Circle(double radius)
+    Square(double side)
+}
+
+void main() {
+    print(1)
+}

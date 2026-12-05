@@ -4,7 +4,7 @@
 // variable (`System.variable`) is the compiler's own, and only this module can call it.
 
 // Why `Environment.get` gave no text.
-public enum VariableError : Copyable, Equatable, Hashable, Formattable {
+public enum VariableError : ICopyable, IEquatable, IHashable, IFormattable {
     // The variable is not set.
     Missing
 }

@@ -1,9 +1,9 @@
-struct Key : Copyable, Formattable, Equatable, Hashable {
+struct Key : ICopyable, IFormattable, IEquatable, IHashable {
     char letter
     int count
 }
 
-union Token : Formattable {
+union Token : IFormattable {
     Symbol(char c)
     Word(string text)
 }

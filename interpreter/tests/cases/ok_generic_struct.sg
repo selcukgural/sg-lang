@@ -33,7 +33,7 @@ struct Stack<T> {
 }
 
 // Two type parameters, and a `where` after the interfaces.
-struct Pair<K, V> : Copyable, Equatable, Formattable where K : Hashable {
+struct Pair<K, V> : ICopyable, IEquatable, IFormattable where K : IHashable {
     K first
     V second
 
@@ -41,13 +41,13 @@ struct Pair<K, V> : Copyable, Equatable, Formattable where K : Hashable {
         return Pair<K, V> { first = first, second = second }
     }
 
-    Pair<V, K> swapped(read this) where K : Copyable where V : Copyable, Hashable {
+    Pair<V, K> swapped(read this) where K : ICopyable where V : ICopyable, IHashable {
         return Pair<V, K> { first = this.second, second = this.first }
     }
 }
 
 // A struct that holds itself behind a pointer, with what its `where` gives used by name.
-struct Tree<T> where T : Comparable {
+struct Tree<T> where T : IComparable {
     T value
     Tree<T>*? left
     Tree<T>*? right
@@ -92,7 +92,7 @@ struct Tree<T> where T : Comparable {
     }
 
     // The values in their order, each lent to what is written into.
-    void inOrder(read this, ref List<string> into) where T : Formattable {
+    void inOrder(read this, ref List<string> into) where T : IFormattable {
         var left = read this.left
         if left is not null {
             left.inOrder(ref into)
@@ -105,7 +105,7 @@ struct Tree<T> where T : Comparable {
     }
 }
 
-struct Point : Copyable, Equatable, Hashable, Formattable {
+struct Point : ICopyable, IEquatable, IHashable, IFormattable {
     int x
     int y
 }
@@ -121,7 +121,7 @@ Stack<T> single<T>(T item) {
     return made
 }
 
-T firstOf<T>(read Pair<T, T> pair) where T : Copyable, Hashable {
+T firstOf<T>(read Pair<T, T> pair) where T : ICopyable, IHashable {
     return pair.first
 }
 

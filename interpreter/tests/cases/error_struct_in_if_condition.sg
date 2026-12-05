@@ -1,4 +1,4 @@
-struct Size : Equatable {
+struct Size : IEquatable {
     int width
 }
 

@@ -1,6 +1,6 @@
 // A field of a value that borrows a temporary: the temporary is gone when the line ends (choice
 // 1592).
-struct Word<from source> : Copyable {
+struct Word<from source> : ICopyable {
     read string text
 }
 string make() {

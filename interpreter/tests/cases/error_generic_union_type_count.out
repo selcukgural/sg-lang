@@ -4,5 +4,5 @@ error: `Option<T>` takes 1 type, and 2 are written
    |             ^^^^^^^^^^^^^^^^^^^
   its type parameters:
   --> error_generic_union_type_count.sg:2:7
- 2 | union Option<T> : Copyable {
+ 2 | union Option<T> : ICopyable {
    |       ^^^^^^

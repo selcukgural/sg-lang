@@ -1,5 +1,5 @@
 // `?.` reads past a `null`, and this value is never `null`.
-struct Point : Copyable {
+struct Point : ICopyable {
     int x
 }
 

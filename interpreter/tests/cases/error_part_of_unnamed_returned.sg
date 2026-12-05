@@ -1,5 +1,5 @@
 // A field of what a call returns, returned: a borrow of a local of the function (choice 1592).
-struct Word<from source> : Copyable {
+struct Word<from source> : ICopyable {
     read string text
 }
 Word wrap(read string s) from s {

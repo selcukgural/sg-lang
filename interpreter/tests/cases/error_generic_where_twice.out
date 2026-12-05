@@ -1,9 +1,9 @@
 error: `T` has a `where` already
-  --> error_generic_where_twice.sg:2:45
- 2 | T pass<T>(T value) where T : Copyable where T : Equatable {
-   |                                             ^
+  --> error_generic_where_twice.sg:2:46
+ 2 | T pass<T>(T value) where T : ICopyable where T : IEquatable {
+   |                                              ^
   the other one:
   --> error_generic_where_twice.sg:2:20
- 2 | T pass<T>(T value) where T : Copyable where T : Equatable {
-   |                    ^^^^^^^^^^^^^^^^^^
-  hint: one `where` names every interface of a type parameter: `where T : Comparable, Hashable`
+ 2 | T pass<T>(T value) where T : ICopyable where T : IEquatable {
+   |                    ^^^^^^^^^^^^^^^^^^^
+  hint: one `where` names every interface of a type parameter: `where T : IComparable, IHashable`

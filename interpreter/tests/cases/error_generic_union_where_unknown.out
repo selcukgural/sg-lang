@@ -1,5 +1,5 @@
 error: `U` is not a type parameter of `Option`
   --> error_generic_union_where_unknown.sg:2:23
- 2 | union Option<T> where U : Copyable {
+ 2 | union Option<T> where U : ICopyable {
    |                       ^
   hint: its type parameters: `T`

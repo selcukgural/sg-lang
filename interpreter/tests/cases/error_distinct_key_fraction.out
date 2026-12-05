@@ -1,5 +1,5 @@
-error: `Meters` cannot be an item of a `HashSet`: it is not `Hashable`
-  a fractional number is not `Hashable`: `0.0` and `-0.0` are equal and have different bits, and a sum seldom gives the exact key back
+error: `Meters` cannot be an item of a `HashSet`: it is not `IHashable`
+  a fractional number is not `IHashable`: `0.0` and `-0.0` are equal and have different bits, and a sum seldom gives the exact key back
   --> error_distinct_key_fraction.sg:5:24
  5 |     var seen = HashSet<Meters>()
    |                        ^^^^^^

@@ -2,7 +2,7 @@
 // used, and its `equals` takes a lock.
 static locked int L = 0
 
-struct Key : Equatable {
+struct Key : IEquatable {
     int n
 
     bool equals(read this, read Key other) {

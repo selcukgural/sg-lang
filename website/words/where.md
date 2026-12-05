@@ -10,20 +10,20 @@ learn: ../docs/learn/book/04-functions.md#functions-for-any-type
 
 | Form | What it is |
 |---|---|
-| `T larger<T>(T a, T b) where T : Comparable` | after the parameters of a function, before its `{` |
-| `where T : Hashable, Clonable` | several interfaces of one type parameter, apart by commas |
-| `where K : Hashable where V : Clonable` | a `where` for each type parameter that is asked something |
-| `read T pick<T>(read T a, read T b) from a, b where T : Comparable` | after `from`, when the function has one |
-| `struct Tree<T> where T : Comparable {` | after the name of a struct or a union and its interfaces: asked of every `Tree<...>` |
-| `bool has(read this, read T item) where T : Equatable {` | after the parameters of a method: asked of the structs it is called on |
-| `U pass<U>(read this, U item) where T : Equatable where U : Clonable {` | of a type parameter of the method's own too |
-| `where T : Copyable` | a value of `T` is copied, and used again after it was given away |
-| `where T : Clonable` | `.clone()`: a copy of the whole value |
-| `where T : Equatable` | `==` and `!=`, and `a.equals(read b)`; `contains` and `indexOf` of a `List<T>` |
-| `where T : Hashable` | a key of a `HashMap`, an item of a `HashSet`; it is `Equatable` too |
-| `where T : Comparable` | `<`, `<=`, `>`, `>=`, and `a.compare(read b)`; `sort` and `binarySearch` of a `List<T>` |
-| `where T : Formattable` | `print` and `$"..."` write it |
-| `where T : Sendable` | it goes to another task |
+| `T larger<T>(T a, T b) where T : IComparable` | after the parameters of a function, before its `{` |
+| `where T : IHashable, IClonable` | several interfaces of one type parameter, apart by commas |
+| `where K : IHashable where V : IClonable` | a `where` for each type parameter that is asked something |
+| `read T pick<T>(read T a, read T b) from a, b where T : IComparable` | after `from`, when the function has one |
+| `struct Tree<T> where T : IComparable {` | after the name of a struct or a union and its interfaces: asked of every `Tree<...>` |
+| `bool has(read this, read T item) where T : IEquatable {` | after the parameters of a method: asked of the structs it is called on |
+| `U pass<U>(read this, U item) where T : IEquatable where U : IClonable {` | of a type parameter of the method's own too |
+| `where T : ICopyable` | a value of `T` is copied, and used again after it was given away |
+| `where T : IClonable` | `.clone()`: a copy of the whole value |
+| `where T : IEquatable` | `==` and `!=`, and `a.equals(read b)`; `contains` and `indexOf` of a `List<T>` |
+| `where T : IHashable` | a key of a `HashMap`, an item of a `HashSet`; it is `IEquatable` too |
+| `where T : IComparable` | `<`, `<=`, `>`, `>=`, and `a.compare(read b)`; `sort` and `binarySearch` of a `List<T>` |
+| `where T : IFormattable` | `print` and `$"..."` write it |
+| `where T : ISendable` | it goes to another task |
 
 ## What it means
 
@@ -46,16 +46,16 @@ asked again by a method. A union with type parameters writes its `where` in the 
 rules. A method with type parameters of its own asks of them, and of those of its type, in the one `where`
 list after its parameters.
 
-The interfaces are the ones a type names after its colon: `Copyable`, `Clonable`, `Equatable`, `Hashable`,
-`Comparable` and `Formattable`, and `Sendable`, which a struct writes as `unsafe Sendable` and every type
-without a borrow, a `shared checked` value, a task or a raw pointer is. `Hashable` holds `Equatable`, as a key
-is compared once its hash is found. `Disposable` and `Closable` are not asked for: a value of any type is let
+The interfaces are the ones a type names after its colon: `ICopyable`, `IClonable`, `IEquatable`, `IHashable`,
+`IComparable` and `IFormattable`, and `ISendable`, which a struct writes as `unsafe ISendable` and every type
+without a borrow, a `shared checked` value, a task or a raw pointer is. `IHashable` holds `IEquatable`, as a key
+is compared once its hash is found. `IDisposable` and `IClosable` are not asked for: a value of any type is let
 go of where it ends. A program has no interfaces of its own.
 
 What each one gives is the same for every type. `.clone()` of a value of a type parameter copies the whole
 value: of a `T*` it gives a `T*` that owns a copy, and of a `shared T` one more owner, as the clone of a field
-of that type does. `==` and `<` compare what the values hold, through a `T*` too. `Formattable` writes the
-value as `print` does, so a `T?` alone, which `print` does not write, is not `Formattable`.
+of that type does. `==` and `<` compare what the values hold, through a `T*` too. `IFormattable` writes the
+value as `print` does, so a `T?` alone, which `print` does not write, is not `IFormattable`.
 
 The body of the function is checked against its `where` where it is written: what a `where` does not ask for
 is an error there, and its hint is the `where` to write. A call is checked against the `where` too: a type
@@ -68,7 +68,7 @@ other one asks for.
 ### Asking for an order
 
 ```sg
-T least<T>(read List<T> items) where T : Comparable, Copyable {
+T least<T>(read List<T> items) where T : IComparable, ICopyable {
     var best = items[0]
     for item in read items {
         if item < best {
@@ -78,7 +78,7 @@ T least<T>(read List<T> items) where T : Comparable, Copyable {
     return best
 }
 
-void sorted<T>(ref List<T> items) where T : Comparable {
+void sorted<T>(ref List<T> items) where T : IComparable {
     items.sort()
 }
 
@@ -101,8 +101,8 @@ void main() {
 
 ```sg
 HashMap<K, List<V>> grouped<K, V>(List<V> items, Func<read V, K> keyOf)
-    where K : Hashable
-    where V : Clonable {
+    where K : IHashable
+    where V : IClonable {
     var groups = HashMap<K, List<V>>()
     for item in read items {
         var key = keyOf(item)
@@ -130,12 +130,12 @@ true
 ### A copy of the whole value
 
 ```sg
-(T, T) both<T>(T value) where T : Clonable {
+(T, T) both<T>(T value) where T : IClonable {
     var copy = value.clone()
     return (value, copy)
 }
 
-struct Name : Clonable, Formattable {
+struct Name : IClonable, IFormattable {
     string text
 }
 
@@ -160,7 +160,7 @@ true
 ### Written as text
 
 ```sg
-string labelled<T>(read string label, read T value) where T : Formattable {
+string labelled<T>(read string label, read T value) where T : IFormattable {
     return $"{label}: {value}".toString()
 }
 
@@ -178,12 +178,12 @@ names: ["a", "b"]
 ### To another task and back
 
 ```sg
-async T later<T>(T value) where T : Sendable {
+async T later<T>(T value) where T : ISendable {
     await Task.delay(1)
     return value
 }
 
-List<T> relayed<T>(List<T> items) where T : Sendable {
+List<T> relayed<T>(List<T> items) where T : ISendable {
     var channel = Channel<T>(4)
     var sender = channel.sender()
     var out = List<T>()
@@ -223,17 +223,17 @@ void main() {
 ```
 
 ```text
-error: `==` compares the values, and `T` is not asked to be `Equatable`
+error: `==` compares the values, and `T` is not asked to be `IEquatable`
   --> example.sg:2:12
  2 |     return a == b
    |            ^^^^^^
-  hint: ask for it after the parameters of the function: `where T : Equatable`
+  hint: ask for it after the parameters of the function: `where T : IEquatable`
 ```
 
 ### One interface more
 
 ```sg error
-bool before<T>(read T a, read T b) where T : Equatable {
+bool before<T>(read T a, read T b) where T : IEquatable {
     return a < b
 }
 
@@ -243,11 +243,11 @@ void main() {
 ```
 
 ```text
-error: `<` puts the values in order, and `T` is not asked to be `Comparable`
+error: `<` puts the values in order, and `T` is not asked to be `IComparable`
   --> example.sg:2:12
  2 |     return a < b
    |            ^^^^^
-  hint: ask for it: `where T : Equatable, Comparable`
+  hint: ask for it: `where T : IEquatable, IComparable`
 ```
 
 ### A type that lacks the interface
@@ -257,7 +257,7 @@ struct Point {
     int x
 }
 
-T larger<T>(T a, T b) where T : Comparable {
+T larger<T>(T a, T b) where T : IComparable {
     return a < b ? b : a
 }
 
@@ -268,21 +268,21 @@ void main() {
 ```
 
 ```text
-error: `larger` asks for a `Comparable` type as `T`, and `Point` is not `Comparable`
+error: `larger` asks for an `IComparable` type as `T`, and `Point` is not `IComparable`
   --> example.sg:10:24
  10 |     var point = larger(Point { x = 1 }, Point { x = 2 })
     |                        ^^^^^^^^^^^^^^^
   asked for here:
   --> example.sg:5:23
- 5 | T larger<T>(T a, T b) where T : Comparable {
-   |                       ^^^^^^^^^^^^^^^^^^^^
-  hint: add `: Comparable` to the definition and write `int compare(read this, read Point other)`
+ 5 | T larger<T>(T a, T b) where T : IComparable {
+   |                       ^^^^^^^^^^^^^^^^^^^^^
+  hint: add `: IComparable` to the definition and write `int compare(read this, read Point other)`
 ```
 
 ### A function that asks for less than the one it calls
 
 ```sg error
-T larger<T>(T a, T b) where T : Comparable {
+T larger<T>(T a, T b) where T : IComparable {
     return a < b ? b : a
 }
 
@@ -296,15 +296,15 @@ void main() {
 ```
 
 ```text
-error: `larger` asks for a `Comparable` type as `T`, and `T` is not `Comparable`
+error: `larger` asks for an `IComparable` type as `T`, and `T` is not `IComparable`
   --> example.sg:6:26
  6 |     return larger(larger(a, b), c)
    |                          ^
   asked for here:
   --> example.sg:1:23
- 1 | T larger<T>(T a, T b) where T : Comparable {
-   |                       ^^^^^^^^^^^^^^^^^^^^
-  hint: ask for it after the parameters of the function: `where T : Comparable`
+ 1 | T larger<T>(T a, T b) where T : IComparable {
+   |                       ^^^^^^^^^^^^^^^^^^^^^
+  hint: ask for it after the parameters of the function: `where T : IComparable`
 ```
 
 ### A value that may not go to another task
@@ -320,7 +320,7 @@ void main() {
 ```
 
 ```text
-error: the async function `later` returns a `T`, which cannot come back from a task: what `T` is, each call says, and its `where` does not ask that it may go to another task: `where T : Sendable`
+error: the async function `later` returns a `T`, which cannot come back from a task: what `T` is, each call says, and its `where` does not ask that it may go to another task: `where T : ISendable`
   what goes to another task, comes back from one or is held by a `locked` value owns all it holds: no borrow, no `shared checked` value, no `Task`
   --> example.sg:1:7
  1 | async T later<T>(T value) {
@@ -344,13 +344,13 @@ error: there is no interface named `Comparible`
   --> example.sg:1:30
  1 | T pass<T>(T value) where T : Comparible {
    |                              ^^^^^^^^^^
-  hint: `Comparable`
+  hint: `IComparable`
 ```
 
-### `Disposable`
+### `IDisposable`
 
 ```sg error
-T pass<T>(T value) where T : Disposable {
+T pass<T>(T value) where T : IDisposable {
     return value
 }
 
@@ -360,17 +360,17 @@ void main() {
 ```
 
 ```text
-error: a `where` does not ask for `Disposable`
+error: a `where` does not ask for `IDisposable`
   a value of any type is let go of when it ends, whatever `T` is, so there is nothing to ask for
   --> example.sg:1:30
- 1 | T pass<T>(T value) where T : Disposable {
+ 1 | T pass<T>(T value) where T : IDisposable {
    |                              ^^^^^^^^^^
 ```
 
 ### A `where` of another name
 
 ```sg error
-T pass<T>(T value) where U : Copyable {
+T pass<T>(T value) where U : ICopyable {
     return value
 }
 
@@ -382,7 +382,7 @@ void main() {
 ```text
 error: `U` is not a type parameter of `pass`
   --> example.sg:1:26
- 1 | T pass<T>(T value) where U : Copyable {
+ 1 | T pass<T>(T value) where U : ICopyable {
    |                          ^
   hint: its type parameters: `T`
 ```
@@ -390,7 +390,7 @@ error: `U` is not a type parameter of `pass`
 ### Two `where` of one type parameter
 
 ```sg error
-T pass<T>(T value) where T : Copyable where T : Equatable {
+T pass<T>(T value) where T : ICopyable where T : IEquatable {
     return value
 }
 
@@ -401,20 +401,20 @@ void main() {
 
 ```text
 error: `T` has a `where` already
-  --> example.sg:1:45
- 1 | T pass<T>(T value) where T : Copyable where T : Equatable {
-   |                                             ^
+  --> example.sg:1:46
+ 1 | T pass<T>(T value) where T : ICopyable where T : IEquatable {
+   |                                              ^
   the other one:
   --> example.sg:1:20
- 1 | T pass<T>(T value) where T : Copyable where T : Equatable {
-   |                    ^^^^^^^^^^^^^^^^^^
-  hint: one `where` names every interface of a type parameter: `where T : Comparable, Hashable`
+ 1 | T pass<T>(T value) where T : ICopyable where T : IEquatable {
+   |                    ^^^^^^^^^^^^^^^^^^^
+  hint: one `where` names every interface of a type parameter: `where T : IComparable, IHashable`
 ```
 
 ### `where` before `from`
 
 ```sg error
-read T pick<T>(read T a, read T b) where T : Comparable from a, b {
+read T pick<T>(read T a, read T b) where T : IComparable from a, b {
     return a < b ? b : a
 }
 
@@ -425,8 +425,8 @@ void main() {
 
 ```text
 error: what a returned borrow comes from is written before the `where`
-  --> example.sg:1:57
- 1 | read T pick<T>(read T a, read T b) where T : Comparable from a, b {
-   |                                                         ^^^^
+  --> example.sg:1:58
+ 1 | read T pick<T>(read T a, read T b) where T : IComparable from a, b {
+   |                                                          ^^^^
   hint: `pick(...) from ... where ...`
 ```

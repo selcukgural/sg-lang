@@ -119,7 +119,7 @@ functions it needs, and decides there what a missing or wrong member means:
 ```sg
 use json
 
-struct Point : Copyable {
+struct Point : ICopyable {
     double x
     double y
 }

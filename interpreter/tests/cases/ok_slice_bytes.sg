@@ -1,4 +1,4 @@
-union LoadError : Formattable {
+union LoadError : IFormattable {
     Empty
     NotText(TextError cause)
 }

@@ -2,30 +2,30 @@
 // `T?`, a pointer and a `shared` value, kept in the collections, the type of a const, changed
 // with `with`, taken by a function value and an `async` method, and used in a test.
 
-struct Pair<K, V> : Copyable, Equatable, Hashable, Formattable {
+struct Pair<K, V> : ICopyable, IEquatable, IHashable, IFormattable {
     K first
     V second
 }
 
-struct Box<T> : Formattable {
+struct Box<T> : IFormattable {
     T value
 
-    async T later(read this) where T : Copyable, Sendable {
+    async T later(read this) where T : ICopyable, ISendable {
         return this.value
     }
 
-    bool passes(read this, Func<T, bool> test) where T : Copyable {
+    bool passes(read this, Func<T, bool> test) where T : ICopyable {
         return test(this.value)
     }
 }
 
-struct Holder : Formattable {
+struct Holder : IFormattable {
     Pair<int, int> at
     Box<string> name
     List<Box<int>> all
 }
 
-union Shape : Formattable {
+union Shape : IFormattable {
     Boxed(Box<int> box)
     Paired(Pair<int, int> pair)
     Empty

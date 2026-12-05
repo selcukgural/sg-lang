@@ -1,4 +1,4 @@
-error: `Bad` cannot be `Copyable`: its field `held` is a `T*`, and a `T*` is not `Copyable`
+error: `Bad` cannot be `ICopyable`: its field `held` is a `T*`, and a `T*` is not `ICopyable`
   a `T*` owns memory on the heap; a copy would have to allocate, and that is written `.clone()`
   --> error_generic_union_never_copyable.sg:3:10
  3 |     Hold(T* held)

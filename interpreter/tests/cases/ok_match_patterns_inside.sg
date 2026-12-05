@@ -1,4 +1,4 @@
-union Expr : Formattable {
+union Expr : IFormattable {
     Number(int value)
     Name(string text)
     Add(Expr* left, Expr* right)

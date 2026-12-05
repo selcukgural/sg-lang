@@ -1,5 +1,5 @@
 // The `where` of a struct names its own type parameters.
-struct Box<T> where U : Copyable {
+struct Box<T> where U : ICopyable {
     T value
 }
 

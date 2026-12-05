@@ -9,7 +9,7 @@
 use commandline
 use regex
 
-struct Options : Copyable {
+struct Options : ICopyable {
     bool count
     bool invert
     bool numbers

@@ -1,6 +1,6 @@
 // A field that carries a borrow of a locked value, copied out of the lock block into a variable
 // used after it: another task may change the value once the lock is let go.
-struct Word<from source> : Copyable {
+struct Word<from source> : ICopyable {
     read string text
 }
 

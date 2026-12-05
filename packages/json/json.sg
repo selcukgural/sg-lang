@@ -22,7 +22,7 @@ const int JsonRecursionDepth = 256
 const nint JsonIndexAfter = 16
 
 // A value of JSON.
-public union JsonValue : Equatable, Formattable {
+public union JsonValue : IEquatable, IFormattable {
     Null
     Bool(bool value)
     // A number written without a fraction or an exponent that fits a `long`.
@@ -205,7 +205,7 @@ public union JsonValue : Equatable, Formattable {
 // `var o = JsonObject()`, `o.add("name", JsonValue.String("Ada"))`. Its members are kept on the
 // heap, behind one pointer, so that a `JsonValue` takes the room of a list, 32 bytes, and not 96;
 // an empty object has none (choice 1639).
-public struct JsonObject : Equatable {
+public struct JsonObject : IEquatable {
     JsonMembers*? inner
 
     public JsonObject create() {
@@ -383,7 +383,7 @@ struct JsonMembers {
 }
 
 // Why a text is not JSON.
-public union JsonErrorKind : Equatable, Formattable {
+public union JsonErrorKind : IEquatable, IFormattable {
     // The text ends before the value does.
     UnexpectedEnd
     // A character where JSON has none of its kind.
@@ -431,7 +431,7 @@ public union JsonErrorKind : Equatable, Formattable {
 
 // Where a text stops being JSON, and why: `line 3, column 14: duplicate key "id"`. The line and the
 // column count from 1, the column in characters.
-public struct JsonError : Equatable, Formattable {
+public struct JsonError : IEquatable, IFormattable {
     public readonly long line
     public readonly long column
     public readonly JsonErrorKind kind
@@ -444,7 +444,7 @@ public struct JsonError : Equatable, Formattable {
 // How JSON is written and read, when not on one line and to 128 levels:
 // `v.toJson(JsonOptions { indent = 2 })`, `Json.parse(text, JsonOptions { maxDepth = 512 })`.
 // Past 256 levels arrays and objects are kept on lists, not on the stack.
-public struct JsonOptions : Copyable {
+public struct JsonOptions : ICopyable {
     // How deep arrays and objects may be nested: as many are written and read, one more is a panic
     // in writing and a `TooDeep` in reading. At least 1.
     public int maxDepth = JsonDepthLimit
@@ -1364,7 +1364,7 @@ bool writeJsonOpens(ref string target, read JsonValue value, int level, int limi
 }
 
 // A token of a text of JSON, as `JsonReader.next` gives them.
-public union JsonToken : Equatable, Formattable {
+public union JsonToken : IEquatable, IFormattable {
     BeginArray
     EndArray
     BeginObject

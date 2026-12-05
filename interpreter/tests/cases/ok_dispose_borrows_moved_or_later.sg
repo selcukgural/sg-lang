@@ -1,7 +1,7 @@
-// Where a block ends, a `Disposable` value that borrows is disposed only if it is still
+// Where a block ends, an `IDisposable` value that borrows is disposed only if it is still
 // there: `g` was moved away, so `text` can change after the move. `h` is disposed, and
 // `count`, declared after it, is not what it borrows from.
-struct Guard<from source> : Disposable {
+struct Guard<from source> : IDisposable {
     read string text
 
     void dispose(ref this) {

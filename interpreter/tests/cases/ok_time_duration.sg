@@ -25,7 +25,7 @@ void main() {
     print($"{span.seconds()} {span.milliseconds()} {span.microseconds()} {span.nanoseconds()}")
     print(Duration.fromMilliseconds(1250).totalSeconds())
 
-    // Compared, kept in a set and sorted like any value that is `Comparable` and `Hashable`.
+    // Compared, kept in a set and sorted like any value that is `IComparable` and `IHashable`.
     print(half < second)
     print(half == Duration.fromMicroseconds(500000))
     print(second.compare(read half))

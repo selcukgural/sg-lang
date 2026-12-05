@@ -1,9 +1,9 @@
-error: `larger` asks for a `Comparable` type as `T`, and `Point` is not `Comparable`
+error: `larger` asks for an `IComparable` type as `T`, and `Point` is not `IComparable`
   --> error_generic_where_not_met.sg:11:24
  11 |     var point = larger(Point { x = 1 }, Point { x = 2 })
     |                        ^^^^^^^^^^^^^^^
   asked for here:
   --> error_generic_where_not_met.sg:6:23
- 6 | T larger<T>(T a, T b) where T : Comparable {
-   |                       ^^^^^^^^^^^^^^^^^^^^
-  hint: add `: Comparable` to the definition and write `int compare(read this, read Point other)`
+ 6 | T larger<T>(T a, T b) where T : IComparable {
+   |                       ^^^^^^^^^^^^^^^^^^^^^
+  hint: add `: IComparable` to the definition and write `int compare(read this, read Point other)`

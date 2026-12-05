@@ -1,5 +1,5 @@
 // Each once.
-T pass<T>(T value) where T : Copyable, Copyable {
+T pass<T>(T value) where T : ICopyable, ICopyable {
     return value
 }
 

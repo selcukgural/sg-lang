@@ -35,7 +35,7 @@ Since the twenty-second slice writing and comparing: `print`, `$"..."`, `panic` 
 an enum or a list as the interpreter does (also behind a `T*`, with `T?` fields and the struct's own
 `format` and `f.write`); `==` and `!=` on structs, enums and lists (the struct's own `equals` where it
 wrote one), `<` and the others through `compare`; `indexOf`, `contains` and `sort` on lists of such
-items; `equals` and `compare` on numbers and text; and a `Formattable` error that `main` ends with.
+items; `equals` and `compare` on numbers and text; and an `IFormattable` error that `main` ends with.
 Since the twenty-third slice types that carry a borrow (`struct Word<from source>` with a `read string`
 field, an enum whose variants borrow, a `read Config` field) and function values (`Func<A, R>` in a
 variable, a parameter, a field, a variant or a list, and calls through them); the order rules example is
@@ -43,7 +43,7 @@ compiled.
 Since the twenty-fourth slice `HashMap<K, V>` and `HashSet<T>`: building them with and without items,
 `add`, `map[key]` as a value and as a place, `get`, `getOrAdd`, `contains`, `remove`, `length`, `clear`,
 `for` in its three forms (a map gives entries with `key` and `value`), `print` and `==`, with numbers,
-`bool`, text and `Hashable` structs and enums as keys. The calculator and the log summary are compiled.
+`bool`, text and `IHashable` structs and enums as keys. The calculator and the log summary are compiled.
 Since the twenty-fifth slice a struct, an enum or a collection is printed without an allocation, and most of
 the places where the back end asked for a name are gone: a `for` over `read make()`, a `match` that borrows
 from what a call gave, `if make() is Say(text)` and the same in a `while`, a method called on a `T*` that
@@ -120,7 +120,7 @@ together: a `raw T` is a `T*`, `p[i]` is `p[i]`, and nothing is checked, while t
 item against its block (501-516). The seventieth (calling C: `extern` blocks, `CString`, `buffer.pointer()`)
 was written in all three too: a call of C in compiled code is a call of C, through an inline adapter, while
 the interpreter calls it through a library of wrappers it builds with `cc` (517-530). So was the seventy-first
-(`Disposable` and `Closable` on types of your own, opaque C types, C structs by value): a `Disposable` struct
+(`IDisposable` and `IClosable` on types of your own, opaque C types, C structs by value): an `IDisposable` struct
 has a byte that a move sets, and its drop runs `dispose` before the fields when the byte is not set (531-544).
 So was the eighty-fourth (a C file beside the program, the variables of C, `errno`, a pointer as a number):
 the C file is taken into the unit of the program at its end, and a function of it is called by its name

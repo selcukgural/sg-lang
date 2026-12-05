@@ -1,5 +1,5 @@
 // The first argument that names a type parameter says what it is.
-T larger<T>(T a, T b) where T : Comparable {
+T larger<T>(T a, T b) where T : IComparable {
     return a < b ? b : a
 }
 

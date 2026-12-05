@@ -71,7 +71,7 @@ yield string owned(read List<string> xs) {
 }
 
 // A generic iterator function, which gives at two places.
-yield T twice<T>(read List<T> xs) where T : Copyable {
+yield T twice<T>(read List<T> xs) where T : ICopyable {
     for x in read xs {
         yield x
         yield x

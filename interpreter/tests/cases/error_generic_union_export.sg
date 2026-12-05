@@ -1,5 +1,5 @@
 // Nor out of an `export` function.
-union Option<T> : Copyable {
+union Option<T> : ICopyable {
     Some(T value)
     None
 }

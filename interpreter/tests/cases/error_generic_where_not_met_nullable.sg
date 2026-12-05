@@ -1,5 +1,5 @@
-// A `T?` alone is not written as text, so it is not `Formattable`.
-void show<T>(read T value) where T : Formattable {
+// A `T?` alone is not written as text, so it is not `IFormattable`.
+void show<T>(read T value) where T : IFormattable {
     print(value)
 }
 

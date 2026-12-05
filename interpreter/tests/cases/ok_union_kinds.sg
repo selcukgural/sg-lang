@@ -1,6 +1,6 @@
 // A union of variants knows which one it holds; one of fields is C's, beside it (choices 2732-2735).
 
-union Shape : Copyable, Equatable, Formattable {
+union Shape : ICopyable, IEquatable, IFormattable {
     Circle(int radius)
     Rect(int width, int height)
     Empty
@@ -28,12 +28,12 @@ union Bits {                                     // a union of fields: one at a 
     float number
 }
 
-enum Light : Copyable, Formattable {
+enum Light : ICopyable, IFormattable {
     Red
     Green
 }
 
-union ParseError : Formattable {
+union ParseError : IFormattable {
     Empty
     BadDigit(int position)
 }

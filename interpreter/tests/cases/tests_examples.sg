@@ -13,7 +13,7 @@ test half {
 }
 
 // A point on the plane.
-struct Point : Formattable {
+struct Point : IFormattable {
     int x
     int y
 

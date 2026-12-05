@@ -1,10 +1,10 @@
-T larger<T>(T a, T b) where T : Comparable {
+T larger<T>(T a, T b) where T : IComparable {
     return a < b ? b : a
 }
 
 public bool agree<A, B>(read A first, read A second, read B third)
-    where A : Equatable
-    where B : Equatable, Formattable {
+    where A : IEquatable
+    where B : IEquatable, IFormattable {
     return first == second && third == third
 }
 

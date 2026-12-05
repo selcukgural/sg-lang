@@ -1,10 +1,10 @@
-struct Point : Copyable, Equatable, Hashable {
+struct Point : ICopyable, IEquatable, IHashable {
     int x
     int y
 }
 
 // A struct that holds a list is compared field by field like any other.
-struct Team : Equatable {
+struct Team : IEquatable {
     string name
     List<string> members
 }

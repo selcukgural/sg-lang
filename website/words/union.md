@@ -12,7 +12,7 @@ learn: ../docs/learn/book/05-structs-and-enums.md#unions
 |---|---|
 | `union Name { Circle(int radius)` / `Empty }` | a union of variants: one to a line, each with the values it carries |
 | `Name.Empty`, `Name.Circle(2)` | a value of a variant, built with the union's name in front |
-| `union Name : Copyable, Formattable` | a union that takes built-in interfaces |
+| `union Name : ICopyable, IFormattable` | a union that takes built-in interfaces |
 | `T m(read this)`, `ref this`, `this` | a method, written after or between the variants |
 | `new Name.Node(...)`, `Name* field` | a variant on the heap, for a union that holds itself |
 | `union Option<T> { Some(T value)` / `None }`, `Option<int>` | a union written for any type, and written with a type: see `f<T>` |
@@ -47,8 +47,8 @@ same union points to it, `Expr* left`, or holds it in a `List`. For the same rea
 much more than the others, every value pays for it; holding that payload behind a pointer, `Table* methods`,
 keeps them all small.
 
-A union has one owner and is moved like a struct, unless it is marked `Copyable`. It is printed only when it is
-`Formattable`, and compared with `==` only when it is `Equatable`. It may have methods, as a struct does, but no
+A union has one owner and is moved like a struct, unless it is marked `ICopyable`. It is printed only when it is
+`IFormattable`, and compared with `==` only when it is `IEquatable`. It may have methods, as a struct does, but no
 fields beside its variants: a value every variant needs is written in each variant.
 
 A union with type parameters after its name, `union Option<T>`, is written once for any type and laid out once
@@ -61,7 +61,7 @@ carries values says what the types are, `Option.Some(3)`; one that carries nothi
 A union of fields is a type whose fields all start where it starts, so a value of it holds one field at a time. As C lays
 a union out, its alignment is that of its most aligned field, and its size that of its largest field, rounded
 up to a multiple of the alignment: a `byte[3]` and a `ushort` take four bytes. It
-is written as a struct is, one field to a line, and has methods, `public` and `: Copyable` as a struct has. It
+is written as a struct is, one field to a line, and has methods, `public` and `: ICopyable` as a struct has. It
 holds plain data only: numbers, `bool`, `char`, raw pointers, `CFunc`, and arrays, structs and unions of them.
 A field has no default value, and a union has no bit fields.
 
@@ -77,8 +77,8 @@ changing it in place (`bits.word += 1`) would read it first, so the field is rea
 written back. A field is never lent: `read bits.word` is an error whose hint copies it out, since the checker does not know
 that the union holds that field. A method of the union itself is lent the whole value as usual.
 
-A union of fields is not compared, hashed or ordered by them: `: Equatable`, `: Hashable` and `: Comparable` are
-errors, and so is `: Formattable` without a `format` of its own. There is no `match` on it. Each of these
+A union of fields is not compared, hashed or ordered by them: `: IEquatable`, `: IHashable` and `: IComparable` are
+errors, and so is `: IFormattable` without a `format` of its own. There is no `match` on it. Each of these
 reads the field it holds inside `unsafe`.
 
 `Bits.fromBytes(bytes)` reads a union out of exactly as many bytes as it takes, as they lie in memory, with no
@@ -94,7 +94,7 @@ character; compiled code reads what lies there.
 ### Variants that carry values
 
 ```sg
-union Reply : Formattable {
+union Reply : IFormattable {
     Found(string name, int age)
     Missing(string key)
     Busy
@@ -135,7 +135,7 @@ Each arm names the values its variant carries. `Busy` carries none, and is writt
 ### Methods
 
 ```sg
-union Shape : Formattable {
+union Shape : IFormattable {
     Circle(int radius)
     Rect(int width, int height)
     Empty
@@ -187,7 +187,7 @@ Methods follow the variants. `square` has no `this` and is called on the type. I
 ### `is`: one variant
 
 ```sg
-union Reply : Formattable {
+union Reply : IFormattable {
     Found(string name, int age)
     Missing(string key)
     Busy
@@ -214,7 +214,7 @@ Found("Ada", 36)
 ### A union that holds itself
 
 ```sg
-union Json : Formattable {
+union Json : IFormattable {
     Number(double value)
     Text(string value)
     Items(List<Json> items)
@@ -308,7 +308,7 @@ other seven as `whole` left them.
 ### Methods, a format, and `fromBytes`
 
 ```sg
-union Address : Copyable, Formattable {
+union Address : ICopyable, IFormattable {
     uint whole
     byte[4] parts
 
@@ -362,7 +362,7 @@ enum Kind {
     Spot
 }
 
-struct Point : Copyable {
+struct Point : ICopyable {
     int x
     int y
 }
@@ -682,7 +682,7 @@ nothing would know to free the text.
 ### Compared by its fields
 
 ```sg error
-union Bits : Equatable {
+union Bits : IEquatable {
     uint word
     float number
 }
@@ -692,10 +692,10 @@ void main() {
 ```
 
 ```text
-error: union `Bits` cannot be `Equatable`
+error: union `Bits` cannot be `IEquatable`
   a union does not know which of its fields it holds, so it is not compared by them
   --> example.sg:1:14
- 1 | union Bits : Equatable {
-   |              ^^^^^^^^^
+ 1 | union Bits : IEquatable {
+   |              ^^^^^^^^^^
   hint: read the field it holds inside `unsafe` and compare that
 ```

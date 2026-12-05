@@ -1,6 +1,6 @@
-// A `Disposable` in a list is disposed of where the list ends, and its `dispose` looks at what it
+// An `IDisposable` in a list is disposed of where the list ends, and its `dispose` looks at what it
 // borrowed (choice 1592).
-struct Guard<from source> : Disposable {
+struct Guard<from source> : IDisposable {
     read string text
 
     void dispose(ref this) {

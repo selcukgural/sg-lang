@@ -25,7 +25,7 @@ union Obj {
 }
 
 // A function the compiler made: where its code and its constants start in the program's lists.
-struct Function : Copyable {
+struct Function : ICopyable {
     int arity
     int upvalueCount
     // The handle of its name, `NoObj` for the script.

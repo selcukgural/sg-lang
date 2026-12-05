@@ -1,0 +1,5 @@
+error: `IKey` is named as an interface is: only the name of an interface starts with `I` and a capital letter
+  --> error_interface_name_struct_parameter.sg:1:13
+ 1 | struct Pair<IKey, TValue> {
+   |             ^^^^
+  hint: another name, as `T` or `TKey`

@@ -1,5 +1,5 @@
 // An interface no type can give the union is told where the union is written.
-union Bad<T> : Copyable {
+union Bad<T> : ICopyable {
     Hold(T* held)
     None
 }

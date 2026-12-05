@@ -860,7 +860,7 @@ fn emit_c_names_its_own_command() {
 #[test]
 fn what_nothing_calls_is_left_out_of_the_c() {
     let dir = work("what_nothing_calls_is_left_out_of_the_c");
-    let program = "struct Point : Formattable {\n    int x\n\n    int doubled(read this) {\n        return this.x * 2\n    }\n\n    int neverCalled(read this) {\n        return this.x\n    }\n\n    void format(read this, ref Formatter f) {\n        f.write(\"point\")\n    }\n}\n\nasync int later() {\n    return 1\n}\n\nasync int waits() {\n    return await later()\n}\n\nint helper() {\n    return 2\n}\n\nvoid main() {\n    var p = Point { x = helper() }\n    print(p.doubled())\n    print(p)\n}\n\ntest \"waits\" {\n    assert(Point { x = 1 }.neverCalled() == 1)\n}\n";
+    let program = "struct Point : IFormattable {\n    int x\n\n    int doubled(read this) {\n        return this.x * 2\n    }\n\n    int neverCalled(read this) {\n        return this.x\n    }\n\n    void format(read this, ref Formatter f) {\n        f.write(\"point\")\n    }\n}\n\nasync int later() {\n    return 1\n}\n\nasync int waits() {\n    return await later()\n}\n\nint helper() {\n    return 2\n}\n\nvoid main() {\n    var p = Point { x = helper() }\n    print(p.doubled())\n    print(p)\n}\n\ntest \"waits\" {\n    assert(Point { x = 1 }.neverCalled() == 1)\n}\n";
     write(&dir, "p.sg", program);
     let (code, c, err) = ran(&sg(&dir, &["emit-c", "p.sg"]));
     assert_eq!((code, err.as_str()), (0, ""));
@@ -1096,7 +1096,7 @@ fn a_call_of_c_gives_the_output_only_where_it_may_be_waiting() {
     let main_c = body("f_main(void)");
     assert!(main_c.contains("f_quiet_given(") && main_c.contains("f_deeper_given(") && main_c.contains("sg_xq_say(") && !main_c.contains("sg_x_say("), "{main_c}");
     // A `dispose` that prints is called where no call is written: nothing is quiet.
-    write(&dir, "disposing.sg", &format!("{externs}struct Noisy : Disposable {{\n    int n\n\n    void dispose(ref this) {{\n        print(\"gone\")\n    }}\n}}\n\n{functions}{main}"));
+    write(&dir, "disposing.sg", &format!("{externs}struct Noisy : IDisposable {{\n    int n\n\n    void dispose(ref this) {{\n        print(\"gone\")\n    }}\n}}\n\n{functions}{main}"));
     assert_eq!(ran(&sg(&dir, &["build", "disposing.sg", "--release"])), (0, String::new(), String::new()));
     assert_eq!(ordered("disposing"), said);
     let (code, c, err) = ran(&sg(&dir, &["emit-c", "disposing.sg", "--release"]));
@@ -3134,7 +3134,7 @@ const ORDER: &str = r#"extern {
     int puts(read CString text)
 }
 
-struct Point : Formattable {
+struct Point : IFormattable {
     int x
     int y
 
@@ -5143,7 +5143,7 @@ fn many_statics_arms_and_mistakes_cost_each_the_same() {
 fn what_stands_for_much_costs_what_is_written() {
     let dir = work("what_stands_for_much_costs_what_is_written");
     let limit = std::time::Duration::from_secs(10);
-    let can = " : Copyable, Equatable, Formattable, Hashable";
+    let can = " : ICopyable, IEquatable, IFormattable, IHashable";
     let (structs, enums) = (56, 48);
     let mut deep = format!("struct P0{can} {{\n    byte x\n}}\nunion E0{can} {{\n    None\n    One(byte x)\n}}\n");
     for at in 1..=structs {

@@ -1,4 +1,4 @@
-// A value of a type parameter is written as text only with `Formattable`.
+// A value of a type parameter is written as text only with `IFormattable`.
 void show<T>(read T value) {
     print(value)
 }

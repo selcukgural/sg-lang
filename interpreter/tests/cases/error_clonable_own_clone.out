@@ -1,4 +1,4 @@
-error: this is not the `clone` that `Clonable` asks for
+error: this is not the `clone` that `IClonable` asks for
   --> error_clonable_own_clone.sg:5:13
  5 |     Counter clone(read this, int extra) {
    |             ^^^^^

@@ -23,16 +23,16 @@ use crate::types::Ty;
 pub const MADE: &[&str] = &["clone", "equals", "compare", "fromValue", "fromBytes", "has", "isEmpty", "none"];
 
 /// What the language makes for a struct (`numbered` is `None`) or an enum, that it does not write
-/// itself (choice 2543): `clone` of a `Clonable` one, `equals` of an `Equatable` one, `fromBytes`
+/// itself (choice 2543): `clone` of an `IClonable` one, `equals` of an `IEquatable` one, `fromBytes`
 /// of a struct of numbers, and of an enum with numbers `fromValue`, and `compare` when it is
-/// `Comparable`; of a `flags enum` (`flags`) `has`, `isEmpty` and `none` too.
+/// `IComparable`; of a `flags enum` (`flags`) `has`, `isEmpty` and `none` too.
 /// A method the checker made in the program's place, the `compare` of an enum with numbers, is
 /// at the name of its type (`at`), and is not one the program writes.
 fn made(interfaces: &[(String, Span)], methods: &[crate::ast::Func], at: Span, of_numbers: bool, numbered: Option<bool>, flags: bool) -> Vec<&'static str> {
     let says = |word: &str| interfaces.iter().any(|(name, _)| name == word);
     let numbered = numbered.unwrap_or(false);
     let mut made = Vec::new();
-    for (name, given) in [("clone", says("Clonable")), ("equals", says("Equatable")), ("compare", numbered && says("Comparable")), ("fromValue", numbered), ("fromBytes", of_numbers), ("has", flags), ("isEmpty", flags), ("none", flags)] {
+    for (name, given) in [("clone", says("IClonable")), ("equals", says("IEquatable")), ("compare", numbered && says("IComparable")), ("fromValue", numbered), ("fromBytes", of_numbers), ("has", flags), ("isEmpty", flags), ("none", flags)] {
         if given && !methods.iter().any(|method| method.name == name && method.name_span != at) {
             made.push(name);
         }
@@ -40,7 +40,7 @@ fn made(interfaces: &[(String, Span)], methods: &[crate::ast::Func], at: Span, o
     made
 }
 
-/// A type parameter with what its `where` asks of it, as it is written: `T : Comparable, Hashable`.
+/// A type parameter with what its `where` asks of it, as it is written: `T : IComparable, IHashable`.
 fn asked(param: &crate::ast::TypeParam) -> String {
     format!("{} : {}", param.name, param.bounds.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>().join(", "))
 }
@@ -111,7 +111,7 @@ pub struct Symbol {
     /// A method that takes no `this`: it is called on its type, `Point.create(1, 2)`.
     pub is_static: bool,
     /// Of a struct or an enum: the members the language makes for it (choice 2543), by what it
-    /// says it is and holds, for completion to offer: `clone` of a `Clonable` one.
+    /// says it is and holds, for completion to offer: `clone` of an `IClonable` one.
     pub made: Vec<&'static str>,
     /// Of a struct or an enum: the names after `:` in its head, what it says it is, each with
     /// where it is written in the file (choice 2560).
@@ -547,7 +547,7 @@ impl<'a> Builder<'a> {
     }
 
     /// The names after `:` in the head of a type, each placed in its file: those whose text is
-    /// written there (`unsafe Sendable` is two words).
+    /// written there (`unsafe ISendable` is two words).
     fn said(&self, interfaces: &[(String, Span)]) -> Vec<(String, Span)> {
         interfaces.iter().filter(|(name, span)| self.text(*span) == Some(name.as_str())).map(|(name, span)| (name.clone(), self.in_file(*span).1)).collect()
     }

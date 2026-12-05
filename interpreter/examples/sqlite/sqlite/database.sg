@@ -19,7 +19,7 @@ extern "sqlite3" {
 
 // What SQLite says went wrong: its code (`SQLITE_ERROR` is 1, `SQLITE_CONSTRAINT` 19) and
 // its message.
-public struct SqliteError : Formattable {
+public struct SqliteError : IFormattable {
     public int code
     public string message
 
@@ -75,7 +75,7 @@ export int collectRow(raw void data, int count, raw raw byte values, raw raw byt
 }
 
 // A connection to a database: a file, or `:memory:` for one that lives as long as it does.
-public struct Database : Disposable {
+public struct Database : IDisposable {
     raw sqlite3 handle
 
     // Opens the database at `path`, made if it is not there. The connection is defensive:

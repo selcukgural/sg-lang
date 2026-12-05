@@ -1,0 +1,8 @@
+// Only an interface is named with `I` and a capital letter.
+struct IShape {
+    int sides
+}
+
+void main() {
+    print(IShape { sides = 3 }.sides)
+}

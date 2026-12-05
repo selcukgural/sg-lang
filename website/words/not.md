@@ -166,7 +166,7 @@ second arm of `?:`: in each, the test failed and `Rect` fit.
 ### An `or` that names, and `ref`
 
 ```sg
-union Shape : Formattable {
+union Shape : IFormattable {
     Circle(int radius)
     Square(int side)
     Empty
@@ -200,7 +200,7 @@ Both patterns name `n`, an `int`, so after the `if` it is the radius or the side
 ### The names after a `while`
 
 ```sg
-union Token : Formattable {
+union Token : IFormattable {
     Number(int value)
     Word(string text)
 }

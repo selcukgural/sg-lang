@@ -7,7 +7,7 @@
 
 // A span of time, in nanoseconds; it may be negative. The arithmetic follows the rule of the
 // numbers: an overflow is a panic in a debug build and in a test, and wraps in a release build.
-public struct Duration : Copyable, Equatable, Hashable, Comparable, Formattable {
+public struct Duration : ICopyable, IEquatable, IHashable, IComparable, IFormattable {
     long ns
 
     public Duration fromNanoseconds(long count) {
@@ -121,7 +121,7 @@ public struct Duration : Copyable, Equatable, Hashable, Comparable, Formattable 
 // A moment of the monotonic clock: it never goes back and nothing sets it. Only the distance
 // between two moments means something, so it is not printed. On Linux and macOS it stops while
 // the machine sleeps, as Rust's `Instant`; on Windows it goes on (choice 1674).
-public struct Instant : Copyable, Equatable, Hashable, Comparable {
+public struct Instant : ICopyable, IEquatable, IHashable, IComparable {
     long ns
 
     public Instant now() {
@@ -151,7 +151,7 @@ public struct Instant : Copyable, Equatable, Hashable, Comparable {
     }
 }
 
-public enum DayOfWeek : Copyable, Equatable, Hashable, Formattable {
+public enum DayOfWeek : ICopyable, IEquatable, IHashable, IFormattable {
     Monday
     Tuesday
     Wednesday
@@ -165,7 +165,7 @@ public enum DayOfWeek : Copyable, Equatable, Hashable, Formattable {
 // a `DateTime` holds, an offset from UTC of a day or more or with a part of a second, a time the
 // clocks of the place skipped (`DateTimeOffset.local`), or where a text stops being one that
 // `parse` reads.
-public union DateError : Copyable, Equatable, Hashable, Formattable {
+public union DateError : ICopyable, IEquatable, IHashable, IFormattable {
     InvalidMonth
     InvalidDay
     InvalidHour
@@ -180,7 +180,7 @@ public union DateError : Copyable, Equatable, Hashable, Formattable {
 // A moment of the calendar in UTC: the nanoseconds since 1970-01-01T00:00:00Z, as the clock of
 // the system counts them, without leap seconds. It holds the years 1677 to 2262. The calendar is
 // the Gregorian one, also before it was in use.
-public struct DateTime : Copyable, Equatable, Hashable, Comparable, Formattable {
+public struct DateTime : ICopyable, IEquatable, IHashable, IComparable, IFormattable {
     long ns
 
     // The clock of the system: it can be set, and can go back.
@@ -392,7 +392,7 @@ public struct DateTime : Copyable, Equatable, Hashable, Comparable, Formattable 
 // it was: `plus` of a day after the clocks of the place changed gives the old offset, and
 // `t.toUtc().plus(span).toLocal()` the new one. Two are equal when both the moment and the offset
 // are; `a.toUtc() == b.toUtc()` asks only for the moment. In order by the moment, then the offset.
-public struct DateTimeOffset : Copyable, Equatable, Hashable, Comparable, Formattable {
+public struct DateTimeOffset : ICopyable, IEquatable, IHashable, IComparable, IFormattable {
     long ns
     // The seconds the place is ahead of UTC, less than a day either way.
     int ahead
@@ -593,7 +593,7 @@ public struct DateTimeOffset : Copyable, Equatable, Hashable, Comparable, Format
     }
 }
 
-struct Civil : Copyable {
+struct Civil : ICopyable {
     int year
     int month
     int day

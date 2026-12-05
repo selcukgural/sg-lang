@@ -1,4 +1,4 @@
-struct Account : Formattable {
+struct Account : IFormattable {
     readonly string owner
     long balance
 
