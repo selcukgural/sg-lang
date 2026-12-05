@@ -1,0 +1,4 @@
+error: `IShape` has no fields
+  --> error_interface_field_through.sg:25:17
+ 25 |     print(shape.r)
+    |                 ^

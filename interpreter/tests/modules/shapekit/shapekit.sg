@@ -14,3 +14,27 @@ public double total<T>(read List<T> shapes) where T : IShape {
     }
     return sum
 }
+
+// The same through the interface as a type (choices 2915, 2916): owners of values of any type
+// that has it, of this module's own types too, which no other module names.
+public double sum(read List<IShape*> shapes) {
+    double sum = 0.0
+    for shape in read shapes {
+        sum += shape.area()
+    }
+    return sum
+}
+
+struct Unit : IShape {
+    public double area(read this) {
+        return 1.0
+    }
+}
+
+public IShape* unit() {
+    return new Unit {}
+}
+
+public void describe(read IShape shape) {
+    print($"a shape of {shape.area()}")
+}

@@ -1,0 +1,29 @@
+// A method that takes `ref this` is not called through a `read` of an interface (choice 2920).
+interface IShape {
+    double area(read this)
+    void grow(ref this)
+    double take(this)
+}
+
+struct Circle : IShape {
+    double r
+
+    double area(read this) {
+        return this.r
+    }
+
+    void grow(ref this) {
+        this.r += 1.0
+    }
+
+    double take(this) {
+        return this.r
+    }
+}
+
+void grow(read IShape shape) {
+    shape.grow()
+}
+
+void main() {
+}

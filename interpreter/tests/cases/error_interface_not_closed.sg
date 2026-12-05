@@ -1,0 +1,22 @@
+// A local owner of an interface over `IClosable` is closed before it ends (choice 2923).
+interface ISink : IClosable {
+    void put(ref this, int value)
+    Result<int, string> close(this)
+}
+
+struct Memory : ISink {
+    int count
+
+    void put(ref this, int value) {
+        this.count += value
+    }
+
+    Result<int, string> close(this) {
+        return Ok(this.count)
+    }
+}
+
+void main() {
+    ISink* sink = new Memory { count = 0 }
+    sink.put(1)
+}

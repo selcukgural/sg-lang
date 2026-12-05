@@ -272,7 +272,7 @@
   for how it starts (choices 243, 248), a constant as an end of a range (`int.MaxValue`), a range open at
   one end (`5..=`), `..=` outside a pattern (254, 255). A pattern of an `or` inside the parentheses that the
   ones before it already take is not caught (256).
-- **Of interfaces of your own** (choices 2904 to 2913): an interface is declared, a type has it, and a `where` asks for it. Not in the language yet, each told so where it is written: the interface as the type of a value (`read IShape`, `IShape*`, `List<IShape>`), which is the next step of [the direction](../../design/directions/interfaces.md); an interface over an interface of the language (`interface IShape : IFormattable`); an `async` method, an iterator function and a default value of a parameter in an interface; an interface with type parameters. Not in the direction: fields, bodies, functions of the type, associated types. `IDisposable` and
+- **Of interfaces of your own** (choices 2904 to 2913, 2915 to 2929): an interface is declared, a type has it, a `where` asks for it, and it is the type of a value (`read IShape`, `ref IShape`, `IShape*`). Not in the language yet, each told so where it is written: a value written as text, compared, hashed or copied through an interface, also where the interface is over `IFormattable` or `IEquatable`; a `shared` or a `weak` value of an interface; asking a value of an interface whether its type has another interface; an `async` method, an iterator function and a default value of a parameter in an interface, which are the next step of [the direction](../../design/directions/interfaces.md); an interface with type parameters; the interfaces of `std` (`IReader`, `IWriter`) on the streams and the sockets. In compiled code an `IShape*?` takes three words where two would do. A debugger shows a value of an interface as its two words, the address and the table, and not as the value of the type behind it. Not in the direction: fields, bodies, functions of the type, associated types. `IDisposable` and
   `IClosable` on an enum. An `IDisposable` value that holds a `raw T` going to another task. `.toString()` on an `IFormattable` struct or enum.
 - **Of generics** (choices 2812 to 2864): a function, a method, a struct and a union of variants have type
   parameters. A generic struct or union written with types is not taken or given by a function of C or an
@@ -301,7 +301,7 @@
   by one task and sent to by another (and so `send` through a `shared` stream), the reader of a connection
   kept in a field or given back (it carries a borrow; `StreamReader<from conn>`), a writer of a connection,
   `sendfile`, and the block of a reader let go while its connection is idle, as Go's pool does (1741). One
-  function for a `TcpStream` and a `UnixStream` (there is no interface of the program's own, so a server that
+  function for a `TcpStream` and a `UnixStream` (the sockets do not have the interfaces of `std` yet, so a server that
   listens at a port and at a path writes the code of a connection twice), and so HTTP over a socket of the
   machine (`HttpConnection.create` takes a `TcpStream`, 1960). Of sockets of the machine: the abstract names of
   Linux, datagrams, who the other side is (`SO_PEERCRED`), a descriptor sent over one, and `socketpair` (1964).

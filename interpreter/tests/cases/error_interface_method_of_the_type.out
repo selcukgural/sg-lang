@@ -1,0 +1,5 @@
+error: `IShape` declares no method `clone`
+  a value of `IShape` has the methods `IShape` declares: `area`, `grow`, `take`
+  --> error_interface_method_of_the_type.sg:27:22
+ 27 |     var copy = shape.clone()
+    |                      ^^^^^

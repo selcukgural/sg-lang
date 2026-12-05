@@ -1,0 +1,10 @@
+error: `ISame` is asked of a type parameter, and is not the type of a value: its `same` names `Self`
+  behind an interface the type of a value is not known, so two values of it cannot be told to be of one type
+  --> error_interface_self_as_a_type.sg:6:11
+ 6 | void show(read ISame value) {
+   |           ^^^^^^^^^^
+  declared here:
+  --> error_interface_self_as_a_type.sg:3:10
+ 3 |     bool same(read this, read Self other)
+   |          ^^^^
+  hint: `where T : ISame` after the parameters, and `T` where the type is written

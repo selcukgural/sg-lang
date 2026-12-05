@@ -1079,7 +1079,8 @@ fn compiled() {
                 // One that a signal ended did not end at all, as far as its memory goes.
                 // A panic that ended a task of a group alone unwound it, and the program went on
                 // to its end, so what it owned is looked at as any other's (choice 2619).
-                if String::from_utf8_lossy(&run.stderr).lines().any(|line| line.starts_with("panic: ")) && !name.starts_with("panic_task_group_alone") {
+                let unwound = ["panic_task_group_alone", "panic_task_group_interface"].iter().any(|alone| name.starts_with(alone));
+                if String::from_utf8_lossy(&run.stderr).lines().any(|line| line.starts_with("panic: ")) && !unwound {
                     done.ended_in_panic = true;
                 } else if run.status.code().is_none() {
                     done.ended_by_signal = true;
@@ -2934,7 +2935,8 @@ fn large_frames_touch_their_stack() {
 
 /// A value nested a million deep, of each kind of type that holds itself (a list in an enum, a
 /// tree of two links, a chain whose link is its first field, `shared`, a map, a `List?`, an
-/// array, a `Result`), is dropped on a stack of 1 MB (choice 2692): past 256 calls of its drops,
+/// array, a `Result`, a chain owned through an interface), is dropped on a stack of 1 MB (choice
+/// 2692): past 256 calls of its drops,
 /// from a list on the heap. By the recursion alone each of them ended at the guard of the stack.
 #[test]
 fn deep_values_are_dropped_on_a_small_stack() {
@@ -2951,7 +2953,7 @@ fn deep_values_are_dropped_on_a_small_stack() {
     assert!(cc.status.success(), "{}", String::from_utf8_lossy(&cc.stderr));
     let run = output_within(&mut std::process::Command::new(&binary), "drop");
     let said = String::from_utf8_lossy(&run.stdout).into_owned();
-    let expected = "a list in an enum\ntwo links\ndispose 0\ndispose 250000\ndispose 500000\ndispose 750000\na link first\nshared\na map\nan optional list\nan array\na result\n";
+    let expected = "a list in an enum\ntwo links\ndispose 0\ndispose 250000\ndispose 500000\ndispose 750000\na link first\nshared\na map\nan optional list\nan array\na result\ntold 750001\ntold 500001\ntold 250001\ntold 1\nthrough an interface\n";
     assert!(run.status.success() && said == expected, "{said}{}", String::from_utf8_lossy(&run.stderr));
 }
 

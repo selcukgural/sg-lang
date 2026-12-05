@@ -1,0 +1,35 @@
+// A value goes where one of an interface goes when its type names the interface (choice 2916).
+interface IShape {
+    double area(read this)
+    void grow(ref this)
+    double take(this)
+}
+
+struct Circle : IShape {
+    double r
+
+    double area(read this) {
+        return this.r
+    }
+
+    void grow(ref this) {
+        this.r += 1.0
+    }
+
+    double take(this) {
+        return this.r
+    }
+}
+
+struct Other {
+    int n
+}
+
+void show(read IShape shape) {
+    print(shape.area())
+}
+
+void main() {
+    var other = Other { n = 1 }
+    show(read other)
+}

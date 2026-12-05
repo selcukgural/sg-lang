@@ -1,0 +1,5 @@
+error: `grow` takes `ref this`, but this value is reached through a `read` borrow
+  --> error_interface_ref_this_through_read.sg:25:5
+ 25 |     shape.grow()
+    |     ^^^^^
+  hint: take the value as `ref` instead of `read`

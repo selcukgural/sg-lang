@@ -1,0 +1,5 @@
+error: this returns a borrow of `circle`, and `circle` is gone when the function returns
+  --> error_interface_borrow_outlives.sg:26:12
+ 26 |     return read circle
+    |            ^^^^^^^^^^^
+  hint: return the value itself instead of a borrow of it

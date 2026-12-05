@@ -89,6 +89,10 @@ pub struct Program {
     /// out: those that need a system, which nothing it calls reaches. Before the C is written,
     /// every function nothing reaches from where the program starts is added (see `reach`).
     pub left_out: std::collections::BTreeSet<String>,
+    /// The structs, unions and enums that have each interface of the program's own, by the
+    /// full names of the interface and of the types, a generic one once for each list of types
+    /// it is written with. Written by the checker once every body is checked.
+    pub implementors: std::collections::HashMap<String, Vec<String>>,
     /// The folders `-L` names, where the libraries the `extern` blocks name are looked for
     /// first: absolute, in the order they were given.
     pub lib_dirs: Vec<std::path::PathBuf>,
@@ -537,6 +541,34 @@ pub struct AliasDecl {
     pub ty: TypeExpr,
 }
 
+impl Program {
+    /// The names of the methods of the table of an interface of the program's own, in its order.
+    pub fn table_methods(&self, interface: &str) -> Vec<&str> {
+        let Some(decl) = self.interfaces.iter().find(|decl| decl.name == interface) else { return Vec::new() };
+        let method = |(of, place): &(String, usize)| self.interfaces.iter().find(|decl| decl.name == *of).map(|decl| decl.methods[*place].name.as_str());
+        decl.table.iter().filter_map(method).collect()
+    }
+
+    /// The methods (`Owner.name`) whose addresses the table of a type for an interface holds,
+    /// when `expr` makes a value of the type one of the interface: the table is made there.
+    pub fn table_targets(&self, expr: &Expr) -> Vec<String> {
+        match &expr.kind {
+            ExprKind::AsInterface { from: Ty::Struct(owner) | Ty::Enum(owner), interface, .. } => self.table_methods(interface).into_iter().map(|method| format!("{owner}.{method}")).collect(),
+            _ => Vec::new(),
+        }
+    }
+}
+
+/// The methods (`Owner.name`) a call through an interface of the program's own may run: the
+/// method of each type that has the interface. None for any other expression.
+pub fn interface_targets(expr: &Expr) -> impl Iterator<Item = (String, Span)> + '_ {
+    let found = match &expr.kind {
+        ExprKind::Method { name, name_span, callee: Callee::Interface { types, .. }, .. } => Some((name, *name_span, types)),
+        _ => None,
+    };
+    found.into_iter().flat_map(|(name, span, types)| types.iter().map(move |owner| (format!("{owner}.{name}"), span)))
+}
+
 /// `interface IWriter : IClosable { Result<void, IoError> flush(ref this) }` (choices 2904-2913):
 /// the methods a type has that names the interface after its `:`, each as its signature, and the
 /// interfaces it is over, whose methods such a type has as well.
@@ -550,6 +582,14 @@ pub struct InterfaceDecl {
     pub over: Vec<(String, Span)>,
     /// The signatures: each a function without a body.
     pub methods: Vec<Func>,
+    /// Written by the checker: the interfaces of the program's own it is over, near or far, by
+    /// full name, each once and in one order. The table of a type for this interface holds the
+    /// address of its table for each of them, in this order.
+    pub under: Vec<String>,
+    /// Written by the checker: the methods a value of the interface is called with, its own and
+    /// then those of the interfaces it is over, a name once; each by the full name of the
+    /// interface that declares it and its place in `methods` there. The order of the table.
+    pub table: Vec<(String, usize)>,
 }
 
 #[derive(Clone)]
@@ -891,6 +931,13 @@ pub enum Callee {
     /// `listener.acceptAsync()`, `TcpStream.connectAsync(address)`, `stream.receiveAsync(ref
     /// buffer)`, `stream.sendAsync(bytes)`: the same work as a task. A token may come last.
     NetAsync(NetCall),
+    /// A method of an interface of the program's own, called on a value of the interface
+    /// (`read IShape`, `ref IShape`, `IShape*`): the full name of the interface, the place of
+    /// the method in its table (`InterfaceDecl::table`) and how the method takes `this`. What
+    /// runs is the method of the type the value has, found while the program runs. `types`:
+    /// the structs, unions and enums of the program that have the interface, by full name,
+    /// written once every body is checked: the call may run the method of any of them.
+    Interface { interface: String, slot: usize, this: This, types: Vec<String> },
     /// A call through a function value kept in a variable: `test(order)`.
     Value,
     /// A call through a function value kept in a field: `this.test(order)`; the field's position.
@@ -2060,6 +2107,12 @@ pub enum ExprKind {
 
     /// Inserted by the checker: a borrow of a list or an array used as a slice.
     AsSlice(Box<Expr>),
+    /// Inserted by the checker: a borrow or an owner of a value used as one of an interface of
+    /// the program's own (choice 2916): a `ref Circle` where a `ref IShape` goes, a `Circle*`
+    /// where an `IShape*` goes. `from` is the type behind the borrow or the pointer: a struct, a
+    /// union or an enum that has the interface, or an interface that is over it. `interface`
+    /// is the full name of the interface it becomes.
+    AsInterface { inner: Box<Expr>, from: Ty, interface: String },
     /// Inserted by the checker: an `int` used where a wider integer is expected, or a number
     /// where a fractional type that holds every value of it is expected. `Ty` is the type
     /// it becomes.

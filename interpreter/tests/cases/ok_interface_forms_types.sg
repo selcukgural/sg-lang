@@ -1,0 +1,109 @@
+// The types that have an interface: a struct, a union, and a generic struct once for each
+// list of types it is written with (choices 2916, 2928). An owner that may be missing is an
+// `INode*?` (choice 2917), a field holds one, and a list holds owners of values of several
+// types. A chain owned through the interface, deeper than the drops count, is let go of in the
+// order the recursion lets go of it (choice 2922).
+interface INode {
+    long depth(read this)
+    void setNext(ref this, INode* next)
+}
+
+struct Link : INode {
+    long id
+    INode*? next
+
+    long depth(read this) {
+        return this.id
+    }
+
+    void setNext(ref this, INode* next) {
+        this.next = next
+    }
+}
+
+struct Loud : INode, IDisposable {
+    long id
+    INode*? next
+
+    long depth(read this) {
+        return -this.id
+    }
+
+    void setNext(ref this, INode* next) {
+        this.next = next
+    }
+
+    void dispose(ref this) {
+        if (this.id - 1) % 500 == 0 {
+            print($"dispose {this.id}")
+        }
+    }
+}
+
+union Leaf : INode {
+    Empty
+    Held(long value)
+
+    long depth(read this) {
+        return match this {
+            Empty => 0
+            Held(value) => value
+        }
+    }
+
+    void setNext(ref this, INode* next) {
+        print($"a leaf holds nothing; given {next.depth()}")
+    }
+}
+
+struct Box<T> : INode {
+    T held
+    long tag
+
+    long depth(read this) {
+        return this.tag
+    }
+
+    void setNext(ref this, INode* next) {
+        this.tag += next.depth()
+    }
+}
+
+long sum(read List<INode*> nodes) {
+    long total = 0
+    for node in read nodes {
+        total += node.depth()
+    }
+    return total
+}
+
+void main() {
+    // A chain deeper than the drops count (choice 2922), each link of one of two types.
+    INode*? chain = null
+    for i in 0..3000 {
+        INode* node = new Leaf.Empty
+        if i % 2 == 0 {
+            node = new Link { id = (long)i, next = chain }
+        } else {
+            node = new Loud { id = (long)i, next = chain }
+        }
+        chain = node
+    }
+    if chain is not null {
+        print(chain.depth())
+    }
+    var nodes = List<INode*>()
+    nodes.add(new Leaf.Held(7))
+    nodes.add(new Box<int> { held = 1, tag = 30 })
+    nodes.add(new Box<string> { held = "text", tag = 500 })
+    nodes.add(new Link { id = 4000, next = new Leaf.Held(1) })
+    print(sum(read nodes))
+    nodes[1].setNext(new Leaf.Held(5))
+    nodes[0].setNext(new Box<string> { held = "gone", tag = 9 })
+    print(sum(read nodes))
+    var last = nodes.removeLast()
+    if last is not null {
+        print(last.depth())
+    }
+    print("end")
+}

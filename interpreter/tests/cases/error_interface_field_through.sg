@@ -1,0 +1,29 @@
+// An interface has no fields: those of the type behind it are not reached through it (choice 2920).
+interface IShape {
+    double area(read this)
+    void grow(ref this)
+    double take(this)
+}
+
+struct Circle : IShape {
+    double r
+
+    double area(read this) {
+        return this.r
+    }
+
+    void grow(ref this) {
+        this.r += 1.0
+    }
+
+    double take(this) {
+        return this.r
+    }
+}
+
+void show(read IShape shape) {
+    print(shape.r)
+}
+
+void main() {
+}

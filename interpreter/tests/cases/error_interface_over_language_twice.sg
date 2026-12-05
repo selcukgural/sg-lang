@@ -1,0 +1,7 @@
+// An interface of the language is named once after the `:` of an interface (choice 2921).
+interface IShape : IFormattable, IFormattable {
+    double area(read this)
+}
+
+void main() {
+}

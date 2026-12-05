@@ -1,0 +1,27 @@
+// A static does not hold an owner of an interface that is not over `ISendable` (choice 2924).
+interface IShape {
+    double area(read this)
+    void grow(ref this)
+    double take(this)
+}
+
+struct Circle : IShape {
+    double r
+
+    double area(read this) {
+        return this.r
+    }
+
+    void grow(ref this) {
+        this.r += 1.0
+    }
+
+    double take(this) {
+        return this.r
+    }
+}
+
+static IShape*? Kept = null
+
+void main() {
+}

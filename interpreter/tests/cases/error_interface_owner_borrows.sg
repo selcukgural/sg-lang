@@ -1,0 +1,48 @@
+// An owner holds no borrow (choice 2919): a type that carries one is lent as the interface, and not owned as one.
+interface IShape {
+    double area(read this)
+    void grow(ref this)
+    double take(this)
+}
+
+struct Circle : IShape {
+    double r
+
+    double area(read this) {
+        return this.r
+    }
+
+    void grow(ref this) {
+        this.r += 1.0
+    }
+
+    double take(this) {
+        return this.r
+    }
+}
+
+struct Word<from text> : IShape {
+    read string text
+
+    double area(read this) {
+        return 1.0
+    }
+
+    void grow(ref this) {
+    }
+
+    double take(this) {
+        return 2.0
+    }
+}
+
+double twice(read IShape shape) {
+    return shape.area() * 2.0
+}
+
+void main() {
+    var text = "abc"
+    var word = Word { text = read text }
+    print(twice(read word))
+    IShape* owned = new word
+}

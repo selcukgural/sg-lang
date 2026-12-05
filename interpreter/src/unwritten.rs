@@ -167,7 +167,7 @@ impl<'a> Finder<'a> {
             Callee::Plain => !self.bodies.contains(name),
             Callee::Static { owner, name } => !self.bodies.contains(&format!("{owner}.{name}")),
             Callee::Method { owner, .. } => !self.bodies.contains(&format!("{owner}.{name}")),
-            Callee::Value | Callee::FieldValue(_) | Callee::Extern | Callee::Variadic(_) | Callee::CValue(_) | Callee::CFieldValue(..) => false,
+            Callee::Value | Callee::FieldValue(_) | Callee::Interface { .. } | Callee::Extern | Callee::Variadic(_) | Callee::CValue(_) | Callee::CFieldValue(..) => false,
             _ => true,
         }
     }
@@ -207,7 +207,9 @@ impl<'a> Finder<'a> {
 /// no value the language calls a method of.
 pub fn named_in(ty: &Ty, found: &mut Vec<String>) {
     match ty {
-        Ty::Struct(name) | Ty::Enum(name) => {
+        // An interface of the program's own stands for every type that has it: `Fields` has
+        // them under its name.
+        Ty::Struct(name) | Ty::Enum(name) | Ty::Interface(name) => {
             if !found.contains(name) {
                 found.push(name.clone());
             }

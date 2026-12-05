@@ -1,0 +1,78 @@
+// A value of an interface in async code (choices 2915, 2924): an owner given to a task, a
+// borrow kept across an `await`, and owners in a list gone over with `await` between the calls.
+// The times of the two tasks are far apart, so that compiled code, on a real clock, prints the
+// same lines in the same order.
+interface ISource : ISendable {
+    int next(ref this)
+    read string name(read this)
+}
+
+struct Up : ISource {
+    int at
+    string label
+
+    int next(ref this) {
+        this.at += 1
+        return this.at
+    }
+
+    read string name(read this) {
+        return read this.label
+    }
+}
+
+struct Down : ISource, IDisposable {
+    int at
+
+    int next(ref this) {
+        this.at -= 1
+        return this.at
+    }
+
+    read string name(read this) {
+        return "down"
+    }
+
+    void dispose(ref this) {
+        print($"down ends at {this.at}")
+    }
+}
+
+async string drain(ISource* source, int count, int ms) {
+    var total = 0
+    for _ in 0..count {
+        await Task.delay(ms)
+        total += source.next()
+    }
+    return $"{source.name()} gave {total}".toString()
+}
+
+async int twice(ref ISource source) {
+    var first = source.next()
+    await Task.delay(1)
+    return first + source.next()
+}
+
+async void run() {
+    ISource* up = new Up { at = 10, label = "up" }
+    var a = drain(up, 3, 100)
+    var b = drain(new Down { at = 5 }, 2, 10)
+    print(await a)
+    print(await b)
+    var local = Up { at = 100, label = "local" }
+    print(await twice(ref local))
+    ISource* owned = new Down { at = 50 }
+    print(await twice(ref owned))
+    var sources = List<ISource*> { new Up { at = 0, label = "x" }, new Down { at = 20 } }
+    var total = 0
+    for source in ref sources {
+        total += source.next()
+        await Task.delay(1)
+        total += source.next()
+    }
+    print(total)
+}
+
+void main() {
+    run().wait()
+}

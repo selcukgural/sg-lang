@@ -1,0 +1,41 @@
+// A method that takes `this`, called on an owner that has no name (choice 2930): the value is
+// the method's, and ends where the method does, before the line that called it goes on. So for
+// a `T*` a function gives, for an owner of an interface, and for a value with no name.
+interface INamed {
+    string name(this)
+}
+
+struct Square : INamed, IDisposable {
+    double side
+
+    string name(this) {
+        return $"square {this.side}".toString()
+    }
+
+    void dispose(ref this) {
+        print($"square {this.side} ends")
+    }
+}
+
+Square* owned(double side) {
+    return new Square { side = side }
+}
+
+INamed* behind(double side) {
+    return new Square { side = side }
+}
+
+Square plain(double side) {
+    return Square { side = side }
+}
+
+void main() {
+    print(owned(1.0).name())
+    print(behind(2.0).name())
+    print(plain(3.0).name())
+    var kept = owned(4.0)
+    print(kept.name())
+    INamed* held = behind(5.0)
+    print(held.name())
+    print("end")
+}

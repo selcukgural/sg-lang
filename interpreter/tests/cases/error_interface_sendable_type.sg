@@ -1,0 +1,14 @@
+// A type that names an interface over `ISendable` can go to another task (choice 2924).
+interface IJob : ISendable {
+    void run(ref this)
+}
+
+struct Job : IJob {
+    shared checked int count
+
+    void run(ref this) {
+    }
+}
+
+void main() {
+}

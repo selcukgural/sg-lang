@@ -324,6 +324,14 @@ without one has not been looked at since 27 November 2026.
   without the line) for a build that asks for it, as Rust's `panic_immediate_abort` and
   `-Zlocation-detail=none` do.
 
+- **An owner of an interface that may be missing takes three words** (`IShape*?`, choice 2928): an `IShape*`
+  is two words, where the value lies and the table of its type, and the `?` adds a flag beside them, 24 bytes
+  where 16 would do, in a field, in a list and where it is passed. Not measured as time: it is seen in the
+  layout, and a chain of nodes that each hold an `INode*?` takes 8 bytes more for each link. **Why: our
+  code.** A `T*?` is the pointer, with the address of zero for the missing value; the same holds for the first
+  word of an `IShape*`, but every place compiled code tests, makes and opens a `T*?` would have to know the
+  two-word form. To be done alone, with a measurement of a list of such owners before and after.
+
 ## Tasks, async and signals
 
 - **A deep recursion in a program that unwinds a panic** (choices 2619, 2630, 2635, 2692, macOS, against the same

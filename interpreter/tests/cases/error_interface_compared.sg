@@ -1,0 +1,29 @@
+// Two values are not compared through an interface (choice 2927).
+interface IShape {
+    double area(read this)
+    void grow(ref this)
+    double take(this)
+}
+
+struct Circle : IShape {
+    double r
+
+    double area(read this) {
+        return this.r
+    }
+
+    void grow(ref this) {
+        this.r += 1.0
+    }
+
+    double take(this) {
+        return this.r
+    }
+}
+
+bool alike(read IShape a, read IShape b) {
+    return a == b
+}
+
+void main() {
+}

@@ -305,6 +305,7 @@ pub(crate) fn children<'a>(expr: &'a Expr, each: &mut dyn FnMut(&'a Expr)) {
         | ExprKind::RawCast { expr: inner, .. }
         | ExprKind::Unbox(inner)
         | ExprKind::AsSlice(inner)
+        | ExprKind::AsInterface { inner, .. }
         | ExprKind::Widen(_, inner)
         | ExprKind::Load(inner)
         | ExprKind::Borrow { expr: inner, .. }

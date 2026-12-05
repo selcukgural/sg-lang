@@ -1,0 +1,61 @@
+// A static holds owners of an interface over `ISendable` when no type that has the interface is
+// closed or disposed of (choices 2924, 2925): every task reaches the rules, under their lock,
+// and a call through the interface inside the `lock` block is taken, since no `allows` waits.
+interface IRule : ISendable {
+    bool allows(read this, int value)
+}
+
+struct Below : IRule {
+    int most
+
+    bool allows(read this, int value) {
+        return value < this.most
+    }
+}
+
+struct Even : IRule {
+    bool allows(read this, int value) {
+        return value % 2 == 0
+    }
+}
+
+static locked List<IRule*> rules = List<IRule*>()
+
+void add(IRule* rule) {
+    lock rules as held {
+        held.add(rule)
+    }
+}
+
+bool allowed(int value) {
+    var all = true
+    lock rules as held {
+        for rule in read held {
+            if !rule.allows(value) {
+                all = false
+            }
+        }
+    }
+    return all
+}
+
+int count(int from, int to) {
+    var found = 0
+    for value in from..to {
+        if allowed(value) {
+            found += 1
+        }
+    }
+    return found
+}
+
+void main() {
+    add(new Below { most = 50 })
+    add(new Even {})
+    var first = Task.run(count, 0, 40)
+    var second = Task.run(count, 40, 100)
+    print(first.wait() + second.wait())
+    print(allowed(48))
+    print(allowed(49))
+    print(allowed(50))
+}

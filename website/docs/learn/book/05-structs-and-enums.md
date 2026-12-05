@@ -456,13 +456,80 @@ error shows the signature to write. A type is an `IShape` only by naming it; met
 not enough.
 
 `describe` is written once for any type that has `IShape`. It is compiled for `Square` and again for `Disc`,
-so `shape.area()` costs what a call of `Square.area` costs. An interface is not written as the type of a
-value yet: a parameter is a `T` with a `where`, not a `read IShape`.
+so `shape.area()` costs what a call of `Square.area` costs.
+
+An interface of your own is the type of a value too. `read IShape` and `ref IShape` lend a value of any type
+that has the interface, and `IShape*` owns one on the heap: the three forms every value has, with the rules
+you know. A value goes into them where it is given, with nothing written.
+
+```sg
+interface IShape {
+    double area(read this)
+    read string name(read this)
+}
+
+struct Square : IShape {
+    double side
+
+    double area(read this) {
+        return this.side * this.side
+    }
+
+    read string name(read this) {
+        return "square"
+    }
+}
+
+struct Disc : IShape {
+    double radius
+
+    double area(read this) {
+        return 3.0 * this.radius * this.radius
+    }
+
+    read string name(read this) {
+        return "disc"
+    }
+}
+
+void describe(read IShape shape) {
+    print($"a {shape.name()} of {shape.area()}")
+}
+
+void main() {
+    var square = Square { side = 2.0 }
+    describe(read square)
+
+    var shapes = List<IShape*>()
+    shapes.add(new square)
+    shapes.add(new Disc { radius = 1.0 })
+    double total = 0.0
+    for shape in read shapes {
+        total += shape.area()
+    }
+    print(total)
+}
+```
+
+```text
+a square of 4
+7
+```
+
+This `describe` is compiled once and takes any shape; the call finds the method of the type behind the value
+while the program runs, at the cost of one call through a table. The list owns shapes of two types, which
+no `List<T>` could. Which to write: a parameter takes the interface as a type, `read IShape`, and `where T :
+IShape` is for a function that has to keep the type, to give it back or to hold a `List<T>` of it.
+
+Through an interface a value has the methods the interface declares and nothing else: no fields, and it is
+not printed or compared through it. When an `IShape*` ends, the value behind it ends as any value of its
+type does.
 
 An interface holds signatures and nothing else: no fields, no bodies, no functions without `this`. Its name
 starts with `I` and a capital letter, as every interface's does. It can be over others,
-`interface ISolid : IShape`, and a type that names `ISolid` then writes the methods of both; `Self` in a
-signature stands for the type that has the interface. The reference page of `interface` has every form and
+`interface ISolid : IShape`, and a type that names `ISolid` then writes the methods of both; over one of the
+language too, `interface IShape : IFormattable`, and the type that names it is `IFormattable` by that.
+`Self` in a signature stands for the type that has the interface. The reference page of `interface` has every form and
 every error.
 
 ## Tuples

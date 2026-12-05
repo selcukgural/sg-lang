@@ -1,0 +1,29 @@
+// Through an interface a value has the methods the interface declares (choice 2920).
+interface IShape {
+    double area(read this)
+    void grow(ref this)
+    double take(this)
+}
+
+struct Circle : IShape {
+    double r
+
+    double area(read this) {
+        return this.r
+    }
+
+    void grow(ref this) {
+        this.r += 1.0
+    }
+
+    double take(this) {
+        return this.r
+    }
+}
+
+void show(read IShape shape) {
+    print(shape.areas())
+}
+
+void main() {
+}

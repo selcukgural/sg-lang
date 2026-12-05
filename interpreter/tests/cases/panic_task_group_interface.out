@@ -1,0 +1,20 @@
+first read 2 and 1 and 2
+dispose first, listed
+dispose first, own
+dispose first
+panic: index 7 is out of range: the length is 3
+  --> panic_task_group_interface.sg:20:16
+ 20 |         return this.numbers[at]
+    |                ^^^^^^^^^^^^^^^^
+  in the task `reads` started here:
+  --> panic_task_group_interface.sg:55:15
+ 55 |     group.add(reads(noisy("second".clone()), 200, 7))
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  hint: `.get(i)` reads with `null` instead; before a write, compare the index with `.length()`
+dispose second, listed
+dispose second, own
+dispose second
+quiet read 12 and 1 and 3
+dispose quiet, listed
+dispose quiet, own
+the group ended

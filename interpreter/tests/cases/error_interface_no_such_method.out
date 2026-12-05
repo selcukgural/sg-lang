@@ -1,0 +1,5 @@
+error: `IShape` declares no method `areas`
+  --> error_interface_no_such_method.sg:25:17
+ 25 |     print(shape.areas())
+    |                 ^^^^^
+  hint: `area`

@@ -283,6 +283,8 @@ fn held_in(body: &Block, holds: &HashMap<String, Why>, taken: &[(String, usize, 
                         None => diag.hint(RUN_APART),
                     })
                 }
+                // A call through an interface may run the method of any type that has it.
+                ExprKind::Method { callee: Callee::Interface { .. }, .. } => interface_targets(expr).find_map(|(full, span)| call(&full, span)),
                 // `cmd.run()` and `process.wait()` have async versions of the same name.
                 ExprKind::Method { recv, name, name_span, callee: Callee::Method { owner, .. }, args } => {
                     let full = format!("{owner}.{name}");
@@ -736,6 +738,8 @@ fn look(expr: &Expr, scan: &mut Body, taken: &mut Vec<(String, usize, Ty)>, find
             }
         }
         ExprKind::Method { name, name_span, callee: Callee::Method { owner, .. }, .. } => scan.calls.push((format!("{owner}.{name}"), *name_span)),
+        // A call through an interface may run the method of any type that has it.
+        ExprKind::Method { callee: Callee::Interface { .. }, .. } => scan.calls.extend(interface_targets(expr)),
         // `Directory.list(path)` and `File.info(path)` are written as methods of their type.
         ExprKind::Call { callee: Callee::Static { owner, name }, name_span, .. } | ExprKind::Method { callee: Callee::Static { owner, name }, name_span, .. } => {
             scan.calls.push((format!("{owner}.{name}"), *name_span))
@@ -1084,6 +1088,13 @@ fn inside(body: &Block, waits: &HashMap<String, Why>, taken: &[(String, usize, T
                 | ExprKind::Call { callee: Callee::Static { owner, name }, name_span, .. }
                 | ExprKind::Method { callee: Callee::Static { owner, name }, name_span, .. } => called(&format!("{owner}.{name}"), *name_span, waits),
                 ExprKind::Call { name, name_span, callee: Callee::Plain, .. } => called(name, *name_span, waits),
+                // A call through an interface may run the method of any type that has it.
+                ExprKind::Method { name_span, callee: Callee::Interface { interface, .. }, .. } => interface_targets(expr).find(|(target, _)| waits.contains_key(target)).map(|(target, _)| {
+                    // `Slow.step`: the type says which of the methods of that name it is.
+                    let method = target.rsplit_once('.').map_or(target.clone(), |(owner, method)| format!("{}.{method}", short_name(owner)));
+                    let diag = Diag::error(*name_span, format!("this call through `{}` could run `{method}`, which waits, and a `lock` block does not wait", short_name(interface)));
+                    explained(diag, &target, waits).note(NO_WAIT).hint("call it before the block or after it")
+                }),
                 ExprKind::Call { args, name_span, callee: Callee::Value | Callee::FieldValue(_), .. }
                 | ExprKind::Method { args, name_span, callee: Callee::FieldValue(_), .. } => value_target(taken, waits, args.len(), &expr.ty).map(|target| {
                     let diag = Diag::error(*name_span, format!("this function value could be `{}`, which waits, and a `lock` block does not wait", short_name(&target)));

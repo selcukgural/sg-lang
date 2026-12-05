@@ -1,0 +1,4 @@
+error: `IFormattable` is written twice
+  --> error_interface_over_language_twice.sg:2:34
+ 2 | interface IShape : IFormattable, IFormattable {
+   |                                  ^^^^^^^^^^^^

@@ -1,0 +1,75 @@
+// An interface over `IClosable` declares its `close(this)` (choice 2923): a local `ISink*` is
+// closed before it ends, as a local of an `IClosable` struct is, and `close` uses up the value
+// the `ISink*` owns.
+union SinkError : IFormattable {
+    Full(int at)
+    Closed
+}
+
+interface ISink : IClosable {
+    Result<void, SinkError> put(ref this, read string text)
+    Result<int, SinkError> close(this)
+}
+
+struct Memory : ISink {
+    List<string> lines
+    int limit
+
+    Result<void, SinkError> put(ref this, read string text) {
+        if this.lines.length() >= (nint)this.limit {
+            return Error(SinkError.Full(this.limit))
+        }
+        this.lines.add(text.clone())
+        return Ok()
+    }
+
+    Result<int, SinkError> close(this) {
+        print($"closing with {this.lines.length()} lines")
+        return Ok((int)this.lines.length())
+    }
+}
+
+struct Null : ISink {
+    Result<void, SinkError> put(ref this, read string text) {
+        return Ok()
+    }
+
+    Result<int, SinkError> close(this) {
+        return Error(SinkError.Closed)
+    }
+}
+
+Result<int, SinkError> fill(ISink* sink, int count) {
+    for i in 0..count {
+        var line = $"line {i}".toString()
+        try sink.put(read line)
+    }
+    return sink.close()
+}
+
+Result<void, SinkError> run() {
+    ISink* first = new Memory { lines = List<string>(), limit = 3 }
+    print(try fill(first, 2))
+    ISink* second = new Memory { lines = List<string>(), limit = 3 }
+    try second.put("x")
+    var closed = try second.close()
+    print(closed)
+    ISink* third = new Null {}
+    match fill(third, 1) {
+        Ok(count) => print(count)
+        Error(cause) => print(cause)
+    }
+    ISink* fourth = new Memory { lines = List<string>(), limit = 1 }
+    match fill(fourth, 5) {
+        Ok(count) => print(count)
+        Error(cause) => print(cause)
+    }
+    return Ok()
+}
+
+void main() {
+    match run() {
+        Ok => print("ok")
+        Error(cause) => print(cause)
+    }
+}

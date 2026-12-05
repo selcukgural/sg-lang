@@ -1,0 +1,5 @@
+error: the C function `free` cannot take an `IShape*`
+  C takes integers, `float`, `double`, `bool`, `raw T`, plain structs, vectors, `ref T` and `read T` of plain data, and `read CString`
+  --> error_interface_to_c.sg:25:15
+ 25 |     void free(IShape* shape)
+    |               ^^^^^^^

@@ -1,0 +1,4 @@
+error: operator `==` is not defined for `read IShape` and `read IShape`
+  --> error_interface_compared.sg:25:12
+ 25 |     return a == b
+    |            ^^^^^^

@@ -1,6 +1,0 @@
-error: `IShape` is an interface, and an interface as the type of a value is not in the language yet
-  for now an interface is asked of a type parameter, and the function is compiled for each type it is called with
-  --> error_interface_as_a_type_owned.sg:7:23
- 7 |     var shapes = List<IShape*>()
-   |                       ^^^^^^^
-  hint: `where T : IShape` after the parameters, and `T` where the type is written

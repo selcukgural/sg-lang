@@ -1,0 +1,29 @@
+// A method that takes `this` uses the value up: it is called on an owner, never through a borrow (choice 2920).
+interface IShape {
+    double area(read this)
+    void grow(ref this)
+    double take(this)
+}
+
+struct Circle : IShape {
+    double r
+
+    double area(read this) {
+        return this.r
+    }
+
+    void grow(ref this) {
+        this.r += 1.0
+    }
+
+    double take(this) {
+        return this.r
+    }
+}
+
+double take(ref IShape shape) {
+    return shape.take()
+}
+
+void main() {
+}

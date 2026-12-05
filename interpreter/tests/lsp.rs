@@ -2978,8 +2978,28 @@ fn follows_an_interface_of_the_program() {
     assert!(offered.contains(&"IShape".to_string()) && !offered.contains(&"IFormattable".to_string()), "{offered:?}");
     let offered = client.offered_names(&uri, &text.replacen("return shape.area() * 2.0", "return shape.|", 1));
     assert!(offered.contains(&"area".to_string()) && !offered.contains(&"larger".to_string()), "{offered:?}");
-    let offered = client.offered_names(&uri, &text.replacen("print(twice(read Square", "print(|(read Square", 1));
+    // Where only a value is written, an interface is not offered.
+    let offered = client.offered_names(&uri, &text.replacen("return shape.area() * 2.0", "return |", 1));
     assert!(offered.contains(&"twice".to_string()) && !offered.contains(&"IShape".to_string()), "{offered:?}");
+    // An interface as the type of a value (choices 2915, 2920): offered where a type starts,
+    // and after a dot behind a value of it, lent or owned, the methods it declares with those
+    // of the interfaces it is over.
+    let forms = text.replacen("void main() {", "interface IBody : IShape {\n    double volume(read this)\n}\n\ndouble held(read IShape shape, IBody* body) {\n    return shape.area() + body.area()\n}\n\nvoid main() {", 1);
+    client.change(&uri, &forms);
+    let told = client.diagnostics(&uri);
+    assert!(told.is_empty(), "{told:?}");
+    assert_eq!(client.shown(&uri, &forms, "area() + body", 0).map(|(line, _)| line), Some("double area(read this)".to_string()));
+    assert_eq!(client.shown(&uri, &forms, "IShape shape, IBody", 0).map(|(line, _)| line), Some("interface IShape".to_string()));
+    let offered = client.offered_names(&uri, &forms.replacen("return shape.area() + body.area()", "return shape.|", 1));
+    assert!(offered.contains(&"area".to_string()) && !offered.contains(&"volume".to_string()), "{offered:?}");
+    let offered = client.offered_names(&uri, &forms.replacen("return shape.area() + body.area()", "return body.|", 1));
+    assert!(offered.contains(&"area".to_string()) && offered.contains(&"volume".to_string()), "{offered:?}");
+    let offered = client.offered_names(&uri, &forms.replacen("    return shape.area() + body.area()", "    |", 1));
+    assert!(offered.contains(&"IShape".to_string()) && offered.contains(&"Square".to_string()), "{offered:?}");
+    let offered = client.offered_names(&uri, &forms.replacen("    return shape.area() + body.area()", "    var shapes = List<|", 1));
+    assert!(offered.contains(&"IBody".to_string()), "{offered:?}");
+    let offered = client.offered_names(&uri, &forms.replacen("double held(read IShape shape, IBody* body) {", "double held(read IShape shape, | body) {", 1));
+    assert!(offered.contains(&"IBody".to_string()), "{offered:?}");
     // A method an interface declares is renamed with the methods written for it, from any of
     // them, and the program checks after.
     client.change(&uri, text);

@@ -1,0 +1,5 @@
+error: a static cannot hold a `List<IRule*>`, which holds a `Logged` (a `Logged` may be behind an `IRule`): a static is never dropped, so it would never be closed
+  --> error_interface_in_a_static_disposed.sg:27:15
+ 27 | static locked List<IRule*> rules = List<IRule*>()
+    |               ^^^^^^^^^^^^
+  hint: open it where it is used and lend it to the functions that need it, as a parameter

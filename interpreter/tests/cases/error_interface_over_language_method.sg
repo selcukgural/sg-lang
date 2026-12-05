@@ -1,0 +1,15 @@
+// A type that names an interface over `IDisposable` says what is done when it ends (choice 2921).
+interface IHandle : IDisposable {
+    int id(read this)
+}
+
+struct Window : IHandle {
+    int number
+
+    int id(read this) {
+        return this.number
+    }
+}
+
+void main() {
+}

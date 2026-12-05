@@ -1,0 +1,34 @@
+// An interface of another module as the type of a value (choices 2915, 2916): the functions of
+// that module take owners and borrows of it, and give an owner of a value whose type the
+// module keeps to itself.
+use shapekit
+
+struct Circle : IShape {
+    double radius
+
+    public double area(read this) {
+        return this.radius
+    }
+}
+
+struct Square : shapekit.IShape {
+    double side
+
+    public double area(read this) {
+        return this.side * this.side
+    }
+}
+
+void main() {
+    var shapes = List<shapekit.IShape*>()
+    shapes.add(new Circle { radius = 1.5 })
+    shapes.add(new Square { side = 2.0 })
+    shapes.add(shapekit.unit())
+    print(shapekit.sum(read shapes))
+    IShape* one = shapekit.unit()
+    shapekit.describe(read one)
+    shapekit.describe(read Square { side = 3.0 })
+    for shape in read shapes {
+        shapekit.describe(shape)
+    }
+}

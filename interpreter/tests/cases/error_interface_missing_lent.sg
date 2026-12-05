@@ -1,0 +1,28 @@
+// A value of an interface that may be missing is an owner: `IShape*?` (choice 2917).
+interface IShape {
+    double area(read this)
+    void grow(ref this)
+    double take(this)
+}
+
+struct Circle : IShape {
+    double r
+
+    double area(read this) {
+        return this.r
+    }
+
+    void grow(ref this) {
+        this.r += 1.0
+    }
+
+    double take(this) {
+        return this.r
+    }
+}
+
+void show(read IShape? shape) {
+}
+
+void main() {
+}

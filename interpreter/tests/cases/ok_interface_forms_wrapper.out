@@ -1,0 +1,11 @@
+copied 20, target has 20
+[250, 251, 252, 253, 254, 255, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+copied 10, target has 10
+220
+failed: Broken("the source broke"), target has 3
+end
+doubler failing ends
+doubler outer ends
+doubler inner ends
+counter ends with 0 left
+counter ends with 0 left

@@ -74,6 +74,9 @@ impl Quiet {
                     if let ExprKind::FuncRef(target) = &expr.kind {
                         addressed.insert(target.clone());
                     }
+                    // A method in the table of a type for an interface is reached as one whose
+                    // address is taken: no call of it is seen.
+                    addressed.extend(prog.table_targets(expr));
                     if let Some((callee, _)) = crate::freestanding::calls(expr) {
                         body.calls.push(callee);
                     }
@@ -89,6 +92,7 @@ impl Quiet {
                     if let ExprKind::FuncRef(target) = &expr.kind {
                         addressed.insert(target.clone());
                     }
+                    addressed.extend(prog.table_targets(expr));
                 },
                 &mut |_| {},
             );
@@ -178,7 +182,9 @@ fn loud_itself(expr: &Expr) -> bool {
         ExprKind::Await(_) => true,
         ExprKind::Call { name, callee: Callee::Plain, .. } if name == "print" => true,
         ExprKind::Call { callee, .. } | ExprKind::Method { callee, .. } => {
-            matches!(callee, Callee::Stream(_) | Callee::StreamAsync(_) | Callee::Value | Callee::FieldValue(_) | Callee::TaskRun)
+            // A call through an interface is one through a function value: what it runs is
+            // not known here.
+            matches!(callee, Callee::Stream(_) | Callee::StreamAsync(_) | Callee::Value | Callee::FieldValue(_) | Callee::TaskRun | Callee::Interface { .. })
         }
         _ => false,
     }

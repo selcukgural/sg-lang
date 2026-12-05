@@ -1,0 +1,7 @@
+// An interface over `IClosable` declares its `close` (choice 2923).
+interface ISink : IClosable {
+    void put(ref this, int value)
+}
+
+void main() {
+}

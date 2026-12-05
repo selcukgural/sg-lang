@@ -181,7 +181,18 @@ the function that gives a static its value reach a function; of an `if` on the o
 written for this one counts. The methods the runtime calls by itself (`format`, `equals`, `compare`, `hash`,
 `dispose`, and `clone` for a copy the language makes) stay for every type that has them. What is left out takes
 with it what only it needed of the runtime and the functions of C only it called: a program that never calls an
-async function of a package is built without threads (`SG_THREADS 0`).
+async function of a package is built without threads (`SG_THREADS 0`). A value made one of an interface of the
+program (`ref circle` where a `ref IShape` goes) reaches the methods of its type that the interface declares,
+since the table made there holds their addresses.
+
+A value of an interface of the program (`read IShape`, `ref IShape`, `IShape*`, choices 2915 to 2929) is two words
+passed by value: where the value lies and the table of its type for the interface. The table is one static block
+for each pair of a type and an interface the code makes a value of: the size and the alignment of the type, what
+drops a value of it, its name, one address for each method, and the addresses of the tables of the same type for
+the interfaces under that one. A call loads the address and calls it; what it reaches is a function made for the
+method of the type, which takes the value where it lies. An `IShape*` owns the value, and its drop counts how
+deep it is, as the drop of a type that holds itself does. The head of `src/emit_c.rs` says how each part is
+written.
 
 A debug build (`sg build file.sg`) checks integer overflow and is not optimised; a release build
 (`sg build file.sg --release`) wraps on overflow and is optimised. The interpreter and `sg test` behave like a

@@ -33,6 +33,8 @@ fn look(expr: &Expr, statics: &mut Vec<(String, Span)>, calls: &mut VecDeque<Str
         ExprKind::Call { name, callee: Callee::Plain, .. } => calls.push_back(name.clone()),
         ExprKind::Call { callee: Callee::Static { owner, name }, .. } | ExprKind::Method { callee: Callee::Static { owner, name }, .. } => calls.push_back(format!("{owner}.{name}")),
         ExprKind::Method { name, callee: Callee::Method { owner, .. }, .. } => calls.push_back(format!("{owner}.{name}")),
+        // A call through an interface may run the method of any type that has it.
+        ExprKind::Method { callee: Callee::Interface { .. }, .. } => calls.extend(interface_targets(expr).map(|(target, _)| target)),
         ExprKind::Static(full) => statics.push((full.clone(), expr.span)),
         _ => {}
     }

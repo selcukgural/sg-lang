@@ -1,0 +1,6 @@
+error: a `Word` carries a borrow, so it is lent as `IShape` and not owned as one
+  an `IShape*` does not say what the value behind it borrows from, so nothing would keep that alive
+  --> error_interface_owner_borrows.sg:47:21
+ 47 |     IShape* owned = new word
+    |                     ^^^^^^^^
+  hint: `read IShape` or `ref IShape`, for as long as the value is lent

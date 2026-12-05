@@ -4941,8 +4941,9 @@ impl<'a, 'e> Interp<'a, 'e> {
     /// `x.m(args)` of a method of the program. An async method called without `await` (`here`
     /// false) starts as a task, as an async function does.
     #[allow(clippy::too_many_arguments)]
-    fn method_call(&mut self, expr: &'a Expr, recv: &'a Expr, owner: &str, name: &str, this: This, whole: bool, args: &'a [Expr], frame: &mut Frame, here: bool) -> Res<Value> {
-        let func = self.methods[owner][name];
+    /// `owner`: the type the method is of; none for a call through an interface, where it is
+    /// the type of the value the receiver holds.
+    fn method_call(&mut self, expr: &'a Expr, recv: &'a Expr, owner: Option<&str>, name: &str, this: This, whole: bool, args: &'a [Expr], frame: &mut Frame, here: bool) -> Res<Value> {
         // The receiver is lent or handed over without `read` / `ref` at the call.
         let mark = self.guards.len();
         let temps = frame.temps.len();
@@ -4950,20 +4951,39 @@ impl<'a, 'e> Interp<'a, 'e> {
         // A receiver with no name handed over is the method's alone: it ends where the method
         // does, not with the statement.
         let made = frame.temps.len() > temps && frame.temps.last().is_some_and(|last| Rc::ptr_eq(last, &target));
+        // An owner with no name (`make().name()`, with `make` giving a `T*`): what it owns is
+        // handed over with it, and ends where the method does, as in compiled code (choice 2930).
+        let mut owner_made = made;
         // `read FolderRef this`: the method takes the value that holds the struct.
         loop {
             let next = match &*target.borrow() {
                 Value::Shared(_) if whole => None,
-                value => behind(value),
+                value => {
+                    // Along an owner the value is its own; along a borrow or a `shared` value
+                    // it is someone else's.
+                    owner_made &= !matches!(value, Value::Borrow(_) | Value::Shared(_));
+                    behind(value)
+                }
             };
             let Some(inner) = next else { break };
             target = inner;
         }
+        // A value of an interface is the value and its type, and the method is found by name.
+        let func = match owner {
+            Some(owner) => self.methods[owner][name],
+            None => match &*target.borrow() {
+                Value::Struct(owner, _) | Value::Enum(owner, ..) => self.methods[&**owner][name],
+                _ => unreachable!("a value of an interface is of a struct, a union or an enum that has it"),
+            },
+        };
         let lent = self.guards.len();
         let this = match this {
             // A receiver handed over leaves its place empty, as an argument does.
             This::Value if recv.moved && matches!(&*target.borrow(), Value::Struct(..)) => target.replace(Value::Null),
+            // And so does the value an `IShape*` owned.
+            This::Value if recv.moved && owner.is_none() => target.replace(Value::Null),
             This::Value if made && frame.temps.last().is_some_and(|last| Rc::ptr_eq(last, &target)) => target.replace(Value::Null),
+            This::Value if owner_made => target.replace(Value::Null),
             This::Value => fresh(&target.borrow()),
             This::Read | This::Ref => Value::Borrow(target),
         };
@@ -6841,6 +6861,8 @@ impl<'a, 'e> Interp<'a, 'e> {
                 bytes @ Value::Bytes(..) => Ok(bytes),
                 other => Ok(Value::Slice(cells_of(&other))),
             },
+            // A value of an interface is the value it was: the value knows its type.
+            ExprKind::AsInterface { inner, .. } => self.expr(inner, frame),
             ExprKind::New(inner) => Ok(Value::Ptr(cell(self.expr(inner, frame)?))),
             // An atomic value is kept as the value itself: one task runs at a time.
             ExprKind::Atomic(inner) => self.expr(inner, frame),
@@ -7599,7 +7621,7 @@ impl<'a, 'e> Interp<'a, 'e> {
         // `await x.load()` of an async method runs it here too.
         if let ExprKind::Method { recv, name, args, callee: Callee::Method { owner, this, whole }, .. } = &inner.kind {
             if self.methods[owner.as_str()][name.as_str()].is_async {
-                return self.method_call(inner, recv, owner, name, *this, *whole, args, frame, true);
+                return self.method_call(inner, recv, Some(owner), name, *this, *whole, args, frame, true);
             }
         }
         if let ExprKind::Call { args, callee: Callee::Static { owner, name }, .. } = &inner.kind {
@@ -7730,7 +7752,8 @@ impl<'a, 'e> Interp<'a, 'e> {
                     false => self.call(func, None, values, expr.span),
                 }
             }
-            Callee::Method { owner, this, whole } => self.method_call(expr, recv, owner, name, *this, *whole, args, frame, false),
+            Callee::Method { owner, this, whole } => self.method_call(expr, recv, Some(owner), name, *this, *whole, args, frame, false),
+            Callee::Interface { this, .. } => self.method_call(expr, recv, None, name, *this, false, args, frame, false),
             Callee::FieldValue(index) => {
                 let Value::Struct(_, fields) = owned(self.place(recv, frame)?.borrow().clone()) else {
                     unreachable!("the checker only lets a field of a struct be called")

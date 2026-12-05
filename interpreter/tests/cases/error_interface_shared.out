@@ -1,0 +1,5 @@
+error: a `shared` value of an interface is not in the language yet
+  a value of `IShape` is lent, `read IShape` or `ref IShape`, or owned on the heap, `IShape*`
+  --> error_interface_shared.sg:25:5
+ 25 |     shared IShape shape = new shared Circle { r = 1.0 }
+    |     ^^^^^^^^^^^^^

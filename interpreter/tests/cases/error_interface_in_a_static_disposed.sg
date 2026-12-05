@@ -1,0 +1,30 @@
+// A static does not hold an owner of an interface when a type that has the interface is disposed
+// of where it ends (choice 2924): a static is never dropped.
+interface IRule : ISendable {
+    bool allows(read this, int value)
+}
+
+struct Below : IRule {
+    int most
+
+    bool allows(read this, int value) {
+        return value < this.most
+    }
+}
+
+struct Logged : IRule, IDisposable {
+    int seen
+
+    bool allows(read this, int value) {
+        return true
+    }
+
+    void dispose(ref this) {
+        print($"seen {this.seen}")
+    }
+}
+
+static locked List<IRule*> rules = List<IRule*>()
+
+void main() {
+}

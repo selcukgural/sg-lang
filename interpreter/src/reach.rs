@@ -9,7 +9,9 @@
 //! calls (`FREESTANDING_HOOKS`). A call by name, a function whose address is taken and the
 //! function that gives a static its value (see `freestanding::calls`) reach a function. The
 //! methods the runtime calls on its own (`RUNTIME_METHODS`, and `clone`, which a copy made by
-//! the language calls for a field) are kept for every type that has them.
+//! the language calls for a field) are kept for every type that has them. A value made one of
+//! an interface (`ref circle` where a `ref IShape` goes) reaches the methods of its type that
+//! the interface declares: the table made there holds their addresses.
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -62,14 +64,14 @@ pub fn left_out(prog: &Program, tests: bool) -> BTreeSet<String> {
     let mut found: Vec<String> = Vec::new();
     if tests {
         for test in &prog.tests {
-            calls_in(&test.body, prog.freestanding, &mut found);
+            calls_in(prog, &test.body, prog.freestanding, &mut found);
         }
     }
     for name in found.drain(..) {
         reach(name, &mut reached, &mut work);
     }
     while let Some(name) = work.pop() {
-        calls_in(&bodies[&name].body, prog.freestanding, &mut found);
+        calls_in(prog, &bodies[&name].body, prog.freestanding, &mut found);
         for callee in found.drain(..) {
             reach(callee, &mut reached, &mut work);
         }
@@ -83,11 +85,14 @@ pub fn left_out(prog: &Program, tests: bool) -> BTreeSet<String> {
 /// The functions a body calls, as `freestanding::calls` names them. Of an `if` on the
 /// operating system only the branch compiled code writes is walked: that of this system, or
 /// with no operating system both, which keeps more than is written but never less.
-fn calls_in(body: &Block, freestanding: bool, found: &mut Vec<String>) {
+fn calls_in(prog: &Program, body: &Block, freestanding: bool, found: &mut Vec<String>) {
     let mut each = |expr: &Expr| {
         if let Some((name, _)) = crate::freestanding::calls(expr) {
             found.push(name);
         }
+        // A value made one of an interface: the table of its type holds each method the
+        // interface declares, and a call through the interface runs it.
+        found.extend(prog.table_targets(expr));
     };
     match freestanding {
         true => walk_block(body, &mut each, &mut |_| {}),

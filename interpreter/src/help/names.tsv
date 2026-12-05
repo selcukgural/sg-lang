@@ -21,7 +21,7 @@ flags	keyword	Keywords	makes an enum whose value is a set of its variants, each 
 for	keyword	Keywords	goes over the numbers of a range or the items of a collection, one round for each	for	https://sg-lang.org/reference/for
 if	keyword	Keywords	runs a block when a condition holds	if	https://sg-lang.org/reference/if
 in	keyword	Keywords	stands between the name and the items in a for	in	https://sg-lang.org/reference/in
-interface	keyword	Keywords	what a type can do: eight of the language, named after the colon of a type, and those a program declares itself	interface	https://sg-lang.org/reference/interface
+interface	keyword	Keywords	what a type can do: eight of the language, named after the colon of a type, and those a program declares itself, which are types of values too	interface	https://sg-lang.org/reference/interface
 is	keyword	Keywords	tests whether a value is one variant, or null, and names what it carries	is	https://sg-lang.org/reference/is
 lock	keyword	Keywords	a short block that alone touches a locked value; it never waits, so locks cannot deadlock	lock	https://sg-lang.org/reference/lock
 locked	keyword	Keywords	shared locked T: a value that tasks reach only inside a lock	locked	https://sg-lang.org/reference/locked

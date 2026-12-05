@@ -1,0 +1,14 @@
+// Nor is an interface over one that names `Self` outside `this` (choice 2918).
+interface ISame {
+    bool same(read this, read Self other)
+}
+
+interface INamed : ISame {
+    string name(read this)
+}
+
+void show(INamed* value) {
+}
+
+void main() {
+}
