@@ -686,6 +686,7 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
         iter_sites: 0,
         body_fns: Vec::new(),
         copy: None,
+        copy_passes: false,
         copies: Vec::new(),
         copies_asked: HashSet::new(),
         iter_site: None,
@@ -2916,6 +2917,8 @@ struct Emitter<'a> {
     /// The copy of an iterator function being written gives its items to the body of this
     /// number, `sg_b7`, with what the body reaches, `sg_y`.
     copy: Option<usize>,
+    /// The copy being written holds a loop that gives the items of another function on.
+    copy_passes: bool,
     /// The copies asked for and not written yet, and every one asked for so far: the name of
     /// the function in C and the number of the body.
     copies: Vec<(String, usize)>,
@@ -6535,8 +6538,13 @@ impl<'a> Emitter<'a> {
         // it may still not do (choice 2297): clang at `-O2` leaves a function called from a few
         // places apart unless it is told, even one of four lines.
         let inline = if small_body(&func.body) { "inline " } else { "" };
-        let head = format!("static {inline}{ret_c} {name}({params})");
-        let _ = writeln!(protos, "{head};");
+        let mut head = format!("static {inline}{ret_c} {name}({params})");
+        // The head of a copy of an iterator function is written once its body is: whether the
+        // copy is put into the loop it was made for depends on what the body holds.
+        if self.copy.is_none() {
+            let _ = writeln!(protos, "{head};");
+        }
+        self.copy_passes = false;
         // A quiet function's calls of C do not give the block of the output (choice 2406):
         // what calls it gives it first, through `_given` after the arguments are computed, or
         // the function gives it where it starts when it is reached otherwise.
@@ -6566,6 +6574,16 @@ impl<'a> Emitter<'a> {
         let written = self.stmts(&func.body, 1, &mut body);
         self.clean = false;
         written?;
+        // A copy of an iterator function is called from one place, the loop it was made for,
+        // and is put there, so that the C compiler sees the loop whole (see `for_iterator`).
+        // One that gives the items of another on may be the function it goes over, called
+        // from itself: it is left a function.
+        if self.copy.is_some() {
+            if !self.copy_passes {
+                head = format!("__attribute__((always_inline)) static inline {ret_c} {name}({params})");
+            }
+            let _ = writeln!(protos, "{head};");
+        }
         if self.written_stmts.is_some() {
             let shown = match owner {
                 Some(owner) => format!("{}.{}", short_name(owner), func.name),
@@ -8075,6 +8093,7 @@ impl<'a> Emitter<'a> {
         let pad = "    ".repeat(depth);
         let inner = format!("{pad}    ");
         if over.passes {
+            self.copy_passes = true;
             let to = self.copy.expect("a loop that gives its items on is in an iterator function");
             self.iter_site = Some((to, "sg_y".to_string()));
             let call = self.first(iter, true)?;
@@ -8166,7 +8185,11 @@ impl<'a> Emitter<'a> {
         }
         let fields: String = reached.iter().enumerate().map(|(at, (_, ctype))| format!(" {ctype}* p{at};")).collect();
         let _ = writeln!(self.side_protos, "struct sg_E{id} {{{fields} char sg_none; }};");
-        let head = format!("static inline int sg_b{id}(struct sg_E{id}* sg_e, {item_c} {param})");
+        // Put into the copy that calls it wherever it is called: the C compiler reads a function
+        // by itself first, and there a write through what the body reaches may be a write to
+        // anything, which costs a loop its vector form (measured: twice the time of the loop
+        // written by hand, and the same time once the two are one).
+        let head = format!("__attribute__((always_inline)) static inline int sg_b{id}(struct sg_E{id}* sg_e, {item_c} {param})");
         let _ = writeln!(self.side_protos, "{head};");
         let mut side = std::mem::take(&mut self.side_bodies);
         self.line_mark(iter.span, &mut side);
