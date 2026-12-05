@@ -1,0 +1,6 @@
+error: expected `int`, found `long`
+  in this call `T` is `int`, as the arguments before this one say
+  --> error_generic_first_argument_says.sg:8:21
+ 8 |     print(larger(1, big))
+   |                     ^^^
+  hint: to have `T` be `long`, write the types of the call: `larger<long>(1, big)`

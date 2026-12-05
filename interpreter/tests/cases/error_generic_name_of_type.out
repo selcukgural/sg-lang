@@ -1,0 +1,5 @@
+error: `int` is the name of a type already, so a type parameter cannot have it
+  --> error_generic_name_of_type.sg:2:10
+ 2 | int pass<int>(int value) {
+   |          ^^^
+  hint: another name, as `T` or `Tint`

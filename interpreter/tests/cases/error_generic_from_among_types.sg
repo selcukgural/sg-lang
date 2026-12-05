@@ -1,0 +1,7 @@
+// A function says where a borrow comes from after its parameters.
+read string pick<from text>(read string text) {
+    return text
+}
+
+void main() {
+}

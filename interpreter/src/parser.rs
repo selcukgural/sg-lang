@@ -197,12 +197,13 @@ pub enum Named {
     Distinct,
     Const,
     Static,
+    TypeParameter,
 }
 
 impl Named {
     /// Whether the name starts with a capital letter (PascalCase) or not (camelCase).
     pub fn pascal(self) -> bool {
-        matches!(self, Named::Struct | Named::Union | Named::Enum | Named::Variant | Named::Alias | Named::Distinct | Named::Const | Named::Static)
+        matches!(self, Named::Struct | Named::Union | Named::Enum | Named::Variant | Named::Alias | Named::Distinct | Named::Const | Named::Static | Named::TypeParameter)
     }
 
     pub fn word(self) -> &'static str {
@@ -220,6 +221,7 @@ impl Named {
             Named::Distinct => "distinct type",
             Named::Const => "const",
             Named::Static => "static",
+            Named::TypeParameter => "type parameter",
         }
     }
 }
@@ -344,6 +346,19 @@ impl<'a> Parser<'a> {
         bytes[start..].iter().take_while(|&&c| c == b' ' || c == b'\t').count()
     }
 
+    /// How far right the line that opens a list with the `{` at `at` counts as: where it starts,
+    /// but for a `where` on a line of its own, written further in than the head of its function,
+    /// whose body is no further left than that line and still inside (as `lexer::punct` takes it).
+    fn indent_of_opener(&self, at: usize) -> usize {
+        let indent = self.indent_at(at);
+        let bytes = self.src.as_bytes();
+        let start = bytes[self.range.start..at].iter().rposition(|&c| c == b'\n').map_or(self.range.start, |line| self.range.start + line + 1);
+        match indent > 0 && bytes[start + indent..].starts_with(b"where ") {
+            true => indent - 1,
+            false => indent,
+        }
+    }
+
     /// Passes over the rest of a line that was wrong, which started at the token `at`, and the
     /// lines written further right than it (choice 2517): what is read next is the first line
     /// after it written no further right, but for a `{`, `}`, `)` or `]` as far right, which
@@ -398,7 +413,7 @@ impl<'a> Parser<'a> {
                 if let Some(column) = self.line_column(self.span().start) {
                     let own = match first {
                         Some(first) => self.indent_at(self.toks[first].span.start),
-                        None => self.indent_at(open.start) + 1,
+                        None => self.indent_of_opener(open.start) + 1,
                     };
                     if column < own {
                         self.record(Diag::error(open, "this `{` is not closed").hint("close it with `}`, on a line of its own as far right as the line that opens it"));
@@ -583,9 +598,9 @@ impl<'a> Parser<'a> {
                 .fix(Span::new(not.start, span.start), "!");
         }
         match self.peek() {
-            // An interface of one's own was put off with generics (12 November), in the language.
+            // An interface of one's own was put off (12 November), in the language.
             Tok::Ident(name) if name == "interface" => diag.note(
-                "an `interface` of your own is not in the language yet: it was put off with generics; the built-in ones are written after the name of a struct, an enum or a union: `struct Label : Formattable`",
+                "an `interface` of your own is not in the language yet; the built-in ones are written after the name of a struct, an enum or a union, `struct Label : Formattable`, and asked of a type parameter with `where`",
             ),
             Tok::Ident(name) if WORDS.contains(&name.as_str()) => {
                 diag.note(format!("`{name}` is a word of the language, not a name"))
@@ -1120,7 +1135,7 @@ impl<'a> Parser<'a> {
         let statics: Vec<(String, String)> = self.visible_statics.iter().flatten().cloned().collect();
         let span = init.span;
         let body = vec![Stmt { kind: StmtKind::Return(Some(init)), span }];
-        let func = Func { public: false, is_async: false, export: false, ret: ty.clone(), name: static_init(&name), name_span, this: None, this_ty: None, params: Vec::new(), from: Vec::new(), body, foreign: None, variadic: false };
+        let func = Func { public: false, is_async: false, export: false, ret: ty.clone(), name: static_init(&name), name_span, this: None, this_ty: None, params: Vec::new(), from: Vec::new(), body, foreign: None, variadic: false, generics: Vec::new(), made_of: None };
         let decl = StaticDecl { public: false, init: func.name.clone(), name, name_span, locked, ty, local: None, consts, statics, value: None };
         Ok((decl, func))
     }
@@ -1161,7 +1176,7 @@ impl<'a> Parser<'a> {
             return Err(match distinct {
                 true => Diag::error(self.span(), "a distinct type takes no type parameters").note("it is a number type under a name of its own: `distinct UserId = long`"),
                 false => Diag::error(self.span(), "an alias with type parameters is not in the language yet")
-                    .note("generics of your own are deferred: `alias Link<T> = ...` comes with them"),
+                    .note("a function has type parameters, `T larger<T>(T a, T b)`; an alias names one type, written out: `alias Names = List<string>`"),
             });
         }
         self.expect(Tok::Assign, "`=`").map_err(|d| match distinct {
@@ -1490,6 +1505,11 @@ impl<'a> Parser<'a> {
                 self.declares(name_span, Named::Function);
             }
             let mut func = self.func(ret, name, name_span, false)?;
+            if let (true, Some(param)) = (export, func.generics.first()) {
+                return Err(Diag::error(param.span, format!("an `export` function has no type parameters: C calls `{}` by its one name", func.name))
+                    .note("a function with type parameters is compiled once for each list of types it is called with")
+                    .hint(format!("export a function for each type C needs, which calls this one: `export int {}Int(...)`", func.name)));
+            }
             func.public = public;
             func.is_async = is_async;
             func.export = export;
@@ -1598,6 +1618,10 @@ impl<'a> Parser<'a> {
                 return Err(Diag::error(self.span(), "a variable of C has no value here: C gives it one")
                     .hint(format!("`{name}` is given a value inside `unsafe`: `unsafe {{ {name} = ... }}`")));
             }
+            if *self.peek() == Tok::Lt {
+                return Err(Diag::error(self.span(), "a function of C has no type parameters: C has one function of this name")
+                    .hint("a function of your own that calls it can have them"));
+            }
             self.expect(Tok::LParen, "`(`")?;
             let mut params: Vec<Param> = Vec::new();
             // `...` after the parameters: each call gives more arguments, of their own types.
@@ -1634,7 +1658,7 @@ impl<'a> Parser<'a> {
                 return Err(Diag::error(self.span(), "a C function has no body: it is declared here, and C has it")
                     .hint("a function of your own is written outside the `extern` block"));
             }
-            let func = Func { public, is_async: false, export: false, ret, name, name_span, this: None, this_ty: None, params, from: Vec::new(), body: Vec::new(), foreign: Some(foreign.clone()), variadic };
+            let func = Func { public, is_async: false, export: false, ret, name, name_span, this: None, this_ty: None, params, from: Vec::new(), body: Vec::new(), foreign: Some(foreign.clone()), variadic, generics: Vec::new(), made_of: None };
             self.extent(name_span, member_start);
             program.funcs.push(func);
             if *self.peek() != Tok::RBrace {
@@ -1783,6 +1807,7 @@ impl<'a> Parser<'a> {
         };
         let ty = self.type_expr()?;
         let (member, span) = self.ident("a field or method name")?;
+        self.no_generic_method(&member)?;
         if *self.peek() == Tok::LParen {
             if readonly {
                 return Err(Diag::error(readonly_span, "`readonly` is written on a field, not on a function"));
@@ -1916,7 +1941,7 @@ impl<'a> Parser<'a> {
         if self.eat(&Tok::Lt) {
             loop {
                 if !matches!(self.peek(), Tok::Ident(word) if word == "from") {
-                    return Err(self.unexpected("`from`").note("a type names the source of what it borrows: `struct Token<from source>`; type parameters of your own are deferred"));
+                    return Err(self.unexpected("`from`").note("a type names the source of what it borrows: `struct Token<from source>`; type parameters of a type are not here yet, only those of a function: `T larger<T>(T a, T b)`"));
                 }
                 self.bump();
                 list.push(self.ident("a name for the source")?);
@@ -2051,6 +2076,7 @@ impl<'a> Parser<'a> {
             let is_async = self.eat_async()?;
             let ty = self.type_expr()?;
             let (member, span) = self.ident("a method name")?;
+            self.no_generic_method(&member)?;
             self.declares(span, Named::Method);
             if *self.peek() != Tok::LParen && union {
                 return Err(Diag::error(span, "a union holds variants or fields, not both")
@@ -2188,6 +2214,10 @@ impl<'a> Parser<'a> {
 
     fn func_in(&mut self, ret: TypeExpr, name: String, name_span: Span, in_struct: bool) -> Res<Func> {
         let name_text = name.clone();
+        let mut generics = match in_struct {
+            false => self.type_params(&name_text)?,
+            true => Vec::new(),
+        };
         self.expect(Tok::LParen, "`(`")?;
         let mut this = None;
         let mut this_ty = None;
@@ -2289,8 +2319,96 @@ impl<'a> Parser<'a> {
                 }
             }
         }
+        self.conditions(&name_text, &mut generics)?;
         let body = self.block()?;
-        Ok(Func { public: false, is_async: false, export: false, ret, name, name_span, this, this_ty, params, from, body, foreign: None, variadic: false })
+        Ok(Func { public: false, is_async: false, export: false, ret, name, name_span, this, this_ty, params, from, body, foreign: None, variadic: false, generics, made_of: None })
+    }
+
+    /// `U convert<U>(...)` in a type: a method with type parameters of its own, which the
+    /// language does not have yet; a function has them.
+    fn no_generic_method(&self, member: &str) -> Res<()> {
+        if *self.peek() != Tok::Lt {
+            return Ok(());
+        }
+        Err(Diag::error(self.span(), format!("a method with type parameters of its own is not here yet: `{member}<...>`"))
+            .hint(format!("a function has them, and takes the value as a parameter: `{member}<T>(read value, ...)` outside the type")))
+    }
+
+    /// `<T, U>` after the name of a function: the types each call chooses (choices 2812-2815).
+    fn type_params(&mut self, func: &str) -> Res<Vec<TypeParam>> {
+        let mut list: Vec<TypeParam> = Vec::new();
+        let first = self.i;
+        if !self.eat(&Tok::Lt) {
+            return Ok(list);
+        }
+        loop {
+            if self.at_word("from") && matches!(self.peek_at(1), Tok::Ident(_)) {
+                return Err(Diag::error(self.span(), "a function names where a borrow comes from after its parameters, not among its type parameters")
+                    .hint(format!("`{func}(...) from {}`", match self.peek_at(1) { Tok::Ident(name) => name.as_str(), _ => "name" })));
+            }
+            let (name, span) = self.ident("the name of a type parameter")?;
+            if let Some(other) = list.iter().find(|param| param.name == name) {
+                return Err(Diag::error(span, format!("`{name}` is written twice among the type parameters of `{func}`")).related(other.span, "the other one"));
+            }
+            self.declares(span, Named::TypeParameter);
+            list.push(TypeParam { name, span, bounds: Vec::new(), clause: None, asked: None });
+            if !self.eat(&Tok::Comma) {
+                break;
+            }
+        }
+        self.expect(Tok::Gt, "`>`")?;
+        self.mark(first, Role::Type);
+        Ok(list)
+    }
+
+    /// `where T : Comparable, Hashable` after the parameters of a function, one for each type
+    /// parameter that is asked for an interface (choices 2816-2817). A `where` may start a line.
+    fn conditions(&mut self, func: &str, generics: &mut [TypeParam]) -> Res<()> {
+        loop {
+            let mut ahead = 0;
+            while *self.peek_at(ahead) == Tok::Newline {
+                ahead += 1;
+            }
+            let at_where = matches!(self.peek_at(ahead), Tok::Ident(word) if word == "where") && matches!(self.peek_at(ahead + 1), Tok::Ident(_));
+            if !at_where {
+                // `where T : Comparable from a`: where a borrow comes from is said first.
+                if generics.iter().any(|param| param.clause.is_some()) && self.at_word("from") && matches!(self.peek_at(1), Tok::Ident(_)) {
+                    return Err(Diag::error(self.span(), "what a returned borrow comes from is written before the `where`")
+                        .hint(format!("`{func}(...) from ... where ...`")));
+                }
+                return Ok(());
+            }
+            for _ in 0..ahead {
+                self.bump();
+            }
+            let word = self.bump().span;
+            let (name, span) = self.ident("the name of a type parameter")?;
+            let Some(param) = generics.iter_mut().find(|param| param.name == name) else {
+                let diag = Diag::error(span, format!("`{name}` is not a type parameter of `{func}`"));
+                return Err(match generics {
+                    [] => diag.note("`where` asks an interface of a type parameter, and this function has none").hint(format!("`{func}<{name}>(...) where {name} : Comparable`")),
+                    all => diag.hint(format!("its type parameters: {}", all.iter().map(|param| format!("`{}`", param.name)).collect::<Vec<_>>().join(", "))),
+                });
+            };
+            if let Some(clause) = param.clause {
+                return Err(Diag::error(span, format!("`{name}` has a `where` already"))
+                    .related(clause, "the other one")
+                    .hint(format!("one `where` names every interface of a type parameter: `where {name} : Comparable, Hashable`")));
+            }
+            self.expect(Tok::Colon, "`:`")?;
+            loop {
+                let (bound, at) = self.ident("the name of an interface")?;
+                if param.bounds.iter().any(|(other, _)| *other == bound) {
+                    return Err(Diag::error(at, format!("`{bound}` is written twice for `{name}`")));
+                }
+                param.bounds.push((bound, at));
+                if !self.eat(&Tok::Comma) {
+                    break;
+                }
+            }
+            param.clause = Some(Span::new(word.start, self.prev_end()));
+            param.asked = Some(span);
+        }
     }
 
     /// `...` as a parameter, taken with its span: `..` and `.` written together.
@@ -4131,6 +4249,26 @@ impl<'a> Parser<'a> {
                     continue;
                 }
             }
+            // `pairs.larger<int>(1, 2)`: a generic function of a module, called with its types
+            // written (choice 2823). Read as the same call without the module is, as a collection
+            // being built, which the checker makes a call of: `a.b < c > (d)` reads so too.
+            if *self.peek() == Tok::Lt && !is_memory(&expr) && self.types_then_call() {
+                if let Some(module) = dotted(&expr) {
+                    let start = expr.span.start;
+                    let first = self.i;
+                    self.bump();
+                    let mut types = vec![self.type_expr()?];
+                    while self.eat(&Tok::Comma) {
+                        types.push(self.type_expr()?);
+                    }
+                    self.expect(Tok::Gt, "`>`")?;
+                    self.mark(first, Role::Type);
+                    let ty = TypeExpr { mode: None, holder: None, checked: false, locked: false, atomic: None, raw: 0, vector: false, name: format!("{}.{name}", self.map.full(&module)), args: types, suffixes: Vec::new(), span: Span::new(start, self.prev_end()) };
+                    let args = self.args()?;
+                    expr = Expr { ty: Ty::Void, moved: false, kind: ExprKind::Collection { ty, args, items: None }, span: Span::new(start, self.prev_end()) };
+                    continue;
+                }
+            }
             // `Memory.sizeOf<int>()`, `Memory.alignOf<int>()`: what C has for the type.
             if (name == "sizeOf" || name == "alignOf") && *self.peek() == Tok::Lt && is_memory(&expr) {
                 let start = expr.span.start;
@@ -4528,6 +4666,25 @@ impl<'a> Parser<'a> {
         Ok(fields)
     }
 
+    /// Whether `<`, types, `>` and then `(` are written here: the types of a call, after the
+    /// name of the function.
+    fn types_then_call(&self) -> bool {
+        let mut n = 0;
+        loop {
+            n += 1;
+            if matches!(self.peek_at(n), Tok::Read | Tok::Ref) {
+                n += 1;
+            }
+            let Some(len) = self.type_len(n) else { return false };
+            n += len;
+            match self.peek_at(n) {
+                Tok::Comma => {}
+                Tok::Gt => return *self.peek_at(n + 1) == Tok::LParen,
+                _ => return false,
+            }
+        }
+    }
+
     /// Whether a type with `<...>` is written here and then built: `List<int>()`,
     /// `List<int> { 1, 2 }`. As in C#, `a < b > (c)` is read this way too.
     fn at_collection(&self) -> bool {
@@ -4705,6 +4862,9 @@ const SHIFT: usize = 7;
 fn is_statement(expr: &Expr) -> bool {
     match &expr.kind {
         ExprKind::Call { .. } | ExprKind::Method { .. } | ExprKind::Match { .. } | ExprKind::Select { .. } | ExprKind::Try { .. } | ExprKind::Await(_) => true,
+        // `show<int>(n)`: a call of a generic function with its types written, read as a
+        // collection being built until the checker knows the name (choice 2823).
+        ExprKind::Collection { ty, items: None, .. } => !crate::check::is_builtin_name(&ty.name) && ty.suffixes.is_empty(),
         ExprKind::Unsafe(inner) => is_statement(inner),
         _ => false,
     }

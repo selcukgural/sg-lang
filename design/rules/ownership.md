@@ -51,7 +51,7 @@ What a `weak` value allows is one rule of its own, in the row [Weak reference](#
 | Topic | Decision | Reason |
 |---|---|---|
 | <a id="lifetime-notation"></a>Lifetime notation | No `'a`; `from a, b` at the end of the signature, with default rules | The name of the source variable is written instead of an abstract name. Details: [syntax](../02-syntax-draft.md) |
-| <a id="from-and-where"></a>`from` and `where` | `from` states the source of the return value, `where` states a type constraint. If another parameter stores the borrow, `where r from name` *(12 November: `where` is deferred with generics; `from` stays.)* | `where return from` was crowded, and it is clear that the subject is `return` most of the time |
+| <a id="from-and-where"></a>`from` and `where` | `from` states the source of the return value, `where` states a type constraint. If another parameter stores the borrow, `where r from name` *(12 November: `where` was deferred with generics; `from` stays. 5 December 2026: `where` is back as the constraint of a type parameter of a function, written after `from`: `read T pick<T>(read T a, read T b) from a, b where T : Comparable`; `where r from name` stays out.)* | `where return from` was crowded, and it is clear that the subject is `return` most of the time |
 | <a id="read-only-borrow"></a>Read-only borrow | `read T` | It says directly what it does and is not confused with `for x in xs` |
 | <a id="owning-pointer"></a>Owning pointer | `T*`, created with `new` | Short, and consistent with the `T*?` notation |
 | <a id="move"></a>Move | Implicit, the compile error shows the line where the value was moved | `list = push(move list, 1)` was getting crowded |

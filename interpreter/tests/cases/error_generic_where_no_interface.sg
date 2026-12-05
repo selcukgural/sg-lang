@@ -1,0 +1,8 @@
+// There are no interfaces of your own.
+T pass<T>(T value) where T : Shape {
+    return value
+}
+
+void main() {
+    print(pass(1))
+}

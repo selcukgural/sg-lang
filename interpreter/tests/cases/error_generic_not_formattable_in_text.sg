@@ -1,0 +1,8 @@
+// So in a formatted text.
+string shown<T>(read T value) {
+    return $"<{value}>".toString()
+}
+
+void main() {
+    print(shown(read 1))
+}

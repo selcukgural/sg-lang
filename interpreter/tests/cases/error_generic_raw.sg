@@ -1,0 +1,6 @@
+// Raw memory holds plain data, and a type parameter may be any type (choice 2831).
+void peek<T>(raw T place) {
+}
+
+void main() {
+}

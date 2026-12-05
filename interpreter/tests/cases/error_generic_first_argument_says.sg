@@ -1,0 +1,9 @@
+// The first argument that names a type parameter says what it is.
+T larger<T>(T a, T b) where T : Comparable {
+    return a < b ? b : a
+}
+
+void main() {
+    long big = 5
+    print(larger(1, big))
+}

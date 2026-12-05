@@ -1,0 +1,9 @@
+error: `Point` is the name of a type already, so a type parameter cannot have it
+  --> error_generic_name_of_struct.sg:6:12
+ 6 | Point pass<Point>(Point value) {
+   |            ^^^^^
+  the type of that name:
+  --> error_generic_name_of_struct.sg:2:8
+ 2 | struct Point {
+   |        ^^^^^
+  hint: another name, as `T` or `TPoint`

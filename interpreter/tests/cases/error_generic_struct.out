@@ -1,0 +1,5 @@
+error: expected `from`, found `T`
+  a type names the source of what it borrows: `struct Token<from source>`; type parameters of a type are not here yet, only those of a function: `T larger<T>(T a, T b)`
+  --> error_generic_struct.sg:2:14
+ 2 | struct Stack<T> {
+   |              ^

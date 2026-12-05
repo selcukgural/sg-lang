@@ -1,0 +1,8 @@
+error: `value` was moved and can no longer be used
+  --> error_generic_moved_twice.sg:4:18
+ 4 |     var second = value
+   |                  ^^^^^
+  it was moved here:
+  --> error_generic_moved_twice.sg:3:17
+ 3 |     var first = value
+   |                 ^^^^^

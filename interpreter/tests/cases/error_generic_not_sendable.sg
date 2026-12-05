@@ -1,0 +1,14 @@
+// A type that may not go to another task is not `Sendable`: told at the call.
+struct Counter {
+    int count
+}
+
+async T later<T>(T value) where T : Sendable {
+    return value
+}
+
+void main() {
+    var counter = new shared checked Counter { count = 0 }
+    var task = later(share counter)
+    print(task.wait() is not null)
+}

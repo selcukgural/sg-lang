@@ -1,0 +1,12 @@
+// Nor that of a type of the program.
+struct Point {
+    int x
+}
+
+Point pass<Point>(Point value) {
+    return value
+}
+
+void main() {
+    print(pass(1))
+}

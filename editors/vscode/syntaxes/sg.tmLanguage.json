@@ -193,6 +193,11 @@
           "match": "\\bdistinct(?=[ \\t]+[A-Za-z_]\\w*[ \\t]*=)"
         },
         {
+          "comment": "`where` is a word only in front of a type parameter and its interfaces: `where T : Comparable`",
+          "name": "storage.modifier.sg",
+          "match": "\\bwhere(?=[ \\t]+[A-Za-z_]\\w*[ \\t]*:)"
+        },
+        {
           "name": "storage.modifier.sg",
           "match": "\\b(?:public|readonly|read|ref|shared|weak|checked|locked|atomic|vector|raw|share|new)\\b"
         },
@@ -216,8 +221,17 @@
       "match": "\\b[A-Z][A-Za-z0-9_]*\\b"
     },
     "functions": {
-      "name": "entity.name.function.sg",
-      "match": "\\b[a-z_][A-Za-z0-9_]*(?=\\s*\\()"
+      "patterns": [
+        {
+          "name": "entity.name.function.sg",
+          "match": "\\b[a-z_][A-Za-z0-9_]*(?=\\s*\\()"
+        },
+        {
+          "comment": "A generic function where it is declared, and called with its types written: `larger<T>(`, `larger<int>(`, `none<List<int>>(`",
+          "name": "entity.name.function.sg",
+          "match": "\\b[a-z_][A-Za-z0-9_]*(?=<[^<>()]*(?:<[^<>()]*>[^<>()]*)*>\\()"
+        }
+      ]
     },
     "operators": {
       "patterns": [

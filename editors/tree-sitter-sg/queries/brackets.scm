@@ -14,6 +14,10 @@
   "<" @open
   ">" @close)
 
+(type_parameter_list
+  "<" @open
+  ">" @close)
+
 (source_parameters
   "<" @open
   ">" @close)

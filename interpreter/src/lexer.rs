@@ -1245,7 +1245,11 @@ impl<'a> Lexer<'a> {
                 self.nest.push(tok.clone());
                 if self.after.is_some() {
                     let indent = self.indent_of(start);
-                    self.indents.push(indent);
+                    // The `{` of a function whose `where` starts a line of its own, further in
+                    // than its head: the body is no further left than that line, and still inside.
+                    let first = self.line.0 + indent;
+                    let asks = tok == Tok::LBrace && indent > 0 && self.bytes[first..self.end].starts_with(b"where ");
+                    self.indents.push(if asks { indent - 1 } else { indent });
                 }
             }
             Tok::RParen | Tok::RBracket | Tok::RBrace => {

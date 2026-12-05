@@ -1,0 +1,5 @@
+error: `T` of `pass` cannot be `Token`: it is a type that carries a borrow
+  the type in the place of a type parameter is one a value has for itself: the function may keep the value, return it or let go of it
+  --> error_generic_carrier_as_type.sg:12:22
+ 12 |     var token = pass(Token { text = read text })
+    |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^

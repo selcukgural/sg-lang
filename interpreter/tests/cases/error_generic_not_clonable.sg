@@ -1,0 +1,8 @@
+// `.clone()` needs `Clonable`, or `Copyable`.
+T copy<T>(read T value) {
+    return value.clone()
+}
+
+void main() {
+    print(copy(read 1))
+}

@@ -195,9 +195,25 @@ module.exports = grammar({
       optional('async'),
       field('return_type', $._type),
       field('name', $._name),
+      optional(field('type_parameters', $.type_parameter_list)),
       field('parameters', $.parameter_list),
       optional(field('sources', $.from_clause)),
+      repeat(field('where', $.where_clause)),
       field('body', $.block),
+    ),
+
+    // `<T, U>` after the name of a function: the types each call chooses.
+    type_parameter_list: $ => seq('<', commaSep1($.type_parameter), '>'),
+
+    type_parameter: $ => field('name', $._type_identifier),
+
+    // `where T : Comparable, Hashable` after the parameters, one for each type parameter that
+    // is asked for an interface. `where` is a word only there, and a name anywhere else.
+    where_clause: $ => seq(
+      'where',
+      field('parameter', $._type_identifier),
+      ':',
+      commaSep1(field('interface', $._type_identifier)),
     ),
 
     parameter_list: $ => seq(

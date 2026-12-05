@@ -18,7 +18,7 @@ use crate::text::{Lines, Shift};
 
 /// The kinds of names, in the order the server tells the editor of them: a token names its kind
 /// by its place here.
-pub const TYPES: &[&str] = &["namespace", "type", "struct", "enum", "enumMember", "property", "function", "method", "parameter", "variable"];
+pub const TYPES: &[&str] = &["namespace", "type", "struct", "enum", "enumMember", "property", "function", "method", "parameter", "variable", "typeParameter"];
 
 /// What may be said of a name besides its kind, each a bit by its place here.
 pub const MODIFIERS: &[&str] = &["declaration", "readonly", "static", "defaultLibrary"];
@@ -35,6 +35,7 @@ pub enum Kind {
     Method,
     Parameter,
     Variable,
+    TypeParameter,
 }
 
 pub const DECLARATION: u32 = 1;
@@ -91,6 +92,7 @@ fn of_symbol(kind: SymbolKind, is_static: bool) -> (Kind, u32) {
         SymbolKind::Static => (Kind::Variable, STATIC),
         SymbolKind::Parameter => (Kind::Parameter, 0),
         SymbolKind::Local | SymbolKind::CVariable => (Kind::Variable, 0),
+        SymbolKind::TypeParameter => (Kind::TypeParameter, 0),
     }
 }
 

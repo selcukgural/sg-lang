@@ -1,0 +1,6 @@
+// So with its types written.
+use pairs
+
+void main() {
+    print(pairs.passed<int>(1))
+}

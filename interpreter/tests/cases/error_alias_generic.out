@@ -1,5 +1,5 @@
 error: an alias with type parameters is not in the language yet
-  generics of your own are deferred: `alias Link<T> = ...` comes with them
+  a function has type parameters, `T larger<T>(T a, T b)`; an alias names one type, written out: `alias Names = List<string>`
   --> error_alias_generic.sg:1:11
  1 | alias Many<T> = List<T>
    |           ^

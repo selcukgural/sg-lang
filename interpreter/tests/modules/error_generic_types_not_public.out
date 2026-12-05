@@ -1,0 +1,8 @@
+error: `passed` exists in the `pairs` module but is not public
+  --> error_generic_types_not_public.sg:5:11
+ 5 |     print(pairs.passed<int>(1))
+   |           ^^^^^^^^^^^^^^^^^
+  it is defined here, without `public`:
+  --> pairs/pairs.sg:25:3
+ 25 | T passed<T>(T item) {
+    |   ^^^^^^

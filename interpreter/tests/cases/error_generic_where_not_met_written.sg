@@ -1,0 +1,12 @@
+// So when the type is written.
+struct Point : Formattable {
+    int x
+}
+
+void show<T>(read T value) where T : Formattable, Equatable {
+    print(value)
+}
+
+void main() {
+    show<Point>(read Point { x = 1 })
+}

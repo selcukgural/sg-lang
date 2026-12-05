@@ -1,0 +1,8 @@
+// Nor `Closable`.
+T pass<T>(T value) where T : Closable {
+    return value
+}
+
+void main() {
+    print(pass(1))
+}

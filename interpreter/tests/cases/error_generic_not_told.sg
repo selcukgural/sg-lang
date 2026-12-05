@@ -1,0 +1,9 @@
+// The types of a call are found from its arguments, not from where its value goes (choice 2823).
+List<T> none<T>() {
+    return List<T>()
+}
+
+void main() {
+    List<int> numbers = none()
+    print(numbers)
+}

@@ -1,0 +1,4 @@
+error: `Copyable` is written twice for `T`
+  --> error_generic_where_interface_twice.sg:2:40
+ 2 | T pass<T>(T value) where T : Copyable, Copyable {
+   |                                        ^^^^^^^^

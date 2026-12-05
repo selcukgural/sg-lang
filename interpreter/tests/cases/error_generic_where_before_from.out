@@ -1,0 +1,5 @@
+error: what a returned borrow comes from is written before the `where`
+  --> error_generic_where_before_from.sg:2:57
+ 2 | read T pick<T>(read T a, read T b) where T : Comparable from a, b {
+   |                                                         ^^^^
+  hint: `pick(...) from ... where ...`

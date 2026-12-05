@@ -1,0 +1,9 @@
+// A `T?` alone is not written as text, so it is not `Formattable`.
+void show<T>(read T value) where T : Formattable {
+    print(value)
+}
+
+void main() {
+    int? missing = null
+    show(read missing)
+}

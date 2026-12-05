@@ -1,6 +1,6 @@
 # Open questions
 
-- Generics: closed on 12 November 2026 as "deferred", see [Deliberately deferred](deferred.md).
+- Generics: closed on 12 November 2026 as "deferred", see [Deliberately deferred](deferred.md); opened again and decided on 5 December 2026 in their smallest form, see ["Generics"](rules/types.md#generics).
 
 - Notation. The [C# variant](02-syntax-draft.md) is the current draft, and it will be stressed with example programs.
 - Packages: *20 November 2026 (choices 1551, 1552):* a package is the URL of a repository and a version tag,

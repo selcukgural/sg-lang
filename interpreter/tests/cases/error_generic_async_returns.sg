@@ -1,0 +1,8 @@
+// And what an async function gives.
+async T later<T>(T value) {
+    return value
+}
+
+void main() {
+    print(later(1).wait())
+}

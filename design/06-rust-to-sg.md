@@ -2,7 +2,7 @@
 
 What a Rust programmer writes, and what SG writes for it. SG keeps Rust's promise (no use after free, no
 data race, no `null` that was not asked for) with C#'s way of writing, and leaves out what costs more
-complexity than it gives (closures, generics of your own, macros, lifetimes in the signature).
+complexity than it gives (closures, traits of your own, macros, lifetimes in the signature).
 
 The **Status** column says how far each line is:
 
@@ -224,7 +224,11 @@ Last brought up to date: 28 November 2026, the hundred-and-sixty-sixth slice (`d
 | `impl Ord` | `: Comparable` with `int compare(read this, read P other)` | built | Gives `<` and `sort` |
 | `#[derive(Debug)]` | `: Formattable` | built | Written from the fields; a text in a field is in quotes, with a character that is not seen by its code, where `{:?}` escapes what Rust's tables call not printable (2650) |
 | `trait`, `impl Trait for T` | `interface` | designed | Interfaces of your own are put off; the eight built-in ones are there (`Copyable`, `Clonable`, `Formattable`, `Equatable`, `Hashable`, `Comparable`, `Disposable`, `Closable`), and `unsafe Sendable` |
-| generics of your own (`struct Stack<T>`) | none | designed | Put off; `List`, `HashMap`, `HashSet`, `Result`, `Func`, `Task` are generic |
+| `fn larger<T: Ord>(a: T, b: T) -> T` | `T larger<T>(T a, T b) where T : Comparable` | built | A function with type parameters, compiled once for each list of types as in Rust, and checked once against its `where`. The bounds are the interfaces of the language: `Copy` is `Copyable`, `Clone` `Clonable`, `PartialEq` `Equatable`, `Hash` `Hashable` (which holds `Equatable`), `Ord` `Comparable`, `Display` `Formattable`, `Send` `Sendable`. A `T` with no `where` is moved, as in Rust |
+| `larger::<i64>(1, 2)` | `larger<long>(1, 2)` | built | No `::`. The types of a call are found from its arguments alone, in their order, never from where its value goes: `let v: Vec<i32> = make()` is written `var v = make<int>()`. A number written is an `int` there, so `larger(1, big)` with a `long` is an error whose hint writes the types |
+| `impl<T> ...`, `struct Stack<T>`, a generic method | none | designed | A struct, a union and a method with type parameters are the next step; `List`, `HashMap`, `HashSet`, `Result`, `Func`, `Task` are generic |
+| `T: Add<Output = T>`, `T::default()`, `T::MAX`, associated types, `const N: usize` | none | designed | No `where` asks for a number, a value is not made by the name of a type parameter, and a number is no parameter |
+| `fn f(x: impl Display)`, `dyn Trait` | `void f<T>(read T x) where T : Formattable`; none for `dyn` | built | An interface is not a type: the function is written for a type parameter. There is no call through a table |
 | `impl Drop for T { fn drop(&mut self) }` | `struct T : Disposable` with `void dispose(ref this)` | built | Runs once where the last owner ends, then the fields end; not on a panic or `exit`. Only on a struct for now |
 | `drop(x)`, `x.drop()` | none: hand it to a function that takes it by value | built | `x.dispose()` is an error; it runs by itself |
 | a `Box` list or tree dropped by its own recursion (a long one overflows the stack; Rust's answer is a `Drop` written with a loop) | nothing to write | built | A value of a type that holds itself is dropped by recursion only 256 calls deep, then from a list on the heap, in the same order: `dispose` first, the fields and the items in theirs; any depth on any stack (2692, 2693) |
@@ -674,7 +678,7 @@ Last brought up to date: 28 November 2026, the hundred-and-sixty-sixth slice (`d
 | `rng.gen_range(1..7)`, `rng.gen::<f64>()`, `rng.gen::<bool>()`, `rng.gen::<u64>()`, `rng.fill_bytes(&mut buf)` | `r.nextInt(1, 7)`, `r.nextLong(low, high)`, `r.nextDouble()`, `r.nextBool()`, `r.nextUlong()`, `r.fill(ref buf)` | built | An empty range is a panic, as in Rust. A `Random` is not `Copyable`, where Rust's `SmallRng` is `Clone` |
 | `rand::rngs::OsRng`, `getrandom::getrandom(&mut buf)` | `SecureRandom.fill(ref buf)`, `SecureRandom.nextInt(low, high)`, `SecureRandom.nextUlong()` | built | Never an error: if the system gave no bytes, a panic, as `OsRng` panics |
 | `hex::encode(bytes)` of random bytes | `SecureRandom.hexString(32)` | built | Lower-case hex digits, four random bits each |
-| `slice.shuffle(&mut rng)`, `slice.choose(&mut rng)` | none yet | designed | Waits for generics or a built-in method; Fisher-Yates is four lines |
+| `slice.shuffle(&mut rng)`, `slice.choose(&mut rng)` | none yet | designed | Waits for a built-in method; Fisher-Yates is four lines, and a function of your own writes it once for any type: `void shuffle<T>(ref List<T> items, ref Random r)` |
 | `rand_distr::Normal` | none yet | designed | |
 
 ## Hex and Base64

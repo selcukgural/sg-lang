@@ -1,0 +1,8 @@
+// A value of a type parameter is not made by its name.
+T fresh<T>() {
+    return T()
+}
+
+void main() {
+    print(fresh<int>())
+}

@@ -1,0 +1,6 @@
+error: `T` is a type parameter, and a value of it is not made by its name
+  what a type parameter is, each call says, and so how a value of it is made
+  --> error_generic_made_by_name.sg:3:12
+ 3 |     return T()
+   |            ^
+  hint: take the value as a parameter of the function

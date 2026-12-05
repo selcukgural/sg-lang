@@ -1,0 +1,88 @@
+// A value of a type parameter is owned as any value is: moved in, kept, returned, and let go
+// of once, whatever its type (choices 2820, 2821, 2816). A type that says `Disposable` runs
+// its `dispose` where the copy of the function lets go of it.
+
+struct Noisy : Disposable {
+    string name
+
+    void dispose(ref this) {
+        print($"dispose {this.name}")
+    }
+}
+
+void drop<T>(T value) {
+}
+
+T keepFirst<T>(T first, T second) {
+    return first
+}
+
+List<T> listOf<T>(T a, T b) {
+    var items = List<T>()
+    items.add(a)
+    items.add(b)
+    return items
+}
+
+T? lastOf<T>(ref List<T> items) {
+    return items.removeLast()
+}
+
+T* boxed<T>(T value) {
+    return new value
+}
+
+shared T owned<T>(T value) {
+    return new shared value
+}
+
+void exchange<T>(ref T a, ref T b) {
+    swap(ref a, ref b)
+}
+
+T replaced<T>(ref T place, T with) {
+    var old = place.replace(with)
+    return old
+}
+
+Result<T, string> settled<T>(T value, bool fine) {
+    if fine {
+        return Ok(value)
+    }
+    return Error("refused")
+}
+
+T orElse<T>(T? value, T other) {
+    return value ?? other
+}
+
+void main() {
+    drop(Noisy { name = "a" })
+    print("after a")
+    var kept = keepFirst(Noisy { name = "b" }, Noisy { name = "c" })
+    print($"kept {kept.name}")
+    var both = listOf(Noisy { name = "d" }, Noisy { name = "e" })
+    var last = lastOf(ref both)
+    print(last is not null)
+    drop(last)
+    print(both.length())
+    var box = boxed(Noisy { name = "f" })
+    print(box.name)
+    var one = owned(Noisy { name = "g" })
+    var two = share one
+    drop(one)
+    print("one owner left")
+    drop(two)
+    var left = "left"
+    var right = "right"
+    exchange(ref left, ref right)
+    print($"{left} {right}")
+    var place = List<int> { 1 }
+    var old = replaced(ref place, List<int> { 2, 3 })
+    print($"{old} {place}")
+    print(settled("text", true) ?? "none")
+    print(settled(5, false) ?? -1)
+    print(orElse<string>(null, "other"))
+    print(orElse(7, 8))
+    print("end")
+}

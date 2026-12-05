@@ -7574,17 +7574,22 @@ impl<'a, 'e> Interp<'a, 'e> {
         let ExprKind::Method { recv, name, args, callee, .. } = &expr.kind else { unreachable!() };
         match callee {
             // `.clone()` made by the language: through a `T*`, the `T` is copied.
-            Callee::Clone(_) => {
+            // Where the value itself is a `T*` copied whole (a value of a type parameter, in a
+            // copy of a generic function), nothing is looked through.
+            Callee::Clone(ty) => {
                 let mut value = strip(self.expr(recv, frame)?);
-                while let Value::Ptr(inner) = &value {
+                let mut at = recv.ty.strip_borrow();
+                while let (Value::Ptr(inner), Ty::Ptr(behind), true) = (&value, at, at != ty) {
                     let held = inner.borrow().clone();
                     value = strip(held);
+                    at = behind;
                 }
                 self.cloned(&value, expr.span)
             }
             Callee::System(call) => self.system(*call, args, frame),
             Callee::Atomic { op, .. } => self.atomic(*op, Some(recv), args, expr.span, frame),
             Callee::Extern | Callee::Variadic(_) | Callee::Pointer => unreachable!("a function of C is called by its name, and `pointer()` is read by its call"),
+            Callee::Typed(_) => unreachable!("the checker reads the types of a call and leaves none on it"),
             // `string.fromCString(p)`: the bytes up to the zero byte, copied and checked.
             Callee::FromCString => {
                 let given = strip(self.expr(&args[0], frame)?);

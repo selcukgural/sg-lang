@@ -1,0 +1,5 @@
+error: `T` of `pass` cannot be `Task<int>`: it is a task, which the code that started it waits for
+  the type in the place of a type parameter is one a value has for itself: the function may keep the value, return it or let go of it
+  --> error_generic_task_as_type.sg:11:21
+ 11 |     var task = pass(Task.run(work))
+    |                     ^^^^^^^^^^^^^^

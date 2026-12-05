@@ -1,0 +1,5 @@
+error: `T` of `pass` cannot be `read List<int>`: it is a borrow
+  the type in the place of a type parameter is one a value has for itself: the function may keep the value, return it or let go of it
+  --> error_generic_borrow_as_type.sg:8:21
+ 8 |     var lent = pass<read List<int>>(read numbers)
+   |                     ^^^^^^^^^^^^^^

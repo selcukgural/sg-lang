@@ -343,10 +343,42 @@ impl std::ops::Deref for Labels {
     }
 }
 
+/// What the `where` of a type parameter asks of the type that takes its place (choice 2816):
+/// the interfaces, each a bit. `Hashable` holds `Equatable`, as every key is compared.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Bounds(u8);
+
+impl Bounds {
+    /// The interfaces a `where` names, in the order they are told.
+    pub const NAMES: [&'static str; 7] = ["Copyable", "Clonable", "Equatable", "Hashable", "Comparable", "Formattable", "Sendable"];
+
+    /// With the interface of this name; `None` when a `where` does not take the name.
+    pub fn with(self, name: &str) -> Option<Bounds> {
+        let place = Bounds::NAMES.iter().position(|known| *known == name)?;
+        let equatable = if name == "Hashable" { 1 << 2 } else { 0 };
+        Some(Bounds(self.0 | 1 << place | equatable))
+    }
+
+    /// Whether the interface of this name is asked for.
+    pub fn has(self, name: &str) -> bool {
+        Bounds::NAMES.iter().position(|known| *known == name).is_some_and(|place| self.0 & 1 << place != 0)
+    }
+
+    /// The interfaces asked for, by name.
+    pub fn names(self) -> impl Iterator<Item = &'static str> {
+        Bounds::NAMES.into_iter().filter(move |name| self.has(name))
+    }
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub enum Ty {
     Int(IntTy),
     Float(FloatTy),
+    /// `T` inside `T larger<T>(T a, T b) where T : Comparable`: a type each call chooses, by
+    /// its name, with what its `where` asks of it (choices 2812-2821). Only the checker sees
+    /// it, as it reads the function the one time it is written: what runs a program is given
+    /// the copies of the function, where each `T` is the type it stands for.
+    Param(String, Bounds),
     /// `distinct UserId = long` (choices 2705-2712): a number type of its own, by its full name,
     /// with the number type it is. Only the checker sees it: what it writes on the tree for the
     /// interpreter and the C back end is the base (`erased`), as an alias would give it.
@@ -483,7 +515,60 @@ impl Ty {
             }
             Ty::Result(a, b) | Ty::Map(a, b) | Ty::Entry(a, b) => a.has_distinct() || b.has_distinct(),
             Ty::Func(params, ret) | Ty::CFunc(params, ret) => params.iter().any(Ty::has_distinct) || ret.has_distinct(),
-            Ty::Int(_) | Ty::Float(_) | Ty::Bool | Ty::Char | Ty::Str | Ty::Fmt | Ty::Void | Ty::Never | Ty::Null | Ty::Struct(_) | Ty::Enum(_) | Ty::Formatter | Ty::TextIter(_) | Ty::Reader(_) | Ty::Writer | Ty::Group | Ty::Source | Ty::Token | Ty::Listener(_) | Ty::Socket(_) | Ty::CString => false,
+            Ty::Int(_) | Ty::Float(_) | Ty::Param(..) | Ty::Bool | Ty::Char | Ty::Str | Ty::Fmt | Ty::Void | Ty::Never | Ty::Null | Ty::Struct(_) | Ty::Enum(_) | Ty::Formatter | Ty::TextIter(_) | Ty::Reader(_) | Ty::Writer | Ty::Group | Ty::Source | Ty::Token | Ty::Listener(_) | Ty::Socket(_) | Ty::CString => false,
+        }
+    }
+
+    /// Whether a type parameter is anywhere in the type: it is a type of a generic function as
+    /// it is written, and no value of a program that runs has it.
+    pub fn has_param(&self) -> bool {
+        match self {
+            Ty::Param(..) => true,
+            Ty::Tuple(items, _) => items.iter().any(Ty::has_param),
+            Ty::Ptr(inner) | Ty::Nullable(inner) | Ty::List(inner) | Ty::Set(inner) | Ty::Array(inner, _) | Ty::Vector(inner, _) | Ty::Slice(inner) | Ty::Shared(inner, _) | Ty::Weak(inner, _) | Ty::Locked(inner) | Ty::Task(inner) | Ty::Channel(inner) | Ty::Sender(inner) | Ty::Atomic(inner) | Ty::Raw(inner) | Ty::Read(inner) | Ty::Ref(inner) => {
+                inner.has_param()
+            }
+            Ty::Result(a, b) | Ty::Map(a, b) | Ty::Entry(a, b) => a.has_param() || b.has_param(),
+            Ty::Func(params, ret) | Ty::CFunc(params, ret) => params.iter().any(Ty::has_param) || ret.has_param(),
+            _ => false,
+        }
+    }
+
+    /// The type with each type parameter `given` knows as the type it gives: what a generic
+    /// function takes and returns in one call of it. All of them change at once, so a type
+    /// given may name a parameter of the caller's.
+    pub fn with_params(&self, given: &dyn Fn(&str) -> Option<Ty>) -> Ty {
+        if !self.has_param() {
+            return self.clone();
+        }
+        let on = |inner: &Ty| Box::new(inner.with_params(given));
+        let all = |items: &[Ty]| items.iter().map(|item| item.with_params(given)).collect::<Vec<Ty>>();
+        match self {
+            Ty::Param(name, _) => given(name).unwrap_or_else(|| self.clone()),
+            Ty::Ptr(inner) => Ty::Ptr(on(inner)),
+            Ty::Nullable(inner) => Ty::Nullable(on(inner)),
+            Ty::List(inner) => Ty::List(on(inner)),
+            Ty::Set(inner) => Ty::Set(on(inner)),
+            Ty::Array(inner, length) => Ty::Array(on(inner), *length),
+            Ty::Vector(inner, length) => Ty::Vector(on(inner), *length),
+            Ty::Slice(inner) => Ty::Slice(on(inner)),
+            Ty::Shared(inner, checked) => Ty::Shared(on(inner), *checked),
+            Ty::Weak(inner, checked) => Ty::Weak(on(inner), *checked),
+            Ty::Locked(inner) => Ty::Locked(on(inner)),
+            Ty::Task(inner) => Ty::Task(on(inner)),
+            Ty::Channel(inner) => Ty::Channel(on(inner)),
+            Ty::Sender(inner) => Ty::Sender(on(inner)),
+            Ty::Atomic(inner) => Ty::Atomic(on(inner)),
+            Ty::Raw(inner) => Ty::Raw(on(inner)),
+            Ty::Read(inner) => Ty::Read(on(inner)),
+            Ty::Ref(inner) => Ty::Ref(on(inner)),
+            Ty::Result(a, b) => Ty::Result(on(a), on(b)),
+            Ty::Map(a, b) => Ty::Map(on(a), on(b)),
+            Ty::Entry(a, b) => Ty::Entry(on(a), on(b)),
+            Ty::Func(params, ret) => Ty::Func(all(params), on(ret)),
+            Ty::CFunc(params, ret) => Ty::CFunc(all(params), on(ret)),
+            Ty::Tuple(items, labels) => Ty::Tuple(all(items), labels.clone()),
+            other => other.clone(),
         }
     }
 
@@ -617,6 +702,8 @@ impl Ty {
             Ty::Result(ok, error) => ok.is_copyable(declared) && error.is_copyable(declared),
             Ty::Tuple(items, _) => items.iter().all(|item| item.is_copyable(declared)),
             Ty::Struct(name) | Ty::Enum(name) => declared.contains(name),
+            // A type parameter is copied only where its `where` says so (choice 2821).
+            Ty::Param(_, bounds) => bounds.has("Copyable"),
             Ty::Str | Ty::Ptr(_) | Ty::Shared(..) | Ty::Weak(..) | Ty::Formatter | Ty::List(_) | Ty::Map(..) | Ty::Set(_) | Ty::Entry(..) | Ty::Slice(_) | Ty::TextIter(_) | Ty::Reader(_) | Ty::Writer | Ty::Locked(_) | Ty::Atomic(_) | Ty::Task(_) | Ty::Group | Ty::Channel(_) | Ty::Sender(_) | Ty::Source | Ty::Token | Ty::Listener(_) | Ty::Socket(_) | Ty::CString => false,
         }
     }
@@ -648,6 +735,7 @@ impl fmt::Display for Ty {
             Ty::Null => f.write_str("null"),
             // The types of the language's own module are named without it, as they are written.
             Ty::Struct(name) | Ty::Enum(name) | Ty::Distinct(name, _) => f.write_str(name.strip_prefix("std.").unwrap_or(name)),
+            Ty::Param(name, _) => f.write_str(name),
             Ty::Formatter => f.write_str("Formatter"),
             Ty::Ptr(inner) => write!(f, "{inner}*"),
             Ty::Shared(inner, checked) => write!(f, "shared {}{inner}", if *checked { "checked " } else { "" }),

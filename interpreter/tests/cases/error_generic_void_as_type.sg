@@ -1,0 +1,8 @@
+// `void` is no type of a value.
+List<T> none<T>() {
+    return List<T>()
+}
+
+void main() {
+    print(none<void>().length())
+}

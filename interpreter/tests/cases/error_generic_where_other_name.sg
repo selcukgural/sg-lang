@@ -1,0 +1,8 @@
+// A `where` names a type parameter of its function.
+T pass<T>(T value) where U : Copyable {
+    return value
+}
+
+void main() {
+    print(pass(1))
+}

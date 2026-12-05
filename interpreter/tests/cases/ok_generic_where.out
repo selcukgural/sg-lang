@@ -1,0 +1,33 @@
+(3, 3)
+(Point { x = 1, y = 2 }, Point { x = 1, y = 2 })
+(High, High)
+("text", "text")
+(7, 7)
+(2.5, 2.5)
+(true, true)
+(Name { text = "ada" }, Name { text = "ada" })
+(Point { x = 5, y = 6 }, Point { x = 5, y = 6 })
+(["a", "b"], ["a", "b"])
+((1, "pair"), (1, "pair"))
+(4, 4)
+(null, null)
+true
+2
+-1
+1
+0
+3
+1
+2
+2
+1
+Point { x = 2, y = 9 }
+Low
+true
+false
+true
+[12]
+[text]
+[Point { x = 1, y = 2 }]
+[[1, 2]]
+[Low]

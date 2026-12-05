@@ -1,0 +1,8 @@
+// A function without type parameters takes no types.
+int twice(int value) {
+    return value * 2
+}
+
+void main() {
+    print(twice<int>(1))
+}

@@ -1,0 +1,5 @@
+error: there is no interface named `Shape`
+  the interfaces a `where` asks for: `Copyable`, `Clonable`, `Equatable`, `Hashable`, `Comparable`, `Formattable`, `Sendable`
+  --> error_generic_where_no_interface.sg:2:30
+ 2 | T pass<T>(T value) where T : Shape {
+   |                              ^^^^^

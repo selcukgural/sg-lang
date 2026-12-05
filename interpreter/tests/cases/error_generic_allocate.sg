@@ -1,0 +1,11 @@
+// So `Memory.allocate`.
+void room<T>() {
+    var place = Memory.allocate<T>(4)
+    unsafe {
+        Memory.free(place)
+    }
+}
+
+void main() {
+    room<int>()
+}

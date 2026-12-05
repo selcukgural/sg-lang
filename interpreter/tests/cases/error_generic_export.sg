@@ -1,0 +1,7 @@
+// C calls an `export` function by its one name.
+export T pass<T>(T value) {
+    return value
+}
+
+void main() {
+}

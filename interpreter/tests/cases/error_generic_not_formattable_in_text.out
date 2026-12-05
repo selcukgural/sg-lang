@@ -1,0 +1,5 @@
+error: a `T` cannot be written as text: it is not asked to be `Formattable`
+  --> error_generic_not_formattable_in_text.sg:3:16
+ 3 |     return $"<{value}>".toString()
+   |                ^^^^^
+  hint: ask for it after the parameters of the function: `where T : Formattable`

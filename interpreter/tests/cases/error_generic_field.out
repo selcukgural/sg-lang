@@ -1,0 +1,4 @@
+error: `T` has no fields
+  --> error_generic_field.sg:3:18
+ 3 |     return shape.width
+   |                  ^^^^^

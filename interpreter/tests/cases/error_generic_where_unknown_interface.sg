@@ -1,0 +1,8 @@
+// A `where` asks for one of the interfaces of the language (choice 2816).
+T pass<T>(T value) where T : Comparible {
+    return value
+}
+
+void main() {
+    print(pass(1))
+}

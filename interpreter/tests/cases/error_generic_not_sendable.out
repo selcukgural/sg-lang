@@ -1,0 +1,9 @@
+error: `later` asks for a `Sendable` type as `T`, and `shared checked Counter` is not `Sendable`
+  a `shared checked Counter` is checked within one task; one that several tasks change is `shared locked`
+  --> error_generic_not_sendable.sg:12:22
+ 12 |     var task = later(share counter)
+    |                      ^^^^^^^^^^^^^
+  asked for here:
+  --> error_generic_not_sendable.sg:6:27
+ 6 | async T later<T>(T value) where T : Sendable {
+   |                           ^^^^^^^^^^^^^^^^^^

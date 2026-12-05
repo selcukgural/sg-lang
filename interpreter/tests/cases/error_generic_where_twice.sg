@@ -1,0 +1,8 @@
+// One `where` names every interface of a type parameter (choice 2817).
+T pass<T>(T value) where T : Copyable where T : Equatable {
+    return value
+}
+
+void main() {
+    print(pass(1))
+}

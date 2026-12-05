@@ -1,0 +1,6 @@
+error: `T` is not a type parameter of `pass`
+  `where` asks an interface of a type parameter, and this function has none
+  --> error_generic_where_without_parameters.sg:2:27
+ 2 | int pass(int value) where T : Copyable {
+   |                           ^
+  hint: `pass<T>(...) where T : Comparable`

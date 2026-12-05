@@ -1,0 +1,8 @@
+// Every value is let go of when it ends, so `Disposable` is not asked for.
+T pass<T>(T value) where T : Disposable {
+    return value
+}
+
+void main() {
+    print(pass(1))
+}

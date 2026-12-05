@@ -1,0 +1,8 @@
+// And `Memory.sizeOf`.
+nint size<T>() {
+    return Memory.sizeOf<T>()
+}
+
+void main() {
+    print(size<int>())
+}

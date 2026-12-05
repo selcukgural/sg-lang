@@ -1,0 +1,5 @@
+error: `U` is not a type parameter of `pass`
+  --> error_generic_where_other_name.sg:2:26
+ 2 | T pass<T>(T value) where U : Copyable {
+   |                          ^
+  hint: its type parameters: `T`

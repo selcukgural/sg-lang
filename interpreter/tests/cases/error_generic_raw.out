@@ -1,0 +1,5 @@
+error: `raw` is not written in front of a type parameter: what `T` is, each call says
+  raw memory holds plain data, and a type parameter may be any type
+  --> error_generic_raw.sg:2:14
+ 2 | void peek<T>(raw T place) {
+   |              ^^^^^

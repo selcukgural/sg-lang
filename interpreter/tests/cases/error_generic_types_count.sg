@@ -1,0 +1,8 @@
+// The types of a call are written all, or none of them.
+T first<T, U>(T a, U b) {
+    return a
+}
+
+void main() {
+    print(first<int>(1, "b"))
+}

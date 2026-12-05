@@ -1,6 +1,6 @@
 ---
 title: Functions
-description: Declaring functions, parameters by value, read and ref, returning, recursion, functions as values, and using what a call gives.
+description: Declaring functions, parameters by value, read and ref, returning, recursion, functions as values, functions for any type, and using what a call gives.
 sidebar_position: 4
 ---
 
@@ -382,6 +382,199 @@ error: a `Func` is called by the name of a variable or a field, not as the value
    |           ^^^^^^^^^^^
   hint: keep it in a variable first: `var h = steps[0]`, then `h(5)`
 ```
+
+## Functions for any type
+
+A function can be written once for values of any type. The types it leaves open are named between `<` and `>`
+after its name, and are written in its signature and its body as any type is:
+
+```sg
+T larger<T>(T a, T b) where T : Comparable {
+    return a < b ? b : a
+}
+
+List<T> twoOf<T>(T first, T second) {
+    var items = List<T>()
+    items.add(first)
+    items.add(second)
+    return items
+}
+
+void main() {
+    print(larger(3, 8))
+    print(larger("pear", "apple"))
+    print(larger(2.5, 1.5))
+    print(twoOf("a", "b"))
+    print(twoOf(larger(1, 2), 3))
+}
+```
+
+It prints:
+
+```text
+8
+pear
+2.5
+["a", "b"]
+[2, 3]
+```
+
+`T` is a type parameter. A call says what it is: `larger(3, 8)` calls `larger` with `T` as `int`, and
+`larger("pear", "apple")` with `T` as `string`. The compiler makes a copy of the function for each list of
+types it is called with, and each copy is compiled as if it had been written by hand for those types: a
+function with type parameters costs nothing when the program runs, and the program grows by a copy for each
+list of types.
+
+Inside the function nothing is known of `T` but what its `where` asks for. Without one, a value of `T` can be
+moved, lent with `read` and `ref`, kept in a field or a collection, returned and let go of, which is all
+`twoOf` does. It is moved as a `string` is: a second use of `first` after `items.add(first)` would be an
+error. Each interface in a `where` gives one thing more:
+
+| `where T :` | What a value of `T` can do |
+|---|---|
+| `Copyable` | be used again after it was given away: it is copied |
+| `Clonable` | `.clone()`, a copy of the whole value |
+| `Equatable` | `==` and `!=`, and `contains` and `indexOf` of a `List<T>` |
+| `Hashable` | be the key of a `HashMap` or an item of a `HashSet`; it is `Equatable` too |
+| `Comparable` | `<`, `<=`, `>`, `>=`, and `sort` of a `List<T>` |
+| `Formattable` | be written by `print` and inside `$"..."` |
+| `Sendable` | go to another task: through a `Channel<T>`, out of an `async` function, into a `shared locked T` |
+
+A function with several type parameters has a `where` for each one that needs it, and a `where` may start a
+line of its own:
+
+```sg
+int countOf<T>(read List<T> items, read T wanted) where T : Equatable {
+    var count = 0
+    for item in read items {
+        if item == wanted {
+            count += 1
+        }
+    }
+    return count
+}
+
+HashMap<K, int> tally<K>(read List<K> keys)
+    where K : Hashable, Clonable {
+    var counts = HashMap<K, int>()
+    for key in read keys {
+        var before = counts.remove(key) ?? 0
+        counts.add(key.clone(), before + 1)
+    }
+    return counts
+}
+
+void main() {
+    var words = List<string> { "tea", "milk", "tea" }
+    print(countOf(read words, read "tea"))
+    print(tally(read words).get("tea") ?? 0)
+    print(countOf(read List<int> { 1, 2, 1, 1 }, read 1))
+}
+```
+
+```text
+2
+2
+3
+```
+
+What the body does with a `T` is checked where the function is written, against its `where`, and not at each
+call. A body that compares two values of a `T` no `where` asks to be `Comparable` is an error in the function
+itself, called or not:
+
+```sg error
+T larger<T>(T a, T b) {
+    return a < b ? b : a
+}
+
+void main() {
+    print(larger(1, 2))
+}
+```
+
+```text
+error: `<` puts the values in order, and `T` is not asked to be `Comparable`
+  --> example.sg:2:12
+ 2 |     return a < b ? b : a
+   |            ^^^^^
+  hint: ask for it after the parameters of the function: `where T : Comparable`
+```
+
+A call is then held to the `where`, and the error is at the call:
+
+```sg error
+struct Point {
+    int x
+}
+
+T larger<T>(T a, T b) where T : Comparable {
+    return a < b ? b : a
+}
+
+void main() {
+    var point = larger(Point { x = 1 }, Point { x = 2 })
+    print(point.x)
+}
+```
+
+```text
+error: `larger` asks for a `Comparable` type as `T`, and `Point` is not `Comparable`
+  --> example.sg:10:24
+ 10 |     var point = larger(Point { x = 1 }, Point { x = 2 })
+    |                        ^^^^^^^^^^^^^^^
+  asked for here:
+  --> example.sg:5:23
+ 5 | T larger<T>(T a, T b) where T : Comparable {
+   |                       ^^^^^^^^^^^^^^^^^^^^
+  hint: add `: Comparable` to the definition and write `int compare(read this, read Point other)`
+```
+
+The types of a call are found from its arguments, in the order they are written: the first argument that
+names a type parameter says what it is, and the arguments after it are held to that. A number written in the
+program is an `int`, and one with a fraction a `double`. Where the arguments do not say it, or say something
+else than is meant, the types are written between `<` and `>` in the call, all of them:
+
+```sg
+T larger<T>(T a, T b) where T : Comparable {
+    return a < b ? b : a
+}
+
+List<T> none<T>() {
+    return List<T>()
+}
+
+void main() {
+    long big = 5_000_000_000
+    print(larger(big, 1))
+    print(larger<long>(1, big))
+    print(larger<double>(1, 2.5))
+    var names = none<string>()
+    names.add("first")
+    print(names)
+}
+```
+
+```text
+5000000000
+5000000000
+2.5
+["first"]
+```
+
+`larger(1, big)` is an error: the `1` says that `T` is `int`, and `big` is a `long`. So is `none()` with no
+type written, since nothing but the arguments of a call says what `T` is, not even the variable its value goes
+to.
+
+The type in the place of a type parameter is one a value has for itself: a number, a text, a struct, a union,
+an enum, a tuple, an array, a collection, a `T*`, a `T?`, a `shared T`. A borrow (`read T`, a slice) and a
+type that carries one are not, since the function may keep the value or return it; nor is a `Task`, which the
+code that started it waits for.
+
+Only a function has type parameters for now: a struct, a union, a method and an alias have none of their
+own, and the collections of the language (`List<T>`, `HashMap<K, V>`, `HashSet<T>`) are the generic types
+there are. There are no interfaces of your own, no arithmetic on a `T` (no `where` asks for a number), and a
+`T` is not made by its name (`T()`); the name of such a function is not a `Func` value either, since it is many
+functions. The reference pages of `f<T>` and `where` list every form and every error.
 
 ## Using what a call gives
 

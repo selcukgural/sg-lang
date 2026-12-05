@@ -56,10 +56,12 @@ DESCRIPTION
 
      The language has eight interfaces, and a program cannot add to them:
      interface is a word of the language, but it starts no interface of your
-     own, and there are no generics or where. An interface is not a type
-     either: a function cannot take "any Formattable value". Each use is
-     checked where the compiler sees the type, and costs a plain call of that
-     type's method when the program runs.
+     own. An interface is not a type either: a function cannot take "any
+     Formattable value" as a read Formattable. A function written for any type
+     asks for an interface with where, void show<T>(read T value) where T :
+     Formattable, and is compiled once for each type it is called with. Each
+     use is checked where the compiler sees the type, and costs a plain call
+     of that type's method when the program runs.
 
      For most interfaces the compiler writes the method from the fields, and
      each field must be of a type that has the interface too: a Formattable
@@ -273,7 +275,7 @@ WHAT THE COMPILER REFUSES
          }
 
          error: expected a type name, found `interface`
-           an `interface` of your own is not in the language yet: it was put off with generics; the built-in ones are written after the name of a struct, an enum or a union: `struct Label : Formattable`
+           an `interface` of your own is not in the language yet; the built-in ones are written after the name of a struct, an enum or a union, `struct Label : Formattable`, and asked of a type parameter with `where`
            --> example.sg:1:1
           1 | interface Shape {
             | ^^^^^^^^^
@@ -402,6 +404,7 @@ WHAT THE COMPILER REFUSES
             |                 ^^^^^^^^
 
 SEE ALSO
-     sg help struct, sg help union, sg help enum, sg help this, sg help unsafe
+     sg help struct, sg help union, sg help enum, sg help where, sg help
+     type-parameter, sg help this, sg help unsafe
 
      https://sg-lang.org/reference/interface.html

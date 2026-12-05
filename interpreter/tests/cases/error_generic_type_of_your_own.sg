@@ -1,0 +1,9 @@
+// So none is written with types.
+struct Stack {
+    List<int> items
+}
+
+void main() {
+    Stack<int> stack = Stack { items = List<int>() }
+    print(stack.items)
+}

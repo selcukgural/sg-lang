@@ -1,0 +1,8 @@
+// A value of a type parameter has no fields.
+int width<T>(read T shape) {
+    return shape.width
+}
+
+void main() {
+    print(width(read 1))
+}

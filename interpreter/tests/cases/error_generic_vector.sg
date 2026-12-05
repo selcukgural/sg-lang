@@ -1,0 +1,6 @@
+// A vector holds numbers.
+void add<T>(vector T[4] items) {
+}
+
+void main() {
+}

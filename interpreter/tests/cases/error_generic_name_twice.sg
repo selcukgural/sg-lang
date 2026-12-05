@@ -1,0 +1,8 @@
+// Each type parameter has a name of its own.
+T pass<T, T>(T value) {
+    return value
+}
+
+void main() {
+    print(pass(1))
+}

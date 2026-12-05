@@ -1,0 +1,13 @@
+// A task is waited for by the code that started it.
+int work() {
+    return 1
+}
+
+T pass<T>(T value) {
+    return value
+}
+
+void main() {
+    var task = pass(Task.run(work))
+    print(task.wait())
+}

@@ -16,7 +16,7 @@ use crate::ast::*;
 use crate::diag::{nearest, nearest_or_start, Diag, Diags, Span};
 use crate::exhaust;
 use crate::source::{std_types, STD_MODULE, STD_STREAM_CALLS};
-use crate::types::{FloatTy, IntTy, Net, Num, TextIter, Ty};
+use crate::types::{Bounds, FloatTy, IntTy, Net, Num, TextIter, Ty};
 
 type Res<T> = Result<T, Diag>;
 
@@ -551,6 +551,7 @@ fn closed_in<'t>(ty: &'t Ty, names: &Names) -> Option<&'t str> {
         Ty::Tuple(items, _) => items.iter().find_map(|item| closed_in(item, names)),
         Ty::Int(_)
         | Ty::Float(_)
+        | Ty::Param(..)
         | Ty::Bool
         | Ty::Char
         | Ty::Str
@@ -1074,6 +1075,21 @@ struct FuncSig {
     export: bool,
     /// A function of C declared with `...`: it takes more arguments after `params`.
     variadic: bool,
+    /// The type parameters of a generic function, in the order they are written; none for any
+    /// other function. `params` and `ret` name them (`Ty::Param`).
+    generics: Vec<Generic>,
+}
+
+/// A type parameter of a generic function, as a call meets it.
+#[derive(Clone)]
+struct Generic {
+    name: String,
+    /// The parameter as a type, with what its `where` asks of it.
+    ty: Ty,
+    /// Its `where`, when it has one.
+    clause: Option<Span>,
+    /// Where its name is declared.
+    at: usize,
 }
 
 /// What `Stdin`, `Stdout` and `Stderr` are, for messages; `None` for any other name.
@@ -1127,6 +1143,90 @@ fn literal_of(written: &str, ty: &Ty) -> bool {
 
 /// `owner`: the struct whose body the function is written in.
 fn func_sig(func: &Func, names: &Names, owner: Option<&str>) -> Res<FuncSig> {
+    let generics = type_params(func, names)?;
+    let seen = generics.iter().map(|param| (param.name.clone(), param.ty.clone(), param.at)).collect();
+    let mut sig = with_type_params(seen, || func_sig_of(func, names, owner))?;
+    sig.generics = generics;
+    Ok(sig)
+}
+
+/// The type parameters of a function, each as the type it is where the function is read as it
+/// is written: a name, with what its `where` asks of it (choices 2815-2817).
+fn type_params(func: &Func, names: &Names) -> Res<Vec<Generic>> {
+    let mut found = Vec::new();
+    for param in &func.generics {
+        // A type parameter does not take the name of a type seen where it is written (2815).
+        let taken = match Ty::from_name(&param.name).is_some() || is_builtin_name(&param.name) || INTERFACES.contains(&param.name.as_str()) {
+            true => Some(None),
+            false => names.full(&param.name, param.span)?.filter(|full| names.kinds.contains_key(full)).map(Some),
+        };
+        if let Some(other) = taken {
+            let what = if INTERFACES.contains(&param.name.as_str()) { "an interface" } else { "a type" };
+            let diag = Diag::error(param.span, format!("`{}` is the name of {what} already, so a type parameter cannot have it", param.name))
+                .hint(format!("another name, as `T` or `T{}`", param.name));
+            return Err(match other.and_then(|full| names.spans.get(&full).copied()) {
+                Some(at) => diag.related(at, "the type of that name"),
+                None => diag,
+            });
+        }
+        let mut bounds = Bounds::default();
+        for (bound, at) in &param.bounds {
+            bounds = match bounds.with(bound) {
+                Some(with) => with,
+                None => return Err(not_asked(bound, *at, &param.name, names)?),
+            };
+        }
+        found.push(Generic { name: param.name.clone(), ty: Ty::Param(param.name.clone(), bounds), clause: param.clause, at: param.span.start });
+    }
+    if let (Some(param), "main") = (func.generics.first(), short_name(&func.name)) {
+        return Err(Diag::error(param.span, "`main` has no type parameters: nothing calls it with a type").note("the program starts at `main`, which is one function"));
+    }
+    Ok(found)
+}
+
+/// A name written in a `where` that is no interface a `where` asks for.
+fn not_asked(bound: &str, at: Span, param: &str, names: &Names) -> Res<Diag> {
+    let asked = Bounds::NAMES.iter().map(|name| format!("`{name}`")).collect::<Vec<_>>().join(", ");
+    Ok(match bound {
+        "Disposable" | "Closable" => Diag::error(at, format!("a `where` does not ask for `{bound}`"))
+            .note(format!("a value of any type is let go of when it ends, whatever `{param}` is, so there is nothing to ask for")),
+        _ if Ty::from_name(bound).is_some() || names.full(bound, at)?.is_some_and(|full| names.kinds.contains_key(&full)) => {
+            Diag::error(at, format!("`{bound}` is a type, and a `where` asks for an interface")).note(format!("the interfaces a `where` asks for: {asked}"))
+        }
+        _ => {
+            let diag = Diag::error(at, format!("there is no interface named `{bound}`"));
+            match nearest(bound, Bounds::NAMES.iter().copied()) {
+                Some(close) => diag.meant(close),
+                None => diag.note(format!("the interfaces a `where` asks for: {asked}")),
+            }
+        }
+    })
+}
+
+/// Reads with the type parameters given seen as types, each as the type beside its name, with
+/// where its name is declared.
+fn with_type_params<T>(seen: Vec<(String, Ty, usize)>, read: impl FnOnce() -> T) -> T {
+    let outer = TYPE_PARAMS.with(|params| params.replace(seen));
+    let found = read();
+    TYPE_PARAMS.with(|params| *params.borrow_mut() = outer);
+    found
+}
+
+/// The type a name stands for where a generic function is read: a type parameter of it, or in a
+/// copy of one the type that took the place of a parameter (`#g3`).
+fn type_param(name: &str) -> Option<Ty> {
+    match type_arg(name) {
+        Some(place) => TYPE_ARGS.with(|types| types.borrow().get(place).cloned()),
+        None => TYPE_PARAMS.with(|params| params.borrow().iter().find(|(param, ..)| param == name).map(|(_, ty, _)| ty.clone())),
+    }
+}
+
+/// Where the type parameter of this name, of the generic function being read, is declared.
+fn type_param_at(name: &str) -> Option<usize> {
+    TYPE_PARAMS.with(|params| params.borrow().iter().find(|(param, ..)| param == name).map(|(.., at)| *at))
+}
+
+fn func_sig_of(func: &Func, names: &Names, owner: Option<&str>) -> Res<FuncSig> {
     let mut params = Vec::new();
     for param in &func.params {
         let ty = resolve_type(&param.ty, names, false)?;
@@ -1272,7 +1372,7 @@ fn func_sig(func: &Func, names: &Names, owner: Option<&str>) -> Res<FuncSig> {
             sources = borrowed;
         }
     }
-    Ok(FuncSig { public: func.public, is_async: func.is_async, this: func.this, holder, params, param_names, defaults, ret, sources, foreign: func.foreign.is_some(), export: func.export, variadic: func.variadic })
+    Ok(FuncSig { public: func.public, is_async: func.is_async, this: func.this, holder, params, param_names, defaults, ret, sources, foreign: func.foreign.is_some(), export: func.export, variadic: func.variadic, generics: Vec::new() })
 }
 
 /// What the declarations of a program say, found before any body is checked: the names, what
@@ -1441,6 +1541,11 @@ fn declare(prog: &mut Program, src: &str, tests: bool, record: Option<Recorder>)
     CFUNCS.with(|found| found.borrow_mut().clear());
     WINDOWS.with(|found| found.borrow_mut().clear());
     TUPLES.with(|found| found.borrow_mut().clear());
+    TYPE_PARAMS.with(|found| found.borrow_mut().clear());
+    TYPE_ARGS.with(|found| found.borrow_mut().clear());
+    WANTED.with(|found| found.borrow_mut().clear());
+    PARAM_CLONES.with(|found| found.borrow_mut().clear());
+    COPY.with(|found| *found.borrow_mut() = None);
     crate::erase::clear();
     prog.hints.clear();
     let mut names = Names { files: prog.files.clone(), record: record.map(|first| std::cell::RefCell::new(Recorder { hole: src.find(HOLE), ..first })), ..Names::default() };
@@ -2287,7 +2392,13 @@ fn bodies(prog: &mut Program, decls: &Decls, src: &str, tests: bool) -> Vec<Diag
     // around it.
     let sees: HashMap<String, Scope> = prog.statics.iter().map(|decl| (decl.init.clone(), Scope { consts: decl.consts.clone(), statics: decl.statics.clone(), ..Scope::default() })).collect();
     let labeled = prog.labeled;
-    let body = |func: &mut Func, sig: &FuncSig, owner: Option<&str>, const_table: &ConstTable| -> Res<crate::unread::Seen> {
+    // A generic function is read as it is written, and does not run: its copies do, each made
+    // for the types of a call and read as any other function (choice 2827).
+    let (generic, plain): (Vec<Func>, Vec<Func>) = std::mem::take(&mut prog.funcs).into_iter().partition(|func| !func.generics.is_empty());
+    prog.funcs = plain;
+    let written: HashMap<String, Func> = generic.iter().map(|func| (func.name.clone(), func.clone())).collect();
+    prog.generics = generic;
+    let body_of = |func: &mut Func, sig: &FuncSig, owner: Option<&str>, const_table: &ConstTable| -> Res<crate::unread::Seen> {
         let first = sees.get(&func.name).map_or_else(Scope::default, |scope| Scope { consts: scope.consts.clone(), statics: scope.statics.clone(), ..Scope::default() });
         let mut checker = Checker {
             ret: sig.ret.clone(),
@@ -2343,6 +2454,7 @@ fn bodies(prog: &mut Program, decls: &Decls, src: &str, tests: bool) -> Vec<Diag
         // What gives the value of a static sees the consts and statics around it, and no
         // variable: the value is found once, the first time the static is read.
         let static_init = sees.contains_key(&func.name);
+        typed_calls(&mut func.body, names, sigs, src)?;
         checker.block(&mut func.body, &[]).map_err(|diag| match static_init && diag.msg.starts_with("there is no variable named") {
             true => diag.note("a static sees consts and other statics, not variables: its value is found once, the first time it is read"),
             false => diag,
@@ -2369,7 +2481,13 @@ fn bodies(prog: &mut Program, decls: &Decls, src: &str, tests: bool) -> Vec<Diag
         }
         Ok(checker.seen)
     };
-    // Every body, in order: the functions, then the methods of the structs and of the enums.
+    // The body of a generic function sees its type parameters as types.
+    let body = |func: &mut Func, sig: &FuncSig, owner: Option<&str>, const_table: &ConstTable| -> Res<crate::unread::Seen> {
+        let seen = sig.generics.iter().map(|param| (param.name.clone(), param.ty.clone(), param.at)).collect();
+        with_type_params(seen, || body_of(func, sig, owner, const_table))
+    };
+    // Every body, in order: the functions, then the methods of the structs and of the enums,
+    // then the generic functions as they are written.
     let mut places = Vec::new();
     places.extend(prog.funcs.iter().enumerate().filter(|(_, func)| func.foreign.is_none()).map(|(index, _)| Place::Func(index)));
     for (index, decl) in prog.structs.iter().enumerate() {
@@ -2378,11 +2496,13 @@ fn bodies(prog: &mut Program, decls: &Decls, src: &str, tests: bool) -> Vec<Diag
     for (index, decl) in prog.enums.iter().enumerate() {
         places.extend((0..decl.methods.len()).map(|method| Place::Enum(index, method)));
     }
+    places.extend((0..prog.generics.len()).map(Place::Generic));
     let owners: Vec<Option<String>> = places.iter().map(|place| place.owner(prog)).collect();
     let place_sigs: Vec<&FuncSig> = places
         .iter()
         .map(|place| match *place {
             Place::Func(index) => &sigs[&prog.funcs[index].name],
+            Place::Generic(index) => &sigs[&prog.generics[index].name],
             Place::Struct(owner, method) => &structs[&prog.structs[owner].name].methods[&prog.structs[owner].methods[method].name],
             Place::Enum(owner, method) => &enums[&prog.enums[owner].name].methods[&prog.enums[owner].methods[method].name],
         })
@@ -2423,9 +2543,96 @@ fn bodies(prog: &mut Program, decls: &Decls, src: &str, tests: bool) -> Vec<Diag
             }
         }
     }
+    // The copies of the generic functions that the bodies call, then those the copies call,
+    // until no call asks for a new one (choice 2827). A copy is read as any other function;
+    // what it notes for the language server is let go of, the function as written having said it.
+    let mut made: HashMap<String, FuncSig> = HashMap::new();
+    let mut asked: HashMap<String, (Span, Option<String>)> = HashMap::new();
+    let broken: HashSet<String> = places.iter().zip(&found.first).filter_map(|(place, first)| match (place, first) {
+        (Place::Generic(index), Some(_)) => Some(prog.generics[*index].name.clone()),
+        _ => None,
+    }).collect();
+    let mut copies_whole = true;
+    let noted = names.record.as_ref().map(|record| {
+        let record = record.borrow();
+        (record.refs.len(), record.locals.len(), record.types.len(), record.scope.clone(), record.scope_globals.clone(), record.pre_read.clone())
+    });
+    loop {
+        let wanted = WANTED.with(|wanted| std::mem::take(&mut *wanted.borrow_mut()));
+        if wanted.is_empty() {
+            break;
+        }
+        for want in wanted {
+            let name = copy_name(&want.of, &want.types);
+            // A generic function with a mistake has said it, and no copy of it is read.
+            if asked.contains_key(&name) || broken.contains(want.of.as_str()) {
+                continue;
+            }
+            asked.insert(name.clone(), (want.at, want.by.clone()));
+            // The call written outside every copy that led here, and the copies on the way.
+            let mut root = want.at;
+            let mut way: Vec<&str> = Vec::new();
+            let mut by = want.by.as_deref();
+            while let Some((at, before)) = by.and_then(|by| asked.get(by).map(|asked| (by, asked))).map(|(by, (at, before))| { way.push(by); (*at, before.as_deref()) }) {
+                root = at;
+                by = before;
+            }
+            let short = |full: &str| short_name(full.split('<').next().unwrap_or(full)).to_string() + full.find('<').map_or("", |at| &full[at..]);
+            // A function that calls itself with a larger type each time has no last copy (2828).
+            if want.depth > COPIES_DEEP {
+                copies_whole = false;
+                found.at(Diag::error(root, format!("the copies of `{}` call for one another without end", short_name(&want.of)))
+                    .related(want.at, "the call that asks for one more")
+                    .note(format!("a generic function is compiled once for each list of types it is called with, and here each copy calls for another one, {COPIES_DEEP} deep so far: `{}`", match short(&name) {
+                        long if long.chars().count() > 60 => long.chars().take(60).collect::<String>() + "...",
+                        whole => whole,
+                    })));
+                continue;
+            }
+            let first = TYPE_ARGS.with(|types| {
+                let mut types = types.borrow_mut();
+                types.extend(want.types.iter().cloned());
+                types.len() - want.types.len()
+            });
+            let mut copy = crate::generic::copy(&written[&want.of], name.clone(), &want.types, first);
+            let kept = Kept::now();
+            COPY.with(|now| *now.borrow_mut() = Some((name.clone(), want.depth)));
+            let read = func_sig(&copy, names, None).and_then(|sig| body(&mut copy, &sig, None, const_table).map(|_| sig));
+            COPY.with(|now| *now.borrow_mut() = None);
+            match read {
+                Ok(sig) => {
+                    made.insert(name, sig);
+                    prog.funcs.push(copy);
+                }
+                // The function as written was found right, and a copy of it is not: the types of
+                // this call do not go where the function writes them. Told at the call.
+                Err(diag) => {
+                    kept.back();
+                    copies_whole = false;
+                    let generic = &written[&want.of];
+                    let with = generic.generics.iter().zip(&want.types).map(|(param, ty)| format!("`{}` as `{ty}`", param.name)).collect::<Vec<_>>().join(", ");
+                    let mut told = Diag::error(root, format!("`{}` cannot be called with {with}: {}", short_name(&want.of), diag.msg)).related(diag.span, format!("in `{}`, here", short_name(&want.of)));
+                    if !way.is_empty() {
+                        told = told.note(format!("the call is made by {}", way.iter().map(|copy| format!("`{}`", short(copy))).collect::<Vec<_>>().join(", called by ")));
+                    }
+                    found.at(told);
+                }
+            }
+        }
+    }
+    if let (Some(record), Some((refs, locals, types, scope, scope_globals, pre_read))) = (&names.record, noted) {
+        let mut record = record.borrow_mut();
+        record.refs.truncate(refs);
+        record.locals.truncate(locals);
+        record.types.truncate(types);
+        record.scope = scope;
+        record.scope_globals = scope_globals;
+        record.pre_read = pre_read;
+    }
+    prog.type_args = TYPE_ARGS.with(|types| types.borrow().clone());
     // Whether every body is whole, read to its end with nothing wrong: the rules of the whole
     // program read each of them. (A `const assert` that fails inside a body leaves it whole.)
-    let whole = seen.iter().all(Option::is_some);
+    let whole = copies_whole && seen.iter().all(Option::is_some);
     // What gives a static of a block its value is a body of its own, written inside the body
     // of the block and seeing none of its variables. With a mistake there the body around it is
     // not whole either: a variable of the block may be never read for that reason alone.
@@ -2462,7 +2669,7 @@ fn bodies(prog: &mut Program, decls: &Decls, src: &str, tests: bool) -> Vec<Diag
             declared.push((func.ret.span, sig.ret.clone()));
         };
         for func in prog.funcs.iter().filter(|func| func.foreign.is_none() && own(&func.name)) {
-            signature(&mut declared, func, &sigs[&func.name]);
+            signature(&mut declared, func, sigs.get(&func.name).unwrap_or_else(|| &made[&func.name]));
         }
         for decl in prog.structs.iter().filter(|decl| own(&decl.name)) {
             let info = &structs[&decl.name];
@@ -2730,12 +2937,15 @@ enum Place {
     Func(usize),
     Struct(usize, usize),
     Enum(usize, usize),
+    /// A generic function as it is written, by its place in `Program::generics`.
+    Generic(usize),
 }
 
 impl Place {
     fn func_mut(self, prog: &mut Program) -> &mut Func {
         match self {
             Place::Func(index) => &mut prog.funcs[index],
+            Place::Generic(index) => &mut prog.generics[index],
             Place::Struct(owner, method) => &mut prog.structs[owner].methods[method],
             Place::Enum(owner, method) => &mut prog.enums[owner].methods[method],
         }
@@ -2744,6 +2954,7 @@ impl Place {
     fn func(self, prog: &Program) -> &Func {
         match self {
             Place::Func(index) => &prog.funcs[index],
+            Place::Generic(index) => &prog.generics[index],
             Place::Struct(owner, method) => &prog.structs[owner].methods[method],
             Place::Enum(owner, method) => &prog.enums[owner].methods[method],
         }
@@ -2751,7 +2962,7 @@ impl Place {
 
     fn owner(self, prog: &Program) -> Option<String> {
         match self {
-            Place::Func(_) => None,
+            Place::Func(_) | Place::Generic(_) => None,
             Place::Struct(owner, _) => Some(prog.structs[owner].name.clone()),
             Place::Enum(owner, _) => Some(prog.enums[owner].name.clone()),
         }
@@ -3349,7 +3560,7 @@ fn example_of(prog: &Program, names: &Names, test: &TestDecl) -> Res<()> {
     // types with their methods and their variants.
     let mut declared: Vec<(&str, Span)> = Vec::new();
     let mut types: Vec<(&str, Span, &[Func], &[VariantDecl])> = Vec::new();
-    for func in prog.funcs.iter().filter(|func| !func.name.contains('#')) {
+    for func in prog.funcs.iter().chain(&prog.generics).filter(|func| !func.name.contains('#') && func.made_of.is_none()) {
         declared.push((&func.name, func.name_span));
     }
     for decl in &prog.structs {
@@ -3459,6 +3670,7 @@ fn check_tests(
         }
         let mut checker = Checker { in_test: true, ..Checker::new(sets, consts, structs, enums, sigs, Scope::default(), "test".to_string(), names.module(test_span)) };
         checker.declare_streams(test_span)?;
+        typed_calls(&mut prog.tests[position].body, names, sigs, src)?;
         checker.block(&mut prog.tests[position].body, &[])?;
         checker.borrow_conflicts()?;
         if !names.distinct.is_empty() || prog.labeled {
@@ -3537,9 +3749,24 @@ fn resolve_type(ty: &TypeExpr, names: &Names, allow_void: bool) -> Res<Ty> {
         },
         _ => ty,
     };
-    if !matches!(ty.name.as_str(), "Result" | "List" | "HashMap" | "HashSet" | "Func" | "CFunc" | "Task" | "Channel" | "Sender") && !is_tuple(&ty.name) && !ty.args.is_empty() {
-        return Err(Diag::error(ty.span, format!("`{}<...>`: generic types are not in the interpreter yet", ty.name))
-            .note("the types written with `<` and `>` for now are `Result<T, E>`, `List<T>`, `HashMap<K, V>`, `HashSet<T>`, `Func<A, R>`, `Task<R>`, `Channel<T>` and `Sender<T>`"));
+    // A type parameter of the generic function being read, or in a copy of one the type in
+    // its place (choices 2812, 2827).
+    let param = if own { None } else { type_param(&ty.name) };
+    if let (Some(Ty::Param(name, _)), false) = (&param, ty.args.is_empty()) {
+        return Err(Diag::error(ty.span, format!("`{name}` is a type parameter, which takes no types between `<` and `>`")));
+    }
+    if let (Some(Ty::Param(name, _)), true) = (&param, ty.raw > 0 || ty.atomic.is_some() || ty.vector) {
+        let word = if ty.raw > 0 { "raw" } else if ty.atomic.is_some() { "atomic" } else { "vector" };
+        return Err(Diag::error(ty.span, format!("`{word}` is not written in front of a type parameter: what `{name}` is, each call says"))
+            .note(match word {
+                "raw" => "raw memory holds plain data, and a type parameter may be any type",
+                "atomic" => "an atomic value is an integer, a `bool`, a `float`, a `double` or a raw pointer, and a type parameter may be any type",
+                _ => "a vector holds numbers, and a type parameter may be any type",
+            }));
+    }
+    if param.is_none() && !matches!(ty.name.as_str(), "Result" | "List" | "HashMap" | "HashSet" | "Func" | "CFunc" | "Task" | "Channel" | "Sender") && !is_tuple(&ty.name) && !ty.args.is_empty() {
+        return Err(Diag::error(ty.span, format!("`{}<...>`: a type with type parameters of its own is not here yet", ty.name))
+            .note("the types written with `<` and `>` for now are `Result<T, E>`, `List<T>`, `HashMap<K, V>`, `HashSet<T>`, `Func<A, R>`, `Task<R>`, `Channel<T>` and `Sender<T>`; a function has type parameters: `T larger<T>(T a, T b)`"));
     }
     let no_borrow = |arg: &TypeExpr, of: &str| match arg.mode {
         Some(_) => Err(Diag::error(arg.span, format!("a `{of}` that holds borrows is not in the interpreter yet"))
@@ -3547,6 +3774,14 @@ fn resolve_type(ty: &TypeExpr, names: &Names, allow_void: bool) -> Res<Ty> {
         None => Ok(()),
     };
     let mut resolved = match Ty::from_name(&ty.name).filter(|_| !own) {
+        _ if param.is_some() => {
+            // Noted at the whole type, as the name of a type is: the language server follows a
+            // type parameter as it follows a variable, by where it is declared.
+            if let Some(at) = type_param_at(&ty.name) {
+                names.note(ty.span, || Meant::Local(at));
+            }
+            param.expect("tested")
+        }
         // `(int, string)`, `(int quotient, int remainder)` (choices 2742, 2755): values, each
         // of a type that is a value of its own.
         _ if is_tuple(&ty.name) => {
@@ -3775,7 +4010,7 @@ fn resolve_type(ty: &TypeExpr, names: &Names, allow_void: bool) -> Res<Ty> {
             if TEXT_ITERATORS.contains(&ty.name.as_str()) {
                 return Err(Diag::error(ty.span, format!("the type `{}` cannot be written yet", ty.name))
                     .hint("keep it in a `var`, or go over it with `for`")
-                    .note("it borrows the text it goes over; types that carry a borrow of a built-in type come with generics"));
+                    .note("it borrows the text it goes over, and a type of the language that carries a borrow has no name a program writes yet"));
             }
             let diag = {
                 Diag::error(ty.span, format!("there is no type named `{}`", ty.name))
@@ -4385,10 +4620,147 @@ thread_local! {
     static WINDOWS: std::cell::RefCell<std::collections::BTreeMap<(usize, usize), Vec<WindowCheck>>> = const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
     /// Every tuple type found, by the types of its items without names, for `Program::tuples`.
     static TUPLES: std::cell::RefCell<Vec<Vec<Ty>>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// The type parameters seen where a type is being read, each with the type it is there:
+    /// those of the generic function whose signature or body is read as it is written.
+    static TYPE_PARAMS: std::cell::RefCell<Vec<(String, Ty, usize)>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// The types the copies of generic functions were made with, for `Program::type_args`.
+    static TYPE_ARGS: std::cell::RefCell<Vec<Ty>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// The copies of generic functions that calls read so far ask for, each asked for once.
+    static WANTED: std::cell::RefCell<Vec<Wanted>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// Where each `.clone()` of a value of a type parameter is written, in the generic functions
+    /// read as they are written: their copies read it there as a copy of the whole value.
+    static PARAM_CLONES: std::cell::RefCell<HashSet<usize>> = std::cell::RefCell::new(HashSet::new());
+    /// The copy whose body is being read, when it is one: its name, and how many copies deep
+    /// it is from a call written outside every generic function.
+    static COPY: std::cell::RefCell<Option<(String, usize)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// How many copies deep a copy of a generic function may be from a call written outside every
+/// generic function (choice 2828).
+const COPIES_DEEP: usize = 64;
+
+/// A copy of a generic function a call asks for.
+struct Wanted {
+    /// The full name of the generic function.
+    of: String,
+    /// The types in the place of its type parameters, in their order.
+    types: Vec<Ty>,
+    /// The call that asks.
+    at: Span,
+    /// The copy whose body the call is in, when it is in one.
+    by: Option<String>,
+    /// How many copies deep the copy is: 1 for one a call outside every generic function asks for.
+    depth: usize,
+}
+
+/// Finds what the type parameters of a generic function are in a call from the type of one
+/// argument: `pattern` is the type of the parameter as written, `found` the type of the value
+/// given. A type parameter found once keeps what it was found to be.
+fn infer(pattern: &Ty, found: &Ty, generics: &[Generic], given: &mut [Option<Ty>]) {
+    match (pattern, found) {
+        (Ty::Param(name, _), found) => {
+            let Some(place) = generics.iter().position(|generic| generic.name == *name) else { return };
+            // A borrow of a value that is copied is given where the value goes.
+            let found = found.strip_borrow();
+            if given[place].is_none() && !matches!(found, Ty::Null | Ty::Never | Ty::Void) {
+                given[place] = Some(found.clone());
+            }
+        }
+        (Ty::Read(pattern) | Ty::Ref(pattern), Ty::Read(found) | Ty::Ref(found)) => infer(pattern, found, generics, given),
+        // A value where a borrow goes, a borrow where a value goes: what is wrong is told
+        // once the types are known.
+        (Ty::Read(pattern) | Ty::Ref(pattern), found) => infer(pattern, found, generics, given),
+        (pattern, Ty::Read(found) | Ty::Ref(found)) => infer(pattern, found, generics, given),
+        (Ty::Nullable(pattern), Ty::Nullable(found)) => infer(pattern, found, generics, given),
+        (Ty::Nullable(pattern), found) => infer(pattern, found, generics, given),
+        (Ty::Ptr(pattern), Ty::Ptr(found))
+        | (Ty::List(pattern), Ty::List(found))
+        | (Ty::Set(pattern), Ty::Set(found))
+        | (Ty::Array(pattern, _), Ty::Array(found, _))
+        | (Ty::Shared(pattern, _), Ty::Shared(found, _))
+        | (Ty::Weak(pattern, _), Ty::Weak(found, _))
+        | (Ty::Slice(pattern), Ty::Slice(found) | Ty::List(found) | Ty::Array(found, _)) => infer(pattern, found, generics, given),
+        (Ty::Result(a, b), Ty::Result(c, d)) | (Ty::Map(a, b), Ty::Map(c, d)) => {
+            infer(a, c, generics, given);
+            infer(b, d, generics, given);
+        }
+        (Ty::Func(params, ret), Ty::Func(found, found_ret)) if params.len() == found.len() => {
+            params.iter().zip(found).for_each(|(param, found)| infer(param, found, generics, given));
+            infer(ret, found_ret, generics, given);
+        }
+        (Ty::Tuple(items, _), Ty::Tuple(found, _)) if items.len() == found.len() => items.iter().zip(found).for_each(|(item, found)| infer(item, found, generics, given)),
+        _ => {}
+    }
+}
+
+/// Whether a type names a type parameter of `generics` that is not found yet.
+fn open_in(ty: &Ty, generics: &[Generic], given: &[Option<Ty>]) -> bool {
+    let open = std::cell::Cell::new(false);
+    ty.with_params(&|name| {
+        if generics.iter().position(|generic| generic.name == name).is_some_and(|place| given[place].is_none()) {
+            open.set(true);
+        }
+        None
+    });
+    open.get()
+}
+
+/// `larger<int>(1, 2)`: each call of a generic function written with its types, in a body
+/// (choice 2823). The parser reads it as a collection being built, as it reads `List<int>()`,
+/// since it does not know the names of the functions; here, before the body is checked, it
+/// becomes the call it is, with its types kept on it (`Callee::Typed`).
+fn typed_calls(body: &mut Block, names: &Names, sigs: &HashMap<String, FuncSig>, src: &str) -> Res<()> {
+    let mut wrong: Option<Diag> = None;
+    crate::generic::each_expr(body, &mut |expr: &mut Expr| {
+        let ExprKind::Collection { ty, items: None, .. } = &expr.kind else { return };
+        let plain = ty.mode.is_none() && ty.holder.is_none() && ty.atomic.is_none() && ty.raw == 0 && !ty.vector && ty.suffixes.is_empty();
+        if !plain || is_tuple(&ty.name) || wrong.is_some() {
+            return;
+        }
+        // A name of a module that is not `public` is told here, as the same call without its
+        // types is told.
+        let found = match names.full(&ty.name, ty.span) {
+            Ok(found) => found,
+            Err(diag) => {
+                wrong = Some(diag);
+                return;
+            }
+        };
+        let Some(full) = found.filter(|full| sigs.contains_key(full.as_str())) else { return };
+        // The name as it is written, with its module when one is: up to the `<` of its types.
+        let written = src[ty.span.start..ty.span.end].split('<').next().unwrap_or("").trim_end();
+        let name_span = Span::new(ty.span.start, ty.span.start + written.len());
+        let short = Span::new(name_span.end - short_name(&ty.name).len().min(written.len()), name_span.end);
+        names.note(short, || Meant::Global(full.clone()));
+        if sigs[full.as_str()].generics.is_empty() {
+            let types = Span::new(name_span.end, ty.span.end.max(name_span.end));
+            wrong = Some(
+                Diag::error(types, format!("`{}` has no type parameters, so no types are written between `<` and `>`", short_name(&full)))
+                    .related(names.spans.get(&full).copied().unwrap_or(name_span), "the function")
+                    .fix(types, ""),
+            );
+            return;
+        }
+        let ExprKind::Collection { ty, args, .. } = std::mem::replace(&mut expr.kind, ExprKind::Null) else { unreachable!("matched above") };
+        expr.kind = ExprKind::Call { name: full, name_span, args, callee: Callee::Typed(ty.args) };
+    });
+    match wrong {
+        Some(diag) => Err(diag),
+        None => Ok(()),
+    }
+}
+
+/// The name of the copy of a generic function for a list of types: `larger<int>`.
+fn copy_name(of: &str, types: &[Ty]) -> String {
+    format!("{of}<{}>", types.iter().map(Ty::to_string).collect::<Vec<_>>().join(", "))
 }
 
 /// A tuple type is found: written, or made by `(a, b)`. A tuple inside it was found before it.
 fn note_tuple(items: &[Ty]) {
+    // One of a generic function as it is written is no type of the program: its copies have them.
+    if items.iter().any(Ty::has_param) {
+        return;
+    }
     let items: Vec<Ty> = items.iter().map(Ty::erased).collect();
     TUPLES.with(|found| {
         let mut found = found.borrow_mut();
@@ -4547,6 +4919,10 @@ fn stays_in(ty: &Ty, structs: &HashMap<String, StructInfo>, enums: &HashMap<Stri
     let stays = |ty: &Ty, seen: &mut Vec<(String, bool)>| stays_in(ty, structs, enums, names, seen, promised);
     match ty {
         Ty::Read(_) | Ty::Ref(_) | Ty::Slice(_) | Ty::TextIter(_) | Ty::Reader(true) | Ty::Entry(..) | Ty::Formatter | Ty::Task(_) | Ty::Group => Some((ty.clone(), String::new())),
+        // What a type parameter is, each call says: it goes to another task where its `where`
+        // asks for `Sendable` (choice 2816).
+        Ty::Param(_, bounds) if bounds.has("Sendable") => None,
+        Ty::Param(..) => Some((ty.clone(), String::new())),
         Ty::Raw(_) if promised => None,
         Ty::Shared(_, true) | Ty::Weak(_, true) | Ty::Raw(_) => Some((ty.clone(), String::new())),
         Ty::Shared(inner, false) | Ty::Weak(inner, false) | Ty::Locked(inner) | Ty::Atomic(inner) => stays(inner, seen),
@@ -4607,6 +4983,7 @@ fn why_it_stays(part: &Ty, names: &Names) -> String {
         Ty::Group => "a group of tasks is waited for by the task that made it, and by no other".to_string(),
         Ty::Raw(_) => "the checker does not follow a raw pointer, and two tasks could reach what it points at at once; a struct that keeps what it reaches safe for several tasks says so with `: unsafe Sendable`".to_string(),
         Ty::Reader(true) => "this `StreamReader` reads a connection it borrows, and the task could outlive the connection".to_string(),
+        Ty::Param(..) => format!("what `{part}` is, each call says, and its `where` does not ask that it may go to another task: `where {part} : Sendable`"),
         Ty::Struct(name) | Ty::Enum(name) if names.carriers.contains_key(name) => format!("a `{part}` carries a borrow, and the task could outlive what it borrows from"),
         _ => format!("a `{part}` is a borrow, and the task could outlive what it borrows from"),
     }
@@ -4804,6 +5181,8 @@ fn number_compare(decl: &EnumDecl, numbers: IntTy) -> Func {
         body: vec![Stmt { kind: StmtKind::Return(Some(compared)), span }],
         foreign: None,
         variadic: false,
+        generics: Vec::new(),
+        made_of: None,
     }
 }
 
@@ -5043,6 +5422,7 @@ fn not_a_key(span: Span, ty: &Ty, what: &str) -> Diag {
     }
     let diag = Diag::error(span, format!("`{ty}` cannot be {what}: it is not `Equatable` and `Hashable`"));
     match ty {
+        Ty::Param(name, _) => diag.hint(format!("ask for it after the parameters of the function: `where {name} : Hashable`")),
         Ty::Struct(name) | Ty::Enum(name) => diag.hint(format!("add them to the definition: `{name} : Equatable, Hashable`")),
         Ty::List(_) => diag.note("a list is a key when what it holds is: integers, `bool`, `char`, `string` and the types written with `: Equatable, Hashable`"),
         Ty::Set(_) | Ty::Map(..) => diag.note("a set or a map can be compared with `==`, but it is not `Hashable`; a `List` is"),
@@ -5221,6 +5601,7 @@ fn can_clone(ty: &Ty, clonable: &HashSet<String>, copyable: &HashSet<String>) ->
     match ty {
         Ty::Int(_) | Ty::Float(_) | Ty::Distinct(..) | Ty::Bool | Ty::Char | Ty::Str => true,
         Ty::Struct(name) | Ty::Enum(name) => clonable.contains(name) || ty.is_copyable(copyable),
+        Ty::Param(_, bounds) => bounds.has("Clonable") || bounds.has("Copyable"),
         Ty::Shared(..) | Ty::Weak(..) => true,
         Ty::Ptr(inner) | Ty::Nullable(inner) | Ty::List(inner) | Ty::Set(inner) | Ty::Array(inner, _) => can_clone(inner, clonable, copyable),
         Ty::Map(key, value) => can_clone(key, clonable, copyable) && can_clone(value, clonable, copyable),
@@ -5280,6 +5661,8 @@ fn has(ty: &Ty, declared: &HashSet<String>, collections: bool) -> bool {
         Ty::Int(_) | Ty::Distinct(_, Num::Int(_)) | Ty::Bool | Ty::Char | Ty::Str => true,
         Ty::Float(_) | Ty::Distinct(_, Num::Float(_)) => collections,
         Ty::Struct(name) | Ty::Enum(name) => declared.contains(name),
+        // A type parameter has what its `where` asks for: `collections` tells the two apart.
+        Ty::Param(_, bounds) => bounds.has(if collections { "Equatable" } else { "Hashable" }),
         Ty::Ptr(inner) | Ty::Nullable(inner) | Ty::Read(inner) | Ty::Ref(inner) => has(inner, declared, collections),
         // `==` looks at what a `shared` value points to; a key it is not, as a collection is not.
         Ty::Shared(inner, _) => collections && has(inner, declared, collections),
@@ -5361,6 +5744,7 @@ fn can_format(ty: &Ty, formattable: &HashSet<String>) -> bool {
     match ty {
         Ty::Int(_) | Ty::Float(_) | Ty::Distinct(..) | Ty::Bool | Ty::Char | Ty::Str | Ty::Void => true,
         Ty::Struct(_) | Ty::Enum(_) => unformattable(ty, formattable).is_none(),
+        Ty::Param(_, bounds) => bounds.has("Formattable"),
         Ty::Ptr(inner) | Ty::Shared(inner, _) | Ty::Nullable(inner) | Ty::Read(inner) | Ty::Ref(inner) => can_format(inner, formattable),
         Ty::Result(ok, error) | Ty::Map(ok, error) => can_format(ok, formattable) && can_format(error, formattable),
         Ty::Tuple(items, _) => items.iter().all(|item| can_format(item, formattable)),
@@ -5879,6 +6263,8 @@ struct Checker<'a> {
     /// The local variables and what each use of a name was found to be, for the rule of
     /// values that are never read (`unread`).
     seen: crate::unread::Seen,
+    /// Set by `call` for a generic function: the name of the copy the call runs, `larger<int>`.
+    copy_called: Option<String>,
 }
 
 /// A collection that a `for` is going over by borrowing it: nothing may change it until the
@@ -6237,6 +6623,7 @@ impl<'a> Checker<'a> {
             extern_arg: false,
             read_words: HashMap::new(),
             seen: crate::unread::Seen::default(),
+            copy_called: None,
         }
     }
 
@@ -6435,6 +6822,11 @@ impl<'a> Checker<'a> {
     /// A `Task` is the same: it is waited for before its variable ends (every task is waited
     /// for). An exit with an error is let go for both; the task is waited for there.
     fn unclosed(&self, from: usize, exit: Option<(Span, &str)>) -> Res<()> {
+        // In a copy of a generic function a value of a type parameter is let go of as an item
+        // of a list is, whatever it is (choice 2816); the function as written was held to this.
+        if COPY.with(|copy| copy.borrow().is_some()) {
+            return Ok(());
+        }
         for var in self.scopes[from..].iter().flat_map(|scope| &scope.vars) {
             if var.moved.whole.is_some() && !var.moved.partly {
                 continue;
@@ -6641,6 +7033,11 @@ impl<'a> Checker<'a> {
         if name == "this" {
             return Diag::error(span, "there is no `this` here")
                 .note("`this` exists in a method that takes it as its first parameter: `this`, `read this` or `ref this`");
+        }
+        // `T.MaxValue`, `T.parse(text)`: a type parameter has no members (choice 2820).
+        if matches!(type_param(name), Some(Ty::Param(..))) || (COPY.with(|copy| copy.borrow().is_some()) && type_arg(name).is_some()) {
+            return Diag::error(span, format!("`{name}` is a type parameter, and nothing is asked of it by its name: it has no consts and no functions"))
+                .note("what a type parameter is, each call says; the function takes the values it needs as parameters");
         }
         let diag = Diag::error(span, format!("there is no variable named `{name}`"));
         let is_field = self.owner.is_some_and(|owner| self.structs.get(owner).is_some_and(|info| info.fields.iter().any(|(field, _)| field == name)));
@@ -11840,6 +12237,13 @@ impl<'a> Checker<'a> {
                 return Err(Diag::error(expr.span, format!("`{}` is a function of C, and a `Func` holds the address of a function of SG", short_name(name)))
                     .hint("wrap the call in a function of your own and use that"));
             }
+            // A generic function is many functions, one for each list of types (choice 2831).
+            if let Some(first) = sig.generics.first() {
+                let short = short_name(name);
+                return Err(Diag::error(expr.span, format!("`{short}` is written once for any `{}`, so its name alone is not the address of one function", first.name))
+                    .note("a generic function is compiled once for each list of types it is called with")
+                    .hint(format!("a function of your own that calls it for one type has an address: `int {short}Int(int a) {{ return {short}(a) }}`")));
+            }
             if sig.is_async {
                 return Err(Diag::error(expr.span, format!("`{}` is async, and an async function is called by its name, not kept as a value", short_name(name)))
                     .hint(format!("call it: `{}(...)` starts it as a task, `await {}(...)` runs it here", short_name(name), short_name(name))));
@@ -12440,6 +12844,10 @@ impl<'a> Checker<'a> {
             ExprKind::Call { name, name_span, args, callee } => {
                 self.hole_in(args);
                 let ty = self.call(name, *name_span, args, callee, span)?;
+                // A generic function runs as its copy for the types of this call.
+                if let Some(copy) = self.copy_called.take() {
+                    *name = copy;
+                }
                 // A function of the type the code is in, called by its name alone.
                 if let Callee::Static { owner, name } = &*callee {
                     self.names.note(*name_span, || Meant::Member { owner: owner.clone(), name: name.clone() });
@@ -14872,6 +15280,18 @@ impl<'a> Checker<'a> {
             }
             return Ok(Ty::Bool);
         }
+        // Two values of a type parameter are compared as its `where` says they can be (2820).
+        if let (Ty::Param(name, bounds), true, true) = (peel(&left_ty), peel(&left_ty) == peel(&right_ty), op.is_comparison()) {
+            let symbol = op.symbol();
+            let (interface, does) = match op {
+                BinOp::Eq | BinOp::Ne => ("Equatable", "compares the values"),
+                _ => ("Comparable", "puts the values in order"),
+            };
+            if bounds.has(interface) {
+                return Ok(Ty::Bool);
+            }
+            return Err(self.ask_for(Diag::error(span, format!("`{symbol}` {does}, and `{name}` is not asked to be `{interface}`")), name, interface));
+        }
         // `a == b` is `a.equals(b)` and `a < b` is `a.compare(b) < 0`, for the types that have them.
         if let (Ty::Struct(name) | Ty::Enum(name), true, true) = (peel(&left_ty), peel(&left_ty) == peel(&right_ty), op.is_comparison()) {
             let symbol = op.symbol();
@@ -15170,7 +15590,7 @@ impl<'a> Checker<'a> {
             }
             // `count + 1` on a `var count = new 5` (#37).
             (Ty::Ptr(inner), _) | (_, Ty::Ptr(inner)) if inner.is_number() => Err(number_behind_new(undefined(), inner)),
-            _ => Err(undefined()),
+            _ => Err(self.param_operator(undefined(), &left_ty, &right_ty)),
         }
     }
 
@@ -15342,6 +15762,8 @@ impl<'a> Checker<'a> {
             Ty::Task(_) => Err(Diag::error(span, format!("a `{inner}` cannot be written as text")).hint("wait for it and write what it gives: `print(task.wait())`")),
             Ty::Group => Err(Diag::error(span, "a `TaskGroup` cannot be written as text").hint("`group.count()` is how many of its tasks run")),
             Ty::Int(_) | Ty::Float(_) | Ty::Distinct(..) | Ty::Bool | Ty::Char | Ty::Str | Ty::Fmt => Ok(()),
+            Ty::Param(_, bounds) if bounds.has("Formattable") => Ok(()),
+            Ty::Param(name, _) => Err(self.ask_for(Diag::error(span, format!("a `{name}` cannot be written as text: it is not asked to be `Formattable`")), name, "Formattable")),
             Ty::Struct(name) | Ty::Enum(name) if self.formattable.contains(name) => Ok(()),
             Ty::Struct(name) | Ty::Enum(name) => Err(lacks(Diag::error(span, format!("`{name}` cannot be written as text: it is not `Formattable`")), self.names, self.src, name, "Formattable")),
             Ty::Void => Err(Diag::error(span, "this call does not return a value, and one is needed here")),
@@ -15587,6 +16009,12 @@ impl<'a> Checker<'a> {
                 let sigs = self.sigs;
                 let Some(sig) = sigs.get(name) else {
                     self.at_hole(name);
+                    // `T()`: a value of a type parameter is not made by its name (choice 2820).
+                    if matches!(type_param(name), Some(Ty::Param(..))) {
+                        return Err(Diag::error(name_span, format!("`{name}` is a type parameter, and a value of it is not made by its name"))
+                            .note("what a type parameter is, each call says, and so how a value of it is made")
+                            .hint("take the value as a parameter of the function"));
+                    }
                     let diag = Diag::error(name_span, format!("there is no function named `{name}`"));
                     if self.static_named(name, name_span).ok().flatten().is_some() {
                         return Err(diag.note(format!("`{name}` is a static, which a call does not read")).hint(format!("copy the function it holds to a local first: `var f = {name}`, then `f(...)`")));
@@ -15606,6 +16034,13 @@ impl<'a> Checker<'a> {
                 if sig.foreign {
                     return self.foreign_call(name, args, sig, callee, span);
                 }
+                if !sig.generics.is_empty() {
+                    let written = match std::mem::replace(callee, Callee::Plain) {
+                        Callee::Typed(types) => Some(types),
+                        _ => None,
+                    };
+                    return self.generic_call(name, name_span, sig, written, args, span, awaited);
+                }
                 self.fill_defaults(name, sig, args, span)?;
                 if !sig.is_async {
                     self.args(name, args, &sig.params, span)?;
@@ -15621,6 +16056,219 @@ impl<'a> Checker<'a> {
                 self.args(name, args, &sig.params, span)?;
                 Ok(Ty::Task(Box::new(sig.ret.clone())))
             }
+        }
+    }
+
+    /// A call of a generic function (choices 2822-2824, 2827, 2830). The types in the place of
+    /// its type parameters are the ones written, `larger<int>(1, 2)`, all of them; or else they
+    /// are found from the arguments, in the order these are written: the first argument that
+    /// names a type parameter says what it is, and the ones after it are held to that. Each
+    /// type is one a value has for itself, and has what the `where` of its parameter asks for.
+    /// The call then runs the copy of the function made for these types.
+    #[allow(clippy::too_many_arguments)]
+    fn generic_call(&mut self, name: &str, name_span: Span, sig: &'a FuncSig, written: Option<Vec<TypeExpr>>, args: &mut Vec<Expr>, span: Span, awaited: bool) -> Res<Ty> {
+        let short = short_name(name);
+        let generics = &sig.generics;
+        let mut given: Vec<Option<Ty>> = vec![None; generics.len()];
+        let mut written_at: Vec<Span> = Vec::new();
+        if let Some(written) = &written {
+            if written.len() != generics.len() {
+                let all = generics.iter().map(|generic| generic.name.as_str()).collect::<Vec<_>>().join(", ");
+                let count = |n: usize| if n == 1 { "1 type".to_string() } else { format!("{n} types") };
+                return Err(Diag::error(name_span, format!("`{short}<{all}>` takes {}, and {} written", count(generics.len()), match written.len() { 1 => "1 is".to_string(), n => format!("{n} are") }))
+                    .note("the types of a call are written all, or none of them: then they are found from the arguments"));
+            }
+            for (place, ty) in written.iter().enumerate() {
+                given[place] = Some(resolve_type(ty, self.names, false)?);
+                written_at.push(ty.span);
+            }
+        }
+        self.fill_defaults(name, sig, args, span)?;
+        takes(short, sig.params.len(), args.len(), span)?;
+        let of = |ty: &Ty, given: &[Option<Ty>]| ty.with_params(&|param| generics.iter().position(|generic| generic.name == param).and_then(|place| given[place].clone()));
+        // The arguments in their order. One whose parameter names a type parameter not found
+        // yet is read with nothing expected of it, and says what the type parameter is.
+        let mut waiting: Vec<(usize, Ty)> = Vec::new();
+        let mut from_arg: Vec<Option<Span>> = vec![None; generics.len()];
+        for (place, param) in sig.params.iter().enumerate() {
+            let arg = &mut args[place];
+            if !open_in(param, generics, &given) {
+                let expected = of(param, &given);
+                self.typed(arg, &expected).map_err(|diag| self.other_types(diag, short, generics, &given, &from_arg, arg.span, param, Span::new(name_span.end, span.end)))?;
+                continue;
+            }
+            let before: Vec<bool> = given.iter().map(Option::is_some).collect();
+            let found = self.expr(arg, None)?;
+            infer(param, &found, generics, &mut given);
+            for (at, was) in before.iter().enumerate() {
+                if !was && given[at].is_some() {
+                    from_arg[at] = Some(arg.span);
+                }
+            }
+            match open_in(param, generics, &given) {
+                true => waiting.push((place, found)),
+                false => self.coerce(arg, found, &of(param, &given))?,
+            }
+        }
+        if let Some(place) = given.iter().position(Option::is_none) {
+            let missing = &generics[place].name;
+            let all = generics.iter().map(|generic| generic.name.as_str()).collect::<Vec<_>>().join(", ");
+            return Err(Diag::error(name_span, format!("what `{missing}` is in this call of `{short}` cannot be told from its arguments"))
+                .note("the types of a call are found from the types of its arguments alone, not from where its value goes")
+                .hint(format!("write them: `{short}<{all}>(...)`, with a type in the place of each name")));
+        }
+        let types: Vec<Ty> = given.into_iter().map(|ty| ty.expect("every one is found")).collect();
+        let given: Vec<Option<Ty>> = types.iter().cloned().map(Some).collect();
+        for (place, found) in waiting {
+            self.coerce(&mut args[place], found, &of(&sig.params[place], &given))?;
+        }
+        let params: Vec<Ty> = sig.params.iter().map(|param| of(param, &given)).collect();
+        // Each type is one a value has for itself, and has what its parameter asks for.
+        for (place, (generic, ty)) in generics.iter().zip(&types).enumerate() {
+            let at = written_at.get(place).copied().or(from_arg[place]).unwrap_or(name_span);
+            let refused = match ty {
+                Ty::Read(_) | Ty::Ref(_) | Ty::Slice(_) => Some("a borrow"),
+                Ty::Void | Ty::Null | Ty::Never => Some("no type of a value"),
+                Ty::Fmt => Some("a formatted text, which borrows the values it writes"),
+                Ty::Formatter | Ty::Entry(..) => Some("a value that is only lent"),
+                _ if lends(ty, self.names) => Some("a type that carries a borrow"),
+                // A task is waited for, and a program that runs too, by the code that started it.
+                _ if keeps_tasks(ty) || task_inside(ty) => Some("a task, which the code that started it waits for"),
+                _ if is_process(ty) => Some("a program that runs, which the code that started it waits for"),
+                _ => None,
+            };
+            if let Some(why) = refused {
+                let diag = Diag::error(at, format!("`{}` of `{short}` cannot be `{ty}`: it is {why}", generic.name))
+                    .note("the type in the place of a type parameter is one a value has for itself: the function may keep the value, return it or let go of it");
+                return Err(match ty {
+                    Ty::Fmt => diag.hint("make it a `string` first: `.toString()`"),
+                    _ => diag,
+                });
+            }
+            let Ty::Param(_, bounds) = &generic.ty else { unreachable!("a type parameter") };
+            for interface in bounds.names() {
+                if self.meets(ty, interface, at) {
+                    continue;
+                }
+                let diag = Diag::error(at, format!("`{short}` asks for a `{interface}` type as `{}`, and `{ty}` is not `{interface}`", generic.name));
+                let diag = match generic.clause {
+                    Some(clause) => diag.related(clause, "asked for here"),
+                    None => diag,
+                };
+                // Why a type of the language is not written as text, as `print` tells it.
+                let diag = match (interface, self.printable(ty, at), peel(ty)) {
+                    ("Formattable", Err(why), other) if !matches!(other, Ty::Struct(_) | Ty::Enum(_) | Ty::Param(..)) => diag.note(why.msg),
+                    _ => diag,
+                };
+                // What of the type cannot go to another task, as the thread rule tells it.
+                if let ("Sendable", Some((part, held))) = (interface, stays(ty, self.structs, self.enums, self.names, &mut Vec::new())) {
+                    let what = if part == *ty { String::new() } else { format!("it holds a `{part}`{held}: ") };
+                    let diag = diag.note(format!("{what}{}", why_it_stays(&part, self.names)));
+                    return Err(match &part {
+                        Ty::Param(param, _) => self.ask_for(diag, param, interface),
+                        _ => diag,
+                    });
+                }
+                return Err(match peel(ty) {
+                    Ty::Param(param, _) => self.ask_for(diag, param, interface),
+                    Ty::Struct(lacking) | Ty::Enum(lacking) if !self.meets(&Ty::Struct(lacking.clone()), interface, at) && !self.meets(&Ty::Enum(lacking.clone()), interface, at) => match interface {
+                        "Comparable" if module_of(lacking) != STD_MODULE => diag.hint(format!("add `: Comparable` to the definition and write `int compare(read this, read {} other)`", short_name(lacking))),
+                        _ => lacks(diag, self.names, self.src, lacking, interface),
+                    },
+                    _ => diag,
+                });
+            }
+        }
+        self.lent_twice(None, args, &params)?;
+        let ret = of(&sig.ret, &given);
+        if sig.is_async && !awaited {
+            let passed: Vec<(Ty, Span)> = params.iter().cloned().zip(args.iter().map(|arg| arg.span)).collect();
+            self.unawaited(short, &passed, span)?;
+        }
+        // The copy for these types, asked for once. Inside a generic function as it is written
+        // the types are not known yet: each copy of it asks, when it is read.
+        let types: Vec<Ty> = types.iter().map(Ty::unlabeled).collect();
+        if !types.iter().any(Ty::has_param) {
+            let copy = copy_name(name, &types);
+            let (by, depth) = COPY.with(|copy| copy.borrow().clone()).map_or((None, 0), |(by, depth)| (Some(by), depth));
+            WANTED.with(|wanted| {
+                let mut wanted = wanted.borrow_mut();
+                if !wanted.iter().any(|other| other.of == name && other.types == types) {
+                    wanted.push(Wanted { of: name.to_string(), types, at: span, by, depth: depth + 1 });
+                }
+            });
+            self.copy_called = Some(copy);
+        }
+        Ok(match sig.is_async {
+            true => Ty::Task(Box::new(ret)),
+            false => ret,
+        })
+    }
+
+    /// A mistake in an argument of a call whose types were found from the arguments before it:
+    /// the types can be written, which says what was meant (choice 2824).
+    #[allow(clippy::too_many_arguments)]
+    fn other_types(&self, diag: Diag, short: &str, generics: &[Generic], given: &[Option<Ty>], from_arg: &[Option<Span>], at: Span, param: &Ty, rest: Span) -> Diag {
+        if diag.span != at || !diag.msg.starts_with("expected `") || from_arg.iter().all(Option::is_none) {
+            return diag;
+        }
+        // `expected `read int`, found `int``: the type is the one found, and only lent wrongly.
+        let bare = |text: &str| text.trim_start_matches("read ").trim_start_matches("ref ").to_string();
+        let mut other = None;
+        if let Some((expected, found)) = diag.msg.strip_prefix("expected `").and_then(|rest| rest.split_once("`, found `")) {
+            let found = found.split('`').next().unwrap_or(found);
+            if bare(expected) == bare(found) {
+                return diag;
+            }
+            other = Some(bare(found));
+        }
+        let found: Vec<String> = generics.iter().zip(given).filter_map(|(generic, ty)| ty.as_ref().map(|ty| format!("`{}` is `{ty}`", generic.name))).collect();
+        let all = generics.iter().map(|generic| generic.name.as_str()).collect::<Vec<_>>().join(", ");
+        let diag = diag.note(format!("in this call {}, as the arguments before this one say", found.join(" and ")));
+        // Where the parameter is the type parameter itself, the call with the other type written.
+        if let (Ty::Param(name, _), Some(other), true) = (param.strip_borrow(), &other, given.iter().all(Option::is_some)) {
+            let types = generics.iter().zip(given).map(|(generic, ty)| if generic.name == *name { other.clone() } else { ty.as_ref().map(Ty::to_string).unwrap_or_default() }).collect::<Vec<_>>().join(", ");
+            return diag.hint(format!("to have `{name}` be `{other}`, write the types of the call: `{short}<{types}>{}`", &self.src[rest.start..rest.end]));
+        }
+        diag.hint(format!("to have another type, write the types of the call: `{short}<{all}>(...)`, with a type in the place of each name"))
+    }
+
+    /// What is said of an operator between values of a type parameter that no `where` gives.
+    fn param_operator(&self, diag: Diag, left: &Ty, right: &Ty) -> Diag {
+        match (peel(left), peel(right)) {
+            (Ty::Param(name, _), _) | (_, Ty::Param(name, _)) => diag.note(format!("a value of `{name}` has what the `where` of `{name}` asks for: `==` with `Equatable`, `<` with `Comparable`; no `where` asks for arithmetic")),
+            _ => diag,
+        }
+    }
+
+    /// Whether a type has what an interface a `where` asks for gives (choice 2816).
+    fn meets(&self, ty: &Ty, interface: &str, at: Span) -> bool {
+        match interface {
+            "Copyable" => ty.is_copyable(self.copyable),
+            "Clonable" => can_clone(ty, &self.names.clonable, self.copyable),
+            "Equatable" => has(ty, self.equatable, true),
+            "Hashable" => has(ty, &self.names.keys, false) && !matches!(ty, Ty::Ptr(_) | Ty::Nullable(_) | Ty::Shared(..) | Ty::Weak(..)),
+            "Comparable" => match ty {
+                Ty::Int(_) | Ty::Float(_) | Ty::Distinct(..) | Ty::Char | Ty::Str => true,
+                Ty::Struct(name) | Ty::Enum(name) => self.comparable.contains(name),
+                Ty::Param(_, bounds) => bounds.has("Comparable"),
+                _ => false,
+            },
+            "Formattable" => self.printable(ty, at).is_ok(),
+            "Sendable" => stays(ty, self.structs, self.enums, self.names, &mut Vec::new()).is_none(),
+            _ => false,
+        }
+    }
+
+    /// What is said of a type parameter that lacks an interface: its `where` asks for it.
+    fn ask_for(&self, diag: Diag, param: &str, interface: &str) -> Diag {
+        let clause = self.sigs.get(self.func_name.as_str()).and_then(|sig| sig.generics.iter().find(|generic| generic.name == param)).and_then(|generic| generic.clause);
+        match clause {
+            Some(clause) => {
+                let code = format!("{}, {interface}", &self.src[clause.start..clause.end]);
+                diag.hint(format!("ask for it: `{code}`")).fix(clause, code)
+            }
+            None => diag.hint(format!("ask for it after the parameters of the function: `where {param} : {interface}`")),
         }
     }
 
@@ -18256,6 +18904,28 @@ impl<'a> Checker<'a> {
         if *recv_ty.strip_borrow() == Ty::Group {
             return self.group_method(recv, &recv_ty, is_place, name, name_span, args, callee, span, awaited || when);
         }
+        // `.clone()` of a value of a type parameter (choice 2820): a copy of the value, of its own
+        // type whatever that is, made as the copy of a field of that type is. Where a generic
+        // function wrote it is kept, and its copies read it there as the function did, so that
+        // it means one thing for every type: a `T*` gives a `T*`, a `shared T` one more owner.
+        if name == "clone" {
+            let of_param = match recv_ty.strip_borrow() {
+                Ty::Param(_, bounds) if bounds.has("Clonable") || bounds.has("Copyable") => true,
+                Ty::Param(param, _) => {
+                    return Err(self.ask_for(Diag::error(name_span, format!("a `{param}` cannot be cloned: it is not asked to be `Clonable`")), param, "Clonable"));
+                }
+                _ => COPY.with(|copy| copy.borrow().is_some()) && PARAM_CLONES.with(|clones| clones.borrow().contains(&name_span.start)),
+            };
+            if of_param {
+                if !args.is_empty() {
+                    return Err(Diag::error(span, format!("`clone` takes 0 arguments, {} given", args.len())));
+                }
+                PARAM_CLONES.with(|clones| clones.borrow_mut().insert(name_span.start));
+                let cloned = recv_ty.strip_borrow().clone();
+                *callee = Callee::Clone(cloned.clone());
+                return Ok(cloned);
+            }
+        }
         // One more owner of a `shared` value is written `share x` (choice 2304): `.clone()` copies
         // on every other type, and here it would not. `.clone()` of a list of `shared` values, or
         // of a struct with a `shared` field, still gives one more owner of each.
@@ -19097,6 +19767,10 @@ impl<'a> Checker<'a> {
             }
             _ => {
                 let diag = Diag::error(name_span, format!("type `{target}` has no method `{name}`"));
+                // A type parameter has what its `where` asks for, and no method by name (2820).
+                if let Ty::Param(param, _) = target {
+                    return Err(diag.note(format!("what `{param}` is, each call says: a value of it is moved, lent, kept and let go of, and has what the `where` of `{param}` asks for (`==`, `<`, `.clone()`, its text)")));
+                }
                 // A distinct type has the operators of its base and none of its methods (choice
                 // 2710).
                 if let Ty::Distinct(_, num) = target {
@@ -19271,11 +19945,13 @@ impl<'a> Checker<'a> {
         let can_order = item.is_some_and(|item| match item.strip_borrow() {
             Ty::Int(_) | Ty::Float(_) | Ty::Distinct(..) | Ty::Char | Ty::Str => true,
             Ty::Struct(name) | Ty::Enum(name) => self.comparable.contains(name),
+            Ty::Param(_, bounds) => bounds.has("Comparable"),
             _ => false,
         });
         let compares = |item: &Ty, needs: &str| match item {
             _ if needs == "Equatable" && can_equal => Ok(()),
             _ if needs == "Comparable" && can_order => Ok(()),
+            Ty::Param(param, _) => Err(self.ask_for(Diag::error(name_span, format!("`{name}` compares the items, and `{param}` is not asked to be `{needs}`")), param, needs)),
             Ty::Struct(inner) | Ty::Enum(inner) => Err(lacks(Diag::error(name_span, format!("`{name}` compares the items, and `{inner}` is not `{needs}`")), self.names, self.src, inner, needs)),
             Ty::List(_) | Ty::Set(_) | Ty::Map(..) if needs == "Comparable" => Err(Diag::error(name_span, format!("`{name}` {} the items in order, and a collection has no order of its own", if name == "sort" { "puts" } else { "looks for a place among" }))),
             other => Err(Diag::error(name_span, format!("`{name}` compares the items, and `{other}` is not `{needs}`"))

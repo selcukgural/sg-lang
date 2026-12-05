@@ -1249,6 +1249,20 @@ fn the_stack_names_functions_as_sg_does() {
     let without_this = between(&said, "first", "second");
     frame_named(without_this, "Point.origin");
 
+    // A copy of a generic function, by the name of the function and its types (choice 2829):
+    // each copy stops at the line the function writes once.
+    const GENERIC: &str = "struct Point : Comparable {\n    int x\n\n    int compare(read this, read Point other) {\n        return this.x - other.x\n    }\n}\n\nT larger<T>(T a, T b) where T : Comparable {\n    return a < b ? b : a\n}\n\nvoid main() {\n    print(larger(1, 2))\n    print(larger(\"a\", \"b\"))\n    print(larger(List<Point>().length(), 3))\n    var point = larger(Point { x = 1 }, Point { x = 2 })\n    print(point.x)\n}\n";
+    let dir = written_as("generic", GENERIC);
+    let program = built(&dir, "prog", &[]);
+    let stop = [place("main.sg", line_with(GENERIC, "return a < b"))];
+    let (first, second, third, fourth) = (mark("first"), mark("second"), mark("third"), mark("fourth"));
+    let said = session(&program, true, true, &stop, &[stack(), &first, "continue", stack(), &second, "continue", stack(), &third, "continue", stack(), &fourth]);
+    none_failed(&said);
+    frame_named(&said[..said.find("\nfirst\n").unwrap_or_else(|| panic!("the stop was not met:\n{said}"))], "larger<int>");
+    frame_named(between(&said, "first", "second"), "larger<string>");
+    frame_named(between(&said, "second", "third"), "larger<nint>");
+    frame_named(between(&said, "third", "fourth"), "larger<Point>");
+
     // The name of a test is the program's: it is shown in quotes as a text is (what is not seen
     // by its code, choice 2649: no name of a test of SG has such a character, choice 2651, and
     // what another program holds there may), and at most 512 bytes of it are read.

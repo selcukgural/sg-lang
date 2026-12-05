@@ -27,10 +27,13 @@ concepts in the design (type parameters, `where`, your own `interface`, associat
 eleven slices of the interpreter ran without them. `Result<T, E>`, `T?`, `List<T>`, `HashMap<K, V>` and `HashSet<T>`
 are known to the compiler and stay generic; the built-in interfaces stay as names written after `:`. A container of your
 own is written for the type it holds. If a real need shows up it is talked through with that example. The rows moved
-out of [the decisions by topic](rules/README.md), as they were:
+out of [the decisions by topic](rules/README.md), as they were. *(5 December 2026, choices
+[2812 to 2835](decisions/2026-12-05.md#a-function-with-type-parameters): generics of your own came back in their
+smallest form, a function with type parameters first and a struct and a union with them after it. The rows
+["Generics"](rules/types.md#generics) and ["Form of `where`"](rules/types.md#form-of-where) are back among the
+decisions by topic. What stays deferred: an `interface` of your own, associated types, a number as a
+parameter, a generic alias, and the `for` pattern below, which is decided with `yield`.)*
 
 | Topic | Decision | Reason |
 |---|---|---|
-| <a id="generics"></a>Generics | C# notation, compiled separately for each type | No run-time cost, in exchange the binary grows |
-| <a id="form-of-where"></a>Form of `where` | Several conditions as `where T : A, B`, a separate `where` for each subject, in any order: `where K : Hashable where r from name`. At type level `struct TopList<T> where T : Comparable`, and a function that uses the generic writes the condition again. A method can put a condition on the type's parameter: `void sort(ref this) where T : Comparable`, and if the type does not meet the condition only that call gives an error | C# notation. C# has no condition on a method, but without the deferred `extend` this is how `List<T>.sort()` is written |
 | <a id="for-pattern"></a>`for` pattern | Works by pattern, like `foreach` in C#. `takeItems()` is called for `for x in xs`, `readItems()` for `read`, `refItems()` for `ref`, and the returned value implements `Iterator<T>`. If the value is already an `Iterator` it is used directly | It could not be written with an interface, because associated types and overloading on the receiver are deferred |

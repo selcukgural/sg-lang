@@ -40,6 +40,11 @@ fn made(interfaces: &[(String, Span)], methods: &[crate::ast::Func], at: Span, o
     made
 }
 
+/// A type parameter with what its `where` asks of it, as it is written: `T : Comparable, Hashable`.
+fn asked(param: &crate::ast::TypeParam) -> String {
+    format!("{} : {}", param.name, param.bounds.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>().join(", "))
+}
+
 /// What kind of thing a name declares.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SymbolKind {
@@ -56,6 +61,8 @@ pub enum SymbolKind {
     Local,
     /// A variable of C, declared in an `extern` block.
     CVariable,
+    /// A type parameter of a generic function: `T` in `T larger<T>(T a, T b)`.
+    TypeParameter,
 }
 
 /// Whose code a file is.
@@ -293,7 +300,7 @@ impl<'a> Builder<'a> {
         };
         let text = &self.sources.text[start..end];
         let doc = match kind {
-            SymbolKind::Parameter | SymbolKind::Local => String::new(),
+            SymbolKind::Parameter | SymbolKind::Local | SymbolKind::TypeParameter => String::new(),
             _ => doc_above(text, range.start),
         };
         let id = self.index.symbols.len();
@@ -314,7 +321,13 @@ impl<'a> Builder<'a> {
         });
         let params: Vec<String> = this.map(str::to_string).into_iter().chain(signature.params.iter().map(|(name, ty)| format!("{ty} {name}"))).collect();
         let words = format!("{}{}", if func.public { "public " } else { "" }, if signature.is_async { "async " } else { "" });
-        (format!("{words}{} {name}({})", signature.ret, params.join(", ")), Some(signature.ret.clone()))
+        // The type parameters of a generic function, and what each is asked for.
+        let types = match func.generics.is_empty() {
+            true => String::new(),
+            false => format!("<{}>", func.generics.iter().map(|param| param.name.as_str()).collect::<Vec<_>>().join(", ")),
+        };
+        let asked: String = func.generics.iter().filter(|param| !param.bounds.is_empty()).map(|param| format!(" where {}", asked(param))).collect();
+        (format!("{words}{} {name}{types}({}){asked}", signature.ret, params.join(", ")), Some(signature.ret.clone()))
     }
 
     fn function(&mut self, func: &Func, owner: Option<(&str, usize)>) {
@@ -339,6 +352,20 @@ impl<'a> Builder<'a> {
             }
         }
         self.params.extend(func.params.iter().map(|param| param.span.start));
+        // The type parameters: the checker notes each use of one by where it is declared, as it
+        // notes a variable; its `where` names it once more.
+        for param in &func.generics {
+            let shown = match param.bounds.is_empty() {
+                true => param.name.clone(),
+                false => asked(param),
+            };
+            let Some(param_id) = self.symbol(SymbolKind::TypeParameter, &param.name, &param.name, param.span, None, shown, None, false) else { continue };
+            self.locals.insert(param.span.start, param_id);
+            if let Some(at) = param.asked.filter(|at| self.text(*at) == Some(param.name.as_str())) {
+                let (file, span) = self.in_file(at);
+                self.index.files[file].refs.push(Ref { span, target: Target::Symbol(param_id), declares: false });
+            }
+        }
         // The parameters, also of a function that has no body to declare them in; and each
         // name after `from`, which is one of them.
         let types: HashMap<String, Ty> = self.decls.signature(owner.map(|(owner, _)| owner), if owner.is_some() { name } else { func.name.as_str() }).map(|signature| signature.params.iter().map(|(name, ty)| (name.to_string(), (*ty).clone())).collect()).unwrap_or_default();
@@ -432,7 +459,8 @@ impl<'a> Builder<'a> {
                 self.function(method, Some((&decl.name, id)));
             }
         }
-        for func in &prog.funcs {
+        // The functions as they are written: a generic function once, and not its copies.
+        for func in prog.funcs.iter().chain(&prog.generics).filter(|func| func.made_of.is_none()) {
             self.function(func, None);
         }
         for decl in &prog.aliases {

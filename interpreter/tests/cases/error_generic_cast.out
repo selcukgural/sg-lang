@@ -1,0 +1,4 @@
+error: a value is cast to a number type or to `char`, and `T` is neither
+  --> error_generic_cast.sg:3:12
+ 3 |     return (T)value
+   |            ^^^
