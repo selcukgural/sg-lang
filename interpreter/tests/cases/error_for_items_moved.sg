@@ -1,0 +1,30 @@
+// A value given to the loop is moved into `takeItems()` (choice 2882), and is gone after it.
+struct Bag {
+    List<string> names
+
+    yield read string readItems(read this) {
+        for name in read this.names {
+            yield name
+        }
+    }
+
+    yield ref string refItems(ref this) {
+        for name in ref this.names {
+            yield name
+        }
+    }
+
+    yield string takeItems(this) {
+        for name in this.names {
+            yield name
+        }
+    }
+}
+
+void main() {
+    var bag = Bag { names = List<string> { "ada" } }
+    for name in bag {
+        print(name)
+    }
+    print(bag.names.length())
+}

@@ -1,0 +1,32 @@
+// A value that may be `null` is tested first, as for any `for` (choice 2882).
+struct Bag {
+    List<string> names
+
+    yield read string readItems(read this) {
+        for name in read this.names {
+            yield name
+        }
+    }
+
+    yield ref string refItems(ref this) {
+        for name in ref this.names {
+            yield name
+        }
+    }
+
+    yield string takeItems(this) {
+        for name in this.names {
+            yield name
+        }
+    }
+}
+
+void each(read Bag? bag) {
+    for name in bag {
+        print(name)
+    }
+}
+
+void main() {
+    each(null)
+}

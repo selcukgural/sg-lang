@@ -802,6 +802,10 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
             emitter.iter_funcs.insert(method_cname(owner, &method.name), (method, Some(owner)));
         }
     }
+    // Known before any body is written: a call tells by them whether it is the one a loop goes over.
+    for func in prog.funcs.iter().filter(|func| func.yields && func.foreign.is_none() && !prog.left_out.contains(&func.name)) {
+        emitter.iter_funcs.insert(format!("f_{}", cname(&func.name)), (func, None));
+    }
     // The functions and the variables of C the program uses, the libraries it links and the C
     // files it takes in. What a C file gives is reached through functions written after it.
     let used = crate::ffi::used(prog, tests);
@@ -827,7 +831,6 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
         }
         // An iterator function is written for each loop that goes over it, after the loops.
         if func.yields {
-            emitter.iter_funcs.insert(format!("f_{}", cname(&func.name)), (func, None));
             continue;
         }
         match func.is_async {
@@ -9703,6 +9706,12 @@ impl<'a> Emitter<'a> {
     fn call_with(&mut self, name: String, leading: Vec<Part>, args: &'a [Expr], head: bool, gives: &Ty) -> Res<String> {
         let site = self.site.take();
         let renamed = self.renamed.take();
+        // The call at the head of a `for` over an iterator function, and not a call that
+        // computes what it is given or called on (`for x in upTo(limit())`).
+        let over = match self.iter_funcs.contains_key(&name) {
+            true => self.iter_site.take(),
+            false => None,
+        };
         // The receiver was lent to read while the arguments are computed (`Opening::Reserve`).
         let reserved = self.reserving.take();
         let params = self.sigs.get(&name).cloned().unwrap_or_default();
@@ -9734,7 +9743,7 @@ impl<'a> Emitter<'a> {
         }
         // The call at the head of a `for` over an iterator function runs the copy of the
         // function made for the body of that loop, and gives it what the body reaches.
-        let renamed = match self.iter_site.take() {
+        let renamed = match over {
             Some((id, reaches)) => {
                 if self.copies_asked.insert((name.clone(), id)) {
                     self.copies.push((name.clone(), id));

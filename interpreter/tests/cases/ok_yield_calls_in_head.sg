@@ -1,0 +1,60 @@
+// What an iterator function is given, and what its method is called on, may be the result of
+// a call: the copy made for the loop is of the iterator function, not of a function that
+// computes an argument (choice 2880).
+
+yield long upTo(long n) {
+    for i in 0..n {
+        yield i
+    }
+}
+
+long limit() {
+    return 3
+}
+
+struct Counter {
+    long n
+
+    yield long all(read this, long more) {
+        for i in 0..this.n + more {
+            yield i
+        }
+    }
+
+    yield long used(this) {
+        for i in 0..this.n {
+            yield i
+        }
+    }
+}
+
+Counter made(long n) {
+    return Counter { n = n }
+}
+
+yield long both(long n) {
+    for i in upTo(limit() + n) {
+        yield i
+    }
+}
+
+void main() {
+    long total = 0
+    for x in upTo(limit()) {
+        total += x
+    }
+    print(total)
+    var counter = made(1)
+    for x in counter.all(limit()) {
+        total += x
+    }
+    print(total)
+    for x in made(limit()).used() {
+        total += x
+    }
+    print(total)
+    for x in both(limit()) {
+        total += x
+    }
+    print(total)
+}

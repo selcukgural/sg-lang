@@ -1,0 +1,5 @@
+error: `refItems` is not public: it stays inside the `series` module
+  `for` over `ref shelf` goes over `refItems()` of it
+  --> error_for_items_not_public.sg:7:18
+ 7 |     for title in ref shelf {
+   |                  ^^^^^^^^^

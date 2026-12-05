@@ -1,0 +1,10 @@
+error: `bag.names` cannot be used here: the iterator function the loop goes over holds a `ref` borrow of it until the loop ends
+  the function is in the middle of its work whenever the body of the loop runs
+  --> error_for_items_ref_touched.sg:28:15
+ 28 |         print(bag.names.length())
+    |               ^^^^^^^^^
+  it is lent to the function here:
+  --> error_for_items_ref_touched.sg:27:21
+ 27 |     for name in ref bag {
+    |                     ^^^
+  hint: keep what the body finds in a variable of its own, and use or change this after the loop

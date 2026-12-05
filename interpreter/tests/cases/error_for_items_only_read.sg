@@ -1,0 +1,18 @@
+// The type has `readItems` and the loop is given the value: the hint is the loop with
+// `read` (choice 2882).
+struct Reads {
+    List<long> xs
+
+    yield long readItems(read this) {
+        for x in read this.xs {
+            yield x
+        }
+    }
+}
+
+void main() {
+    var reads = Reads { xs = List<long> { 1 } }
+    for x in reads {
+        print(x)
+    }
+}

@@ -1,0 +1,6 @@
+error: `refItems` takes `ref this`, but this value is reached through a `read` borrow
+  `for` over `ref bag` goes over `refItems()` of it
+  --> error_for_items_ref_of_read.sg:26:21
+ 26 |     for name in ref bag {
+    |                     ^^^
+  hint: take the value as `ref` instead of `read`

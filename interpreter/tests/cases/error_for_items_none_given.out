@@ -1,0 +1,6 @@
+error: `for` goes over a range `a..b`, a `List`, an array, a slice, a `HashMap`, a `HashSet`, a `Channel`, an iterator such as `text.chars()` or `reader.lines()`, an iterator function, or a value of a type that has `readItems`, `refItems` or `takeItems`, found `Plain`
+  `for` over a value given to the loop goes over its `takeItems()`, and `Plain` has no iterator method of that name
+  --> error_for_items_none_given.sg:8:14
+ 8 |     for x in plain {
+   |              ^^^^^
+  hint: in `Plain`: `yield T takeItems(this) { ... }`, with the type of an item for `T`

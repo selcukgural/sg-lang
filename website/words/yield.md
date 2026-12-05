@@ -16,6 +16,7 @@ learn: ../docs/learn/book/04-functions.md#declaring-and-returning
 | `yield ref long each(ref List<long> xs)` | each item is lent to change, for its round |
 | `yield T twice<T>(read List<T> xs)` | written once for any type |
 | `yield long values(read this)` | a method |
+| `yield read T readItems(read this)` | the method `for x in read t` goes over; `refItems` for `ref t`, `takeItems` for `t` given to the loop |
 | `for x in multiples(read xs) { ... }` | the only place it is called |
 | `return` | ends the iterator function early |
 
@@ -52,6 +53,10 @@ work whenever the body runs.
 An iterator function may go over another one and give what it finds, changed or not. One that goes over itself,
 as a tree does over its branches, gives each item on as it is, `for x in left.values() { yield x }`: such a loop
 costs one call for an item however deep the tree is.
+
+An iterator method with one of three names makes its type one a `for` goes over by itself: `for x in read t` is
+`for x in t.readItems()`, `for x in ref t` is `for x in t.refItems()`, and `for x in t`, which hands `t` over, is
+`for x in t.takeItems()`. The loop finds the method by its name, and calls it with nothing more than the value.
 
 A function that can fail on the way gives a `Result` for each item, and the body opens it. An iterator function
 is not `async`, a `for` over one is not written in an `async` function yet, and `yield` is not written in a

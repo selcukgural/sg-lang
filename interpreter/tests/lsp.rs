@@ -1587,6 +1587,44 @@ fn follows_an_iterator_function_and_the_loop_over_it() {
     assert_eq!(client.goes("textDocument/definition", &uri, text, "multiples(read xs)", 0), Some((uri.clone(), 1, 11, 20)));
 }
 
+/// `for title in read shelf` over a type that has `readItems` (choice 2882): the loop is the
+/// call of the method, which the program did not write. The name of the loop has the type of
+/// an item, the value is shown as the variable it is, and the loop is no use of the method's
+/// name. The method is not renamed: the language calls it by its name.
+#[test]
+fn a_for_over_a_type_goes_over_its_items_method() {
+    let dir = folder("a_for_over_a_type");
+    let text = "struct Shelf {\n    List<string> titles\n\n    // Each title.\n    yield read string readItems(read this) {\n        for title in read this.titles {\n            yield title\n        }\n    }\n}\n\nvoid show(read Shelf lent) {\n    for each in lent {\n        print(each)\n    }\n}\n\nvoid odd(read Shelf readItems) {\n    for last in readItems {\n        print(last)\n    }\n}\n\nvoid main() {\n    var shelf = Shelf { titles = List<string> { \"Emma\" } }\n    for name in read shelf {\n        print(name)\n    }\n    for again in shelf.readItems() {\n        print(again)\n    }\n    show(read shelf)\n    odd(read shelf)\n}\n";
+    std::fs::write(dir.join("main.sg"), text).unwrap();
+    let uri = sg::lsp::path_to_uri(&dir.join("main.sg"));
+    let mut client = Client::start();
+    client.open(&uri, text);
+    assert!(client.diagnostics(&uri).is_empty());
+    let mut told = |word: &str, nth: usize| {
+        let found = client.asked_at("textDocument/hover", &uri, place(text, word, nth, 0));
+        found.get("contents").get("value").as_str().unwrap_or_else(|| panic!("nothing is shown for `{word}`")).to_string()
+    };
+    assert_eq!(told("name in", 0), "```sg\nread string name\n```");
+    assert_eq!(told("each in", 0), "```sg\nread string each\n```");
+    assert_eq!(told("shelf {", 0), "```sg\nShelf shelf\n```");
+    assert_eq!(told("lent {", 0), "```sg\nread Shelf lent\n```");
+    assert_eq!(told("readItems()", 0), "```sg\nyield read string readItems(read this)\n```\n\nEach title\\.");
+    // A variable that has the name of the method is the variable, at the head of the loop too.
+    assert_eq!(told("readItems {", 0), "```sg\nread Shelf readItems\n```");
+    let at = |word: &str, name: &str| {
+        let start = text.find(word).unwrap() + word.find(name).unwrap();
+        let line = text[..start].matches('\n').count() as u64;
+        let column = (start - text[..start].rfind('\n').map_or(0, |end| end + 1)) as u64;
+        (uri.clone(), line, column, column + name.len() as u64)
+    };
+    // The uses of the method are where its name is written.
+    assert_eq!(client.places("textDocument/references", &uri, text, "readItems(read this)", 0, true), vec![at("readItems(read this)", "readItems"), at("shelf.readItems()", "readItems")]);
+    // And of the variable, each place it is written, the head of the loop among them.
+    assert_eq!(client.places("textDocument/references", &uri, text, "shelf =", 0, true), vec![at("shelf =", "shelf"), at("read shelf {", "shelf"), at("shelf.readItems()", "shelf"), at("show(read shelf)", "shelf"), at("odd(read shelf)", "shelf")]);
+    assert!(client.rename(&uri, text, "readItems(read this)", 0, "titlesOf").unwrap_err().contains("calls `readItems`"));
+    assert_eq!(client.finish(), 0);
+}
+
 #[test]
 fn follows_the_type_parameters_of_a_generic_union_and_of_a_method() {
     let dir = folder("follows_the_type_parameters_of_a_union");
@@ -2279,6 +2317,7 @@ fn does_not_rename_what_is_called_by_its_name() {
     assert!(client.rename(&uri, text, "strlen", 0, "length").unwrap_err().contains("C"));
     assert!(client.rename(&uri, text, "compare", 0, "order").unwrap_err().contains("calls `compare`"));
     assert!(client.rename(&uri, text, "next", 0, "equals").unwrap_err().contains("calls a method named `equals`"));
+    assert!(client.rename(&uri, text, "next", 0, "readItems").unwrap_err().contains("calls a method named `readItems`"));
     assert!(client.rename(&uri, text, "next", 0, "following").is_ok());
     assert_eq!(client.finish(), 0);
 }
