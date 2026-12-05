@@ -1,0 +1,32 @@
+// An iterator function of a module is gone over from another module: a plain one, one that
+// goes over another, a generic one and a method, and the body of the loop leaves it.
+use series
+
+long firstSquareAbove(long limit) {
+    for square in series.squares(100) {
+        if square > limit {
+            return square
+        }
+    }
+    return -1
+}
+
+void main() {
+    long total = 0
+    for i in series.upTo(5) {
+        total += i
+    }
+    print(total)
+    print(firstSquareAbove(50))
+    var prices = List<int> { 3, 5, 8 }
+    int sum = 0
+    for price in series.each(read prices) {
+        sum += price
+    }
+    print(sum)
+    var shelf = series.Shelf { titles = List<string> { "Emma", "Middlemarch", "Persuasion" } }
+    for title in shelf.longer(4) {
+        print(title)
+    }
+    print(series.hiddenSum())
+}

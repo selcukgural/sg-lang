@@ -1,0 +1,46 @@
+// Iterator functions of a module (choices 2865-2888): a `public` one is gone over by any file
+// that names the module, and the copy made of it for a loop is made in the program that holds
+// the loop. One of the module goes over another, and a method of a type of the module gives
+// what the type holds.
+public yield long upTo(long limit) {
+    for i in 0..limit {
+        yield i
+    }
+}
+
+public yield long squares(long limit) {
+    for i in upTo(limit) {
+        yield i * i
+    }
+}
+
+public yield T each<T>(read List<T> items) where T : Copyable {
+    for item in read items {
+        yield item
+    }
+}
+
+public struct Shelf {
+    public List<string> titles
+
+    public yield read string longer(read this, nint than) {
+        for title in read this.titles {
+            if title.length() > than {
+                yield title
+            }
+        }
+    }
+}
+
+// Not `public`: gone over in this module only.
+yield long hidden() {
+    yield 1
+}
+
+public long hiddenSum() {
+    long total = 0
+    for x in hidden() {
+        total += x
+    }
+    return total
+}

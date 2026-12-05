@@ -693,6 +693,8 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
         side_protos: String::new(),
         side_bodies: String::new(),
         bodies_leave: HashSet::new(),
+        body_names: HashMap::new(),
+        written_in: String::new(),
         exit_blocks: Vec::new(),
         frames: Vec::new(),
         closing: None,
@@ -2650,7 +2652,7 @@ fn c_number(n: i128) -> String {
 /// A loop with a name, being written: `break outer` and `continue outer` from a loop inside it
 /// go to its labels in C.
 /// The body of a `for` over an iterator function, while it is written: a function of C of its
-/// own (`sg_b7`), called by the copy of the iterator function made for this loop at each
+/// own (`f_main_b7`), called by the copy of the iterator function made for this loop at each
 /// `yield`. It reaches the variables of the function around it by their addresses, and says how
 /// the round ended by the number it returns: 0 to go on, 1 for a `break`, 2 for a `return` of
 /// the function around it (the value in `sg_yr7`), 3 when the loop that function is itself
@@ -2919,7 +2921,7 @@ struct Emitter<'a> {
     /// The bodies of such loops being written, the innermost last.
     body_fns: Vec<BodyFn>,
     /// The copy of an iterator function being written gives its items to the body of this
-    /// number, `sg_b7`, with what the body reaches, `sg_y`.
+    /// number, with what the body reaches, `sg_y`.
     copy: Option<usize>,
     /// The copy being written holds a loop that gives the items of another function on.
     copy_passes: bool,
@@ -2935,6 +2937,11 @@ struct Emitter<'a> {
     side_bodies: String,
     /// The bodies written so far that can leave their loop, by their numbers (`BodyFn::leaves`).
     bodies_leave: HashSet<usize>,
+    /// The name in C of each body: that of the function it is written in, `_b` and its number
+    /// (`f_main_b7`), so that a stack shows it as that function (choice 2881).
+    body_names: HashMap<usize, String>,
+    /// The name in C of the function or the test being written, which such a body is named after.
+    written_in: String,
     /// The ways out of the async function being written that leave from inside an expression
     /// (`try`): written after its body, where the tasks it still has to await can be awaited.
     exit_blocks: Vec<String>,
@@ -6437,6 +6444,7 @@ impl<'a> Emitter<'a> {
     /// in it meets is written and ends the test (see `ExprKind::Try`).
     fn test(&mut self, test: &'a TestDecl, number: usize, protos: &mut String, bodies: &mut String) -> Res<()> {
         let head = format!("static void t_{number}(void)");
+        self.written_in = format!("t_{number}");
         let _ = writeln!(protos, "{head};");
         self.line_mark(test.name_span, bodies);
         let _ = writeln!(bodies, "{head} {{");
@@ -6569,6 +6577,7 @@ impl<'a> Emitter<'a> {
         self.cleaned.clear();
         self.scopes = vec![scope];
         self.in_func = name.clone();
+        self.written_in = name.clone();
         let mut body = String::new();
         for (ctype, param, ty) in owned {
             let attr = self.cleanup(&format!("v_{param}"), &ty);
@@ -8076,13 +8085,14 @@ impl<'a> Emitter<'a> {
         let given = self.head_value(bare(value), &item)?;
         self.flush_pre(pad, out);
         // A body that never leaves its loop is asked nothing after a round (choice 2880).
+        let body = self.body_names[&to].clone();
         if !self.bodies_leave.contains(&to) {
-            let _ = writeln!(out, "{pad}(void)sg_b{to}(sg_y, {given});");
+            let _ = writeln!(out, "{pad}(void){body}(sg_y, {given});");
             self.flush_post(pad, out);
             return Ok(());
         }
         let code = self.temp();
-        let _ = writeln!(out, "{pad}int {code} = sg_b{to}(sg_y, {given});");
+        let _ = writeln!(out, "{pad}int {code} = {body}(sg_y, {given});");
         self.flush_post(pad, out);
         let lines = self.left_lines(&code);
         let _ = writeln!(out, "{pad}if ({code}) {{ {} }}", lines.join(" "));
@@ -8216,7 +8226,9 @@ impl<'a> Emitter<'a> {
         // by itself first, and there a write through what the body reaches may be a write to
         // anything, which costs a loop its vector form (measured: twice the time of the loop
         // written by hand, and the same time once the two are one).
-        let head = format!("__attribute__((always_inline)) static inline int sg_b{id}(struct sg_E{id}* sg_e, {item_c} {param})");
+        let body_name = format!("{}_b{id}", self.written_in);
+        self.body_names.insert(id, body_name.clone());
+        let head = format!("__attribute__((always_inline)) static inline int {body_name}(struct sg_E{id}* sg_e, {item_c} {param})");
         let _ = writeln!(self.side_protos, "{head};");
         let mut side = std::mem::take(&mut self.side_bodies);
         self.line_mark(iter.span, &mut side);

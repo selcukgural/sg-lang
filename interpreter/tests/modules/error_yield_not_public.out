@@ -1,0 +1,8 @@
+error: `hidden` exists in the `series` module but is not public
+  --> error_yield_not_public.sg:5:14
+ 5 |     for x in series.hidden() {
+   |              ^^^^^^^^^^^^^^^
+  it is defined here, without `public`:
+  --> series/series.sg:36:12
+ 36 | yield long hidden() {
+    |            ^^^^^^

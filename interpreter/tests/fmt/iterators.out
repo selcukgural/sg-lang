@@ -1,0 +1,29 @@
+// An iterator function and the loop that goes over it are laid out as any function and loop:
+// one space after `yield`, in front of the type and in front of the value.
+yield long multiples(read List<long> xs) {
+    for x in read xs {
+        if x % 3 == 0 {
+            yield x
+        }
+    }
+}
+
+struct Node {
+    long value
+    Node*? left
+
+    public yield read long values(read this) {
+        var left = read this.left
+        if left is not null {
+            for v in left.values() { yield v }
+        }
+        yield read this.value
+    }
+}
+
+void main() {
+    var xs = List<long> { 3, 4, 9 }
+    for x in multiples(read xs) {
+        print(x)
+    }
+}

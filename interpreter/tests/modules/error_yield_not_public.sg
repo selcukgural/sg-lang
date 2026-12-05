@@ -1,0 +1,8 @@
+// An iterator function that is not `public` is gone over in its module only.
+use series
+
+void main() {
+    for x in series.hidden() {
+        print(x)
+    }
+}
