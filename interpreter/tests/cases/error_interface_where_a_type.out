@@ -1,0 +1,5 @@
+error: `Point` is a type, and a `where` asks for an interface
+  the interfaces of the language a `where` asks for: `ICopyable`, `IClonable`, `IEquatable`, `IHashable`, `IComparable`, `IFormattable`, `ISendable`
+  --> error_interface_where_a_type.sg:6:38
+ 6 | int twice<T>(read T shape) where T : Point {
+   |                                      ^^^^^

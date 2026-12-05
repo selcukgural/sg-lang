@@ -1,0 +1,6 @@
+error: `area` is written for `IShape`, which is `public`, so it is `public` too
+  a function of any module that asks for `IShape` calls it
+  --> error_interface_method_not_public.sg:8:12
+ 8 |     double area(read this) {
+   |            ^^^^
+  hint: `public double area(read this)`

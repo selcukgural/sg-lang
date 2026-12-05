@@ -1,0 +1,16 @@
+// A method of a generic struct written for an interface asks no more of the type parameters
+// than the struct does: every such struct has the interface (choice 2907).
+interface IHolder {
+    int count(read this)
+}
+
+struct Stack<T> : IHolder {
+    List<T> items
+
+    int count(read this) where T : IFormattable {
+        return (int)this.items.length()
+    }
+}
+
+void main() {
+}

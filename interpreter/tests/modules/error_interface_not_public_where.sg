@@ -1,0 +1,7 @@
+// An interface without `public` is its module's own (choice 2904).
+int twice<T>(read T value) where T : shapekit.IHidden {
+    return 2
+}
+
+void main() {
+}

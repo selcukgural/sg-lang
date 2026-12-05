@@ -1,0 +1,38 @@
+// An enum and a union name an interface as a struct does (choice 2907).
+interface INamed {
+    read string name(read this)
+}
+
+enum Color : INamed {
+    Red
+    Green
+
+    read string name(read this) {
+        match this {
+            Red => return "red"
+            Green => return "green"
+        }
+    }
+}
+
+union Shape : INamed {
+    Circle(double radius)
+    Empty
+
+    read string name(read this) {
+        match this {
+            Circle(_) => return "circle"
+            Empty => return "nothing"
+        }
+    }
+}
+
+void show<T>(read T value) where T : INamed {
+    print(value.name())
+}
+
+void main() {
+    show(read Color.Green)
+    show(read Shape.Empty)
+    show(read Shape.Circle(1.5))
+}

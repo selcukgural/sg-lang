@@ -1,0 +1,7 @@
+// A method of an interface has no type parameters of its own (choice 2906).
+interface ISource {
+    T next<T>(ref this)
+}
+
+void main() {
+}

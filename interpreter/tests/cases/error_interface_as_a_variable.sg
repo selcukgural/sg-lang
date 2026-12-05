@@ -1,0 +1,8 @@
+// An interface is not a value (choice 2911).
+interface IShape {
+    double area(read this)
+}
+
+void main() {
+    var shape = IShape
+}

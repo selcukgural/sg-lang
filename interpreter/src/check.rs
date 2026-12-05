@@ -25,7 +25,7 @@ const TEXT_ITERATORS: &[&str] = &["Chars", "Split", "SplitWhitespace", "Lines"];
 
 const INTERFACES_NOT_YET: &[&str] = &["Iterator"];
 
-const INTERFACES: &[&str] = &["ICopyable", "IClonable", "IFormattable", "IEquatable", "IHashable", "IComparable", "IDisposable", "IClosable"];
+pub(crate) const INTERFACES: &[&str] = &["ICopyable", "IClonable", "IFormattable", "IEquatable", "IHashable", "IComparable", "IDisposable", "IClosable"];
 
 pub const BUILTINS: &[&str] = &["print", "printError", "assert", "panic", "exit", "same", "swap", "Ok", "Error", "embed"];
 
@@ -410,6 +410,34 @@ struct EnumInfo {
     asked: Asked,
 }
 
+/// An interface of the program's own, as the names know it (choices 2904-2913).
+#[derive(Default)]
+struct Interface {
+    /// The interfaces written after its `:`, by full name.
+    over: Vec<String>,
+    /// Itself, then every interface it is over, near or far, each once.
+    all: Vec<String>,
+    /// The methods it declares itself, in the order they are written.
+    own: Vec<Declared>,
+    /// The methods a type that names it writes: its own, then those of the interfaces it is
+    /// over, a name once; each by the interface that declares it and its place in `own` there.
+    methods: Vec<(String, usize)>,
+}
+
+/// A method as an interface declares it.
+struct Declared {
+    name: String,
+    name_span: Span,
+    /// The signature as it is written, `double area(read this)`.
+    written: String,
+    /// The signature, with `Self` a type parameter of that name: a type that names the
+    /// interface, or a type parameter asked for it, takes its place (`FuncSig::instanced`).
+    sig: FuncSig,
+}
+
+/// How the type that has an interface is named in the signatures of its methods (choice 2910).
+const SELF: &str = "Self";
+
 /// A generic struct or union as the names know it.
 struct Template {
     generics: Vec<Generic>,
@@ -472,6 +500,11 @@ struct Names {
     /// Types written with `: unsafe ISendable`: what their raw pointers reach, their writer
     /// promises, may be reached from several tasks, so they go to another task.
     sendable: HashSet<String>,
+    /// The interfaces of the program's own, by full name (choices 2904-2913).
+    interfaces: HashMap<String, Interface>,
+    /// The interfaces of the program's own that each struct, union and enum names after its `:`,
+    /// by the full name of the type and of each interface.
+    implements: HashMap<String, Vec<String>>,
     /// The consts of the modules, by full name.
     consts: HashSet<String>,
     /// What each integer const holds, by full name (one of a block too), found before the types
@@ -600,7 +633,44 @@ impl Names {
     }
 
     fn known(&self, full: &str) -> bool {
-        self.kinds.contains_key(full) || self.funcs.contains(full) || self.cvars.contains(full) || self.consts.contains(full) || self.statics.contains(full)
+        self.kinds.contains_key(full) || self.funcs.contains(full) || self.cvars.contains(full) || self.consts.contains(full) || self.statics.contains(full) || self.interfaces.contains_key(full)
+    }
+
+    /// The interface of the program's own that a name written where an interface is named
+    /// stands for in the file at `at`, by its full name.
+    fn own_interface(&self, written: &str, at: Span) -> Res<Option<String>> {
+        Ok(self.full(written, at)?.filter(|full| self.interfaces.contains_key(full)))
+    }
+
+    /// What is said of a name written where a value or a type with members is, when it is an
+    /// interface of the program's own: an interface has no values, fields or functions.
+    fn not_a_value(&self, diag: Diag, written: &str, at: Span) -> Diag {
+        match self.own_interface(written, at) {
+            Ok(Some(full)) => diag.note(format!("`{}` is an interface: it has no values and no functions of its own, and its methods are called on a value of a type that has it", short_name(&full))),
+            _ => diag,
+        }
+    }
+
+    /// Whether the interface of the full name `wanted` is among `named`, or under one of them.
+    fn names_interface(&self, named: &[String], wanted: &str) -> bool {
+        named.iter().any(|full| self.interfaces.get(full).is_some_and(|known| known.all.iter().any(|all| all == wanted)))
+    }
+
+    /// Whether a type has an interface of the program's own (choice 2909): a struct, a union or
+    /// an enum that names it after `:`, or names an interface over it; or a type parameter whose
+    /// `where` asks for one of them.
+    fn has_own(&self, ty: &Ty, wanted: &str) -> bool {
+        match ty {
+            Ty::Struct(name) | Ty::Enum(name) => self.implements.get(base_name(name)).is_some_and(|said| self.names_interface(said, wanted)),
+            Ty::Param(_, bounds) => self.names_interface(bounds.own(), wanted),
+            _ => false,
+        }
+    }
+
+    /// The method `name` of an interface among `named`, or of one under them: the interface that
+    /// declares it and how.
+    fn own_method(&self, named: &[String], name: &str) -> Option<(&str, &Declared)> {
+        named.iter().filter_map(|full| self.interfaces.get(full)).flat_map(|known| &known.methods).map(|(of, place)| (of.as_str(), &self.interfaces[of].own[*place])).find(|(_, method)| method.name == name)
     }
 
     /// The full name of the type or function that `written` means in the file at `at`: a name
@@ -1560,7 +1630,7 @@ fn owner_params(func: &Func, names: &Names, owner: Option<&str>) -> Res<(Vec<Gen
         if let Some(interface) = written_for {
             bounds = bounds.with(interface).expect("an interface a `where` asks for");
         }
-        let more = bounds.without(*in_type);
+        let more = bounds.without(in_type);
         if !more.is_empty() {
             asks.push(Ask { ty: of_type.ty.clone(), param: name.clone(), bounds: more, clause: func.owner_generics.iter().find(|written| written.name == *name).filter(|written| written.asked.is_some()).and_then(|written| written.clause) });
         }
@@ -1618,9 +1688,14 @@ fn type_params(written: &[TypeParam], names: &Names, fresh: bool) -> Res<Vec<Gen
         }
         let mut bounds = Bounds::default();
         for (bound, at) in &param.bounds {
-            bounds = match bounds.with(bound) {
-                Some(with) => with,
-                None => return Err(not_asked(bound, *at, &param.name, names)?),
+            bounds = match (bounds.with(bound), names.own_interface(bound, *at)?) {
+                (Some(with), _) => with,
+                // An interface of the program's own (choice 2909).
+                (None, Some(full)) => {
+                    names.note(*at, || Meant::Global(full.clone()));
+                    bounds.with_own(&full)
+                }
+                (None, None) => return Err(not_asked(bound, *at, &param.name, names)?),
             };
         }
         found.push(Generic { name: param.name.clone(), ty: Ty::Param(param.name.clone(), bounds), clause: param.clause, at: param.span.start });
@@ -1635,13 +1710,14 @@ fn not_asked(bound: &str, at: Span, param: &str, names: &Names) -> Res<Diag> {
         "IDisposable" | "IClosable" => Diag::error(at, format!("a `where` does not ask for `{bound}`"))
             .note(format!("a value of any type is let go of when it ends, whatever `{param}` is, so there is nothing to ask for")),
         _ if Ty::from_name(bound).is_some() || names.full(bound, at)?.is_some_and(|full| names.kinds.contains_key(&full)) => {
-            Diag::error(at, format!("`{bound}` is a type, and a `where` asks for an interface")).note(format!("the interfaces a `where` asks for: {asked}"))
+            Diag::error(at, format!("`{bound}` is a type, and a `where` asks for an interface")).note(format!("the interfaces of the language a `where` asks for: {asked}"))
         }
         _ => {
             let diag = Diag::error(at, format!("there is no interface named `{bound}`"));
-            match nearest_interface(bound, Bounds::NAMES.iter().copied()) {
+            let own: Vec<&str> = names.interfaces.keys().map(|full| short_name(full)).collect();
+            match nearest_interface(short_name(bound), Bounds::NAMES.iter().copied().chain(own)) {
                 Some(close) => diag.meant(close),
-                None => diag.note(format!("the interfaces a `where` asks for: {asked}")),
+                None => diag.note(format!("the interfaces of the language a `where` asks for: {asked}")),
             }
         }
     })
@@ -1858,10 +1934,30 @@ impl Decls {
     /// takes `this`, its parameters by name and type, and what it returns.
     pub fn signature(&self, owner: Option<&str>, name: &str) -> Option<Signature<'_>> {
         let sig = match owner {
+            // A method as an interface of the program declares it, with `Self` for the type.
+            Some(owner) if self.names.interfaces.contains_key(owner) => &self.names.interfaces[owner].own.iter().find(|method| method.name == name)?.sig,
             Some(owner) => self.structs.get(owner).map(|info| &info.methods).or_else(|| self.enums.get(owner).map(|info| &info.methods))?.get(name)?,
             None => self.sigs.get(name)?,
         };
         Some(Signature { is_async: sig.is_async, this: sig.this, params: sig.param_names.iter().map(String::as_str).zip(&sig.params).collect(), ret: &sig.ret })
+    }
+
+    /// The interfaces of the program's own a struct, a union or an enum has, by their full
+    /// names: those it names after its `:` and every interface they are over. For an interface,
+    /// those it is over, near or far.
+    pub fn own_interfaces(&self, full: &str) -> Vec<&str> {
+        if let Some(known) = self.names.interfaces.get(full) {
+            return known.all.iter().skip(1).map(String::as_str).collect();
+        }
+        let mut all: Vec<&str> = Vec::new();
+        for named in self.names.implements.get(full).into_iter().flatten() {
+            for under in &self.names.interfaces[named].all {
+                if !all.contains(&under.as_str()) {
+                    all.push(under);
+                }
+            }
+        }
+        all
     }
 
     /// What a const or a static holds.
@@ -1944,6 +2040,298 @@ pub fn check_or_back<T, F: FnOnce(&Program, &Decls) -> T>(prog: &mut Program, sr
 /// Notes a variable of C, a const or a static of a module: where it is declared, and whether
 /// other modules see it. `twice`: the module already has a function, a variable of C, a const or
 /// a static of this name.
+/// A name written where an interface is named that is none: after the `:` of a type
+/// (`of_type`) or of an interface.
+fn no_interface(written: &str, at: Span, names: &Names, of_type: bool) -> Res<Diag> {
+    if Ty::from_name(written).is_some() || names.full(written, at)?.is_some_and(|full| names.kinds.contains_key(&full)) {
+        let what = if of_type { "after the `:` of a type come the interfaces it has" } else { "an interface is over interfaces" };
+        return Ok(Diag::error(at, format!("`{written}` is a type, not an interface")).note(what));
+    }
+    let diag = Diag::error(at, format!("there is no interface named `{written}`"));
+    let own: Vec<&str> = names.interfaces.keys().map(|full| short_name(full)).collect();
+    Ok(match nearest_interface(short_name(written), INTERFACES.iter().copied().chain(own)) {
+        Some(close) => diag.meant(close),
+        None => diag
+            .note("the interfaces of the language: `ICopyable`, `IClonable`, `IFormattable`, `IEquatable`, `IHashable`, `IComparable`, `IDisposable` and `IClosable`")
+            .hint(format!("one of your own is declared at the top level of a file: `interface {} {{ ... }}`", with_interface_i(short_name(written)))),
+    })
+}
+
+/// A name as an interface has it: with `I` in front and a capital letter after it.
+fn with_interface_i(name: &str) -> String {
+    let mut letters = name.chars();
+    match letters.next() {
+        _ if named_as_interface(name) => name.to_string(),
+        Some(first) => format!("I{}{}", first.to_uppercase(), letters.as_str()),
+        None => "I".to_string(),
+    }
+}
+
+/// The interfaces of the program's own (choices 2904-2913): their names, and what each is over.
+/// What their methods take and give is read when the types are known (`interface_methods`).
+fn declare_interfaces(prog: &Program, names: &mut Names) -> Res<()> {
+    for decl in &prog.interfaces {
+        let short = short_name(&decl.name);
+        // The name of an interface starts with `I` and a capital letter (choices 2899, 2905).
+        if !named_as_interface(short) {
+            let with = with_interface_i(short);
+            return Err(Diag::error(decl.name_span, format!("the name of an interface starts with `I` and a capital letter, and `{short}` does not"))
+                .note("who reads `ref IShape` beside `ref Circle` sees which of the two is an interface")
+                .hint(format!("`{with}`"))
+                .guess(decl.name_span, with));
+        }
+        if (INTERFACES.contains(&short) || Bounds::NAMES.contains(&short) || INTERFACES_NOT_YET.contains(&short)) && module_of(&decl.name) != STD_MODULE {
+            return Err(Diag::error(decl.name_span, format!("`{short}` is an interface of the language and cannot be redefined")));
+        }
+        let taken = match () {
+            _ if names.interfaces.contains_key(&decl.name) => Some("an interface"),
+            _ if names.kinds.contains_key(&decl.name) => Some("a type"),
+            _ if names.funcs.contains(&decl.name) => Some("a function"),
+            _ if names.consts.contains(&decl.name) => Some("a const"),
+            _ if names.statics.contains(&decl.name) => Some("a static"),
+            _ if names.cvars.contains(&decl.name) => Some("a variable of C"),
+            _ => None,
+        };
+        if let Some(what) = taken {
+            let diag = Diag::error(decl.name_span, format!("`{short}` is already the name of {what}"));
+            return Err(match names.spans.get(&decl.name) {
+                Some(other) => diag.related(*other, "declared here"),
+                None => diag,
+            });
+        }
+        names.spans.insert(decl.name.clone(), decl.name_span);
+        if decl.public {
+            names.public.insert(decl.name.clone());
+        }
+        names.interfaces.insert(decl.name.clone(), Interface::default());
+    }
+    for decl in &prog.interfaces {
+        let short = short_name(&decl.name);
+        let mut over: Vec<String> = Vec::new();
+        for (written, span) in &decl.over {
+            if written.starts_with("unsafe ") {
+                return Err(Diag::error(*span, "`unsafe` is written by a type, in front of `ISendable`, not by an interface").note("it is the promise of who wrote the type, about what its raw pointers reach"));
+            }
+            if INTERFACES.contains(&written.as_str()) || Bounds::NAMES.contains(&written.as_str()) {
+                return Err(Diag::error(*span, format!("an interface over `{written}`, an interface of the language, is not in the language yet"))
+                    .note("for now an interface is over interfaces of the program")
+                    .hint(format!("a type names both, `: {short}, {written}`; and a `where` asks for both, `where T : {short}, {written}`")));
+            }
+            let Some(full) = names.own_interface(written, *span)? else { return Err(no_interface(written, *span, names, false)?) };
+            names.note(*span, || Meant::Global(full.clone()));
+            if full == decl.name {
+                return Err(Diag::error(*span, format!("`{short}` is over itself")));
+            }
+            if over.contains(&full) {
+                return Err(Diag::error(*span, format!("`{}` is written twice", short_name(&full))));
+            }
+            over.push(full);
+        }
+        names.interfaces.get_mut(&decl.name).expect("declared above").over = over;
+    }
+    // Each with every interface under it; one that is under itself is told where it starts.
+    for decl in &prog.interfaces {
+        let mut all = vec![decl.name.clone()];
+        for (place, first) in names.interfaces[&decl.name].over.clone().into_iter().enumerate() {
+            let mut reached = vec![first];
+            let mut at = 0;
+            while at < reached.len() {
+                if reached[at] == decl.name {
+                    let short = short_name(&decl.name);
+                    let through = short_name(&reached[0]);
+                    return Err(Diag::error(decl.over[place].1, format!("`{short}` is over `{through}`, which is over `{short}`")).note("an interface is over the ones it names and the ones those name, and never over itself"));
+                }
+                for under in &names.interfaces[&reached[at]].over {
+                    if !reached.contains(under) {
+                        reached.push(under.clone());
+                    }
+                }
+                at += 1;
+            }
+            for under in reached {
+                if !all.contains(&under) {
+                    all.push(under);
+                }
+            }
+        }
+        names.interfaces.get_mut(&decl.name).expect("declared above").all = all;
+    }
+    Ok(())
+}
+
+/// What the methods of each interface take and give (choices 2904, 2908, 2910), and the methods
+/// a type that names it writes: its own and those of every interface it is over. A name two
+/// of them declare is one method when they declare it one way, and a mistake of the interface
+/// that is over both when they do not: no type could write the two.
+fn interface_methods(prog: &Program, names: &mut Names, src: &str) -> Res<()> {
+    for decl in &prog.interfaces {
+        let this = Ty::Param(SELF.to_string(), Bounds::default().with_own(&decl.name));
+        let mut own: Vec<Declared> = Vec::new();
+        for method in &decl.methods {
+            if let Some(other) = own.iter().find(|other| other.name == method.name) {
+                return Err(Diag::error(method.name_span, format!("method `{}` is declared twice", method.name)).related(other.name_span, "the other one"));
+            }
+            let sig = with_type_params(vec![(SELF.to_string(), this.clone(), decl.name_span.start)], || func_sig_of(method, names, None))?;
+            let written = prog.extents.get(&method.name_span.start).map_or_else(String::new, |extent| src[extent.start..extent.end].split_whitespace().collect::<Vec<_>>().join(" "));
+            own.push(Declared { name: method.name.clone(), name_span: method.name_span, written, sig });
+        }
+        names.interfaces.get_mut(&decl.name).expect("declared with the names").own = own;
+    }
+    let plain = Ty::Param(SELF.to_string(), Bounds::default());
+    let as_one = |sig: &FuncSig| sig.instanced(&|param| (param == SELF).then(|| plain.clone()));
+    for decl in &prog.interfaces {
+        let short = short_name(&decl.name);
+        let mut methods: Vec<(String, usize)> = Vec::new();
+        for of in &names.interfaces[&decl.name].all {
+            for (place, method) in names.interfaces[of].own.iter().enumerate() {
+                let Some((other_of, other_place)) = methods.iter().find(|(known, at)| names.interfaces[known].own[*at].name == method.name) else {
+                    methods.push((of.clone(), place));
+                    continue;
+                };
+                let other = &names.interfaces[other_of].own[*other_place];
+                if differs(&as_one(&method.sig), &as_one(&other.sig), "").is_none() {
+                    continue;
+                }
+                let (first, second) = (short_name(other_of), short_name(of));
+                let diag = match *other_of == decl.name {
+                    true => Diag::error(other.name_span, format!("`{short}` declares `{}` one way and `{second}`, which it is over, another way", method.name)).related(method.name_span, format!("in `{second}`")),
+                    false => Diag::error(decl.name_span, format!("`{short}` is over `{first}` and `{second}`, which declare `{}` in two ways", method.name))
+                        .note(format!("`{}` in `{first}`, `{}` in `{second}`", other.written, method.written))
+                        .related(method.name_span, format!("in `{second}`")),
+                };
+                return Err(diag.note("a type has one method of a name, so no type could have both"));
+            }
+        }
+        names.interfaces.get_mut(&decl.name).expect("declared with the names").methods = methods;
+    }
+    Ok(())
+}
+
+/// How the method a type writes differs from the one an interface declares, said of the first
+/// thing that differs; none when a call of one is a call of the other. The names of the
+/// parameters are the type's own. `who`: the interface, for the message.
+fn differs(have: &FuncSig, want: &FuncSig, who: &str) -> Option<String> {
+    let this = |this: Option<This>| match this {
+        Some(This::Read) => "`read this`",
+        Some(This::Ref) => "`ref this`",
+        Some(This::Value) => "`this`",
+        None => "no `this`",
+    };
+    let parameters = |count: usize| if count == 1 { "1 parameter".to_string() } else { format!("{count} parameters") };
+    if have.this != want.this {
+        return Some(format!("it takes {}, and `{who}` declares {}", this(have.this), this(want.this)));
+    }
+    if have.holder.is_some() {
+        return Some(format!("its `this` is written with a type, and `{who}` declares {}", this(want.this)));
+    }
+    if !have.generics.is_empty() {
+        return Some(format!("it has type parameters of its own, and the one `{who}` declares has none"));
+    }
+    if have.is_async != want.is_async {
+        return Some(match have.is_async {
+            true => format!("it is async, and the one `{who}` declares is not"),
+            false => format!("it is not async, and the one `{who}` declares is"),
+        });
+    }
+    if have.yields != want.yields {
+        return Some(format!("it is an iterator function, and the one `{who}` declares returns"));
+    }
+    if have.params.len() != want.params.len() {
+        return Some(format!("it takes {} after `this`, and `{who}` declares {}", parameters(have.params.len()), parameters(want.params.len())));
+    }
+    for (place, (given, wanted)) in have.params.iter().zip(&want.params).enumerate() {
+        if given != wanted {
+            return Some(format!("`{}` is `{given}`, and `{who}` declares `{wanted}` there", have.param_names[place]));
+        }
+    }
+    if have.ret != want.ret {
+        return Some(format!("it gives `{}`, and `{who}` declares `{}`", have.ret, want.ret));
+    }
+    if have.sources != want.sources {
+        return Some(format!("what it gives borrows from another place than `{who}` declares"));
+    }
+    None
+}
+
+/// Each struct, union and enum that names an interface of the program's own writes every method
+/// of it and of the interfaces it is over, as they declare it (choice 2907): a missing or a
+/// different one is told with the signature to write. A method written for a `public`
+/// interface is `public`, since a function of any module may call it through the interface.
+fn interfaces_written(prog: &Program, names: &Names, structs: &Structs, enums: &Enums, src: &str) -> Res<()> {
+    let typed = prog
+        .structs
+        .iter()
+        .map(|decl| (&decl.name, &decl.interfaces, &decl.methods, false))
+        .chain(prog.enums.iter().map(|decl| (&decl.name, &decl.interfaces, &decl.methods, true)));
+    for (name, said, funcs, is_enum) in typed {
+        if !names.implements.contains_key(name) {
+            continue;
+        }
+        let short = short_name(name);
+        let this = match names.templates.get(name) {
+            Some(template) => instance(name, &template.generics.iter().map(|generic| generic.ty.clone()).collect::<Vec<_>>()),
+            None => name.clone(),
+        };
+        let this = if is_enum { Ty::Enum(this) } else { Ty::Struct(this) };
+        // The type as its own body writes it: `Pair<K, V>` for a generic struct.
+        let shown = short_name(&this.to_string()).to_string();
+        let methods = structs.get(name).map(|info| &info.methods).or_else(|| enums.get(name).map(|info| &info.methods)).expect("a type of the program");
+        for (written, at) in said {
+            let Some(full) = names.own_interface(written, *at)? else { continue };
+            for (of, place) in &names.interfaces[&full].methods {
+                let declared = &names.interfaces[of].own[*place];
+                let who = short_name(of);
+                let public = if names.public.contains(of) { "public " } else { "" };
+                let to_write = format!("{public}{}", own_words(&declared.written, SELF, &shown));
+                let method = &declared.name;
+                let Some(have) = methods.get(method) else {
+                    let more: Vec<String> = names.interfaces[&full].methods.iter().map(|(of, place)| &names.interfaces[of].own[*place].name).filter(|other| *other != method && !methods.contains_key(*other)).map(|other| format!("`{other}`")).collect();
+                    let diag = Diag::error(*at, format!("`{short}` is `{}`, so it needs {} `{method}` method", short_name(&full), if method.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" }))
+                        .related(declared.name_span, format!("`{who}` declares it here"))
+                        .hint(format!("`{to_write} {{ ... }}`"));
+                    return Err(match more.is_empty() {
+                        true => diag,
+                        false => diag.note(format!("it lacks {} too", more.join(", "))),
+                    });
+                };
+                let func = funcs.iter().find(|func| func.name == *method).expect("a method the type writes");
+                let told = |diag: Diag| diag.related(declared.name_span, format!("`{who}` declares it here")).hint(format!("`{to_write}`"));
+                let want = declared.sig.instanced(&|param| (param == SELF).then(|| this.clone()));
+                if let Some(how) = differs(have, &want, who) {
+                    return Err(told(Diag::error(func.name_span, format!("this is not the `{method}` that `{who}` asks for")).note(how)));
+                }
+                if let Some(ask) = have.asks.first() {
+                    let diag = Diag::error(ask.clause.unwrap_or(func.name_span), format!("`{method}` is written for `{who}`, so it asks no more of `{}` than `{short}` does", ask.param));
+                    return Err(diag.note(format!("every `{shown}` is `{who}`, so each has the method")).hint(format!("ask for it where `{short}` is declared, or leave the `where` out")));
+                }
+                if !public.is_empty() && !have.public {
+                    let start = prog.extents.get(&func.name_span.start).map_or(func.ret.span.start, |extent| extent.start);
+                    return Err(Diag::error(func.name_span, format!("`{method}` is written for `{who}`, which is `public`, so it is `public` too"))
+                        .note(format!("a function of any module that asks for `{who}` calls it"))
+                        .hint(format!("`public {}`", src[start..params_end(src, func).unwrap_or(func.name_span.end)].trim()))
+                        .fix(Span::new(start, start), "public "));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `text` with each `word` standing alone in it written as `with`: `Self` in a signature of an
+/// interface as the type that writes the method.
+fn own_words(text: &str, word: &str, with: &str) -> String {
+    let mut made = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find(word) {
+        let before = rest[..at].chars().next_back().is_some_and(|c| c.is_alphanumeric() || c == '_');
+        let after = rest[at + word.len()..].chars().next().is_some_and(|c| c.is_alphanumeric() || c == '_');
+        made.push_str(&rest[..at]);
+        made.push_str(if before || after { word } else { with });
+        rest = &rest[at + word.len()..];
+    }
+    made + rest
+}
+
 fn declare_global(names: &mut Names, name: &str, span: Span, public: bool, twice: bool) -> Res<()> {
     if twice {
         let diag = Diag::error(span, format!("`{}` is declared twice in this module", short_name(name)));
@@ -2084,6 +2472,10 @@ fn declared(prog: &mut Program, src: &str, tests: bool, names: &mut Names) -> Re
         if names.kinds.insert(name.clone(), kind).is_some() {
             return Err(Diag::error(span, format!("type `{name}` is defined twice")));
         }
+        // `Self` is the type that has an interface, in the signatures of the interface (2910).
+        if short_name(name) == SELF {
+            return Err(Diag::error(span, "`Self` names the type that has an interface, in the signatures of the interface, so a type cannot have the name"));
+        }
         if names.consts.contains(name) {
             return Err(Diag::error(span, format!("`{}` is already the name of a const", short_name(name))).related(names.spans[name], "the const"));
         }
@@ -2121,6 +2513,7 @@ fn declared(prog: &mut Program, src: &str, tests: bool, names: &mut Names) -> Re
             });
         }
     }
+    declare_interfaces(prog, names)?;
     let heads = prog.structs.iter().map(|decl| (&decl.name, decl.name_span, &decl.sources, &decl.interfaces)).chain(prog.enums.iter().map(|decl| (&decl.name, decl.name_span, &decl.sources, &decl.interfaces)));
     names.flags = prog.enums.iter().filter(|decl| decl.flags.is_some()).map(|decl| decl.name.clone()).collect();
     for (name, span, sources, interfaces) in heads {
@@ -2232,15 +2625,21 @@ fn declared(prog: &mut Program, src: &str, tests: bool, names: &mut Names) -> Re
                 }
                 _ if INTERFACES_NOT_YET.contains(&interface.as_str()) => {
                     return Err(Diag::error(*span, format!("`{interface}` is not in the language yet"))
-                        .note("interfaces for now: `ICopyable`, `IClonable`, `IFormattable`, `IEquatable`, `IHashable`, `IComparable`, `IDisposable` and `IClosable`"));
+                        .note("the interfaces of the language: `ICopyable`, `IClonable`, `IFormattable`, `IEquatable`, `IHashable`, `IComparable`, `IDisposable` and `IClosable`"));
                 }
-                _ => {
-                    let diag = Diag::error(*span, format!("there is no interface named `{interface}`"));
-                    return Err(match nearest_interface(interface, INTERFACES.iter().copied()) {
-                        Some(close) => diag.meant(close),
-                        None => diag.note("interfaces for now: `ICopyable`, `IClonable`, `IFormattable`, `IEquatable`, `IHashable`, `IComparable`, `IDisposable` and `IClosable`; your own are not in the language yet"),
-                    });
-                }
+                // An interface of the program's own (choice 2907).
+                _ => match names.own_interface(interface, *span)? {
+                    Some(full) => {
+                        names.note(*span, || Meant::Global(full.clone()));
+                        let said = names.implements.entry(name.clone()).or_default();
+                        if said.contains(&full) {
+                            return Err(Diag::error(*span, format!("`{}` is written twice", short_name(&full))));
+                        }
+                        said.push(full);
+                        false
+                    }
+                    None => return Err(no_interface(interface, *span, names, true)?),
+                },
             };
         }
     }
@@ -2400,6 +2799,8 @@ fn declared(prog: &mut Program, src: &str, tests: bool, names: &mut Names) -> Re
             func_sig(method, names, Some(decl))?;
         }
     }
+    interface_methods(prog, names, src)?;
+    interfaces_written(prog, names, &structs, &enums, src)?;
 
     // A type that holds a borrow, or a value that carries one, names its source; and a type
     // that names a source holds something that borrows.
@@ -2451,7 +2852,7 @@ fn declared(prog: &mut Program, src: &str, tests: bool, names: &mut Names) -> Re
                 .iter()
                 .map(|(name, ty)| {
                     let given = |param: &str| template.generics.iter().find(|generic| generic.name == param).map(|generic| match &generic.ty {
-                        Ty::Param(name, bounds) => Ty::Param(name.clone(), bounds.and(said)),
+                        Ty::Param(name, bounds) => Ty::Param(name.clone(), bounds.and(&said)),
                         other => other.clone(),
                     });
                     (name.clone(), ty.with_params(&given))
@@ -2478,7 +2879,7 @@ fn declared(prog: &mut Program, src: &str, tests: bool, names: &mut Names) -> Re
                 .flat_map(|(_, fields)| fields)
                 .map(|(name, ty)| {
                     let given = |param: &str| template.generics.iter().find(|generic| generic.name == param).map(|generic| match &generic.ty {
-                        Ty::Param(name, bounds) => Ty::Param(name.clone(), bounds.and(said)),
+                        Ty::Param(name, bounds) => Ty::Param(name.clone(), bounds.and(&said)),
                         other => other.clone(),
                     });
                     (name.clone(), ty.with_params(&given))
@@ -3295,7 +3696,7 @@ fn bodies(prog: &mut Program, decls: &Decls, src: &str, tests: bool) -> Vec<Diag
             };
             let Some(methods) = structs.get(&owner).map(|info| &info.methods).or_else(|| enums.get(&owner).map(|info| &info.methods)) else { continue };
             // A method that asks of the types what they lack is no method of this copy (2818).
-            let Some(sig) = methods.get(&method).filter(|sig| sig.asks.iter().all(|ask| ask.bounds.names().all(|interface| where_gives(&ask.ty, interface, sets.copyable, structs, enums, names)))) else { continue };
+            let Some(sig) = methods.get(&method).filter(|sig| sig.asks.iter().all(|ask| ask.bounds.names().all(|interface| where_gives(&ask.ty, interface, sets.copyable, structs, enums, names)) && ask.bounds.own().iter().all(|wanted| names.has_own(&ask.ty, wanted)))) else { continue };
             let Some(mut copy) = crate::generic::copy_method(&known.template, generics, written_methods, &method, &known.args, first) else { continue };
             let kept = Kept::now();
             COPY.with(|now| *now.borrow_mut() = Some((format!("{owner}.{method}"), 0)));
@@ -4444,6 +4845,9 @@ fn example_of(prog: &Program, names: &Names, test: &TestDecl) -> Res<()> {
     for decl in &prog.enums {
         types.push((&decl.name, decl.name_span, &decl.methods, &decl.variants));
     }
+    for decl in &prog.interfaces {
+        types.push((&decl.name, decl.name_span, &decl.methods, &[]));
+    }
     declared.extend(types.iter().map(|(name, span, _, _)| (*name, *span)));
     declared.extend(prog.aliases.iter().map(|decl| (decl.name.as_str(), decl.name_span)));
     declared.extend(prog.consts.iter().filter(|decl| decl.local.is_none() && decl.assert.is_none()).map(|decl| (decl.name.as_str(), decl.name_span)));
@@ -4934,9 +5338,20 @@ fn resolve_type(ty: &TypeExpr, names: &Names, allow_void: bool) -> Res<Ty> {
                     .hint("keep it in a `var`, or go over it with `for`")
                     .note("it borrows the text it goes over, and a type of the language that carries a borrow has no name a program writes yet"));
             }
+            // An interface of the program's own where a type is written (choice 2911).
+            if let Some(full) = names.own_interface(&ty.name, ty.span)? {
+                let short = short_name(&full);
+                return Err(Diag::error(ty.span, format!("`{short}` is an interface, and an interface as the type of a value is not in the language yet"))
+                    .note("for now an interface is asked of a type parameter, and the function is compiled for each type it is called with")
+                    .hint(format!("`where T : {short}` after the parameters, and `T` where the type is written")));
+            }
             let diag = {
                 Diag::error(ty.span, format!("there is no type named `{}`", ty.name))
             };
+            // `Self` outside an interface (choice 2910).
+            if ty.name == SELF {
+                return Err(diag.note("`Self` is written in the signatures of an interface, for the type that has the interface; anywhere else a type is written by its name"));
+            }
             if ty.name == "StringBuilder" {
                 return Err(diag.hint(STRING_BUILDER));
             }
@@ -5637,6 +6052,30 @@ fn where_gives(ty: &Ty, interface: &str, said: &Said, structs: &Structs, enums: 
     }
 }
 
+/// A type in the place of a type parameter that lacks an interface of the program's own its
+/// `where` asks for (choice 2909). `of`: what asks, a function, a struct or a method.
+fn lacks_own(at: Span, of: &str, param: &str, ty: &Ty, wanted: &str, clause: Option<Span>, names: &Names) -> Diag {
+    let interface = short_name(wanted);
+    let diag = Diag::error(at, format!("`{of}` asks for an `{interface}` type as `{param}`, and `{ty}` is not `{interface}`"));
+    let diag = match clause {
+        Some(clause) => diag.related(clause, "asked for here"),
+        None => diag,
+    };
+    match ty {
+        Ty::Param(..) => diag,
+        Ty::Struct(lacking) | Ty::Enum(lacking) if names.spans.contains_key(base_name(lacking)) && module_of(lacking) != STD_MODULE => {
+            let short = short_name(base_name(lacking));
+            let methods: Vec<String> = names.interfaces[wanted].methods.iter().map(|(of, place)| format!("`{}`", names.interfaces[of].own[*place].name)).collect();
+            let diag = diag.note("a type has an interface of the program when it names it after its `:` and writes its methods");
+            match methods.is_empty() {
+                true => diag.hint(format!("`{short} : {interface}`")),
+                false => diag.hint(format!("`{short} : {interface}`, with {}", methods.join(", "))),
+            }
+        }
+        _ => diag.note("only a struct, a union or an enum of the program has an interface of the program, by naming it after its `:`"),
+    }
+}
+
 /// Each generic struct written with its types has, in those types, what its `where` asks of
 /// them (choices 2817, 2830): the first one that does not is told, with the `where`.
 fn where_of_types(written: &[Written], said: &Said, structs: &Structs, enums: &Enums, names: &Names, src: &str) -> Res<()> {
@@ -5664,6 +6103,13 @@ fn where_of_types(written: &[Written], said: &Said, structs: &Structs, enums: &E
                         "IComparable" if module_of(lacking) != STD_MODULE => diag.hint(format!("add `: IComparable` to the definition and write `int compare(read this, read {} other)`", short_name(lacking))),
                         _ => lacks(diag, names, src, base_name(lacking), interface),
                     },
+                    _ => diag,
+                });
+            }
+            if let Some(wanted) = bounds.own().iter().find(|wanted| !names.has_own(ty, wanted)) {
+                let diag = lacks_own(at, short, &generic.name, ty, wanted, generic.clause, names);
+                return Err(match ty {
+                    Ty::Param(param, _) => diag.hint(format!("ask for it where `{param}` is declared: `where {param} : {}`", short_name(wanted))),
                     _ => diag,
                 });
             }
@@ -8303,7 +8749,7 @@ impl<'a> Checker<'a> {
             return Diag::error(span, format!("`{name}` is a type parameter, and nothing is asked of it by its name: it has no consts and no functions"))
                 .note("what a type parameter is, each call says; the function takes the values it needs as parameters");
         }
-        let diag = Diag::error(span, format!("there is no variable named `{name}`"));
+        let diag = self.names.not_a_value(Diag::error(span, format!("there is no variable named `{name}`")), name, span);
         let is_field = self.owner.is_some_and(|owner| self.structs.get(owner).is_some_and(|info| info.fields.iter().any(|(field, _)| field == name)));
         if is_field && has_this {
             return diag.hint(format!("a field is reached through `this`: `this.{name}`"));
@@ -13662,6 +14108,13 @@ impl<'a> Checker<'a> {
                     _ => diag,
                 });
             }
+            if let Some(wanted) = ask.bounds.own().iter().find(|wanted| !self.names.has_own(&ask.ty, wanted)) {
+                let diag = lacks_own(at, name, &ask.param, &ask.ty, wanted, ask.clause, self.names);
+                return Err(match &ask.ty {
+                    Ty::Param(param, _) => self.ask_for(diag, param, short_name(wanted)),
+                    _ => diag,
+                });
+            }
         }
         Ok(())
     }
@@ -14683,7 +15136,9 @@ impl<'a> Checker<'a> {
                     Callee::Method { owner, .. } | Callee::Static { owner, .. } => self.names.note(*name_span, || Meant::Member { owner: owner.clone(), name: name.clone() }),
                     // A member of the language's own, by the type it is of, as its page names it
                     // (choice 2480): what the server shows over it is in `help/members.tsv`.
-                    _ if self.names.record.is_some() => {
+                    // A method of an interface of the program, called on a value of a type
+                    // parameter, was noted with its interface where the call was read (2909).
+                    _ if self.names.record.is_some() && !(self.names.noted_since(mark, *name_span) && language_type(&recv.ty).as_deref() == Some("type parameter")) => {
                         if let Some(owner) = self.language_owner(recv, name) {
                             self.names.note(*name_span, || Meant::Member { owner, name: name.clone() });
                         }
@@ -14799,7 +15254,7 @@ impl<'a> Checker<'a> {
                     });
                 }
                 let Some(info) = self.structs.get(name.as_str()) else {
-                    let diag = Diag::error(*name_span, format!("there is no struct named `{name}`"));
+                    let diag = self.names.not_a_value(Diag::error(*name_span, format!("there is no struct named `{name}`")), name, *name_span);
                     if let Some(hint) = self.names.use_hint(name, span) {
                         return Err(diag.hint(hint));
                     }
@@ -17922,7 +18377,7 @@ impl<'a> Checker<'a> {
                             .note("what a type parameter is, each call says, and so how a value of it is made")
                             .hint("take the value as a parameter of the function"));
                     }
-                    let diag = Diag::error(name_span, format!("there is no function named `{name}`"));
+                    let diag = self.names.not_a_value(Diag::error(name_span, format!("there is no function named `{name}`")), name, name_span);
                     if self.static_named(name, name_span).ok().flatten().is_some() {
                         return Err(diag.note(format!("`{name}` is a static, which a call does not read")).hint(format!("copy the function it holds to a local first: `var f = {name}`, then `f(...)`")));
                     }
@@ -18132,6 +18587,13 @@ impl<'a> Checker<'a> {
                     _ => diag,
                 });
             }
+            if let Some(wanted) = bounds.own().iter().find(|wanted| !self.names.has_own(ty, wanted)) {
+                let diag = lacks_own(at, short, &generic.name, ty, wanted, generic.clause, self.names);
+                return Err(match ty {
+                    Ty::Param(param, _) => self.ask_for(diag, param, short_name(wanted)),
+                    _ => diag,
+                });
+            }
         }
         Ok(())
     }
@@ -18245,6 +18707,47 @@ impl<'a> Checker<'a> {
             "ISendable" => stays(ty, self.structs, self.enums, self.names, &mut Vec::new()).is_none(),
             _ => false,
         }
+    }
+
+    /// How a method takes the value it is called on (`read this`, `ref this`, `this`), held
+    /// against how the value is reached: a `ref this` changes what can be changed, and a `this`
+    /// by value takes a value that can be given away, or a copy of an `ICopyable` one.
+    #[allow(clippy::too_many_arguments)]
+    fn takes_this(&mut self, recv: &mut Expr, recv_ty: &Ty, target: &Ty, this: This, name: &str, writable: bool, borrowed: bool, is_place: bool) -> Res<()> {
+            match this {
+                This::Read => {}
+                This::Ref if !writable => {
+                    if let Some(diag) = self.readonly(recv) {
+                        return Err(diag.note(format!("`{name}` takes `ref this` and may change it")));
+                    }
+                    return Err(self.read_only(recv, Diag::error(recv.span, format!("`{name}` takes `ref this`, but this value is reached through a `read` borrow"))
+                        .hint("take the value as `ref` instead of `read`")));
+                }
+                This::Ref => self.not_locked(recv, Access::Write)?,
+                // An `ICopyable` receiver is copied in, like an argument.
+                This::Value if target.is_copyable(self.copyable) => {}
+                This::Value if borrowed => {
+                    if through_shared(recv) {
+                        return Err(Diag::error(recv.span, format!("`{name}` takes `this` by value and uses it up, but this value is reached through a `shared` value, which its other owners still look at"))
+                            .note(SHARED_READ_ONLY));
+                    }
+                    if through_holder(recv, true) {
+                        return Err(Diag::error(recv.span, format!("`{name}` takes `this` by value and uses it up, but this value is reached through a `shared checked` value, which its other owners still look at")));
+                    }
+                    let diag = Diag::error(recv.span, format!("`{name}` takes `this` by value and uses it up, but this value is only borrowed"));
+                    let on_this = matches!(&recv.kind, ExprKind::Var(var) if var == "this");
+                    return Err(match on_this {
+                        true => diag.hint(format!("make `{name}` take `read this` if it only looks, or make `{}` take `this` by value", short_name(&self.func_name))),
+                        false => diag.hint(format!("make `{name}` take `read this` if it only looks")),
+                    });
+                }
+                This::Value if is_place => {
+                    self.move_out(recv, recv_ty)?;
+                    recv.moved = true;
+                }
+                This::Value => {}
+            }
+        Ok(())
     }
 
     /// What is said of a type parameter that lacks an interface: its `where` asks for it.
@@ -20936,7 +21439,7 @@ impl<'a> Checker<'a> {
                         None => diag.note("there is no `Math`: math is a method of the number, written after it with a dot"),
                     });
                 }
-                let diag = Diag::error(recv.span, format!("there is no variable or type named `{owner}`"));
+                let diag = self.names.not_a_value(Diag::error(recv.span, format!("there is no variable or type named `{owner}`")), owner, recv.span);
                 if let Some(hint) = self.names.use_hint(owner, recv.span) {
                     return Err(diag.hint(hint));
                 }
@@ -21063,6 +21566,8 @@ impl<'a> Checker<'a> {
         if name == "clone" {
             let of_param = match recv_ty.strip_borrow() {
                 Ty::Param(_, bounds) if bounds.has("IClonable") || bounds.has("ICopyable") => true,
+                // A `clone` an interface of the program declares is that interface's (2909).
+                Ty::Param(_, bounds) if self.names.own_method(bounds.own(), name).is_some() => false,
                 Ty::Param(param, _) => {
                     return Err(self.ask_for(Diag::error(name_span, format!("a `{param}` cannot be cloned: it is not asked to be `IClonable`")), param, "IClonable"));
                 }
@@ -21084,18 +21589,23 @@ impl<'a> Checker<'a> {
         // type parameter, and its copies read it there (`named_of_param`).
         if let (Ty::Param(param, bounds), "compare" | "equals") = (recv_ty.strip_borrow(), name) {
             let (interface, short, gives) = if name == "compare" { ("IComparable", "<", Ty::Int(IntTy::Int)) } else { ("IEquatable", "==", Ty::Bool) };
-            if !bounds.has(interface) {
+            // A `compare` or an `equals` an interface of the program declares is that
+            // interface's, where the one of the language is not asked for (choice 2909).
+            let declared = !bounds.has(interface) && self.names.own_method(bounds.own(), name).is_some();
+            if !bounds.has(interface) && !declared {
                 let diag = Diag::error(name_span, format!("a `{param}` has no `{name}`: it is not asked to be `{interface}`")).note(format!("`{name}` is what `{short}` is short for"));
                 return Err(self.ask_for(diag, param, interface));
             }
-            let place = self.generics.iter().position(|generic| generic.name == *param);
-            let Some(place) = place else {
-                return Err(Diag::error(name_span, format!("type `{param}` has no method `{name}`")));
-            };
-            let own = recv_ty.strip_borrow().clone();
-            self.args(name, args, &[Ty::Read(Box::new(own))], span)?;
-            PARAM_NAMED.with(|named| named.borrow_mut().insert(name_span.start, place));
-            return Ok(gives);
+            if !declared {
+                let place = self.generics.iter().position(|generic| generic.name == *param);
+                let Some(place) = place else {
+                    return Err(Diag::error(name_span, format!("type `{param}` has no method `{name}`")));
+                };
+                let own = recv_ty.strip_borrow().clone();
+                self.args(name, args, &[Ty::Read(Box::new(own))], span)?;
+                PARAM_NAMED.with(|named| named.borrow_mut().insert(name_span.start, place));
+                return Ok(gives);
+            }
         }
         // One more owner of a `shared` value is written `share x` (choice 2304): `.clone()` copies
         // on every other type, and here it would not. `.clone()` of a list of `shared` values, or
@@ -21211,6 +21721,40 @@ impl<'a> Checker<'a> {
             return self.atomic_method(&item, name, name_span, args, callee, span);
         }
 
+        // A method of an interface of the program's own, called on a value of a type parameter
+        // whose `where` asks for the interface (choice 2909). The function is read here once, as
+        // it is written, against what the interface declares; each of its copies is read again
+        // with the type in the place of the parameter, and calls the method of that type.
+        if let Ty::Param(param, bounds) = target {
+            if let Some((of, declared)) = self.names.own_method(bounds.own(), name) {
+                let sig = declared.sig.instanced(&|seen| (seen == SELF).then(|| target.clone()));
+                self.names.note(name_span, || Meant::Member { owner: of.to_string(), name: name.to_string() });
+                let this = sig.this.expect("a method of an interface takes `this`");
+                self.takes_this(recv, &recv_ty, target, this, name, writable, borrowed, is_place)?;
+                self.fill_defaults(name, &sig, args, span)?;
+                self.args(name, args, &sig.params, span)?;
+                if is_place && this != This::Value {
+                    self.lent_twice(Some((recv, this == This::Ref)), args, &sig.params)?;
+                }
+                let this_ty = match this {
+                    This::Value => target.clone(),
+                    This::Read => Ty::Read(Box::new(target.clone())),
+                    This::Ref => Ty::Ref(Box::new(target.clone())),
+                };
+                return self.method_gives(name, &sig, Some((this_ty, recv.span)), args, span, awaited);
+            }
+            // What the interfaces asked of it declare, for a name that is none of them.
+            if !bounds.own().is_empty() && !matches!(name, "take" | "replace") {
+                let known: Vec<&str> = bounds.own().iter().filter_map(|full| self.names.interfaces.get(full)).flat_map(|known| &known.methods).map(|(of, place)| self.names.interfaces[of].own[*place].name.as_str()).collect();
+                let asked = bounds.own().iter().map(|full| format!("`{}`", short_name(full))).collect::<Vec<_>>().join(", ");
+                let diag = Diag::error(name_span, format!("a `{param}` has no method `{name}`: none of the interfaces it is asked for declares it"));
+                return Err(match nearest(name, known.iter().copied()) {
+                    Some(close) => diag.meant(close),
+                    None if known.is_empty() => diag.note(format!("`{param}` is asked to be {asked}, which declare no method")),
+                    None => diag.note(format!("`{param}` is asked to be {asked}: {}", known.iter().map(|known| format!("`{known}`")).collect::<Vec<_>>().join(", "))),
+                });
+            }
+        }
         // `e.path()`: the path the call that failed was given, lent from the error; `null` for
         // an error of a stream, of the network or of `IoError.fromCode` (choices 2443 to 2445).
         if matches!(target, Ty::Enum(owner) if owner == IO_ERROR) && name == "path" {
@@ -21312,39 +21856,7 @@ impl<'a> Checker<'a> {
                     };
                     return self.method_gives(name, sig, Some((this_ty, recv.span)), args, span, awaited);
                 }
-                match this {
-                    This::Read => {}
-                    This::Ref if !writable => {
-                        if let Some(diag) = self.readonly(recv) {
-                            return Err(diag.note(format!("`{name}` takes `ref this` and may change it")));
-                        }
-                        return Err(self.read_only(recv, Diag::error(recv.span, format!("`{name}` takes `ref this`, but this value is reached through a `read` borrow"))
-                            .hint("take the value as `ref` instead of `read`")));
-                    }
-                    This::Ref => self.not_locked(recv, Access::Write)?,
-                    // An `ICopyable` receiver is copied in, like an argument.
-                    This::Value if target.is_copyable(self.copyable) => {}
-                    This::Value if borrowed => {
-                        if through_shared(recv) {
-                            return Err(Diag::error(recv.span, format!("`{name}` takes `this` by value and uses it up, but this value is reached through a `shared` value, which its other owners still look at"))
-                                .note(SHARED_READ_ONLY));
-                        }
-                        if through_holder(recv, true) {
-                            return Err(Diag::error(recv.span, format!("`{name}` takes `this` by value and uses it up, but this value is reached through a `shared checked` value, which its other owners still look at")));
-                        }
-                        let diag = Diag::error(recv.span, format!("`{name}` takes `this` by value and uses it up, but this value is only borrowed"));
-                        let on_this = matches!(&recv.kind, ExprKind::Var(var) if var == "this");
-                        return Err(match on_this {
-                            true => diag.hint(format!("make `{name}` take `read this` if it only looks, or make `{}` take `this` by value", short_name(&self.func_name))),
-                            false => diag.hint(format!("make `{name}` take `read this` if it only looks")),
-                        });
-                    }
-                    This::Value if is_place => {
-                        self.move_out(recv, &recv_ty)?;
-                        recv.moved = true;
-                    }
-                    This::Value => {}
-                }
+                self.takes_this(recv, &recv_ty, target, this, name, writable, borrowed, is_place)?;
                 let bits = owner == &format!("{STD_MODULE}.Random") && name == "nextLong" && args.is_empty();
                 let own = self.own_types(owner, name, name_span, sig, args, callee, span)?;
                 let sig = own.as_ref().unwrap_or(sig);

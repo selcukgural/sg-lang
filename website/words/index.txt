@@ -10,3 +10,4 @@
 
 value | Ok | The variant of a Result that holds the value: Ok(value), and Ok() for a Result<void, E>
 value | Error | The variant of a Result that holds the error: Error(cause), which try passes on
+keyword | Self | In a signature of an interface, the type that has the interface: bool same(read this, read Self other)

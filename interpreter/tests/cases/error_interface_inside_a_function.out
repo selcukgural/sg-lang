@@ -1,0 +1,5 @@
+error: expected a type name, found `interface`
+  `interface` is a word of the language, not a name: it starts an interface at the top level of a file, `interface IShape { ... }`
+  --> error_interface_inside_a_function.sg:3:5
+ 3 |     interface IShape {
+   |     ^^^^^^^^^

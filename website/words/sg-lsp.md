@@ -99,7 +99,9 @@ refused: `` `places` is already declared in this scope ``. A rename is made only
 editor has now that found nothing wrong. A name of the language's own module or of a package of the cache, a
 module, a word of the language, `this`, `_`, `main`, a name C knows (of an `extern` block, or a function written
 `export`) and a method the language calls by its name (`format`, `equals`, `hash`, `compare`, `clone`,
-`dispose`, `close`, `create`) are not renamed, and no method is renamed to one of those. A name written against
+`dispose`, `close`, `create`) are not renamed, and no method is renamed to one of those. A method an interface
+of the program declares is renamed with the methods the types that have the interface write for it, from any
+of them; an interface is renamed only to a name with its `I`, and a type never to one. A name written against
 the naming rule has a quick fix that renames it as the rule writes it, everywhere the program writes it; and
 when the file or the program has more such names, one that renames all of them, leaving out each whose new name
 is taken. An editor that asks for the edit of an action only once it is chosen (`codeAction/resolve`) gets it
@@ -128,7 +130,10 @@ item is only the name, written over the part of the word before the cursor, with
 seat`) and the comment above its declaration or its line of the library. What the language makes for a struct, a
 union or an enum of the program is offered by what it says it is (`clone` of an `IClonable` one, `fromValue` of an
 enum with numbers), with the line of the library of every struct, union or enum; and `take` of a `T?`, `replace`,
-and `makeUnique` of a `shared T`. A name in the value of a `const` is not offered.
+and `makeUnique` of a `shared T`. After `where T :`, and after the `:` in the head of a type or of an interface,
+it offers interfaces, those of the language and those of the program the file sees, and nothing else; the head
+of an enum, which may write the type of its numbers there, is offered the rest too. A name in the value of a
+`const` is not offered.
 
 The editor can ask for the parameters of the call the cursor is in, as `(` and `,` are typed. The server finds
 the `(` the cursor is in from what is written before it, and counts the commas of the call itself, not those of
@@ -144,12 +149,13 @@ nothing is shown; nor in the value of a `const`.
 
 The editor can ask for the colours of the names of a file, which it shows over those of its grammar. The server
 gives each name the last check knew, with what it is in the words of the protocol: a module is a `namespace`, an
-alias a `type`, a struct a `struct`, a union or an enum an `enum` and its variant an `enumMember`, a field a
-`property`, then `function`, `method`, `parameter`, and `variable` for a variable, a `static` and a variable of C.
+alias a `type`, a struct a `struct`, a union or an enum an `enum` and its variant an `enumMember`, an interface of
+the program an `interface`, a field a `property`, then `function`, `method`, `parameter`, and `variable` for a
+variable, a `static` and a variable of C.
 What is said of a name besides: `declaration` where it is declared, `readonly` for a const, `static` for a `static`
 and a method that takes no `this`, and `defaultLibrary` for what the language has (`print`, `List.add`). The words
 of the language, `this` among them, the numbers and the texts keep the colours of the grammar, and so do a type of
-the language (`int`, `File`) and an interface named after `:`. In a text changed since the check, each name is
+the language (`int`, `File`) and an interface of the language named after `:`. In a text changed since the check, each name is
 placed where it is now, and one a change touches is left out until the next check.
 
 The editor can ask which parts of a file fold. The server reads them from the tokens of the text it has, at once
@@ -202,7 +208,9 @@ of the language after `:` in the head of a type (`struct Point : IEquatable`), t
 unions and enums of the program and its packages that say it. From a method an interface asks for (`format`,
 `equals`, `hash`, `compare`, `clone`, `dispose`, `close`), of a type that says that interface, or one the language
 makes for it, it goes to the methods of that name of those types, or to the type where the language makes the
-method. From anything else, nowhere.
+method. From an interface of the program, wherever it is named, it goes to the types that have it, by naming it
+or an interface over it; and from a method it declares, to the methods those types write for it. From anything
+else, nowhere.
 
 The editor can ask for a file to be laid out, the whole of it or the lines picked, and the server answers with
 what `sg fmt` would write, with the settings of the `sg.format` above the file: an edit for each run of lines
@@ -302,7 +310,7 @@ $ cd talk
 $ sh frame.sh session.txt | sg lsp > replies.txt; echo $?
 0
 $ grep -o '"capabilities":.*},"serverInfo"' replies.txt | sed 's/,"serverInfo"$//'
-"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1,"save":true},"codeActionProvider":{"codeActionKinds":["quickfix"],"resolveProvider":true},"documentFormattingProvider":true,"documentRangeFormattingProvider":true,"hoverProvider":true,"definitionProvider":true,"declarationProvider":true,"implementationProvider":true,"callHierarchyProvider":true,"typeDefinitionProvider":true,"documentSymbolProvider":true,"referencesProvider":true,"documentHighlightProvider":true,"renameProvider":{"prepareProvider":true},"completionProvider":{"triggerCharacters":["."],"resolveProvider":false},"signatureHelpProvider":{"triggerCharacters":["(",","],"retriggerCharacters":[")"]},"semanticTokensProvider":{"legend":{"tokenTypes":["namespace","type","struct","enum","enumMember","property","function","method","parameter","variable","typeParameter"],"tokenModifiers":["declaration","readonly","static","defaultLibrary"]},"full":true,"range":false},"foldingRangeProvider":true,"inlayHintProvider":true,"codeLensProvider":{"resolveProvider":false},"workspaceSymbolProvider":true}
+"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1,"save":true},"codeActionProvider":{"codeActionKinds":["quickfix"],"resolveProvider":true},"documentFormattingProvider":true,"documentRangeFormattingProvider":true,"hoverProvider":true,"definitionProvider":true,"declarationProvider":true,"implementationProvider":true,"callHierarchyProvider":true,"typeDefinitionProvider":true,"documentSymbolProvider":true,"referencesProvider":true,"documentHighlightProvider":true,"renameProvider":{"prepareProvider":true},"completionProvider":{"triggerCharacters":["."],"resolveProvider":false},"signatureHelpProvider":{"triggerCharacters":["(",","],"retriggerCharacters":[")"]},"semanticTokensProvider":{"legend":{"tokenTypes":["namespace","type","struct","enum","enumMember","property","function","method","parameter","variable","typeParameter","interface"],"tokenModifiers":["declaration","readonly","static","defaultLibrary"]},"full":true,"range":false},"foldingRangeProvider":true,"inlayHintProvider":true,"codeLensProvider":{"resolveProvider":false},"workspaceSymbolProvider":true}
 $ tr -d '\r' < replies.txt | sed 's/Content-Length: [0-9]*$//' | grep . | grep -v '"id":1,'
 {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":"file:///home/ada/seats/main.sg","diagnostics":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"severity":1,"source":"sg","message":"expected `int`, found `long`\nhint: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build"}]}}
 {"jsonrpc":"2.0","id":2,"result":[{"title":"sg: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build","kind":"quickfix","diagnostics":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"severity":1,"source":"sg","message":"expected `int`, found `long`\nhint: convert with `(int)seats`; a value that does not fit panics, or is cut to size in a release build"}],"isPreferred":true,"edit":{"changes":{"file:///home/ada/seats/main.sg":[{"range":{"start":{"line":6,"character":15},"end":{"line":6,"character":20}},"newText":"(int)seats"}]}}}]}

@@ -1,0 +1,7 @@
+// A default value in a method of an interface is not in the language yet (choice 2906).
+interface ISource {
+    int next(ref this, int step = 1)
+}
+
+void main() {
+}

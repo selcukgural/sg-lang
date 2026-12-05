@@ -8,7 +8,10 @@ its choices their numbers, as for [async](async.md), and moves its rows to
 **Where it goes in the order of work:** before the preview, after the generic structs, unions and methods, which
 are merged. Its first step, [the renaming](#the-renaming), is built (5 December 2026, choices
 [2898 to 2903](../decisions/2026-12-05.md#the-interfaces-take-their-i)); the row of the names is in
-[the decisions by topic](../rules/types.md#names-of-interfaces). [The pilot](#the-pilot) is next.
+[the decisions by topic](../rules/types.md#names-of-interfaces). The first step of [the pilot](#the-pilot),
+declaring an interface and asking for it after `where`, is built too (choices
+[2904 to 2913](../decisions/2026-12-05.md#an-interface-of-the-programs-own), the row
+["An interface of your own"](../rules/types.md#an-interface-of-your-own)); the three forms are next.
 
 Decided on 5 December 2026:
 
@@ -272,6 +275,10 @@ both change `check.rs` and the meaning of `where`. Its order:
 
 1. **Declaring, and `where`.** `interface`, `: IName` on a type, the check of the signatures, interfaces over
    interfaces; an interface of your own after `where`, compiled as the interfaces of the language are.
+   *Built on 5 December 2026 (choices
+   [2904 to 2913](../decisions/2026-12-05.md#an-interface-of-the-programs-own)). Left for the steps after
+   it: an interface over an interface of the language, with the question of whether the type names that one
+   too (step 2); async methods and the default values of their parameters (step 3).*
 2. **The three forms.** `read I`, `ref I`, `I*`, the value given into them, the tables in C, `dispose` through the
    table, `IClosable` and `ISendable` on an interface.
 3. **Async methods.** The frame kept at the place of the `await`; measured against the table above.

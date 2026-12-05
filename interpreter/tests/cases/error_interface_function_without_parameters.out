@@ -1,0 +1,6 @@
+error: `count` takes no `this`, and an interface holds only methods
+  a function of a type, as `create`, is called on a type that is known, so it is not asked for through an interface
+  --> error_interface_function_without_parameters.sg:3:9
+ 3 |     int count()
+   |         ^^^^^
+  hint: `int count(read this)`, or `ref this`, or `this`

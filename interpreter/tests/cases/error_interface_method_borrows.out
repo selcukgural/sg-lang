@@ -1,0 +1,10 @@
+error: this is not the `pick` that `IPicker` asks for
+  what it gives borrows from another place than `IPicker` declares
+  --> error_interface_method_borrows.sg:9:17
+ 9 |     read string pick(read this, read string other) {
+   |                 ^^^^
+  `IPicker` declares it here:
+  --> error_interface_method_borrows.sg:3:17
+ 3 |     read string pick(read this, read string other) from other
+   |                 ^^^^
+  hint: `read string pick(read this, read string other) from other`

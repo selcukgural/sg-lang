@@ -1,0 +1,5 @@
+error: expected `int`, found `double`
+  --> error_interface_where_result.sg:7:12
+ 7 |     return shape.area()
+   |            ^^^^^^^^^^^^
+  hint: convert with `(int)shape.area()`; it drops the fraction, and a value that does not fit panics, or becomes the nearest `int` in a release build

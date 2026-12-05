@@ -1,0 +1,29 @@
+// The example of an interface and of a method it declares (choices 2802, 2912).
+interface IShape {
+    double area(read this)
+}
+
+struct Square : IShape {
+    double side
+
+    double area(read this) {
+        return this.side * this.side
+    }
+}
+
+double twice<T>(read T shape) where T : IShape {
+    return shape.area() * 2.0
+}
+
+test IShape {
+    assert(twice(read Square { side = 2.0 }) == 8.0)
+}
+
+test IShape.area {
+    var square = Square { side = 3.0 }
+    assert(square.area() == 9.0)
+}
+
+void main() {
+    print(twice(read Square { side = 1.0 }))
+}

@@ -1,0 +1,9 @@
+error: `twice` asks for an `IShape` type as `T`, and `T` is not `IShape`
+  --> error_interface_where_under.sg:15:18
+ 15 |     return twice(read shape)
+    |                  ^^^^^^^^^^
+  asked for here:
+  --> error_interface_where_under.sg:10:31
+ 10 | double twice<T>(read T shape) where T : IShape {
+    |                               ^^^^^^^^^^^^^^^^
+  hint: ask for it: `where T : INamed, IShape`

@@ -103,13 +103,14 @@ line and column and the name the rule writes:
 |---|---|
 | camelCase: `readLine`, `count` | functions, methods, parameters, variables, fields, and the names a pattern binds |
 | PascalCase: `Point`, `MaxSize` | structs, unions, enums, variants, aliases, distinct types, consts and statics |
+| `I` and PascalCase: `IShape` | interfaces |
 
 `_` is a name only alone, for a value let go; it is not written inside a name or at its start. A word of
 capitals is written as a word, `IoError` and `fromUtf8`, and `NaN` alone keeps its capitals; this one part of
 the rule `sg fmt` does not look at, since names such as `pointXYZ` keep it.
 
 One name is held by the compiler and not by `sg fmt`: only an interface starts with `I` and a capital letter,
-and a type named so is an error (see `interface`).
+and a type named so, or an interface named without it, is an error (see `interface`).
 
 `sg fmt` never renames: a name is used in other files and other programs, so it says only what the name would
 be. In an editor, `sg lsp` offers a quick fix that renames such a name everywhere the program writes it, or every

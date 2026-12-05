@@ -1,0 +1,7 @@
+// An interface over an interface of the language is not in the language yet (choice 2908).
+interface IShape : IFormattable {
+    double area(read this)
+}
+
+void main() {
+}

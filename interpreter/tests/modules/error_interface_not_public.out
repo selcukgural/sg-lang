@@ -1,0 +1,8 @@
+error: `IHidden` exists in the `shapekit` module but is not public
+  --> error_interface_not_public.sg:4:17
+ 4 | struct Circle : IHidden {
+   |                 ^^^^^^^
+  it is defined here, without `public`:
+  --> shapekit/shapekit.sg:6:11
+ 6 | interface IHidden {
+   |           ^^^^^^^

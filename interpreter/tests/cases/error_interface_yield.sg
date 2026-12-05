@@ -1,0 +1,7 @@
+// An iterator function of an interface is not in the language yet (choice 2906).
+interface IShape {
+    yield double corners(read this)
+}
+
+void main() {
+}

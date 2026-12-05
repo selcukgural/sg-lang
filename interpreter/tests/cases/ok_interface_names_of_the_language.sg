@@ -1,0 +1,41 @@
+// An interface of the program may declare a method by a name the language calls for its own
+// interfaces (`equals`, `compare`, `clone`): where a `where` asks for the interface of the
+// program alone, the call is the one that interface declares (choice 2909).
+interface IVersioned {
+    bool equals(read this, int version)
+    int compare(read this, read Self other, int scale)
+    Self clone(read this, int bump)
+    read string close(read this)
+}
+
+struct Document : IVersioned {
+    int version
+
+    bool equals(read this, int version) {
+        return this.version == version
+    }
+
+    int compare(read this, read Document other, int scale) {
+        return (this.version - other.version) * scale
+    }
+
+    Document clone(read this, int bump) {
+        return Document { version = this.version + bump }
+    }
+
+    read string close(read this) {
+        return "closed"
+    }
+}
+
+int check<T>(read T a, read T b) where T : IVersioned {
+    var next = a.clone(2)
+    if next.equals(3) {
+        print(next.close())
+    }
+    return a.compare(read b, 10)
+}
+
+void main() {
+    print(check(read Document { version = 1 }, read Document { version = 4 }))
+}

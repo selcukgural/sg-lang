@@ -1,0 +1,5 @@
+// An interface is declared at the top level of a file (choice 2904).
+void main() {
+    interface IShape {
+    }
+}

@@ -1,0 +1,5 @@
+error: `unsafe` is written by a type, in front of `ISendable`, not by an interface
+  it is the promise of who wrote the type, about what its raw pointers reach
+  --> error_interface_over_unsafe.sg:2:20
+ 2 | interface IShape : unsafe ISendable {
+   |                    ^^^^^^^^^^^^^^^^

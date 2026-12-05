@@ -1,0 +1,17 @@
+// A method of a generic struct asks for an interface of the program (choice 2909).
+interface IShape {
+    double area(read this)
+}
+
+struct Box<T> {
+    T held
+
+    double weight(read this) where T : IShape {
+        return this.held.area()
+    }
+}
+
+void main() {
+    var box = Box<int> { held = 1 }
+    print(box.weight())
+}

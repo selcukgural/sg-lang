@@ -1,0 +1,5 @@
+error: a `T` has no method `perimeter`: none of the interfaces it is asked for declares it
+  `T` is asked to be `IShape`: `area`, `edge`
+  --> error_interface_where_no_method_far.sg:8:18
+ 8 |     return shape.perimeter() * 2.0
+   |                  ^^^^^^^^^

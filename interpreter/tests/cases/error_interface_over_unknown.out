@@ -1,0 +1,5 @@
+error: there is no interface named `IShap`
+  --> error_interface_over_unknown.sg:5:20
+ 5 | interface ISolid : IShap {
+   |                    ^^^^^
+  hint: `IShape`

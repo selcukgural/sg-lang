@@ -1,0 +1,5 @@
+error: a method of an interface has no type parameters of its own
+  a call through an interface goes to one method, and a method with type parameters is one for each list of types
+  --> error_interface_method_with_type_parameters.sg:3:11
+ 3 |     T next<T>(ref this)
+   |           ^

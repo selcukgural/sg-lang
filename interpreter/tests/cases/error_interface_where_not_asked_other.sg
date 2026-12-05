@@ -1,0 +1,15 @@
+// The `where` that lacks the interface is shown with it added (choice 2909).
+interface IShape {
+    double area(read this)
+}
+
+double twice<T>(read T shape) where T : IShape {
+    return shape.area() * 2.0
+}
+
+double four<T>(read T shape) where T : IFormattable {
+    return twice(read shape) * 2.0
+}
+
+void main() {
+}

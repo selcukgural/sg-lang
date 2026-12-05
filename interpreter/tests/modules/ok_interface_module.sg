@@ -1,0 +1,35 @@
+// An interface of another module (choices 2904, 2913): named after a `use`, or with its module
+// in front, by a type and by a `where`. The method written for it is `public`, since the
+// functions of that module call it.
+use shapekit
+
+struct Circle : IShape {
+    double radius
+
+    public double area(read this) {
+        return this.radius
+    }
+}
+
+struct Square : shapekit.IShape {
+    double side
+
+    public double area(read this) {
+        return this.side * this.side
+    }
+}
+
+double twice<T>(read T shape) where T : shapekit.IShape {
+    return shape.area() * 2.0
+}
+
+double thrice<T>(read T shape) where T : IShape {
+    return shape.area() * 3.0
+}
+
+void main() {
+    var circles = List<Circle> { Circle { radius = 1.5 }, Circle { radius = 2.5 } }
+    print(shapekit.total(read circles))
+    print(twice(read Square { side = 2.0 }))
+    print(thrice(read Square { side = 2.0 }))
+}

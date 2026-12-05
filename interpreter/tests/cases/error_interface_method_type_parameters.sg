@@ -1,0 +1,15 @@
+// A method the interface declares has no type parameters of its own in the type (choice 2907).
+interface IShape {
+    double area(read this, int scale)
+}
+
+struct Circle : IShape {
+    double radius
+
+    double area<U>(read this, U scale) {
+        return 1.0
+    }
+}
+
+void main() {
+}

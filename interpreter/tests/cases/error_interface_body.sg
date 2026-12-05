@@ -1,0 +1,9 @@
+// An interface holds the signature of a method, not its body (choice 2906).
+interface IShape {
+    double area(read this) {
+        return 1.0
+    }
+}
+
+void main() {
+}

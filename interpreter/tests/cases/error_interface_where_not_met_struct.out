@@ -1,0 +1,9 @@
+error: `Canvas` asks for an `IShape` type as `T`, and `int` is not `IShape`
+  only a struct, a union or an enum of the program has an interface of the program, by naming it after its `:`
+  --> error_interface_where_not_met_struct.sg:11:25
+ 11 |     var canvas = Canvas<int> { shapes = List<int>() }
+    |                         ^^^
+  asked for here:
+  --> error_interface_where_not_met_struct.sg:6:18
+ 6 | struct Canvas<T> where T : IShape {
+   |                  ^^^^^^^^^^^^^^^^

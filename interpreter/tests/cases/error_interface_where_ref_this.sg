@@ -1,0 +1,11 @@
+// A method that takes `ref this` changes a value that can be changed (choice 2909).
+interface IShape {
+    void grow(ref this)
+}
+
+void twice<T>(read T shape) where T : IShape {
+    shape.grow()
+}
+
+void main() {
+}

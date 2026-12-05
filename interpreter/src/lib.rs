@@ -310,7 +310,7 @@ fn beside_in_folder(sources: &Sources, diag: &Diag, others: &std::cell::OnceCell
         let (folder, beside) = sources.beside();
         let declared = beside.into_iter().filter_map(|(path, text)| {
             let prog = parser::parse_files(&text, &[(0, text.len(), String::new(), file.map.clone())]).ok()?;
-            let types = prog.structs.iter().map(|decl| &decl.name).chain(prog.enums.iter().map(|decl| &decl.name)).chain(prog.aliases.iter().map(|decl| &decl.name));
+            let types = prog.structs.iter().map(|decl| &decl.name).chain(prog.enums.iter().map(|decl| &decl.name)).chain(prog.aliases.iter().map(|decl| &decl.name)).chain(prog.interfaces.iter().map(|decl| &decl.name));
             let values = prog.funcs.iter().map(|func| &func.name).chain(prog.consts.iter().map(|decl| &decl.name));
             Some((path, types.chain(values).map(|full| ast::short_name(full).to_string()).collect()))
         });
@@ -598,7 +598,7 @@ fn unit_at(prog: &ast::Program, at: usize) -> Option<Unit> {
         .collect();
     let asserts = prog.consts.iter().filter(|decl| !defaults.contains(decl.name.as_str()) && (decl.local.is_some() || !prog.extents.contains_key(&decl.name_span.start))).map(|decl| (decl.name_span.start, decl.name_span.to(decl.init.span)));
     // A name after `:` in the head of a type: what the type says it is.
-    let said = prog.structs.iter().flat_map(|decl| &decl.interfaces).chain(prog.enums.iter().flat_map(|decl| &decl.interfaces)).map(|(_, span)| (span.start, *span));
+    let said = prog.structs.iter().flat_map(|decl| &decl.interfaces).chain(prog.enums.iter().flat_map(|decl| &decl.interfaces)).chain(prog.interfaces.iter().flat_map(|decl| &decl.over)).map(|(_, span)| (span.start, *span));
     let (key, extent) = prog.extents.iter().map(|(key, extent)| (*key, *extent)).chain(asserts).chain(said).filter(|(_, extent)| around(extent)).min_by_key(|(key, extent)| (extent.end - extent.start, *key))?;
     Some(Unit { key, extent, used: false })
 }
@@ -661,6 +661,11 @@ fn leave_out(prog: &mut ast::Program, unit: Unit) {
     }
     prog.statics.retain(|decl| kept(&decl.name_span) && (decl.local.is_none() || outside(&decl.name_span)));
     prog.aliases.retain(|decl| kept(&decl.name_span));
+    prog.interfaces.retain(|decl| kept(&decl.name_span));
+    for decl in prog.interfaces.iter_mut() {
+        decl.over.retain(|(_, span)| kept(span));
+        decl.methods.retain(|method| kept(&method.name_span));
+    }
     prog.cvars.retain(|decl| kept(&decl.name_span));
 }
 

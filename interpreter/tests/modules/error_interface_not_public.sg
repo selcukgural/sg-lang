@@ -1,0 +1,9 @@
+// An interface without `public` is its module's own (choice 2904).
+use shapekit
+
+struct Circle : IHidden {
+    double radius
+}
+
+void main() {
+}

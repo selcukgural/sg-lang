@@ -1,0 +1,4 @@
+error: `T` has no fields
+  --> error_interface_where_field.sg:7:18
+ 7 |     return shape.radius * 2.0
+   |                  ^^^^^^

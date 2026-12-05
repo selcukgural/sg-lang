@@ -1,0 +1,10 @@
+error: this is not the `grow` that `IShape` asks for
+  it takes `read this`, and `IShape` declares `ref this`
+  --> error_interface_method_this.sg:9:10
+ 9 |     void grow(read this, double by) {
+   |          ^^^^
+  `IShape` declares it here:
+  --> error_interface_method_this.sg:3:10
+ 3 |     void grow(ref this, double by)
+   |          ^^^^
+  hint: `void grow(ref this, double by)`

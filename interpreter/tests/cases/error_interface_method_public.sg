@@ -1,0 +1,7 @@
+// `public` is written on the interface, not on its methods (choice 2906).
+public interface IShape {
+    public double area(read this)
+}
+
+void main() {
+}

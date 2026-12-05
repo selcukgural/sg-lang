@@ -4923,6 +4923,16 @@
             "named": true
           }
         ]
+      },
+      "sources": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "from_clause",
+            "named": true
+          }
+        ]
       }
     }
   },
@@ -5626,6 +5636,42 @@
     }
   },
   {
+    "type": "interface_declaration",
+    "named": true,
+    "fields": {
+      "body": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "signature_list",
+            "named": true
+          }
+        ]
+      },
+      "interfaces": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "interface_list",
+            "named": true
+          }
+        ]
+      },
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "type_identifier",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "interface_list",
     "named": true,
     "fields": {},
@@ -5635,6 +5681,10 @@
       "types": [
         {
           "type": "primitive_type",
+          "named": true
+        },
+        {
+          "type": "scoped_type_identifier",
           "named": true
         },
         {
@@ -10076,6 +10126,21 @@
     }
   },
   {
+    "type": "signature_list",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "function_signature",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "slice_type",
     "named": true,
     "fields": {
@@ -10158,6 +10223,10 @@
         },
         {
           "type": "function_declaration",
+          "named": true
+        },
+        {
+          "type": "interface_declaration",
           "named": true
         },
         {
@@ -12306,6 +12375,10 @@
         "required": true,
         "types": [
           {
+            "type": "scoped_type_identifier",
+            "named": true
+          },
+          {
             "type": "type_identifier",
             "named": true
           }
@@ -13118,6 +13191,10 @@
   {
     "type": "integer_literal",
     "named": true
+  },
+  {
+    "type": "interface",
+    "named": false
   },
   {
     "type": "is",

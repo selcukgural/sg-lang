@@ -1,0 +1,11 @@
+// A call through an interface gives the arguments the interface declares (choice 2909).
+interface IShape {
+    void grow(ref this, double by)
+}
+
+void enlarge<T>(ref T shape) where T : IShape {
+    shape.grow("a lot")
+}
+
+void main() {
+}

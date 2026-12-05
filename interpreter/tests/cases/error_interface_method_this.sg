@@ -1,0 +1,14 @@
+// The method takes `this` as the interface declares (choice 2907).
+interface IShape {
+    void grow(ref this, double by)
+}
+
+struct Circle : IShape {
+    double radius
+
+    void grow(read this, double by) {
+    }
+}
+
+void main() {
+}

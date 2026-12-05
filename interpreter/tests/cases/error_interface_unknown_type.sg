@@ -1,0 +1,7 @@
+// The types of a signature are checked where the interface is declared (choice 2904).
+interface IShape {
+    Aera area(read this)
+}
+
+void main() {
+}

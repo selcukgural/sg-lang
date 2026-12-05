@@ -1,0 +1,12 @@
+// A method that takes `this` uses the value up, and a borrowed one is not given away
+// (choice 2909).
+interface IJob {
+    void finish(this)
+}
+
+void run<T>(read T job) where T : IJob {
+    job.finish()
+}
+
+void main() {
+}

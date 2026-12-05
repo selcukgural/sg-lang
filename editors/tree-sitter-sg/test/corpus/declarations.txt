@@ -1301,3 +1301,116 @@ struct Box {
                 (integer_literal))))
           (return_statement
             (identifier)))))))
+
+================================================================================
+Interfaces
+================================================================================
+
+interface IShape {
+    double area(read this)
+    void grow(ref this, double by)
+    read string label(read this, nint at) from this
+}
+
+public interface ISolid : IShape, shapes.INamed {
+    Self merged(this, read Self other)
+}
+
+interface IMarked {}
+
+struct Circle : shapes.IShape {
+    double radius
+}
+
+double total<T>(read List<T> all) where T : shapes.IShape, IFormattable {
+    return 0.0
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (interface_declaration
+    (type_identifier)
+    (signature_list
+      (function_signature
+        (primitive_type)
+        (identifier)
+        (parameter_list
+          (self_parameter
+            (this))))
+      (function_signature
+        (primitive_type)
+        (identifier)
+        (parameter_list
+          (self_parameter
+            (this))
+          (parameter
+            (primitive_type)
+            (identifier))))
+      (function_signature
+        (reference_type
+          (primitive_type))
+        (identifier)
+        (parameter_list
+          (self_parameter
+            (this))
+          (parameter
+            (primitive_type)
+            (identifier)))
+        (from_clause
+          (borrow_source
+            (identifier))))))
+  (interface_declaration
+    (type_identifier)
+    (interface_list
+      (type_identifier)
+      (scoped_type_identifier
+        (identifier)
+        (type_identifier)))
+    (signature_list
+      (function_signature
+        (type_identifier)
+        (identifier)
+        (parameter_list
+          (self_parameter
+            (this))
+          (parameter
+            (reference_type
+              (type_identifier))
+            (identifier))))))
+  (interface_declaration
+    (type_identifier)
+    (signature_list))
+  (struct_declaration
+    (type_identifier)
+    (interface_list
+      (scoped_type_identifier
+        (identifier)
+        (type_identifier)))
+    (field_declaration_list
+      (field_declaration
+        (primitive_type)
+        (field_identifier))))
+  (function_declaration
+    (primitive_type)
+    (identifier)
+    (type_parameter_list
+      (type_parameter
+        (type_identifier)))
+    (parameter_list
+      (parameter
+        (reference_type
+          (generic_type
+            (type_identifier)
+            (type_arguments
+              (type_identifier))))
+        (identifier)))
+    (where_clause
+      (type_identifier)
+      (scoped_type_identifier
+        (identifier)
+        (type_identifier))
+      (type_identifier))
+    (block
+      (return_statement
+        (float_literal)))))

@@ -1,0 +1,5 @@
+error: expected a variable name, found `interface`
+  `interface` is a word of the language, not a name: it starts an interface at the top level of a file, `interface IShape { ... }`
+  --> error_interface_named_interface.sg:3:9
+ 3 |     var interface = 3
+   |         ^^^^^^^^^

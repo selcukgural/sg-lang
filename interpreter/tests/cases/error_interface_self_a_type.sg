@@ -1,0 +1,7 @@
+// A type is not named `Self` (choice 2910).
+struct Self {
+    int n
+}
+
+void main() {
+}

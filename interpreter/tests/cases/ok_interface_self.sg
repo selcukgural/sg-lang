@@ -1,0 +1,37 @@
+// `Self` in the signature of an interface is the type that has the interface (choice 2910): a
+// type that names it writes its own name there, and in a function that asks for the interface
+// it is the type parameter.
+interface IMergeable {
+    Self merge(read this, read Self other)
+    bool same(read this, read Self other)
+    List<Self> twice(read this)
+}
+
+struct Count : IMergeable {
+    int n
+
+    Count merge(read this, read Count other) {
+        return Count { n = this.n + other.n }
+    }
+
+    bool same(read this, read Count other) {
+        return this.n == other.n
+    }
+
+    List<Count> twice(read this) {
+        return List<Count> { Count { n = this.n }, Count { n = this.n } }
+    }
+}
+
+T both<T>(read T a, read T b) where T : IMergeable {
+    if a.same(read b) {
+        return a.merge(read a)
+    }
+    var all = b.twice()
+    return a.merge(read all[1])
+}
+
+void main() {
+    print(both(read Count { n = 1 }, read Count { n = 2 }).n)
+    print(both(read Count { n = 5 }, read Count { n = 5 }).n)
+}

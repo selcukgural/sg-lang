@@ -103,6 +103,32 @@ pub fn outgoing(index: &Index, caller: Caller) -> Vec<(usize, Vec<Span>)> {
 /// struct): the methods of that name of those types, or the type when the language makes the
 /// method. From anything else, nothing.
 pub fn implementations(index: &Index, file: usize, at: usize, target: Option<&Target>) -> Vec<(usize, Span)> {
+    // An interface of the program's own, or a method it declares (choice 2907): the types that
+    // have it, or their methods of that name.
+    if let Some(Target::Symbol(id)) = target {
+        let symbol = &index.symbols[*id];
+        let of = match symbol.kind {
+            SymbolKind::Interface => Some((*id, None)),
+            SymbolKind::Method => symbol.container.filter(|owner| index.symbols[*owner].kind == SymbolKind::Interface).map(|owner| (owner, Some(symbol.name.as_str()))),
+            _ => None,
+        };
+        if let Some((interface, method)) = of {
+            let mut places = Vec::new();
+            for (owner, has) in &index.own_interfaces {
+                let ty = &index.symbols[*owner];
+                if !matches!(ty.kind, SymbolKind::Struct | SymbolKind::Enum) || !has.contains(&interface) {
+                    continue;
+                }
+                let place = match method {
+                    Some(method) => index.symbols.iter().find(|member| member.kind == SymbolKind::Method && member.container == Some(*owner) && member.name == method),
+                    None => Some(ty),
+                };
+                places.extend(place.map(|place| (place.file, place.name_span)));
+            }
+            places.sort_by_key(|(file, span)| (*file, span.start));
+            return places;
+        }
+    }
     let around = |span: Span| span.start <= at && at <= span.end;
     let said = index.symbols.iter().filter(|symbol| symbol.file == file).flat_map(|symbol| &symbol.interfaces).find(|(_, span)| around(*span)).map(|(name, _)| name.as_str());
     let (interface, method) = match (said, target) {

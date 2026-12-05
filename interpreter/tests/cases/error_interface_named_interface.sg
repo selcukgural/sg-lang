@@ -1,0 +1,4 @@
+// `interface` is a word of the language, not a name (choice 2904).
+void main() {
+    var interface = 3
+}

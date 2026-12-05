@@ -1,0 +1,5 @@
+error: `IFirst` is over `ISecond`, which is over `IFirst`
+  an interface is over the ones it names and the ones those name, and never over itself
+  --> error_interface_over_in_a_ring.sg:2:20
+ 2 | interface IFirst : ISecond {
+   |                    ^^^^^^^

@@ -1,0 +1,7 @@
+// An interface holds no fields (choice 2906).
+interface IShape {
+    double radius
+}
+
+void main() {
+}

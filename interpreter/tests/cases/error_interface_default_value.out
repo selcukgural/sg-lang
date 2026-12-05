@@ -1,0 +1,5 @@
+error: a default value in a method of an interface is not in the language yet
+  for now each call through an interface gives every argument
+  --> error_interface_default_value.sg:3:33
+ 3 |     int next(ref this, int step = 1)
+   |                                 ^

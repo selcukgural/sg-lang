@@ -1,0 +1,9 @@
+error: `IStream` declares `close` one way and `IReader`, which it is over, another way
+  a type has one method of a name, so no type could have both
+  --> error_interface_two_ways_own.sg:7:10
+ 7 |     void close(ref this)
+   |          ^^^^^
+  in `IReader`:
+  --> error_interface_two_ways_own.sg:3:9
+ 3 |     int close(ref this)
+   |         ^^^^^

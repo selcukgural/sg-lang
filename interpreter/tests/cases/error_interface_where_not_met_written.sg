@@ -1,0 +1,17 @@
+// A type written in the place of a type parameter has the interface its `where` asks for
+// (choice 2909).
+interface IShape {
+    double area(read this)
+}
+
+struct Point {
+    int x
+}
+
+double twice<T>(read T shape) where T : IShape {
+    return shape.area() * 2.0
+}
+
+void main() {
+    print(twice<Point>(read Point { x = 1 }))
+}

@@ -1,0 +1,4 @@
+error: `area` takes 0 arguments, 1 given
+  --> error_interface_where_arguments.sg:7:12
+ 7 |     return shape.area(2) * 2.0
+   |            ^^^^^^^^^^^^^

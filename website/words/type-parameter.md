@@ -120,7 +120,7 @@ have none, and a type laid out as C lays it out (`packed`, `align`, a union of f
 `export` function and a function of C are one function each, and take no generic struct or union written with
 types. A struct or a union that holds itself written with a larger type, as a `Grow<List<T>>`
 in `Grow<T>`, has no last copy and is an error where it is written. Not in the language: an
-interface of your own, a `where` that asks for a number (so no arithmetic on a `T`), a value made by the name
+interface with type parameters, a `where` that asks for a number (so no arithmetic on a `T`), a value made by the name
 of a type parameter (`T()`, `T.MaxValue`), a cast to one, `raw T`, `atomic T` and `vector T[N]`, a number as a
 parameter (`Buffer<N>`), and the name of a generic function or method as a `Func` value: it is many functions.
 

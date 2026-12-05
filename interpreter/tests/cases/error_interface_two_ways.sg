@@ -1,0 +1,15 @@
+// Two interfaces that declare a method in two ways are not put together: no type could
+// have both (choice 2908).
+interface IReader {
+    int close(ref this)
+}
+
+interface IWriter {
+    void close(ref this)
+}
+
+interface IStream : IReader, IWriter {
+}
+
+void main() {
+}

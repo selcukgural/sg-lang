@@ -1,0 +1,8 @@
+// An interface as the type of a value is not in the language yet (choice 2911).
+interface IShape {
+    double area(read this)
+}
+
+void main() {
+    var shapes = List<IShape*>()
+}

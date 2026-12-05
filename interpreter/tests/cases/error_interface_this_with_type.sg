@@ -1,0 +1,11 @@
+// `this` of a method of an interface is written without a type (choice 2906).
+struct Node {
+    int value
+}
+
+interface IShape {
+    double area(read shared checked Node this)
+}
+
+void main() {
+}

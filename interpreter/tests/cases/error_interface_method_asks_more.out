@@ -1,0 +1,6 @@
+error: `count` is written for `IHolder`, so it asks no more of `T` than `Stack` does
+  every `Stack<T>` is `IHolder`, so each has the method
+  --> error_interface_method_asks_more.sg:10:26
+ 10 |     int count(read this) where T : IFormattable {
+    |                          ^^^^^^^^^^^^^^^^^^^^^^
+  hint: ask for it where `Stack` is declared, or leave the `where` out

@@ -1,0 +1,12 @@
+// A method that takes `this` uses the value up (choice 2909).
+interface IJob {
+    void finish(this)
+}
+
+void run<T>(T job) where T : IJob {
+    job.finish()
+    job.finish()
+}
+
+void main() {
+}

@@ -1,0 +1,5 @@
+error: an interface holds the signatures of methods and nothing else
+  a type, a const or a static is written at the top level of the file
+  --> error_interface_nested.sg:3:5
+ 3 |     struct Point {
+   |     ^^^^^^

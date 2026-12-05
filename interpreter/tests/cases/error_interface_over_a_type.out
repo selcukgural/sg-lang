@@ -1,0 +1,5 @@
+error: `Point` is a type, not an interface
+  an interface is over interfaces
+  --> error_interface_over_a_type.sg:6:20
+ 6 | interface IShape : Point {
+   |                    ^^^^^

@@ -1,0 +1,8 @@
+error: `IReader` is already the name of an interface
+  --> error_interface_declared_twice.sg:5:11
+ 5 | interface IReader {
+   |           ^^^^^^^
+  declared here:
+  --> error_interface_declared_twice.sg:2:11
+ 2 | interface IReader {
+   |           ^^^^^^^

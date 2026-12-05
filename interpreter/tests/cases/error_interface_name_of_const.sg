@@ -1,0 +1,8 @@
+// An interface does not take the name of a const (choice 2904).
+const int ILimit = 3
+
+interface ILimit {
+}
+
+void main() {
+}

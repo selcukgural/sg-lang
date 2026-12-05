@@ -1,0 +1,9 @@
+error: `Circle` is `IShape`, so it needs a `name` method
+  --> error_interface_method_missing_over.sg:10:17
+ 10 | struct Circle : IShape {
+    |                 ^^^^^^
+  `INamed` declares it here:
+  --> error_interface_method_missing_over.sg:3:17
+ 3 |     read string name(read this)
+   |                 ^^^^
+  hint: `read string name(read this) { ... }`

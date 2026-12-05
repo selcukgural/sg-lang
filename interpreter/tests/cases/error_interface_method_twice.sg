@@ -1,0 +1,8 @@
+// A name is declared once in an interface (choice 2904).
+interface IReader {
+    int close(ref this)
+    int close(ref this)
+}
+
+void main() {
+}

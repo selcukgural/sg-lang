@@ -51,6 +51,7 @@ pub fn parse_all(src: &str, files: &[FileIn]) -> (Program, Vec<Diag>) {
         let mut parser = Parser { embed_base: program.embeds.len(), recovering: true, range, after, lex_wrong, ..Parser::new(src, map.clone(), toks) };
         let (structs, enums, funcs, aliases) = (program.structs.len(), program.enums.len(), program.funcs.len(), program.aliases.len());
         let (cvars, blocks, consts, statics) = (program.cvars.len(), program.blocks.len(), program.consts.len(), program.statics.len());
+        let interfaces = program.interfaces.len();
         let uses = parser.file(&mut program).unwrap_or_else(|first| {
             parser.wrong.push(first);
             Vec::new()
@@ -64,6 +65,7 @@ pub fn parse_all(src: &str, files: &[FileIn]) -> (Program, Vec<Diag>) {
             program.enums[enums..].iter_mut().for_each(|decl| full(&mut decl.name));
             program.funcs[funcs..].iter_mut().for_each(|func| full(&mut func.name));
             program.aliases[aliases..].iter_mut().for_each(|alias| full(&mut alias.name));
+            program.interfaces[interfaces..].iter_mut().for_each(|decl| full(&mut decl.name));
             program.cvars[cvars..].iter_mut().for_each(|var| full(&mut var.name));
             program.consts[consts..].iter_mut().for_each(|decl| full(&mut decl.name));
             for decl in &mut program.statics[statics..] {
@@ -123,6 +125,9 @@ struct Parser<'a> {
     /// How deep the tree being read is nested: blocks, expressions, the operators of a chain,
     /// types and patterns. At most `MAX_NESTING`.
     depth: usize,
+    /// Reading the signature of a method in an interface: it ends after its parameters, with no
+    /// body.
+    signature: bool,
     /// The variable whose value is being read (`var n = ...`), for the hints that name it.
     declaring: Option<String>,
     /// The statements a `var (q, r) = e` is read as, after the first one (see `unpack`).
@@ -208,12 +213,13 @@ pub enum Named {
     Const,
     Static,
     TypeParameter,
+    Interface,
 }
 
 impl Named {
     /// Whether the name starts with a capital letter (PascalCase) or not (camelCase).
     pub fn pascal(self) -> bool {
-        matches!(self, Named::Struct | Named::Union | Named::Enum | Named::Variant | Named::Alias | Named::Distinct | Named::Const | Named::Static | Named::TypeParameter)
+        matches!(self, Named::Struct | Named::Union | Named::Enum | Named::Variant | Named::Alias | Named::Distinct | Named::Const | Named::Static | Named::TypeParameter | Named::Interface)
     }
 
     pub fn word(self) -> &'static str {
@@ -232,6 +238,7 @@ impl Named {
             Named::Const => "const",
             Named::Static => "static",
             Named::TypeParameter => "type parameter",
+            Named::Interface => "interface",
         }
     }
 }
@@ -271,7 +278,7 @@ impl<'a> Parser<'a> {
     /// A parser at the first of the tokens of a file, with nothing read yet: the embeds counted
     /// from zero, outside a text, at no depth, and keeping nothing for `sg fmt`.
     fn new(src: &'a str, map: std::sync::Arc<crate::ast::ModuleMap>, toks: Vec<Token>) -> Self {
-        Parser { src, map, toks, i: 0, struct_literals: true, condition: false, visible: Vec::new(), embed_base: 0, embeds: Vec::new(), in_text: false, consts_found: Vec::new(), in_const: false, visible_statics: Vec::new(), statics_found: Vec::new(), depth: 0, declaring: None, pending: Vec::new(), labeled: false, roles: Vec::new(), names: Vec::new(), extents: Vec::new(), recovering: false, trying: 0, wrong: Vec::new(), told: false, unit_from: 0, told_by_method: false, owner_generics: Vec::new(), where_of_type: None, after: usize::MAX, range: Span::new(0, 0), lex_wrong: Vec::new() }
+        Parser { src, map, toks, i: 0, struct_literals: true, condition: false, visible: Vec::new(), embed_base: 0, embeds: Vec::new(), in_text: false, consts_found: Vec::new(), in_const: false, visible_statics: Vec::new(), statics_found: Vec::new(), depth: 0, signature: false, declaring: None, pending: Vec::new(), labeled: false, roles: Vec::new(), names: Vec::new(), extents: Vec::new(), recovering: false, trying: 0, wrong: Vec::new(), told: false, unit_from: 0, told_by_method: false, owner_generics: Vec::new(), where_of_type: None, after: usize::MAX, range: Span::new(0, 0), lex_wrong: Vec::new() }
     }
 
     /// A mistake is told and passed over, not given back: the file is read for all its
@@ -608,10 +615,8 @@ impl<'a> Parser<'a> {
                 .fix(Span::new(not.start, span.start), "!");
         }
         match self.peek() {
-            // An interface of one's own was put off (12 November), in the language.
-            Tok::Ident(name) if name == "interface" => diag.note(
-                "an `interface` of your own is not in the language yet; the built-in ones are written after the name of a struct, an enum or a union, `struct Label : IFormattable`, and asked of a type parameter with `where`",
-            ),
+            // `interface` starts an interface at the top level of a file (choice 2904).
+            Tok::Ident(name) if name == "interface" => diag.note("`interface` is a word of the language, not a name: it starts an interface at the top level of a file, `interface IShape { ... }`"),
             Tok::Ident(name) if WORDS.contains(&name.as_str()) => {
                 diag.note(format!("`{name}` is a word of the language, not a name"))
             }
@@ -1378,7 +1383,7 @@ impl<'a> Parser<'a> {
             return Err(diag);
         }
         *first = false;
-        self.no_private(matches!(self.peek_at(1), Tok::Struct | Tok::Enum) || matches!(self.peek_at(1), Tok::Ident(word) if word == "union" || word == "alias" || word == "distinct" || word == "flags"))?;
+        self.no_private(matches!(self.peek_at(1), Tok::Struct | Tok::Enum) || matches!(self.peek_at(1), Tok::Ident(word) if word == "union" || word == "alias" || word == "distinct" || word == "flags" || word == "interface"))?;
         let public_span = self.span();
         let public = self.eat(&Tok::Public);
         let export_span = self.span();
@@ -1389,7 +1394,7 @@ impl<'a> Parser<'a> {
             if *self.peek() == Tok::Public {
                 return Err(Diag::error(self.span(), "`public` is written before `export`").hint("`public export int name(...) { ... }`"));
             }
-            if matches!(self.peek(), Tok::Struct | Tok::Enum) || self.at_alias() || self.at_distinct() || self.at_flags() || self.at_word("extern") || self.at_test() {
+            if matches!(self.peek(), Tok::Struct | Tok::Enum) || self.at_alias() || self.at_distinct() || self.at_flags() || self.at_word("interface") || self.at_word("extern") || self.at_test() {
                 return Err(Diag::error(export_span, "`export` is written in front of a function that C calls").hint("`export int compare(raw void a, raw void b) { ... }`"));
             }
             if self.at_word("async") {
@@ -1400,7 +1405,7 @@ impl<'a> Parser<'a> {
         let is_async = self.at_word("async");
         if is_async {
             self.bump();
-            if matches!(self.peek(), Tok::Struct | Tok::Enum) || self.at_alias() || self.at_distinct() || self.at_flags() || self.at_test() {
+            if matches!(self.peek(), Tok::Struct | Tok::Enum) || self.at_alias() || self.at_distinct() || self.at_flags() || self.at_word("interface") || self.at_test() {
                 return Err(Diag::error(async_span, "`async` is written in front of a function").hint("`async int count(string path) { ... }`"));
             }
         }
@@ -1408,7 +1413,7 @@ impl<'a> Parser<'a> {
         let yield_span = self.span();
         let yields = self.eat_yield()?;
         if yields {
-            if matches!(self.peek(), Tok::Struct | Tok::Enum) || self.at_alias() || self.at_distinct() || self.at_flags() || self.at_test() || self.at_word("extern") || self.at_word("const") || self.at_word("static") {
+            if matches!(self.peek(), Tok::Struct | Tok::Enum) || self.at_alias() || self.at_distinct() || self.at_flags() || self.at_word("interface") || self.at_test() || self.at_word("extern") || self.at_word("const") || self.at_word("static") {
                 return Err(Diag::error(yield_span, "`yield` is written in front of a function, before the type of what it gives").hint("`yield long multiples(read List<long> xs) { ... }`"));
             }
             if export {
@@ -1477,6 +1482,11 @@ impl<'a> Parser<'a> {
                 self.skip_newlines();
                 return Ok(());
             }
+        } else if self.at_word("interface") {
+            let mut decl = self.interface_decl()?;
+            decl.public = public;
+            self.extent(decl.name_span, public_span.start);
+            program.interfaces.push(decl);
         } else if self.at_word("align") && *self.peek_at(1) == Tok::LParen && !self.at_layout() {
             return Err(self.misplaced_align());
         } else if self.at_tagged_union() {
@@ -1521,7 +1531,7 @@ impl<'a> Parser<'a> {
             let started = (matches!(self.peek(), Tok::Ident(_)) && matches!(self.peek_at(1), Tok::QuestionQuestion)) || *self.peek() == Tok::LParen;
             let ret = self.type_expr().map_err(|d| match started {
                 true => d,
-                false => d.hint("only `use` lines, structs, unions, enums, aliases, distinct types, consts, statics, functions, `extern` blocks and tests are written at the top level: `void main() { ... }`"),
+                false => d.hint("only `use` lines, structs, unions, enums, interfaces, aliases, distinct types, consts, statics, functions, `extern` blocks and tests are written at the top level: `void main() { ... }`"),
             })?;
             let (name, name_span) = self.ident("a function name")?;
             // C calls an exported function by this name (2473).
@@ -2026,12 +2036,101 @@ impl<'a> Parser<'a> {
         Ok((list, generics))
     }
 
+    /// `interface IShape : INamed { double area(read this) }` (choices 2904-2913): the name, the
+    /// interfaces it is over, and the signature of a method on each line.
+    fn interface_decl(&mut self) -> Res<InterfaceDecl> {
+        self.bump();
+        let (name, name_span) = self.ident("an interface name")?;
+        self.declares(name_span, Named::Interface);
+        if *self.peek() == Tok::Lt {
+            return Err(Diag::error(self.span(), "an interface with type parameters is not in the language yet")
+                .note("what is written once for any type is a function, or a struct, that asks for the interface: `where T : IName`"));
+        }
+        let over = self.interfaces()?;
+        let open = self.open_brace()?;
+        let mut methods = Vec::new();
+        self.lines(open, |parser| parser.interface_member(&name, &mut methods))?;
+        Ok(InterfaceDecl { public: false, name, name_span, over, methods })
+    }
+
+    /// A line of an interface: the signature of a method, which is a method without its body.
+    /// What an interface does not hold is told here, each by its own message (choice 2906).
+    fn interface_member(&mut self, interface: &str, methods: &mut Vec<Func>) -> Res<()> {
+        self.no_private(true)?;
+        let member_start = self.span().start;
+        if *self.peek() == Tok::Public {
+            return Err(Diag::error(self.span(), "a method of an interface is seen wherever the interface is, so `public` is not written on it")
+                .hint(format!("`public interface {interface}` lets other modules see the interface, with every method"))
+                .fix(Span::new(self.span().start, self.toks[self.i + 1].span.start), ""));
+        }
+        if self.at_word("async") {
+            return Err(Diag::error(self.span(), "an async method of an interface is not in the language yet").note("for now an interface holds the signatures of methods that are not async"));
+        }
+        if self.at_word("yield") {
+            return Err(Diag::error(self.span(), "an iterator function of an interface is not in the language yet").note("for now an interface holds the signatures of methods that return"));
+        }
+        if matches!(self.peek(), Tok::Struct | Tok::Enum) || self.at_word("union") || self.at_word("interface") || self.at_word("const") || self.at_word("static") {
+            return Err(Diag::error(self.span(), "an interface holds the signatures of methods and nothing else").note("a type, a const or a static is written at the top level of the file"));
+        }
+        let holds = "an interface says what a type does, not what it holds: the signatures of its methods";
+        if *self.peek() == Tok::Readonly {
+            return Err(Diag::error(self.span(), "an interface has no fields").note(holds));
+        }
+        let ty = self.type_expr()?;
+        let (member, span) = self.ident("a method name")?;
+        if *self.peek() == Tok::Lt {
+            return Err(Diag::error(self.span(), "a method of an interface has no type parameters of its own").note("a call through an interface goes to one method, and a method with type parameters is one for each list of types"));
+        }
+        if *self.peek() != Tok::LParen {
+            let written = &self.src[ty.span.start..ty.span.end];
+            return Err(Diag::error(span, format!("an interface has no fields, and `{member}` is written as one")).note(holds).hint(format!("a method that gives the value: `{written} {member}(read this)`")));
+        }
+        self.declares(span, Named::Method);
+        let outer = std::mem::replace(&mut self.signature, true);
+        let method = self.func(ty, member, span, true);
+        self.signature = outer;
+        let method = method?;
+        if method.this.is_none() {
+            let written = &self.src[method.ret.span.start..self.prev_end()];
+            let with_this = match method.params.is_empty() {
+                true => written.replacen('(', "(read this", 1),
+                false => written.replacen('(', "(read this, ", 1),
+            };
+            return Err(Diag::error(span, format!("`{}` takes no `this`, and an interface holds only methods", method.name))
+                .note("a function of a type, as `create`, is called on a type that is known, so it is not asked for through an interface")
+                .hint(format!("`{with_this}`, or `ref this`, or `this`")));
+        }
+        if let Some(written) = &method.this_ty {
+            return Err(Diag::error(written.span, "`this` of a method of an interface is written without a type").note("the type is the one that names the interface").hint("`read this`, `ref this` or `this`"));
+        }
+        self.extent(span, member_start);
+        methods.push(method);
+        if *self.peek() != Tok::RBrace {
+            self.expect(Tok::Newline, "end of line")?;
+        }
+        self.skip_newlines();
+        Ok(())
+    }
+
     /// `: ICopyable, IFormattable` after the name of a struct or an enum.
     fn interfaces(&mut self) -> Res<Vec<(String, Span)>> {
         match self.eat(&Tok::Colon) {
             true => self.interface_list(),
             false => Ok(Vec::new()),
         }
+    }
+
+    /// The name of an interface where one is named: `IShape`, or with its module in front,
+    /// `shapes.IShape`, as a type is written.
+    fn interface_name(&mut self, wanted: &str) -> Res<(String, Span)> {
+        let (mut name, mut span) = self.ident(wanted)?;
+        while *self.peek() == Tok::Dot && matches!(self.peek_at(1), Tok::Ident(_)) {
+            self.bump();
+            let (part, at) = self.ident(wanted)?;
+            name = format!("{name}.{part}");
+            span = span.to(at);
+        }
+        Ok((self.map.full_name(&name), span))
     }
 
     /// The names after `:`, separated by commas.
@@ -2044,7 +2143,7 @@ impl<'a> Parser<'a> {
                 let (name, span) = self.ident("an interface name")?;
                 list.push((format!("unsafe {name}"), start.to(span)));
             } else {
-                list.push(self.ident("an interface name")?);
+                list.push(self.interface_name("an interface name")?);
             }
             if !self.eat(&Tok::Comma) {
                 break;
@@ -2383,6 +2482,9 @@ impl<'a> Parser<'a> {
                         false => self.ident("a parameter name")?,
                     };
                     self.declares(span, Named::Parameter);
+                    if self.signature && *self.peek() == Tok::Assign {
+                        return Err(Diag::error(self.span(), "a default value in a method of an interface is not in the language yet").note("for now each call through an interface gives every argument"));
+                    }
                     let default = match *self.peek() == Tok::Assign {
                         true => Some(self.param_default(&name_text, &name, span, &ty)?),
                         false => None,
@@ -2430,7 +2532,16 @@ impl<'a> Parser<'a> {
             }
             false => self.conditions(&name_text, &mut generics, false)?,
         }
-        let body = self.block()?;
+        // The signature of a method in an interface (choice 2904): the method without its body.
+        let body = match self.signature {
+            true if *self.peek() == Tok::LBrace => {
+                return Err(Diag::error(self.span(), format!("`{name_text}` has a body, and an interface holds only the signature of a method"))
+                    .note("each type that names the interface writes the method; what would be the same for all of them is a function that asks for the interface with `where`")
+                    .hint(format!("`{}`", self.src[ret.span.start..self.prev_end()].trim())));
+            }
+            true => Vec::new(),
+            false => self.block()?,
+        };
         Ok(Func { public: false, is_async: false, yields: false, export: false, ret, name, name_span, this, this_ty, params, from, body, foreign: None, variadic: false, generics, owner_generics, made_of: None })
     }
 
@@ -2513,7 +2624,7 @@ impl<'a> Parser<'a> {
             }
             self.expect(Tok::Colon, "`:`")?;
             loop {
-                let (bound, at) = self.ident("the name of an interface")?;
+                let (bound, at) = self.interface_name("the name of an interface")?;
                 if let Some(earlier) = param.bounds.iter().position(|(other, _)| *other == bound) {
                     return Err(match earlier < asked_by_type[place] {
                         true => Diag::error(at, format!("`{name}` is `{bound}` in every method: the type asks for it")).related(param.bounds[earlier].1, "asked for here"),

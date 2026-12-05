@@ -1,0 +1,5 @@
+error: there is no type named `Self`
+  `Self` is written in the signatures of an interface, for the type that has the interface; anywhere else a type is written by its name
+  --> error_interface_self_outside.sg:5:5
+ 5 |     Self same(read this) {
+   |     ^^^^

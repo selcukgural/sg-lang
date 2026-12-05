@@ -63,6 +63,9 @@ pub enum SymbolKind {
     CVariable,
     /// A type parameter of a generic function: `T` in `T larger<T>(T a, T b)`.
     TypeParameter,
+    /// An interface of the program's own: `interface IShape { ... }`. Its methods are `Method`s
+    /// in it.
+    Interface,
 }
 
 /// Whose code a file is.
@@ -182,6 +185,10 @@ pub struct Index {
     /// symbol: the lines of the body of the test, as written there, without the indent they
     /// share.
     pub examples: HashMap<usize, String>,
+    /// The interfaces of the program's own each struct, union and enum has, by the numbers of
+    /// their symbols: those it names and every interface they are over. For an interface, the
+    /// interfaces it is over, near or far.
+    pub own_interfaces: HashMap<usize, Vec<usize>>,
 }
 
 /// The `//` lines right above the line a declaration starts on, with no empty line between
@@ -489,6 +496,31 @@ impl<'a> Builder<'a> {
         for func in prog.funcs.iter().chain(&prog.generics).filter(|func| func.made_of.is_none()) {
             self.function(func, None);
         }
+        // The interfaces of the program's own, each with the signatures it declares.
+        for decl in &prog.interfaces {
+            let name = short_name(&decl.name);
+            let words = if decl.public { "public " } else { "" };
+            let over = match decl.over.is_empty() {
+                true => String::new(),
+                false => format!(" : {}", decl.over.iter().map(|(over, _)| short_name(over)).collect::<Vec<_>>().join(", ")),
+            };
+            let Some(id) = self.symbol(SymbolKind::Interface, &decl.name, name, decl.name_span, None, format!("{words}interface {name}{over}"), None, decl.public) else { continue };
+            self.index.globals.insert(decl.name.clone(), id);
+            outlined(self, id);
+            for method in &decl.methods {
+                self.function(method, Some((&decl.name, id)));
+            }
+        }
+        // Which of them each type has, and each interface is over.
+        let having: Vec<(usize, Vec<usize>)> = self
+            .index
+            .globals
+            .iter()
+            .filter(|(_, id)| matches!(self.index.symbols[**id].kind, SymbolKind::Struct | SymbolKind::Enum | SymbolKind::Interface))
+            .map(|(full, id)| (*id, self.decls.own_interfaces(full).into_iter().filter_map(|interface| self.index.globals.get(interface).copied()).collect::<Vec<usize>>()))
+            .filter(|(_, interfaces)| !interfaces.is_empty())
+            .collect();
+        self.index.own_interfaces = having.into_iter().collect();
         for decl in &prog.aliases {
             let name = short_name(&decl.name);
             let written = self.text(decl.ty.span).unwrap_or("...").to_string();

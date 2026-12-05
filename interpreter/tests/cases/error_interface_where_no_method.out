@@ -1,0 +1,5 @@
+error: a `T` has no method `aera`: none of the interfaces it is asked for declares it
+  `T` is asked to be `IShape`: `area`
+  --> error_interface_where_no_method.sg:7:18
+ 7 |     return shape.aera() * 2.0
+   |                  ^^^^

@@ -110,7 +110,16 @@
             "}"
         ]
     },
-    "Enum with numbers": {
+    "Interface": {
+    "prefix": "interface",
+    "description": "The methods a type has that names the interface after its `:`, each as its signature",
+    "body": [
+      "interface ${1:IName} {",
+      "\t${2:int} ${3:value}(read this)",
+      "}"
+    ]
+  },
+  "Enum with numbers": {
         "prefix": ["enum", "enumnumbers"],
         "description": "An enum that stands for numbers: the integer type first, a number for each variant",
         "body": [

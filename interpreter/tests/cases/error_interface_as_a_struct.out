@@ -1,0 +1,5 @@
+error: there is no struct named `IShape`
+  `IShape` is an interface: it has no values and no functions of its own, and its methods are called on a value of a type that has it
+  --> error_interface_as_a_struct.sg:7:17
+ 7 |     var shape = IShape {}
+   |                 ^^^^^^

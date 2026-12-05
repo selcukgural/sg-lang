@@ -27,6 +27,11 @@
   "enum" @context
   name: (_) @name) @item
 
+(interface_declaration
+  "public"? @context
+  "interface" @context
+  name: (_) @name) @item
+
 (enum_variant
   name: (_) @name) @item
 
@@ -65,7 +70,8 @@
   "test" @context
   name: (_) @name) @item
 
-; The functions, variables and types of C that an `extern` block declares.
+; The functions, variables and types of C that an `extern` block declares, and the methods an
+; interface declares.
 (function_signature
   "public"? @context
   return_type: (_) @context

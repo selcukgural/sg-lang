@@ -2924,6 +2924,82 @@ fn goes_to_the_types_that_say_an_interface_and_their_methods() {
     assert_eq!(client.finish(), 0);
 }
 
+/// An interface of the program's own (choices 2904 to 2913) is a declaration as any other to the
+/// server: shown, outlined, coloured, gone to and from, offered where an interface is named, and
+/// renamed with the methods written for it.
+#[test]
+fn follows_an_interface_of_the_program() {
+    let dir = folder("follows_an_interface_of_the_program");
+    let text = "// What a shape does.\ninterface IShape {\n    double area(read this)\n}\n\ninterface ISolid : IShape {\n    bool larger(read this, read Self other)\n}\n\nstruct Square : IShape {\n    double side\n\n    double area(read this) {\n        return this.side * this.side\n    }\n}\n\nstruct Cube : ISolid {\n    double side\n\n    double area(read this) {\n        return 6.0 * this.side * this.side\n    }\n\n    bool larger(read this, read Cube other) {\n        return this.side > other.side\n    }\n}\n\ndouble twice<T>(read T shape) where T : IShape {\n    return shape.area() * 2.0\n}\n\nvoid main() {\n    print(twice(read Square { side = 1.0 }))\n    print(twice(read Cube { side = 1.0 }))\n}\n";
+    std::fs::write(dir.join("main.sg"), text).unwrap();
+    let uri = sg::lsp::path_to_uri(&dir.join("main.sg"));
+    let mut client = Client::start();
+    client.open(&uri, text);
+    let told = client.diagnostics(&uri);
+    assert!(told.is_empty(), "{told:?}");
+    // What it is, where it is declared and where it is named; a method through a type parameter
+    // is the one the interface declares.
+    assert_eq!(client.shown(&uri, text, "IShape {", 0), Some(("interface IShape".to_string(), "IShape".to_string())));
+    assert_eq!(client.shown(&uri, text, "ISolid :", 0), Some(("interface ISolid : IShape".to_string(), "ISolid".to_string())));
+    assert_eq!(client.shown(&uri, text, "IShape {", 2).map(|(line, _)| line), Some("interface IShape".to_string()));
+    assert_eq!(client.shown(&uri, text, "area() * 2.0", 0).map(|(line, _)| line), Some("double area(read this)".to_string()));
+    assert_eq!(client.shown(&uri, text, "larger(read this, read Self", 0).map(|(line, _)| line), Some("bool larger(read this, read Self other)".to_string()));
+    for (word, nth, line) in [("IShape", 1, 1), ("IShape", 2, 1), ("IShape", 3, 1), ("ISolid", 1, 5), ("area() * 2.0", 0, 2)] {
+        let went = client.goes("textDocument/definition", &uri, text, word, nth).unwrap_or_else(|| panic!("`{word}` goes nowhere"));
+        assert_eq!(went.1, line, "{word} {nth}");
+    }
+    // The colours: an interface is an `interface`, its methods are methods.
+    let colours = colours(&mut client, &uri, text);
+    for expected in ["IShape interface declaration", "IShape interface", "ISolid interface declaration", "area method declaration", "area method"] {
+        assert!(colours.iter().any(|shown| shown == expected), "{expected} in {colours:?}");
+    }
+    // The outline: the interface with its methods in it.
+    let outline = outline(&mut client, &uri, text);
+    assert!(outline.contains(&"0 11 IShape: interface IShape {⏎    double area(read this)⏎} | IShape".to_string()), "{outline:?}");
+    assert!(outline.contains(&"1 6 area: double area(read this) | area".to_string()), "{outline:?}");
+    // The types that have an interface, by naming it or one over it, and the methods they write.
+    let mut goes = |word: &str, nth: usize| -> Vec<String> {
+        let found = client.asked_at("textDocument/implementation", &uri, place(text, word, nth, 0));
+        found.as_array().iter().map(|place| format!("{}:{}", place.get("range").get("start").get("line").as_u64().unwrap(), place.get("range").get("start").get("character").as_u64().unwrap())).collect()
+    };
+    assert_eq!(goes("IShape", 0), ["9:7", "17:7"]);
+    assert_eq!(goes("IShape", 3), ["9:7", "17:7"]);
+    assert_eq!(goes("ISolid", 0), ["17:7"]);
+    assert_eq!(goes("area(read this)", 0), ["12:11", "20:11"]);
+    assert_eq!(goes("larger", 0), ["24:9"]);
+    assert!(goes("Square", 0).is_empty());
+    // After `where T :` and after the `:` of a head, the interfaces; after a dot behind a value
+    // of a type parameter, the methods of those it is asked for.
+    let offered = client.offered_names(&uri, &text.replacen("where T : IShape {", "where T : | {", 1));
+    assert!(offered.contains(&"IShape".to_string()) && offered.contains(&"ISolid".to_string()) && offered.contains(&"IComparable".to_string()) && !offered.contains(&"Square".to_string()), "{offered:?}");
+    let offered = client.offered_names(&uri, &text.replacen("struct Square : IShape {", "struct Square : | {", 1));
+    assert!(offered.contains(&"IShape".to_string()) && offered.contains(&"IFormattable".to_string()) && !offered.contains(&"Cube".to_string()), "{offered:?}");
+    let offered = client.offered_names(&uri, &text.replacen("interface ISolid : IShape {", "interface ISolid : | {", 1));
+    assert!(offered.contains(&"IShape".to_string()) && !offered.contains(&"IFormattable".to_string()), "{offered:?}");
+    let offered = client.offered_names(&uri, &text.replacen("return shape.area() * 2.0", "return shape.|", 1));
+    assert!(offered.contains(&"area".to_string()) && !offered.contains(&"larger".to_string()), "{offered:?}");
+    let offered = client.offered_names(&uri, &text.replacen("print(twice(read Square", "print(|(read Square", 1));
+    assert!(offered.contains(&"twice".to_string()) && !offered.contains(&"IShape".to_string()), "{offered:?}");
+    // A method an interface declares is renamed with the methods written for it, from any of
+    // them, and the program checks after.
+    client.change(&uri, text);
+    assert!(client.diagnostics(&uri).is_empty());
+    for (word, nth) in [("area(read this)", 0), ("area(read this)", 2), ("area() * 2.0", 0)] {
+        let edit = client.rename(&uri, text, word, nth, "surface").unwrap_or_else(|why| panic!("`{word}` {nth}: {why}"));
+        let renamed = make_edit(&edit).into_iter().find(|(edited, _)| *edited == uri).unwrap().1;
+        assert_eq!(renamed.matches("surface").count(), 4, "{renamed}");
+        assert!(!renamed.contains("area"), "{renamed}");
+    }
+    // An interface is renamed everywhere it is named, and only to a name with its `I`.
+    let edit = client.rename(&uri, text, "IShape", 0, "IFigure").unwrap();
+    let renamed = make_edit(&edit).into_iter().find(|(edited, _)| *edited == uri).unwrap().1;
+    assert_eq!(renamed.matches("IFigure").count(), 4, "{renamed}");
+    assert!(!renamed.contains("IShape"), "{renamed}");
+    let why = client.rename(&uri, text, "IShape", 0, "Figure").unwrap_err();
+    assert!(why.contains("the name of an interface starts with `I` and a capital letter"), "{why}");
+    assert_eq!(client.finish(), 0);
+}
+
 /// A module of a program with a mistake on each of its lines, which no one opened, shows the
 /// first thousand and how many more, soon; the parts of a long text that fold are answered at
 /// once, also while a check runs (C2-F1, C2-F2).

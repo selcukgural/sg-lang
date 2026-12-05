@@ -1,0 +1,11 @@
+// A value of a type parameter has no fields (choice 2909).
+interface IShape {
+    double area(read this)
+}
+
+double twice<T>(read T shape) where T : IShape {
+    return shape.radius * 2.0
+}
+
+void main() {
+}

@@ -1386,6 +1386,7 @@ fn symbol_kind(kind: SymbolKind) -> f64 {
         SymbolKind::Method => 6.0,
         SymbolKind::Field => 8.0,
         SymbolKind::Enum => 10.0,
+        SymbolKind::Interface => 11.0,
         SymbolKind::Function => 12.0,
         SymbolKind::Static | SymbolKind::CVariable | SymbolKind::Parameter | SymbolKind::Local => 13.0,
         SymbolKind::Const => 14.0,

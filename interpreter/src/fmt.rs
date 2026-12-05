@@ -1009,6 +1009,11 @@ pub fn misnamed(src: &str) -> Result<Vec<Misnamed>, Diag> {
                 return None;
             }
             let wanted = named_as(written, named.pascal());
+            // The name of an interface starts with `I` and a capital letter (choice 2905).
+            let wanted = match named == Named::Interface && !wanted.is_empty() && !crate::diag::named_as_interface(&wanted) {
+                true => format!("I{wanted}"),
+                false => wanted,
+            };
             // A name in letters that have no capitals (`名前`) is written as it can be.
             (wanted != written).then(|| Misnamed { span, named, written: written.to_string(), wanted })
         })

@@ -1,0 +1,6 @@
+error: the name of an interface starts with `I` and a capital letter, and `Shape` does not
+  who reads `ref IShape` beside `ref Circle` sees which of the two is an interface
+  --> error_interface_name.sg:2:11
+ 2 | interface Shape {
+   |           ^^^^^
+  hint: `IShape`

@@ -1,0 +1,10 @@
+error: `Circle` is `IShape`, so it needs an `area` method
+  it lacks `name` too
+  --> error_interface_method_missing.sg:8:17
+ 8 | struct Circle : IShape {
+   |                 ^^^^^^
+  `IShape` declares it here:
+  --> error_interface_method_missing.sg:3:12
+ 3 |     double area(read this)
+   |            ^^^^
+  hint: `double area(read this) { ... }`
