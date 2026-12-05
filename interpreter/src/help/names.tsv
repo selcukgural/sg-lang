@@ -57,6 +57,7 @@ when	keyword	Keywords	adds a condition to an arm of a match, or makes a lock blo
 where	keyword	Keywords	asks an interface of a type parameter of a function, a method, a struct or a union: what a value of the type can do there	where	https://sg-lang.org/reference/where
 while	keyword	Keywords	repeats a block as long as a condition holds	while	https://sg-lang.org/reference/while
 with	keyword	Keywords	a copy of a struct with some fields changed: p with { x = 3 }	with	https://sg-lang.org/reference/with
+yield	keyword	Keywords	gives a value to a round of the `for` that goes over an iterator function	yield	https://sg-lang.org/reference/yield
 bool	type	Primitive types	true or false; the only type a condition can be	bool	https://sg-lang.org/reference/bool
 byte	type	Primitive types	an integer of 8 bits, 0 to 255: one byte of a text, a file or a buffer	byte	https://sg-lang.org/reference/byte
 char	type	Primitive types	one character of Unicode, in 32 bits; not a number	char	https://sg-lang.org/reference/char

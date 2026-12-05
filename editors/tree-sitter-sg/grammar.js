@@ -192,11 +192,13 @@ module.exports = grammar({
     module_path: $ => seq($.identifier, repeat(seq('.', $.identifier))),
 
     // `public export async` come in this order; a method of a struct or an enum is the same
-    // node, found inside the body of its type.
+    // node, found inside the body of its type. `yield` in front of the type makes an iterator
+    // function of it: the type is that of what it gives a `for`.
     function_declaration: $ => seq(
       optional('public'),
       optional('export'),
       optional('async'),
+      optional('yield'),
       field('return_type', $._type),
       field('name', $._name),
       optional(field('type_parameters', $.type_parameter_list)),
@@ -532,6 +534,7 @@ module.exports = grammar({
       $.lock_statement,
       $.unsafe_statement,
       $.return_statement,
+      $.yield_statement,
       $.break_statement,
       $.continue_statement,
       $._expression,
@@ -643,6 +646,9 @@ module.exports = grammar({
     unsafe_statement: $ => seq('unsafe', field('body', $.block)),
 
     return_statement: $ => seq('return', optional($._expression)),
+
+    // `yield x` in an iterator function: a round of the `for` that goes over it.
+    yield_statement: $ => seq('yield', $._expression),
 
     break_statement: $ => seq('break', optional($._label)),
 

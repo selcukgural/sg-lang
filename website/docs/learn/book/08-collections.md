@@ -1,6 +1,6 @@
 ---
 title: Collections
-description: Arrays, slices, lists, hash maps and hash sets, the loops that go over them, and what the compiler refuses while they do.
+description: Arrays, slices, lists, hash maps and hash sets, the loops that go over them, an iterator function of your own, and what the compiler refuses while they do.
 sidebar_position: 8
 ---
 
@@ -521,3 +521,67 @@ A name that no `break` or `continue` uses is an error, so a name always means so
 safe way down to 0: `for i in (0..xs.length()).reversed()` never computes `-1`, which is where
 `for (i = n - 1; i >= 0; i--)` with an unsigned `i` goes wrong in C. A range in a `for` leaves out its end; `..=` is
 written only in a `match` pattern.
+
+## An iterator function of your own
+
+A `for` goes over what the language knows how to go over. For anything else, a tree of your own, the lines of
+a format, the numbers of a series, you write an iterator function: one with `yield` in front of its type. Each
+`yield` in its body gives one value to the loop that goes over it:
+
+```sg
+yield int evens(int below) {
+    for i in 0..below {
+        if i % 2 == 0 {
+            yield i
+        }
+    }
+}
+
+struct Shelf {
+    List<string> titles
+
+    yield read string long(read this, nint above) {
+        for title in read this.titles {
+            if title.length() > above {
+                yield title
+            }
+        }
+    }
+}
+
+void main() {
+    int total = 0
+    for n in evens(100) {
+        if n > 10 {
+            break
+        }
+        total += n
+    }
+    print(total)
+
+    var shelf = Shelf { titles = List<string> { "Emma", "Middlemarch", "Persuasion" } }
+    for title in shelf.long(4) {
+        print(title)
+    }
+}
+```
+
+It prints:
+
+```text
+30
+Middlemarch
+Persuasion
+```
+
+`evens` runs until its first `yield`, the body of the loop runs with that value, and `evens` goes on from where
+it stopped. No list is made of the numbers, and the `break` at 12 ends `evens` there: it never counts to 100. The
+type after `yield` says what each round gets, written as a function writes what it returns: a value the round
+owns (`yield int`), an item lent to look at (`yield read string`) or one lent to change (`yield ref T`).
+
+An iterator function is called at the head of a `for` and nowhere else; it has no value to put in a variable.
+While the loop runs, what the call was given stays given: `shelf` cannot be changed in the body of the second
+loop, as a list cannot while a `for` goes over it. The compiler makes a copy of the function for each loop, with
+the body of the loop called by its name, so such a loop runs in the time of one written by hand.
+The page of `yield` in the reference has the rest: a tree that goes over its branches, what the function lets go
+of when the loop is left, and what is not here yet.

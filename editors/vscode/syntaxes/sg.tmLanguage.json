@@ -160,7 +160,7 @@
       "patterns": [
         {
           "name": "keyword.control.sg",
-          "match": "(?<!\\.)\\b(?:if|else|while|for|in|return|break|continue|match|try|await|lock|when|with|is|not|or|as|unsafe|select(?=\\s*[({])|ended(?=\\s*=>)|cancelled(?=\\s*=>))\\b"
+          "match": "(?<!\\.)\\b(?:if|else|while|for|in|return|yield|break|continue|match|try|await|lock|when|with|is|not|or|as|unsafe|select(?=\\s*[({])|ended(?=\\s*=>)|cancelled(?=\\s*=>))\\b"
         },
         {
           "comment": "The example of a declaration: `test half {`, `test Path.join {`; the name of a function or a method, a capital making it a type, a const or a static",

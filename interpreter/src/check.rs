@@ -11007,7 +11007,7 @@ impl<'a> Checker<'a> {
                             .hint("test it first with `is not null`, or give a fallback with `??`"));
                     }
                     _ => {
-                        let diag = Diag::error(iter.span, format!("`for` goes over a range `a..b`, a `List`, an array, a slice, a `HashMap`, a `HashSet`, a `Channel` or an iterator such as `text.chars()` or `reader.lines()`, found `{found}`"));
+                        let diag = Diag::error(iter.span, format!("`for` goes over a range `a..b`, a `List`, an array, a slice, a `HashMap`, a `HashSet`, a `Channel`, an iterator such as `text.chars()` or `reader.lines()`, or an iterator function, found `{found}`"));
                         return Err(match inner {
                             Ty::Int(_) => {
                                 let place = match &iter.kind {

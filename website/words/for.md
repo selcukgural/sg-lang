@@ -2,7 +2,7 @@
 name: for
 kind: keyword
 summary: Goes over the numbers of a range or the items of a collection, one round for each.
-see: in, while, break, continue, read, ref
+see: in, while, break, continue, read, ref, yield
 learn: ../docs/learn/book/08-collections.md#for-over-a-collection
 ---
 
@@ -19,13 +19,15 @@ learn: ../docs/learn/book/08-collections.md#for-over-a-collection
 | `for e in read map` | each entry of a `HashMap`, with `e.key` and `e.value` |
 | `for c in text.chars()` | an iterator: the characters, words or lines of a text |
 | `for x in channel` | each item a channel receives, until every sender has ended |
+| `for x in multiples(read xs)` | each value an iterator function gives with `yield` |
 | `name: for ...` | a loop with a name, for `break name` and `continue name` |
 
 ## What it means
 
 `for` runs its block once for each number of a range or each item of a collection. It goes over a range
-`a..b`, a `List`, an array, a slice, a `HashMap`, a `HashSet`, a `Channel` and the iterators of a text, such as
-`chars()` and `lines()`. Between the name and the items stands `in`. There is one name: for the positions too,
+`a..b`, a `List`, an array, a slice, a `HashMap`, a `HashSet`, a `Channel`, the iterators of a text, such as
+`chars()` and `lines()`, and an iterator function of your own, one written with `yield`. Between the name and
+the items stands `in`. There is one name: for the positions too,
 go over `0..xs.length()` and read `xs[i]`.
 
 A range goes up to its end and leaves the end out; a range whose end is not above its start gives no round.
@@ -37,6 +39,9 @@ The items of a collection are taken as a `match` takes a value. `for x in read x
 `for x in ref xs` lends each item to change, and `for x in xs` hands the collection over, so `xs` is gone after
 the loop. When `xs` is already a borrow, the items are lent the same way. While the loop runs, `xs` cannot be
 changed or moved.
+
+An iterator function is called at the head of a `for`: `for x in multiples(read xs)`. Each `yield` of the
+function runs one round, and what the call is given stays given until the loop ends.
 
 `break` leaves the loop and `continue` goes on with the next round. A loop with a name, `outer: for ...`, can be
 left or gone on with from a loop inside it: `break outer`, `continue outer`.
@@ -416,6 +421,34 @@ world
 A `for` over a channel receives each item as it comes, and ends when every sender has ended: here, when
 `greet` returns.
 
+### Over an iterator function
+
+```sg
+yield int evens(int below) {
+    for i in 0..below {
+        if i % 2 == 0 {
+            yield i
+        }
+    }
+}
+
+void main() {
+    for n in evens(7) {
+        print(n)
+    }
+}
+```
+
+```text
+0
+2
+4
+6
+```
+
+`evens` gives a number at each `yield`, and the body of the loop runs a round with it. No list is built: the
+function goes on from its `yield` when the round ends.
+
 ## What the compiler refuses
 
 ### A text by itself
@@ -448,7 +481,7 @@ void main() {
 ```
 
 ```text
-error: `for` goes over a range `a..b`, a `List`, an array, a slice, a `HashMap`, a `HashSet`, a `Channel` or an iterator such as `text.chars()` or `reader.lines()`, found `int`
+error: `for` goes over a range `a..b`, a `List`, an array, a slice, a `HashMap`, a `HashSet`, a `Channel`, an iterator such as `text.chars()` or `reader.lines()`, or an iterator function, found `int`
   --> example.sg:3:14
  3 |     for i in count {
    |              ^^^^^

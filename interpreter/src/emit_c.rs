@@ -8216,8 +8216,17 @@ impl<'a> Emitter<'a> {
         }
         let addresses: String = reached.iter().map(|(name, _)| format!("&({name}), ")).collect();
         let _ = writeln!(out, "{inner}struct sg_E{id} sg_e{id} = {{ {addresses}0 }};");
+        // A body that only goes on or leaves its own loop is asked nothing after the loop.
         let code = self.temp();
-        let _ = writeln!(out, "{inner}int {code} = {call};");
+        let asked = mentions(&text, "return 2;") || left || !body_fn.jumps.is_empty();
+        match asked {
+            true => {
+                let _ = writeln!(out, "{inner}int {code} = {call};");
+            }
+            false => {
+                let _ = writeln!(out, "{inner}(void){call};");
+            }
+        }
         for line in after {
             let _ = writeln!(out, "{inner}{line}");
         }
