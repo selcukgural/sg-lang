@@ -189,7 +189,7 @@ fn stmt(stmt: &mut Stmt, on: &mut Visit) {
         StmtKind::Unsafe(body) => block(body, on),
         StmtKind::Return(value) => value.iter_mut().for_each(|value| expr(value, on)),
         StmtKind::Break(_) | StmtKind::Continue(_) | StmtKind::Const { .. } | StmtKind::Static { .. } => {}
-        StmtKind::Expr(value) | StmtKind::Discard(value) => expr(value, on),
+        StmtKind::Expr(value) | StmtKind::Discard(value) | StmtKind::Yield(value) => expr(value, on),
     }
 }
 

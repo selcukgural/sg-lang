@@ -237,7 +237,7 @@ fn stmt(stmt: &mut Stmt) {
         StmtKind::Unsafe(body) => block(body),
         StmtKind::Return(value) => value.iter_mut().for_each(expr),
         StmtKind::Break(_) | StmtKind::Continue(_) | StmtKind::Const { .. } | StmtKind::Static { .. } => {}
-        StmtKind::Expr(value) | StmtKind::Discard(value) => expr(value),
+        StmtKind::Expr(value) | StmtKind::Discard(value) | StmtKind::Yield(value) => expr(value),
     }
 }
 

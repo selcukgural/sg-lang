@@ -679,6 +679,10 @@ pub struct Func {
     /// Written with `async`: a call gives a `Task` of what `ret` names, and the body can
     /// `await`.
     pub is_async: bool,
+    /// Written with `yield` in front of its type: an iterator function (choices 2865-2888). `ret`
+    /// is what it gives a round of the `for` that goes over it, at each `yield`; it returns
+    /// nothing, and is called only at the head of a `for`.
+    pub yields: bool,
     /// Written with `export`: C calls it by its name as written (`export int compare(raw void
     /// a, raw void b)`), and its name is a `CFunc`.
     pub export: bool,
@@ -1834,7 +1838,12 @@ pub enum StmtKind {
     For { var: String, var_span: Span, from: Expr, to: Expr, body: Block, reversed: bool, label: Option<Label> },
     /// `for x in xs`, `for x in read xs`, `for x in ref xs`. `by`: the items are lent to the
     /// loop, not handed over (set by the checker).
-    ForEach { var: String, var_span: Span, iter: Expr, body: Block, by: Option<Mode>, label: Option<Label> },
+    /// `over`: `iter` is a call of an iterator function (`for x in multiples(read xs)`), and
+    /// how the loop goes over it (set by the checker).
+    ForEach { var: String, var_span: Span, iter: Expr, body: Block, by: Option<Mode>, label: Option<Label>, over: Option<Over> },
+    /// `yield x` in an iterator function: the body of the `for` that goes over it runs a round
+    /// with `x`, and the function goes on after it, or ends there when the body left the loop.
+    Yield(Expr),
     /// `read folder as f { ... }`, `ref folder as f { ... }`: what a `shared` value holds,
     /// lent under a name for the block. `value` is the `shared` value (opened by the checker).
     As { mutable: bool, value: Expr, name: String, name_span: Span, body: Block },
@@ -1865,6 +1874,16 @@ pub enum StmtKind {
     /// `static int Hits = ...` in a block: the name as written and the full name of the static,
     /// which `Program::statics` holds. Seen from here to the end of the block.
     Static { name: String, name_span: Span, full: String },
+}
+
+/// How a `for` goes over an iterator function.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Over {
+    /// The body is the loop's own: it runs for each item the function gives.
+    Each,
+    /// The loop is in an iterator function and its body is `yield x` alone, `x` its name: each
+    /// item is given on as it is, to the body the function around it gives to (choice 2879).
+    Passes,
 }
 
 /// The name of a loop (`outer: for ...`), or the loop a `break` or `continue` names, and where

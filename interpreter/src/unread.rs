@@ -227,7 +227,7 @@ impl<'p> Pass<'p> {
                     self.expr(value);
                 }
             }
-            StmtKind::Expr(value) | StmtKind::Discard(value) => self.expr(value),
+            StmtKind::Expr(value) | StmtKind::Discard(value) | StmtKind::Yield(value) => self.expr(value),
             StmtKind::Unsafe(body) => self.block(body),
             StmtKind::Break(_) | StmtKind::Continue(_) | StmtKind::Const { .. } | StmtKind::Static { .. } => {}
         }

@@ -9,7 +9,7 @@ use crate::types::{FloatTy, IntTy, Ty};
 /// `shared checked T`, `shared locked T`, `share x`, `weak x`,
 /// `lock x as c { }`, `async int f()`, `await t`, `raw byte p`, `unsafe { }`.
 /// `using` is kept: a type alias was written with it once, and the error that meets it names `alias`.
-pub(crate) const WORDS: &[&str] = &["shared", "weak", "share", "using", "checked", "locked", "lock", "async", "await", "raw", "unsafe", "extern", "export", "atomic", "const", "static"];
+pub(crate) const WORDS: &[&str] = &["shared", "weak", "share", "using", "checked", "locked", "lock", "async", "await", "yield", "raw", "unsafe", "extern", "export", "atomic", "const", "static"];
 
 type Res<T> = Result<T, Diag>;
 
@@ -1145,7 +1145,7 @@ impl<'a> Parser<'a> {
         let statics: Vec<(String, String)> = self.visible_statics.iter().flatten().cloned().collect();
         let span = init.span;
         let body = vec![Stmt { kind: StmtKind::Return(Some(init)), span }];
-        let func = Func { public: false, is_async: false, export: false, ret: ty.clone(), name: static_init(&name), name_span, this: None, this_ty: None, params: Vec::new(), from: Vec::new(), body, foreign: None, variadic: false, generics: Vec::new(), owner_generics: Vec::new(), made_of: None };
+        let func = Func { public: false, is_async: false, yields: false, export: false, ret: ty.clone(), name: static_init(&name), name_span, this: None, this_ty: None, params: Vec::new(), from: Vec::new(), body, foreign: None, variadic: false, generics: Vec::new(), owner_generics: Vec::new(), made_of: None };
         let decl = StaticDecl { public: false, init: func.name.clone(), name, name_span, locked, ty, local: None, consts, statics, value: None };
         Ok((decl, func))
     }
@@ -1404,6 +1404,20 @@ impl<'a> Parser<'a> {
                 return Err(Diag::error(async_span, "`async` is written in front of a function").hint("`async int count(string path) { ... }`"));
             }
         }
+        // `yield long multiples(...)`: an iterator function (choice 2865).
+        let yield_span = self.span();
+        let yields = self.eat_yield()?;
+        if yields {
+            if matches!(self.peek(), Tok::Struct | Tok::Enum) || self.at_alias() || self.at_distinct() || self.at_flags() || self.at_test() || self.at_word("extern") || self.at_word("const") || self.at_word("static") {
+                return Err(Diag::error(yield_span, "`yield` is written in front of a function, before the type of what it gives").hint("`yield long multiples(read List<long> xs) { ... }`"));
+            }
+            if export {
+                return Err(Diag::error(export_span, "a function that C calls is not an iterator function: C has no `for` that goes over it").hint("export a function that fills what C gives it"));
+            }
+            if is_async {
+                return Err(Diag::error(async_span, "an iterator function is not async").note("`yield` in an async function is not in the language yet").hint("give the items a channel: `async void produce(Channel<long> out)`"));
+            }
+        }
         if self.at_word("extern") {
             if public {
                 return Err(Diag::error(public_span, "`public` is written on each function of an `extern` block, not on the block")
@@ -1522,6 +1536,7 @@ impl<'a> Parser<'a> {
             }
             func.public = public;
             func.is_async = is_async;
+            func.yields = yields;
             func.export = export;
             self.extent(name_span, public_span.start);
             program.funcs.push(func);
@@ -1668,7 +1683,7 @@ impl<'a> Parser<'a> {
                 return Err(Diag::error(self.span(), "a C function has no body: it is declared here, and C has it")
                     .hint("a function of your own is written outside the `extern` block"));
             }
-            let func = Func { public, is_async: false, export: false, ret, name, name_span, this: None, this_ty: None, params, from: Vec::new(), body: Vec::new(), foreign: Some(foreign.clone()), variadic, generics: Vec::new(), owner_generics: Vec::new(), made_of: None };
+            let func = Func { public, is_async: false, yields: false, export: false, ret, name, name_span, this: None, this_ty: None, params, from: Vec::new(), body: Vec::new(), foreign: Some(foreign.clone()), variadic, generics: Vec::new(), owner_generics: Vec::new(), made_of: None };
             self.extent(name_span, member_start);
             program.funcs.push(func);
             if *self.peek() != Tok::RBrace {
@@ -1824,6 +1839,11 @@ impl<'a> Parser<'a> {
         let public = self.eat(&Tok::Public);
         let async_span = self.span();
         let is_async = self.eat_async()?;
+        let yield_span = self.span();
+        let yields = self.eat_yield()?;
+        if yields && is_async {
+            return Err(Diag::error(async_span, "an iterator function is not async").note("`yield` in an async function is not in the language yet"));
+        }
         let readonly_span = self.span();
         let readonly = self.eat(&Tok::Readonly);
         // `align(16) float[4] lanes`: where the field starts (choice 2374).
@@ -1851,6 +1871,7 @@ impl<'a> Parser<'a> {
             let mut method = self.func(ty, member, span, true)?;
             method.public = public;
             method.is_async = is_async;
+            method.yields = yields;
             self.extent(span, member_start);
             methods.push(method);
         } else {
@@ -1859,6 +1880,9 @@ impl<'a> Parser<'a> {
             }
             if is_async {
                 return Err(Diag::error(async_span, "`async` is written in front of a function, not of a field"));
+            }
+            if yields {
+                return Err(Diag::error(yield_span, "`yield` is written in front of a function, not of a field"));
             }
             // `uint version : 4`: a field of that many bits.
             let bits = if *self.peek() == Tok::Colon {
@@ -2134,7 +2158,12 @@ impl<'a> Parser<'a> {
         if !variant_line {
             self.no_private(true)?;
             let public = self.eat(&Tok::Public);
+            let async_span = self.span();
             let is_async = self.eat_async()?;
+            let yields = self.eat_yield()?;
+            if yields && is_async {
+                return Err(Diag::error(async_span, "an iterator function is not async").note("`yield` in an async function is not in the language yet"));
+            }
             let ty = self.type_expr()?;
             let (member, span) = self.ident("a method name")?;
             self.declares(span, Named::Method);
@@ -2151,6 +2180,7 @@ impl<'a> Parser<'a> {
             let mut method = self.func(ty, member, span, true)?;
             method.public = public;
             method.is_async = is_async;
+            method.yields = yields;
             self.extent(span, member_start);
             methods.push(method);
             if *self.peek() != Tok::RBrace {
@@ -2401,7 +2431,7 @@ impl<'a> Parser<'a> {
             false => self.conditions(&name_text, &mut generics, false)?,
         }
         let body = self.block()?;
-        Ok(Func { public: false, is_async: false, export: false, ret, name, name_span, this, this_ty, params, from, body, foreign: None, variadic: false, generics, owner_generics, made_of: None })
+        Ok(Func { public: false, is_async: false, yields: false, export: false, ret, name, name_span, this, this_ty, params, from, body, foreign: None, variadic: false, generics, owner_generics, made_of: None })
     }
 
     /// `<T, U>` after the name of a function: the types each call chooses (choices 2812-2815).
@@ -2527,6 +2557,19 @@ impl<'a> Parser<'a> {
             return Ok(true);
         }
         Ok(false)
+    }
+
+    /// `yield` in front of the type of a function or a method: an iterator function. `async`
+    /// after it is told of here, as it is refused in front of it.
+    fn eat_yield(&mut self) -> Res<bool> {
+        if !self.at_word("yield") {
+            return Ok(false);
+        }
+        self.bump();
+        if self.at_word("async") {
+            return Err(Diag::error(self.span(), "an iterator function is not async").note("`yield` in an async function is not in the language yet").hint("give the items a channel: `async void produce(Channel<long> out)`"));
+        }
+        Ok(true)
     }
 
     fn open_brace(&mut self) -> Res<Span> {
@@ -2899,7 +2942,7 @@ impl<'a> Parser<'a> {
                         StmtKind::For { var, var_span, from, to, body, reversed: false, label: None }
                     } else {
                         let body = self.block()?;
-                        StmtKind::ForEach { var, var_span, iter: from, body, by: None, label: None }
+                        StmtKind::ForEach { var, var_span, iter: from, body, by: None, label: None, over: None }
                     }
                 }
             }
@@ -2982,6 +3025,14 @@ impl<'a> Parser<'a> {
                 } else {
                     StmtKind::Return(Some(self.expr()?))
                 }
+            }
+            // `yield x`: gives `x` to a round of the `for` that goes over this function.
+            Tok::Ident(word) if word == "yield" => {
+                let word = self.bump().span;
+                if matches!(self.peek(), Tok::Newline | Tok::RBrace | Tok::Eof) {
+                    return Err(Diag::error(word, "`yield` gives a value").note("an iterator function ends where its body ends, or at a `return`").hint("`yield x`"));
+                }
+                StmtKind::Yield(self.expr()?)
             }
             Tok::Break => {
                 self.bump();

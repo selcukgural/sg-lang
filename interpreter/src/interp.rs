@@ -3769,7 +3769,7 @@ pub fn run_program<'a>(prog: &'a Program, sources: &'a crate::source::Sources, o
     let windows = Windows::of(prog);
     let libraries = libraries(prog);
     std::thread::scope(|scope| {
-        let mut interp = Interp { funcs, methods, structs, enums, src, io: &io, scope, me: 0, in_test: false, guards: Vec::new(), aliases, started: Vec::new(), plain: &prog.plain, hints: &prog.hints, foreign: &prog.foreign, libraries: &libraries, errno: [0; 2], locking: 0, atomics: 0, consts: &consts, windows: &windows, capture: std::ptr::null(), captured: None, grouping: None };
+        let mut interp = Interp { funcs, methods, structs, enums, src, io: &io, scope, me: 0, in_test: false, guards: Vec::new(), aliases, started: Vec::new(), plain: &prog.plain, hints: &prog.hints, foreign: &prog.foreign, libraries: &libraries, errno: [0; 2], locking: 0, atomics: 0, consts: &consts, windows: &windows, capture: std::ptr::null(), captured: None, grouping: None, yields: Vec::new(), iter_call: None, iter_run: false };
         // A fault of the interpreter itself still ends the tasks that wait, so that the scope
         // does not wait for their threads forever; then it goes on as the fault it is.
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_main(&mut interp)));
@@ -3839,7 +3839,7 @@ pub fn run_tests<'a>(prog: &'a Program, sources: &'a crate::source::Sources, out
     let windows = Windows::of(prog);
     let libraries = libraries(prog);
     std::thread::scope(|scope| {
-        let mut interp = Interp { funcs, methods, structs, enums, src, io: &io, scope, me: 0, in_test: true, guards: Vec::new(), aliases, started: Vec::new(), plain: &prog.plain, hints: &prog.hints, foreign: &prog.foreign, libraries: &libraries, errno: [0; 2], locking: 0, atomics: 0, consts: &consts, windows: &windows, capture: std::ptr::null(), captured: None, grouping: None };
+        let mut interp = Interp { funcs, methods, structs, enums, src, io: &io, scope, me: 0, in_test: true, guards: Vec::new(), aliases, started: Vec::new(), plain: &prog.plain, hints: &prog.hints, foreign: &prog.foreign, libraries: &libraries, errno: [0; 2], locking: 0, atomics: 0, consts: &consts, windows: &windows, capture: std::ptr::null(), captured: None, grouping: None, yields: Vec::new(), iter_call: None, iter_run: false };
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_each_test(&mut interp, prog, sources)));
         interp.end_fibers();
         result.unwrap_or_else(|crash| std::panic::resume_unwind(crash))
@@ -4027,6 +4027,27 @@ struct Interp<'a, 'e> {
     /// is reached.
     capture: *const Expr,
     captured: Option<(i128, i128)>,
+    /// The loops that go over an iterator function now running, the innermost last: a `yield`
+    /// of the function runs a round of the last one.
+    yields: Vec<Over<'a>>,
+    /// The call at the head of a `for` over an iterator function, with what it was given: kept
+    /// by `call` for the loop, which runs it once the loop is ready for its items.
+    iter_call: Option<(&'a Func, Option<Value>, Vec<Value>, Span)>,
+    /// The call `call` is given now is that one, to be run.
+    iter_run: bool,
+}
+
+/// A `for` over an iterator function, while the function runs: the frame of the function the
+/// loop is written in, which a round of the body runs in, and the body.
+struct Over<'a> {
+    frame: Frame,
+    var: &'a str,
+    body: &'a Block,
+    /// The scope of `frame` that holds the name of the round.
+    depth: usize,
+    /// How the body left the loop, once it has: the iterator function ends where it gave the
+    /// item, and the loop goes this way.
+    left: Option<Res<Flow>>,
 }
 
 /// What `Interp::windows` reads: the borrows held apart from others, and every borrow one is
@@ -4206,7 +4227,7 @@ fn run_consts(prog: &Program, src: &str, given: &BTreeMap<String, (Ty, ConstVal)
     let windows = Windows::of(prog);
     let libraries = libraries(prog);
     std::thread::scope(|scope| {
-        let mut interp = Interp { funcs, methods, structs, enums, src, io: &io, scope, me: 0, in_test: false, guards: Vec::new(), aliases, started: Vec::new(), plain: &prog.plain, hints: &prog.hints, foreign: &prog.foreign, libraries: &libraries, errno: [0; 2], locking: 0, atomics: 0, consts: &consts, windows: &windows, capture: std::ptr::null(), captured: None, grouping: None };
+        let mut interp = Interp { funcs, methods, structs, enums, src, io: &io, scope, me: 0, in_test: false, guards: Vec::new(), aliases, started: Vec::new(), plain: &prog.plain, hints: &prog.hints, foreign: &prog.foreign, libraries: &libraries, errno: [0; 2], locking: 0, atomics: 0, consts: &consts, windows: &windows, capture: std::ptr::null(), captured: None, grouping: None, yields: Vec::new(), iter_call: None, iter_run: false };
         let mut found = BTreeMap::new();
         for decl in decls {
             let name = decl.local.clone().unwrap_or_else(|| short_name(&decl.name).to_string());
@@ -5754,6 +5775,9 @@ impl<'a, 'e> Interp<'a, 'e> {
             capture: std::ptr::null(),
             captured: None,
             grouping: None,
+            yields: Vec::new(),
+            iter_call: None,
+            iter_run: false,
         };
         let weak = Rc::downgrade(task);
         let name: Rc<str> = func.name.as_str().into();
@@ -5847,6 +5871,12 @@ impl<'a, 'e> Interp<'a, 'e> {
     }
 
     fn call(&mut self, func: &'a Func, this: Option<Value>, args: Vec<Value>, call_span: Span) -> Res<Value> {
+        // An iterator function runs when the loop that goes over it is ready: the head of a
+        // `for` only finds what it is given (choice 2866).
+        if func.yields && !std::mem::take(&mut self.iter_run) {
+            self.iter_call = Some((func, this, args, call_span));
+            return Ok(Value::Void);
+        }
         // As deep as the stack of the thread holds (choice 1823), as in compiled code; the
         // panic says the same and adds the call.
         if stack_spent() {
@@ -6034,6 +6064,7 @@ impl<'a, 'e> Interp<'a, 'e> {
             }
             StmtKind::Break(label) => return Ok(Flow::Break(label.as_ref().map(|label| label.name.clone()))),
             StmtKind::Continue(label) => return Ok(Flow::Continue(label.as_ref().map(|label| label.name.clone()))),
+            StmtKind::Yield(value) => return self.stmt_yield(value, frame),
             StmtKind::Expr(expr) | StmtKind::Discard(expr) => {
                 self.expr(expr, frame)?;
             }
@@ -6214,8 +6245,77 @@ impl<'a, 'e> Interp<'a, 'e> {
     }
 
     #[inline(never)]
+    /// A `for` over an iterator function (choices 2865-2888). The function runs, and each
+    /// `yield` of it runs a round of the body in the frame of this function, which is kept
+    /// with the loop meanwhile. A loop that only gives each item on is not a loop of its own:
+    /// the function it goes over gives to the loop this one gives to, however deep the
+    /// functions go over one another (choice 2879).
+    fn stmt_for_iterator(&mut self, stmt: &'a Stmt, over: crate::ast::Over, frame: &mut Frame) -> Res<Flow> {
+        let StmtKind::ForEach { var, iter, body, label, .. } = &stmt.kind else { unreachable!() };
+        self.expr(iter, frame)?;
+        let (func, this, args, span) = self.iter_call.take().expect("the checker finds the call of an iterator function at the head of this loop");
+        if over == crate::ast::Over::Passes {
+            self.iter_run = true;
+            self.call(func, this, args, span)?;
+            // The loop this function gives to was left: the function ends here too.
+            return Ok(match self.yields.last() {
+                Some(target) if target.left.is_some() => Flow::Return(Value::Void),
+                _ => Flow::Next,
+            });
+        }
+        let depth = frame.scopes.len();
+        // One scope holds the name of every round, its cell kept from round to round.
+        frame.scopes.push(Scope::default());
+        let caller = std::mem::replace(frame, Frame { scopes: Vec::new(), windows: Vec::new(), temps: Vec::new() });
+        self.yields.push(Over { frame: caller, var, body, depth, left: None });
+        self.iter_run = true;
+        let ended = self.call(func, this, args, span);
+        let target = self.yields.pop().expect("pushed above");
+        *frame = target.frame;
+        frame.scopes.truncate(depth);
+        ended?;
+        match target.left {
+            None => Ok(Flow::Next),
+            Some(flow) => Ok(match round(flow?, label.as_ref()) {
+                Round::Next | Round::Stop => Flow::Next,
+                Round::Leave(flow) => flow,
+            }),
+        }
+    }
+
+    /// `yield value`: a round of the loop that goes over this function, with the value. When
+    /// the body leaves the loop, the function ends here as at a `return`.
+    #[inline(never)]
+    fn stmt_yield(&mut self, value: &'a Expr, frame: &mut Frame) -> Res<Flow> {
+        let item = self.expr(value, frame)?;
+        let mut target = self.yields.pop().expect("an iterator function runs for a loop");
+        let depth = target.depth;
+        target.frame.scopes[depth].start_round(target.var, item);
+        let flow = loop_flow(self.block(target.body, &mut target.frame));
+        target.frame.scopes.truncate(depth + 1);
+        target.frame.scopes[depth].end_round();
+        let left = match flow {
+            Ok(Flow::Next | Flow::Continue(None)) => None,
+            // A `try` in the body leaves the function the loop is in.
+            Err(Unwind::Return(value)) => Some(Err(Unwind::Return(value))),
+            Err(stop) => {
+                self.yields.push(target);
+                return Err(stop);
+            }
+            Ok(flow) => Some(Ok(flow)),
+        };
+        let leaves = left.is_some();
+        target.left = left;
+        self.yields.push(target);
+        Ok(if leaves { Flow::Return(Value::Void) } else { Flow::Next })
+    }
+
+    #[inline(never)]
     fn stmt_for_each(&mut self, stmt: &'a Stmt, frame: &mut Frame) -> Res<Flow> {
-        let StmtKind::ForEach { var, iter, body, by, label, .. } = &stmt.kind else { unreachable!() };
+        let StmtKind::ForEach { var, iter, body, by, label, over, .. } = &stmt.kind else { unreachable!() };
+        if let Some(over) = over {
+            return self.stmt_for_iterator(stmt, *over, frame);
+        }
         // A const is gone over where it is, each item copied as it comes: an array of
         // 64 MB of `embed` is not copied whole first (#45).
         let constant = matches!(iter.kind, ExprKind::Const(_));

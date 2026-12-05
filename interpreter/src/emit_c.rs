@@ -7881,6 +7881,7 @@ impl<'a> Emitter<'a> {
             }
             StmtKind::Discard(value) => self.unused(bare(value), &pad, out)?,
             StmtKind::Expr(expr) => self.expr_stmt(bare(expr), depth, out)?,
+            StmtKind::Yield(value) => return Err(Diag::error(value.span, "`yield` is not compiled yet")),
         }
         Ok(())
     }

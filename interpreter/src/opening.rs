@@ -245,6 +245,17 @@ impl Opener<'_> {
                 self.borrowed.truncate(mark);
                 self.block(body)?;
             }
+            // What an iterator function is given stays given while the loop runs, and a borrow
+            // out of a `shared checked` value ends with its line: it is lent in an `as` block
+            // around the loop.
+            StmtKind::ForEach { iter, body, over: Some(_), .. } => {
+                self.expr(iter, Use::Value)?;
+                if let Some(kept) = self.kept(mark) {
+                    return Err(Diag::error(kept.span, "this borrows what a `shared checked` value holds, and such a borrow ends with its line; an iterator function keeps what it is given until the loop ends")
+                        .hint("lend it for the loop in a block around it: `read folder as f { for x in items(read f.names) { ... } }`"));
+                }
+                self.block(body)?;
+            }
             StmtKind::ForEach { iter, body, by, .. } => {
                 self.why = Why::Loop;
                 let used = match by {
@@ -294,6 +305,17 @@ impl Opener<'_> {
             }
             StmtKind::Return(None) | StmtKind::Break(_) | StmtKind::Continue(_) | StmtKind::Const { .. } | StmtKind::Static { .. } => {}
             StmtKind::Expr(expr) | StmtKind::Discard(expr) => self.expr(expr, Use::Value)?,
+            // What is given lent may be kept by the loop as long as what it was lent from.
+            StmtKind::Yield(value) => {
+                self.expr(value, Use::Value)?;
+                if (self.lends)(&value.ty) {
+                    if let Some(kept) = self.kept(mark) {
+                        return Err(Diag::error(value.span, "this borrows what a `shared checked` value holds, and such a borrow ends with its line; it cannot be given to a loop")
+                            .related(kept.span, "it is borrowed here")
+                            .hint("give a copy, or take what it holds as a `read` parameter, so that the caller lends it"));
+                    }
+                }
+            }
         }
         Ok(())
     }

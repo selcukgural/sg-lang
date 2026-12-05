@@ -929,7 +929,7 @@ pub(crate) fn walk_stmt<'a>(stmt: &'a Stmt, each: &mut dyn FnMut(&'a Expr), lock
             }
         }
         StmtKind::Break(_) | StmtKind::Continue(_) | StmtKind::Const { .. } | StmtKind::Static { .. } => {}
-        StmtKind::Expr(value) | StmtKind::Discard(value) => walk_expr(value, each, lock),
+        StmtKind::Expr(value) | StmtKind::Discard(value) | StmtKind::Yield(value) => walk_expr(value, each, lock),
     }
 }
 
