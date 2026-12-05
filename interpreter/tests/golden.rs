@@ -2530,6 +2530,8 @@ fn libraries() {
         ("main.sg", "export int one() { return 1 }\nvoid main() { }\n", "error: a library has no `main`: C calls its `export` functions"),
         ("none.sg", "int one() { return 1 }\n", "error: a library gives C its `export` functions, and this one has none"),
         ("word.sg", "struct union {\n    List<int> items\n}\nexport union* make() { return new union { items = List<int>() } }\n", "is a word of C"),
+        ("dir.sg", "struct DIR {\n    List<int> items\n}\nexport DIR* make() { return new DIR { items = List<int>() } }\n", "`DIR` is declared by a header of C's library or of the system"),
+        ("under.sg", "distinct _Id = long\nexport _Id next(_Id id) { return id }\n", "C keeps the names that start with `_` for itself and the system"),
         ("far.sg", "struct Clip {\n    float near\n    float far\n}\nexport Clip clip() { return Clip { near = 1.0, far = 2.0 } }\n", "the field `near` of `Clip`, and `near` is a word of C on Windows"),
         ("plain.sg", "struct Point {\n    int x\n}\nexport Point* make() { return new Point { x = 1 } }\n", "error: C calls `make`, and cannot take a `Point*` from it"),
         ("borrow.sg", "struct Box {\n    List<int> items\n}\nexport read Box give(read Box b) from b { return b }\n", "give C the value itself: `Box*`"),

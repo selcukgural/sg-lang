@@ -20537,6 +20537,11 @@ fn header_names(prog: &Program, sigs: &HashMap<String, FuncSig>, structs: &HashM
         if C_WORDS.contains(&short) {
             return Err(Diag::error(span, format!("the header of the library names `{short}`, and `{short}` is a word of C{}", windows_word(short))).hint("give the type another name"));
         }
+        // A name a header of the system takes, or one that starts with `_`, as for a function
+        // (choice 2801): a program of C that includes both would not build.
+        if let Some(why) = crate::emit_c::c_name_taken(short) {
+            return Err(Diag::error(span, format!("C cannot see a type of SG named `{short}` in the header of the library")).note(why).hint("give the type another name"));
+        }
         if let Some(other) = seen.insert(short, full) {
             return Err(Diag::error(span, format!("the header of the library would name two types `{short}`"))
                 .related(span_of(other), "the other one")
