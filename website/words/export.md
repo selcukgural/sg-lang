@@ -55,7 +55,9 @@ writes the header C includes. Only the `export` functions are seen from outside;
 runtime. A struct of SG that is not plain data goes to C by its address: an `export` function gives it as
 `T*`, which C keeps, takes it back as `T*`, where it ends, or is lent it as `read T` or `ref T` for the call.
 C sees only `typedef struct Name Name;`, so it cannot reach inside. A distinct type in a signature is named
-in the header too, `typedef int64_t UserId;`, and the function takes a `UserId`. In a library a panic aborts the program,
+in the header too, `typedef int64_t UserId;`, and the function takes a `UserId`. A type the header names is held
+to the rules of the name of an `export` function: a type named `DIR`, which `<dirent.h>` declares, is refused,
+since a program of C that includes both would not build. In a library a panic aborts the program,
 and so does a `NULL` given where no `null` is taken.
 
 ## Examples

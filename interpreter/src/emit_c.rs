@@ -215,8 +215,8 @@ const RUNTIME_PARTS: &[&str] = &[
     ASYNC_IO_RUNTIME, TEST_RUNNER, LEAKS,
 ];
 
-/// Whether an `export` function may not be named `name` in C, and why: a name the code SG
-/// writes uses for its own (its prefixes); a name C keeps for itself and the system, one that
+/// Whether an `export` function, or a type the header of a library names (choice 2801), may not
+/// be named `name` in C, and why: a name the code SG writes uses for its own (its prefixes); a name C keeps for itself and the system, one that
 /// starts with `_` (choice 2799); a function of C's library or of the system that the runtime
 /// calls, which a function of that name would clash with or replace in the whole program
 /// (choice 1334); or a name a header the runtime includes declares or defines, on any of the
