@@ -1,0 +1,5 @@
+error: `one` is an iterator function: it gives its values with `yield` and returns nothing
+  --> error_yield_returns_value.sg:3:12
+ 3 |     return 1
+   |            ^
+  hint: `yield` the value, and end the function with `return` alone

@@ -651,7 +651,7 @@ fn closers(text: &str, start: usize, end: usize, line_end: usize) -> String {
     let value = opener(text, line_start).map(str::trim).and_then(|opener| opener.strip_suffix('{')).map(str::trim_end).is_some_and(|front| {
         let first = front.split_whitespace().next().unwrap_or("");
         let last = front.rsplit(|c: char| !is_word(c)).next().unwrap_or("");
-        !["if", "else", "for", "while", "match", "select", "await", "lock", "struct", "union", "enum", "flags", "packed", "public", "test", "unsafe", "extern", "async", "}"].contains(&first)
+        !["if", "else", "for", "while", "match", "select", "await", "lock", "struct", "union", "enum", "flags", "packed", "public", "test", "unsafe", "extern", "async", "yield", "}"].contains(&first)
             && !front.ends_with("=>")
             && (front.ends_with(['=', '>', ']']) || (front.ends_with(is_word) && last.starts_with(char::is_uppercase)))
     });
@@ -863,7 +863,7 @@ fn head_of_function(line: &str) -> bool {
     let Some((before, _)) = line.split_once('(') else { return false };
     let words: Vec<&str> = before.split_whitespace().collect();
     let first = words.first().copied().unwrap_or("");
-    words.len() >= 2 && !before.contains('=') && !["return", "var", "if", "while", "for", "match", "else", "lock", "await", "try", "_"].contains(&first) && words.last().is_some_and(|name| name.chars().all(is_word))
+    words.len() >= 2 && !before.contains('=') && !["return", "yield", "var", "if", "while", "for", "match", "else", "lock", "await", "try", "_"].contains(&first) && words.last().is_some_and(|name| name.chars().all(is_word))
 }
 
 /// Whether what a line holds before the cursor asks for an interface next: `where T :`, with

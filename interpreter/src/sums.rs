@@ -181,7 +181,7 @@ impl<'a> Scan<'a> {
                 }
             }
             StmtKind::Break(_) | StmtKind::Continue(_) | StmtKind::Const { .. } | StmtKind::Static { .. } => {}
-            StmtKind::Expr(value) | StmtKind::Discard(value) => self.expr(value),
+            StmtKind::Expr(value) | StmtKind::Discard(value) | StmtKind::Yield(value) => self.expr(value),
         }
     }
 

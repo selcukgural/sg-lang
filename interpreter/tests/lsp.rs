@@ -1562,6 +1562,31 @@ fn follows_the_type_parameters_of_a_generic_struct() {
 /// A generic union and a method with type parameters of its own (choice 2813) are followed as a
 /// generic struct is: the union shown once as it is written, a type parameter of a method
 /// declared at the method, a variant of the union written with types the variant as written.
+/// An iterator function is shown with its `yield`, where it is declared and at the head of the
+/// loop that goes over it; the name of the loop has the type the function gives, and the
+/// call goes to the function.
+#[test]
+fn follows_an_iterator_function_and_the_loop_over_it() {
+    let dir = folder("follows_an_iterator_function");
+    let text = "// The multiples of 3.\nyield long multiples(read List<long> xs) {\n    for x in read xs {\n        if x % 3 == 0 {\n            yield x\n        }\n    }\n}\n\nstruct Shelf {\n    List<string> titles\n\n    // Each title.\n    yield read string all(read this) {\n        for title in read this.titles {\n            yield title\n        }\n    }\n}\n\nvoid main() {\n    var xs = List<long> { 3, 4 }\n    for found in multiples(read xs) {\n        print(found)\n    }\n    var shelf = Shelf { titles = List<string> { \"Emma\" } }\n    for name in shelf.all() {\n        print(name)\n    }\n}\n";
+    std::fs::write(dir.join("main.sg"), text).unwrap();
+    let uri = sg::lsp::path_to_uri(&dir.join("main.sg"));
+    let mut client = Client::start();
+    client.open(&uri, text);
+    assert!(client.diagnostics(&uri).is_empty());
+    let mut told = |word: &str, nth: usize| {
+        let found = client.asked_at("textDocument/hover", &uri, place(text, word, nth, 0));
+        found.get("contents").get("value").as_str().unwrap_or_else(|| panic!("nothing is shown for `{word}`")).to_string()
+    };
+    let multiples = "```sg\nyield long multiples(read List<long> xs)\n```\n\nThe multiples of 3\\.";
+    assert_eq!(told("multiples(read List", 0), multiples);
+    assert_eq!(told("multiples(read xs)", 0), multiples);
+    assert_eq!(told("all()", 0), "```sg\nyield read string all(read this)\n```\n\nEach title\\.");
+    assert_eq!(told("found in", 0), "```sg\nlong found\n```");
+    assert_eq!(told("name in", 0), "```sg\nread string name\n```");
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "multiples(read xs)", 0), Some((uri.clone(), 1, 11, 20)));
+}
+
 #[test]
 fn follows_the_type_parameters_of_a_generic_union_and_of_a_method() {
     let dir = folder("follows_the_type_parameters_of_a_union");

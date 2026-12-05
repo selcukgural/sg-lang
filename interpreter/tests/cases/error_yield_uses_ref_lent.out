@@ -1,0 +1,10 @@
+error: `xs` cannot be used here: the iterator function the loop goes over holds a `ref` borrow of it until the loop ends
+  the function is in the middle of its work whenever the body of the loop runs
+  --> error_yield_uses_ref_lent.sg:11:15
+ 11 |         print(xs.length())
+    |               ^^
+  it is lent to the function here:
+  --> error_yield_uses_ref_lent.sg:10:19
+ 10 |     for x in each(ref xs) {
+    |                   ^^^^^^
+  hint: keep what the body finds in a variable of its own, and use or change this after the loop

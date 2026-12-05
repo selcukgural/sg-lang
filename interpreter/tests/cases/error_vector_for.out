@@ -1,4 +1,4 @@
-error: `for` goes over a range `a..b`, a `List`, an array, a slice, a `HashMap`, a `HashSet`, a `Channel` or an iterator such as `text.chars()` or `reader.lines()`, found `vector int[4]`
+error: `for` goes over a range `a..b`, a `List`, an array, a slice, a `HashMap`, a `HashSet`, a `Channel`, an iterator such as `text.chars()` or `reader.lines()`, or an iterator function, found `vector int[4]`
   a `vector` has no operations of its own: a library of C gives those of the processor
   --> error_vector_for.sg:4:14
  4 |     for x in a {

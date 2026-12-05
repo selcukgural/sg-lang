@@ -1077,6 +1077,10 @@ def sg_function(name, frame):
     """The name SG gives the function of a frame; None for a frame that is not SG's."""
     if not name:
         return None
+    # The copy of an iterator function made for a loop, `f_multiples_y3`, is that function, and
+    # the body of a loop written as a function, `f_main_b3`, is the function the loop is
+    # written in (choice 2881).
+    name = re.sub(r"(_[yb]\d+)+$", "", name)
     if name.startswith("f_"):
         rest = name[2:]
         # A function whose frame is large is called through a small one of its name.

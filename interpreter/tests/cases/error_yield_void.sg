@@ -1,0 +1,6 @@
+// An iterator function gives a value at each `yield` (choice 2865).
+yield void nothing() {
+}
+
+void main() {
+}

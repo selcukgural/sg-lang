@@ -63,7 +63,9 @@ impl Quiet {
         let mut seen: HashMap<&str, Seen> = HashMap::new();
         let mut addressed: HashSet<String> = HashSet::new();
         for (name, func) in &bodies {
-            let mut body = Seen { loud: func.is_async, calls_c: false, calls: Vec::new() };
+            // A `yield` runs the body of a loop, which the function does not know: as a call
+            // through a function value does.
+            let mut body = Seen { loud: func.is_async || func.yields, calls_c: false, calls: Vec::new() };
             walk_block(
                 &func.body,
                 &mut |expr| {

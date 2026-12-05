@@ -1,0 +1,12 @@
+// An iterator function is not a function value (choice 2866).
+yield long multiples(read List<long> xs) {
+    for x in read xs {
+        if x % 3 == 0 {
+            yield x
+        }
+    }
+}
+
+void main() {
+    var f = multiples
+}

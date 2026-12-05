@@ -1,0 +1,6 @@
+error: `yield` gives a value
+  an iterator function ends where its body ends, or at a `return`
+  --> error_yield_no_value.sg:3:5
+ 3 |     yield
+   |     ^^^^^
+  hint: `yield x`

@@ -1,0 +1,7 @@
+// What is given is of the type the function says (choice 2865).
+yield long numbers() {
+    yield "one"
+}
+
+void main() {
+}

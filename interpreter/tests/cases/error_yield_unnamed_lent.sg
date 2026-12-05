@@ -1,0 +1,14 @@
+// What an iterator function is lent has a name: it is there until the loop ends (choice 2872).
+yield long multiples(read List<long> xs) {
+    for x in read xs {
+        if x % 3 == 0 {
+            yield x
+        }
+    }
+}
+
+void main() {
+    for x in multiples(read List<long> { 3, 6 }) {
+        print(x)
+    }
+}

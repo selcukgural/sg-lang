@@ -1588,6 +1588,55 @@ Left out on purpose, because code can be written without them: setup and teardow
 parameterised tests (a `for` loop), tests that expect a panic (`#[should_panic]` in Rust; since every test is a separate
 process this can be added later), mock objects, benchmarking.
 
+## A tree in order: `yield`
+
+A tree gives its values in their order to whatever loop asks for them, with no list built on the way. The
+iterator function is written as the walk is thought: the left branch, the node, the right branch.
+
+```sg
+struct Node {
+    long value
+    Node*? left
+    Node*? right
+
+    yield long values(read this) {
+        var left = read this.left
+        if left is not null {
+            for v in left.values() {
+                yield v
+            }
+        }
+        yield this.value
+        var right = read this.right
+        if right is not null {
+            for v in right.values() {
+                yield v
+            }
+        }
+    }
+}
+
+long firstAbove(read Node root, long limit) {
+    for v in root.values() {
+        if v > limit {
+            return v
+        }
+    }
+    return -1
+}
+```
+
+### Decisions this example led to
+
+- **The walk is the function, the loop is the caller's.** `firstAbove` leaves the loop with `return`, and every
+  `values` on the way down ends where it stands ([iterator functions](rules/statements.md#iterator-functions)).
+- **A function that goes over itself gives each item on as it is.** `for v in left.values() { yield v }` is then
+  no loop of its own, and a value costs one call at any depth: measured against a walk written for the job, 1.01
+  to 1.18 times its time where every value is used and 1.3 to 2.0 times where the loop is left early, where filling
+  a list first takes 1.4 to 2.9 times.
+- **`yield long values(...)`, not a type that names an iterator.** The word in front and the plain type after it,
+  as `async int count()` is written; what cannot be kept in a variable is given no type.
+
 ## Compile errors
 
 ```

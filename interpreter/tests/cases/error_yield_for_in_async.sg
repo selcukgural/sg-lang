@@ -1,0 +1,18 @@
+// A `for` over an iterator function is not written in an async function yet (choice 2877).
+yield long multiples(read List<long> xs) {
+    for x in read xs {
+        if x % 3 == 0 {
+            yield x
+        }
+    }
+}
+
+async void work() {
+    var xs = List<long> { 3 }
+    for x in multiples(read xs) {
+        print(x)
+    }
+}
+
+void main() {
+}

@@ -1,0 +1,4 @@
+// The program starts at `main`, which no `for` goes over (choice 2867).
+yield long main() {
+    yield 1
+}

@@ -1,0 +1,5 @@
+error: `multiples` is an iterator function, and one is called at the head of a `for`, not kept as a value
+  --> error_yield_as_value.sg:11:13
+ 11 |     var f = multiples
+    |             ^^^^^^^^^
+  hint: `for item in multiples(...) { ... }`

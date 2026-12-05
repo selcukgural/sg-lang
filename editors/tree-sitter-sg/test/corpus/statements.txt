@@ -802,3 +802,67 @@ void f() {
           object: (identifier)
           property: (field_identifier))
         right: (integer_literal)))))
+
+================================================================================
+yield
+================================================================================
+
+yield long multiples(read List<long> xs) {
+    for x in read xs {
+        if x % 3 == 0 {
+            yield x
+        }
+    }
+}
+
+void main() {
+    for x in multiples(read xs) {
+        total += x
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (primitive_type)
+    (identifier)
+    (parameter_list
+      (parameter
+        (reference_type
+          (generic_type
+            (type_identifier)
+            (type_arguments
+              (primitive_type))))
+        (identifier)))
+    (block
+      (for_statement
+        (identifier)
+        (borrow_expression
+          (identifier))
+        (block
+          (if_statement
+            (binary_expression
+              (binary_expression
+                (identifier)
+                (integer_literal))
+              (integer_literal))
+            (block
+              (yield_statement
+                (identifier))))))))
+  (function_declaration
+    (primitive_type)
+    (identifier)
+    (parameter_list)
+    (block
+      (for_statement
+        (identifier)
+        (call_expression
+          (identifier)
+          (argument_list
+            (borrow_expression
+              (identifier))))
+        (block
+          (assignment_statement
+            (identifier)
+            (identifier)))))))

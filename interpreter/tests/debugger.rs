@@ -1263,6 +1263,22 @@ fn the_stack_names_functions_as_sg_does() {
     frame_named(between(&said, "second", "third"), "larger<nint>");
     frame_named(between(&said, "third", "fourth"), "larger<Point>");
 
+    // A loop over an iterator function (choice 2881): the copy of the function made for the
+    // loop is named as the function, and the body of the loop, a function of C of its own, as
+    // the function the loop is written in.
+    const ITERATOR: &str = "yield long multiples(read List<long> xs) {\n    for x in read xs {\n        if x % 3 == 0 {\n            yield x\n        }\n    }\n}\n\nstruct Node {\n    long value\n    Node*? left\n\n    yield long values(read this) {\n        var left = read this.left\n        if left is not null {\n            for v in left.values() {\n                yield v\n            }\n        }\n        long own = this.value\n        yield own\n    }\n}\n\nvoid main() {\n    var xs = List<long> { 3, 4 }\n    long total = 0\n    for x in multiples(read xs) {\n        total += x\n    }\n    var node = Node { value = 2, left = new Node { value = 1, left = null } }\n    for v in node.values() {\n        total += v\n    }\n    print(total)\n}\n";
+    let dir = written_as("iterator", ITERATOR);
+    let program = built(&dir, "prog", &[]);
+    let stop = [place("main.sg", line_with(ITERATOR, "total += x")), place("main.sg", line_with(ITERATOR, "long own = this.value"))];
+    let (first, second) = (mark("first"), mark("second"));
+    let said = session(&program, true, true, &stop, &[stack(), &first, "continue", stack(), &second]);
+    none_failed(&said);
+    let in_body = &said[..said.find("\nfirst\n").unwrap_or_else(|| panic!("the stop was not met:\n{said}"))];
+    // gdb says the stop by the name in C, before the stack: only the frames are looked at.
+    frame_named(in_body, "multiples");
+    frame_named(in_body, "main");
+    frame_named(between(&said, "first", "second"), "Node.values");
+
     // A method of a copy of a generic struct or union, and a copy of a method with a type
     // parameter of its own: by the type with its types, then the method with its own.
     const GENERIC_TYPES: &str = "struct Stack<T> {\n    List<T> items\n\n    void push(ref this, T item) {\n        this.items.add(item)\n    }\n\n    U pass<U>(read this, U item) {\n        var kept = item\n        return kept\n    }\n\n    Stack<T> create() {\n        return Stack<T> { items = List<T>() }\n    }\n}\n\nunion Option<T> {\n    Some(T value)\n    None\n\n    bool there(read this) {\n        return this is Some(_)\n    }\n}\n\nstruct Box {\n    int value\n\n    T pick<T>(read this, T first, T second) {\n        return first\n    }\n\n    T made<T>(T item) {\n        var made = item\n        return made\n    }\n}\n\nvoid main() {\n    var stack = Stack<int>.create()\n    stack.push(1)\n    print(stack.pass(\"text\"))\n    print(Option.Some(2.5).there())\n    var box = Box { value = 1 }\n    print(box.pick(1, 2))\n    print(Box.made<long>(3))\n}\n";

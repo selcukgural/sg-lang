@@ -1,0 +1,5 @@
+error: an iterator function gives a value at each `yield`: `void` is not one
+  --> error_yield_void.sg:2:1
+ 2 | yield void nothing() {
+   | ^^^^^^^^^^
+  hint: the type of what it gives: `yield long nothing(...)`

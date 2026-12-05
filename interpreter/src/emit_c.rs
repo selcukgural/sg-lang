@@ -682,6 +682,19 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
         variadic: Default::default(),
         async_methods: HashSet::new(),
         awaits: None,
+        iter_funcs: HashMap::new(),
+        iter_sites: 0,
+        body_fns: Vec::new(),
+        copy: None,
+        copy_passes: false,
+        copies: Vec::new(),
+        copies_asked: HashSet::new(),
+        iter_site: None,
+        side_protos: String::new(),
+        side_bodies: String::new(),
+        bodies_leave: HashSet::new(),
+        body_names: HashMap::new(),
+        written_in: String::new(),
         exit_blocks: Vec::new(),
         frames: Vec::new(),
         closing: None,
@@ -784,6 +797,11 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
 
     let mut protos = String::new();
     let mut bodies = String::new();
+    for (owner, methods) in typed() {
+        for method in methods.iter().filter(|method| method.yields) {
+            emitter.iter_funcs.insert(method_cname(owner, &method.name), (method, Some(owner)));
+        }
+    }
     // The functions and the variables of C the program uses, the libraries it links and the C
     // files it takes in. What a C file gives is reached through functions written after it.
     let used = crate::ffi::used(prog, tests);
@@ -807,6 +825,11 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
         if prog.left_out.contains(&func.name) {
             continue;
         }
+        // An iterator function is written for each loop that goes over it, after the loops.
+        if func.yields {
+            emitter.iter_funcs.insert(format!("f_{}", cname(&func.name)), (func, None));
+            continue;
+        }
         match func.is_async {
             true => emitter.async_func(func, None, &mut protos, &mut bodies)?,
             false => emitter.func(func, None, &mut protos, &mut bodies)?,
@@ -818,6 +841,9 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
     for (owner, methods) in typed() {
         for method in methods {
             if prog.left_out.contains(&format!("{owner}.{}", method.name)) {
+                continue;
+            }
+            if method.yields {
                 continue;
             }
             match method.is_async {
@@ -840,6 +866,19 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
             let _ = writeln!(listed, "    {{ {}, t_{number} }},", c_string(&name));
         }
     }
+
+    // The copies of the iterator functions, one for each loop that goes over one; a copy may
+    // hold such a loop itself, and ask for more.
+    while let Some((name, id)) = emitter.copies.pop() {
+        let (func, owner) = emitter.iter_funcs[&name];
+        emitter.copy = Some(id);
+        let written = emitter.func(func, owner, &mut protos, &mut bodies);
+        emitter.copy = None;
+        written?;
+    }
+    // What a body reaches is declared before the copies that are given it.
+    protos.insert_str(0, &std::mem::take(&mut emitter.side_protos));
+    bodies.push_str(&std::mem::take(&mut emitter.side_bodies));
 
     // The consts the code reads, each defined once, in the data the program only reads.
     let mut const_defs = String::new();
@@ -1477,6 +1516,56 @@ fn mentions(code: &str, name: &str) -> bool {
         let after = code.as_bytes().get(at + name.len()).is_none_or(|&byte| !word(byte));
         before && after
     })
+}
+
+/// The C code with each `name` that stands as a whole word of its own replaced by `with`: a
+/// variable of a function, in the body of a loop written as a function of its own, where it
+/// is reached by its address. A name inside a text or a character of C, after a `.` or `->`
+/// (a field of that name), or in a line for the preprocessor is left as it is.
+fn reaching(code: &str, name: &str, with: &str) -> String {
+    let bytes = code.as_bytes();
+    let word = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_';
+    let mut out = String::with_capacity(code.len() + 64);
+    let mut at = 0;
+    let mut line_start = true;
+    while at < bytes.len() {
+        let byte = bytes[at];
+        // A line of the preprocessor, to its end.
+        if line_start && byte == b'#' {
+            let end = code[at..].find('\n').map_or(bytes.len(), |end| at + end);
+            out.push_str(&code[at..end]);
+            at = end;
+            continue;
+        }
+        if byte == b'"' || byte == b'\'' {
+            let mut end = at + 1;
+            while end < bytes.len() && bytes[end] != byte {
+                end += if bytes[end] == b'\\' { 2 } else { 1 };
+            }
+            let end = (end + 1).min(bytes.len());
+            out.push_str(&code[at..end]);
+            at = end;
+            line_start = false;
+            continue;
+        }
+        if code[at..].starts_with(name) {
+            let before = at.checked_sub(1).map(|prev| bytes[prev]);
+            let field = before == Some(b'.') || (before == Some(b'>') && at >= 2 && bytes[at - 2] == b'-');
+            let whole = before.is_none_or(|prev| !word(prev)) && bytes.get(at + name.len()).is_none_or(|&next| !word(next));
+            // A name that starts with a bracket or a star is no field of anything.
+            if whole && (!field || !name.starts_with(|first: char| first.is_ascii_alphabetic() || first == '_')) {
+                out.push_str(with);
+                at += name.len();
+                line_start = false;
+                continue;
+            }
+        }
+        line_start = byte == b'\n' || (line_start && (byte == b' ' || byte == b'\t'));
+        let width = code[at..].chars().next().map_or(1, char::len_utf8);
+        out.push_str(&code[at..at + width]);
+        at += width;
+    }
+    out
 }
 
 /// The C of a function of a debug build with `SG_NODEBUG` after the name of each temporary
@@ -2562,6 +2651,26 @@ fn c_number(n: i128) -> String {
 
 /// A loop with a name, being written: `break outer` and `continue outer` from a loop inside it
 /// go to its labels in C.
+/// The body of a `for` over an iterator function, while it is written: a function of C of its
+/// own (`f_main_b7`), called by the copy of the iterator function made for this loop at each
+/// `yield`. It reaches the variables of the function around it by their addresses, and says how
+/// the round ended by the number it returns: 0 to go on, 1 for a `break`, 2 for a `return` of
+/// the function around it (the value in `sg_yr7`), 3 when the loop that function is itself
+/// gone over by was left (how, in `sg_yl7`), and 4 and up for a loop around it left or gone on
+/// with by name.
+struct BodyFn {
+    id: usize,
+    /// The scopes from here on are those of the body.
+    base: usize,
+    /// The place of the loop itself in `loops`.
+    loops: usize,
+    /// The loops around it the body leaves (`true`) or goes on with by name.
+    jumps: Vec<(String, bool)>,
+    /// The body can end a round otherwise than by going on: it returns a number other than 0
+    /// somewhere. A body that cannot is asked nothing after a round (choice 2880).
+    leaves: std::cell::Cell<bool>,
+}
+
 struct NamedLoop {
     name: String,
     /// Where the loop is in `loops`.
@@ -2804,6 +2913,35 @@ struct Emitter<'a> {
     /// in its `SG_RESUME` mark. The first is the function's name, for a task awaited on a way out
     /// (see `drops`).
     awaits: Option<Vec<Span>>,
+    /// The iterator functions, by their names in C: each is written once for every `for` that
+    /// goes over it, never as it stands (choice 2880).
+    iter_funcs: HashMap<String, (&'a Func, Option<&'a str>)>,
+    /// How many loops over an iterator function have been written: the number of the next.
+    iter_sites: usize,
+    /// The bodies of such loops being written, the innermost last.
+    body_fns: Vec<BodyFn>,
+    /// The copy of an iterator function being written gives its items to the body of this
+    /// number, with what the body reaches, `sg_y`.
+    copy: Option<usize>,
+    /// The copy being written holds a loop that gives the items of another function on.
+    copy_passes: bool,
+    /// The copies asked for and not written yet, and every one asked for so far: the name of
+    /// the function in C and the number of the body.
+    copies: Vec<(String, usize)>,
+    copies_asked: HashSet<(String, usize)>,
+    /// The call being written is the one at the head of such a loop: the number of the body
+    /// its copy gives to, and what the body reaches, as the last argument.
+    iter_site: Option<(usize, String)>,
+    /// The bodies written as functions, and what is declared for them.
+    side_protos: String,
+    side_bodies: String,
+    /// The bodies written so far that can leave their loop, by their numbers (`BodyFn::leaves`).
+    bodies_leave: HashSet<usize>,
+    /// The name in C of each body: that of the function it is written in, `_b` and its number
+    /// (`f_main_b7`), so that a stack shows it as that function (choice 2881).
+    body_names: HashMap<usize, String>,
+    /// The name in C of the function or the test being written, which such a body is named after.
+    written_in: String,
     /// The ways out of the async function being written that leave from inside an expression
     /// (`try`): written after its body, where the tasks it still has to await can be awaited.
     exit_blocks: Vec<String>,
@@ -6306,6 +6444,7 @@ impl<'a> Emitter<'a> {
     /// in it meets is written and ends the test (see `ExprKind::Try`).
     fn test(&mut self, test: &'a TestDecl, number: usize, protos: &mut String, bodies: &mut String) -> Res<()> {
         let head = format!("static void t_{number}(void)");
+        self.written_in = format!("t_{number}");
         let _ = writeln!(protos, "{head};");
         self.line_mark(test.name_span, bodies);
         let _ = writeln!(bodies, "{head} {{");
@@ -6359,10 +6498,18 @@ impl<'a> Emitter<'a> {
     }
 
     fn func(&mut self, func: &'a Func, owner: Option<&str>, protos: &mut String, bodies: &mut String) -> Res<()> {
-        let ret = self.written(&func.ret)?;
-        let name = match owner {
+        // A copy of an iterator function returns how the loop it gives to ended, not a value.
+        let ret = match self.copy {
+            Some(_) => Ty::Void,
+            None => self.written(&func.ret)?,
+        };
+        let plain = match owner {
             Some(owner) => method_cname(owner, &func.name),
             None => format!("f_{}", cname(&func.name)),
+        };
+        let name = match self.copy {
+            Some(id) => format!("{plain}_y{id}"),
+            None => plain.clone(),
         };
         let mut params = Vec::new();
         let mut scope = streams();
@@ -6387,25 +6534,36 @@ impl<'a> Emitter<'a> {
             self.on_stack(&ty);
             scope.push(Local { name: param.name.clone(), cname: format!("v_{}", param.name), ty, gone: false, drop: None });
         }
-        self.at = self.tracked.contains(&name);
+        self.at = self.tracked.contains(&plain);
         if self.at {
             params.push("const char* sg_caller".to_string());
+        }
+        if let Some(id) = self.copy {
+            params.push(format!("struct sg_E{id}* sg_y"));
         }
         // The C names of the parameters, to tell which the body never uses.
         let params_c: Vec<String> = params.iter().filter_map(|param| param.rsplit(' ').next().map(str::to_string)).collect();
         let params = if params.is_empty() { "void".to_string() } else { params.join(", ") };
-        let ret_c = self.ctype(&ret, func.ret.span)?;
+        let ret_c = match self.copy {
+            Some(_) => "int".to_string(),
+            None => self.ctype(&ret, func.ret.span)?,
+        };
         // A small function is offered to the C compiler to put in the place of its calls, which
         // it may still not do (choice 2297): clang at `-O2` leaves a function called from a few
         // places apart unless it is told, even one of four lines.
         let inline = if small_body(&func.body) { "inline " } else { "" };
-        let head = format!("static {inline}{ret_c} {name}({params})");
-        let _ = writeln!(protos, "{head};");
+        let mut head = format!("static {inline}{ret_c} {name}({params})");
+        // The head of a copy of an iterator function is written once its body is: whether the
+        // copy is put into the loop it was made for depends on what the body holds.
+        if self.copy.is_none() {
+            let _ = writeln!(protos, "{head};");
+        }
+        self.copy_passes = false;
         // A quiet function's calls of C do not give the block of the output (choice 2406):
         // what calls it gives it first, through `_given` after the arguments are computed, or
         // the function gives it where it starts when it is reached otherwise.
         let full = owner.map_or_else(|| func.name.clone(), |owner| format!("{owner}.{}", func.name));
-        if self.quiet.given_before_call(&full) {
+        if self.copy.is_none() && self.quiet.given_before_call(&full) {
             let given = format!("static inline {ret_c} {name}_given({params})");
             let call = format!("{name}({})", params_c.join(", "));
             let ends = if ret_c == "void" { format!("{call};") } else { format!("return {call};") };
@@ -6419,6 +6577,7 @@ impl<'a> Emitter<'a> {
         self.cleaned.clear();
         self.scopes = vec![scope];
         self.in_func = name.clone();
+        self.written_in = name.clone();
         let mut body = String::new();
         for (ctype, param, ty) in owned {
             let attr = self.cleanup(&format!("v_{param}"), &ty);
@@ -6430,6 +6589,16 @@ impl<'a> Emitter<'a> {
         let written = self.stmts(&func.body, 1, &mut body);
         self.clean = false;
         written?;
+        // A copy of an iterator function is called from one place, the loop it was made for,
+        // and is put there, so that the C compiler sees the loop whole (see `for_iterator`).
+        // One that gives the items of another on may be the function it goes over, called
+        // from itself: it is left a function.
+        if self.copy.is_some() {
+            if !self.copy_passes {
+                head = format!("__attribute__((always_inline)) static inline {ret_c} {name}({params})");
+            }
+            let _ = writeln!(protos, "{head};");
+        }
         if self.written_stmts.is_some() {
             let shown = match owner {
                 Some(owner) => format!("{}.{}", short_name(owner), func.name),
@@ -6442,6 +6611,10 @@ impl<'a> Emitter<'a> {
         if !ends_by_leaving(&func.body) {
             for line in self.drops(0) {
                 let _ = writeln!(body, "    {line}");
+            }
+            // An iterator function that ends has given every item: the loop goes on after it.
+            if self.copy.is_some() {
+                body.push_str("    return 0;\n");
             }
         }
         self.scopes.clear();
@@ -6743,6 +6916,20 @@ impl<'a> Emitter<'a> {
     /// `return v` in the function being written: an async function puts the value in its frame
     /// and says that it has ended.
     fn return_line(&self, value: Option<&str>) -> String {
+        // In the body of a loop over an iterator function, written as a function of its own,
+        // the function around it returns: the value goes where the loop finds it, and the body
+        // says so by its number.
+        if let Some(body) = self.body_fns.last() {
+            body.leaves.set(true);
+            return match value {
+                Some(value) => format!("sg_yr{} = {value}; return 2;", body.id),
+                None => "return 2;".to_string(),
+            };
+        }
+        // An iterator function that ends lets the loop go on after it.
+        if self.copy.is_some() && value.is_none() {
+            return "return 0;".to_string();
+        }
         match (self.awaits.is_some(), value) {
             (false, Some(value)) => format!("return {value};"),
             (false, None) => "return;".to_string(),
@@ -7602,6 +7789,7 @@ impl<'a> Emitter<'a> {
             }
             // `for flag in access`: the set copied, then each flag of one bit, in the order the
             // enum writes them, that the copy has (choice 2782). Nothing is made on the heap.
+            StmtKind::ForEach { var, iter, body, over: Some(over), .. } => self.for_iterator(var, iter, body, over, depth, out)?,
             StmtKind::ForEach { var, iter, body, .. } if self.flags(&iter.ty).is_some() => {
                 let (numbers, _) = self.flags(&iter.ty).expect("tested above");
                 let Ty::Enum(owner) = &iter.ty else { unreachable!("a set of flags is an enum") };
@@ -7843,46 +8031,319 @@ impl<'a> Emitter<'a> {
                     let _ = writeln!(out, "{pad}{line}");
                 }
             }
-            StmtKind::Break(label) | StmtKind::Continue(label) => {
-                let leaves = matches!(stmt.kind, StmtKind::Break(_));
-                // A name of a loop around this one: its label in C. The C code of a body that is
-                // written twice (`counted_loop`) holds no loop, so these labels are written once.
-                let named = label.as_ref().map(|label| {
-                    self.loop_names.iter().rposition(|named| named.name == label.name).expect("the checker finds the loop a name stands for")
-                });
-                let named = named.filter(|&at| self.loop_names[at].index + 1 < self.loops.len());
-                // What the loop body declared ends here, and with a name, what the bodies of the
-                // loops it leaves declared.
-                let from = match named {
-                    Some(at) => self.loops[self.loop_names[at].index],
-                    None => *self.loops.last().expect("the checker allows these only in a loop"),
-                };
-                for line in self.drops(from) {
-                    let _ = writeln!(out, "{pad}{line}");
-                }
-                self.ways_out += 1;
-                match (leaves, named, &self.break_to) {
-                    (_, Some(at), _) => {
-                        let to = if leaves { &mut self.loop_names[at].end } else { &mut self.loop_names[at].next };
-                        to.1 = true;
-                        let _ = writeln!(out, "{pad}goto {};", to.0);
-                    }
-                    (true, None, Some((label, _))) => {
-                        let _ = writeln!(out, "{pad}goto {label};");
-                        self.break_to = Some((label.clone(), true));
-                    }
-                    (true, None, None) => {
-                        let _ = writeln!(out, "{pad}break;");
-                    }
-                    (false, None, _) => {
-                        let _ = writeln!(out, "{pad}continue;");
-                    }
-                }
-            }
+            StmtKind::Break(label) | StmtKind::Continue(label) => self.jump(matches!(stmt.kind, StmtKind::Break(_)), label.as_ref().map(|label| label.name.as_str()), &pad, out),
+            StmtKind::Yield(value) => self.yield_stmt(value, &pad, out)?,
             StmtKind::Discard(value) => self.unused(bare(value), &pad, out)?,
             StmtKind::Expr(expr) => self.expr_stmt(bare(expr), depth, out)?,
         }
         Ok(())
+    }
+
+    /// The first scope of the function being written: of the body of a loop over an iterator
+    /// function, when that is what is written, which is a function of C of its own.
+    fn floor(&self) -> usize {
+        self.body_fns.last().map_or(0, |body| body.base)
+    }
+
+    /// The lines that leave the function being written with `value`, a value of C that is
+    /// already computed.
+    fn leave_lines(&mut self, value: Option<&str>) -> Vec<String> {
+        self.ways_out += 1;
+        let mut lines = self.drops(self.floor());
+        lines.push(self.return_line(value));
+        lines
+    }
+
+    /// The lines that end the iterator function being written because the loop it gives to
+    /// was left: `code` is what the body of that loop returned. In the body of a loop of its
+    /// own the number is kept for that loop, which ends the function.
+    fn left_lines(&mut self, code: &str) -> Vec<String> {
+        self.ways_out += 1;
+        match self.body_fns.last().map(|body| (body.id, body.base)) {
+            Some((id, base)) => {
+                self.body_fns.last().expect("found above").leaves.set(true);
+                let mut lines = vec![format!("sg_yl{id} = {code};")];
+                lines.extend(self.drops(base));
+                lines.push("return 3;".to_string());
+                lines
+            }
+            None => {
+                let mut lines = self.drops(0);
+                lines.push(format!("return {code};"));
+                lines
+            }
+        }
+    }
+
+    /// `yield value`: the body of the loop this copy of the function was made for runs a round
+    /// with the value, and the function ends here when the body left the loop (choice 2875).
+    fn yield_stmt(&mut self, value: &'a Expr, pad: &str, out: &mut String) -> Res<()> {
+        let to = self.copy.expect("an iterator function is written as a copy for a loop");
+        let (func, owner) = self.iter_funcs.get(&self.copy_of()).copied().expect("the copy of an iterator function");
+        let _ = owner;
+        let item = self.written(&func.ret)?;
+        let given = self.head_value(bare(value), &item)?;
+        self.flush_pre(pad, out);
+        // A body that never leaves its loop is asked nothing after a round (choice 2880).
+        let body = self.body_names[&to].clone();
+        if !self.bodies_leave.contains(&to) {
+            let _ = writeln!(out, "{pad}(void){body}(sg_y, {given});");
+            self.flush_post(pad, out);
+            return Ok(());
+        }
+        let code = self.temp();
+        let _ = writeln!(out, "{pad}int {code} = {body}(sg_y, {given});");
+        self.flush_post(pad, out);
+        let lines = self.left_lines(&code);
+        let _ = writeln!(out, "{pad}if ({code}) {{ {} }}", lines.join(" "));
+        Ok(())
+    }
+
+    /// The name in C of the iterator function the copy being written is one of.
+    fn copy_of(&self) -> String {
+        let id = self.copy.expect("a copy is being written");
+        let name = &self.in_func;
+        name.strip_suffix(&format!("_y{id}")).unwrap_or(name).to_string()
+    }
+
+    /// `for x in items(read xs) { ... }` over an iterator function (choices 2865-2888). The
+    /// body is written as a function of C of its own, which reaches the variables of this
+    /// function by their addresses, and the call runs the copy of the iterator function made
+    /// for that body: the copy calls the body by its name at each `yield`, so the C compiler
+    /// can put the two together, as it does a loop written by hand. A loop that only gives
+    /// each item on (`over.passes`) has no body of its own: the function it goes over is
+    /// copied for the body this one gives to.
+    fn for_iterator(&mut self, var: &'a str, iter: &'a Expr, body: &'a Block, over: &'a Over, depth: usize, out: &mut String) -> Res<()> {
+        let pad = "    ".repeat(depth);
+        let inner = format!("{pad}    ");
+        if over.passes {
+            self.copy_passes = true;
+            let to = self.copy.expect("a loop that gives its items on is in an iterator function");
+            self.iter_site = Some((to, "sg_y".to_string()));
+            let call = self.first(iter, true)?;
+            self.flush_pre(&pad, out);
+            if !self.bodies_leave.contains(&to) {
+                let _ = writeln!(out, "{pad}(void){call};");
+                self.flush_post(&pad, out);
+                return Ok(());
+            }
+            let code = self.temp();
+            let _ = writeln!(out, "{pad}int {code} = {call};");
+            self.flush_post(&pad, out);
+            let lines = self.left_lines(&code);
+            let _ = writeln!(out, "{pad}if ({code}) {{ {} }}", lines.join(" "));
+            return Ok(());
+        }
+        self.iter_sites += 1;
+        let id = self.iter_sites;
+        // The checker refuses an iterator function that would need a copy for every level it
+        // is deep (choice 2879); this is the net under it.
+        if id > 100_000 {
+            return Err(Diag::error(iter.span, "the copies of the iterator functions of this loop ask for one another without end"));
+        }
+        // What the function is given is computed before the first round.
+        self.nothing_gone();
+        self.iter_site = Some((id, format!("&sg_e{id}")));
+        let call = self.first(iter, true)?;
+        let before: Vec<String> = std::mem::take(&mut self.pre);
+        let after: Vec<String> = std::mem::take(&mut self.post).into_iter().rev().collect();
+        // The body, as a function. Its guards are its own, and a `break` in it is of this loop.
+        let item = over.item.clone();
+        let item_c = self.ctype(&item, iter.span)?;
+        self.temps += 1;
+        let item_name = format!("v_{}_{}", local_cname(var), self.temps);
+        let owned = self.unwinds && self.droppable(&item);
+        let (param, line) = match owned {
+            true => {
+                let attr = self.cleanup(&item_name, &item);
+                (format!("sg_p_{item_name}"), format!("{item_c} {item_name}{attr} = sg_p_{item_name};{}", unnamed(var, &item_name)))
+            }
+            false => (item_name.clone(), unnamed(var, &item_name).trim_start().to_string()),
+        };
+        let local = Local { name: var.to_string(), cname: item_name, ty: item, gone: false, drop: None };
+        let guards_before = self.guard_decls.len();
+        let break_to = self.break_to.take();
+        let unchecked = std::mem::take(&mut self.unchecked);
+        self.body_fns.push(BodyFn { id, base: self.scopes.len(), loops: self.loops.len(), jumps: Vec::new(), leaves: std::cell::Cell::new(false) });
+        self.loops.push(self.scopes.len());
+        let mut text = String::new();
+        let written = self.block_with(body, 1, &mut text, vec![(local, line)]);
+        self.loops.pop();
+        let body_fn = self.body_fns.pop().expect("pushed above");
+        if body_fn.leaves.get() {
+            self.bodies_leave.insert(id);
+        }
+        self.break_to = break_to;
+        self.unchecked = unchecked;
+        written?;
+        if !ends_by_leaving(body) {
+            text.push_str("    return 0;\n");
+        }
+        let guards: Vec<String> = self.guard_decls.drain(guards_before..).collect();
+        if !guards.is_empty() {
+            text.insert_str(0, &format!("    sg_guard {};\n", guards.iter().map(|name| format!("{name} = {{ 0 }}")).collect::<Vec<_>>().join(", ")));
+        }
+        // What the body reaches of the function around it: the variables it names, where the
+        // function around it returns to and where a loop around that one is left, the place a
+        // function of the language's module was called from, and what the body of the loop
+        // over this function reaches, when this is a copy of an iterator function.
+        let mut reached: Vec<(String, String)> = Vec::new();
+        let named: Vec<(String, Ty)> = self.scopes.iter().flatten().filter(|local| !local.name.is_empty() && local.ty != Ty::Void && !local.cname.starts_with("(&sg_")).map(|local| (local.cname.clone(), local.ty.clone())).collect();
+        for (name, ty) in named {
+            if !reached.iter().any(|(other, _)| *other == name) && mentions(&text, &name) {
+                let ctype = self.ctype(&ty, iter.span)?;
+                reached.push((name, ctype));
+            }
+        }
+        let (ret_slot, left_slot) = (format!("sg_yr{id}"), format!("sg_yl{id}"));
+        let returns = mentions(&text, &ret_slot);
+        let left = mentions(&text, &left_slot);
+        if returns {
+            let ret = self.ret.clone();
+            reached.push((ret_slot.clone(), self.ctype(&ret, iter.span)?));
+        }
+        if left {
+            reached.push((left_slot.clone(), "int".to_string()));
+        }
+        if mentions(&text, "sg_caller") {
+            reached.push(("sg_caller".to_string(), "const char*".to_string()));
+        }
+        if let Some(to) = self.copy.filter(|_| mentions(&text, "sg_y")) {
+            reached.push(("sg_y".to_string(), format!("struct sg_E{to}*")));
+        }
+        // The longest names first: a name may be the start of another.
+        let mut order: Vec<usize> = (0..reached.len()).collect();
+        order.sort_by_key(|&at| std::cmp::Reverse(reached[at].0.len()));
+        for &at in &order {
+            text = reaching(&text, &reached[at].0, &format!("(*sg_e->p{at})"));
+        }
+        if self.debug {
+            text = nodebug_temps(&text);
+        }
+        let fields: String = reached.iter().enumerate().map(|(at, (_, ctype))| format!(" {ctype}* p{at};")).collect();
+        let _ = writeln!(self.side_protos, "struct sg_E{id} {{{fields} char sg_none; }};");
+        // Put into the copy that calls it wherever it is called: the C compiler reads a function
+        // by itself first, and there a write through what the body reaches may be a write to
+        // anything, which costs a loop its vector form (measured: twice the time of the loop
+        // written by hand, and the same time once the two are one).
+        let body_name = format!("{}_b{id}", self.written_in);
+        self.body_names.insert(id, body_name.clone());
+        let head = format!("__attribute__((always_inline)) static inline int {body_name}(struct sg_E{id}* sg_e, {item_c} {param})");
+        let _ = writeln!(self.side_protos, "{head};");
+        let mut side = std::mem::take(&mut self.side_bodies);
+        self.line_mark(iter.span, &mut side);
+        let _ = writeln!(side, "{head} {{\n    (void)sg_e;\n{text}}}");
+        side.push_str(C_LINES);
+        side.push('\n');
+        self.side_bodies = side;
+        // The loop: the call, and where it goes when the body left it.
+        for line in before {
+            let _ = writeln!(out, "{pad}{line}");
+        }
+        let _ = writeln!(out, "{pad}{{");
+        if returns {
+            let ret = self.ret.clone();
+            let _ = writeln!(out, "{inner}{} {ret_slot} = {{ 0 }};", self.ctype(&ret, iter.span)?);
+        }
+        if left {
+            let _ = writeln!(out, "{inner}int {left_slot} = 0;");
+        }
+        let addresses: String = reached.iter().map(|(name, _)| format!("&({name}), ")).collect();
+        let _ = writeln!(out, "{inner}struct sg_E{id} sg_e{id} = {{ {addresses}0 }};");
+        // A body that only goes on or leaves its own loop is asked nothing after the loop.
+        let code = self.temp();
+        let asked = mentions(&text, "return 2;") || left || !body_fn.jumps.is_empty();
+        match asked {
+            true => {
+                let _ = writeln!(out, "{inner}int {code} = {call};");
+            }
+            false => {
+                let _ = writeln!(out, "{inner}(void){call};");
+            }
+        }
+        for line in after {
+            let _ = writeln!(out, "{inner}{line}");
+        }
+        if mentions(&text, "return 2;") {
+            let lines = self.leave_lines(returns.then_some(ret_slot.as_str()));
+            let _ = writeln!(out, "{inner}if ({code} == 2) {{ {} }}", lines.join(" "));
+        }
+        if left {
+            let lines = self.left_lines(&left_slot);
+            let _ = writeln!(out, "{inner}if ({code} == 3) {{ {} }}", lines.join(" "));
+        }
+        for (at, (name, leaves)) in body_fn.jumps.iter().enumerate() {
+            let _ = writeln!(out, "{inner}if ({code} == {}) {{", 4 + at);
+            self.jump(*leaves, Some(name), &format!("{inner}    "), out);
+            let _ = writeln!(out, "{inner}}}");
+        }
+        let _ = writeln!(out, "{pad}}}");
+        Ok(())
+    }
+
+    /// `break` (`leaves`) or `continue`, of the innermost loop or of the one named.
+    fn jump(&mut self, leaves: bool, label: Option<&str>, pad: &str, out: &mut String) {
+        // A name of a loop around this one: its label in C. The C code of a body that is
+        // written twice (`counted_loop`) holds no loop, so these labels are written once.
+        let named = label.map(|label| {
+            self.loop_names.iter().rposition(|named| named.name == label).expect("the checker finds the loop a name stands for")
+        });
+        let named = named.filter(|&at| self.loop_names[at].index + 1 < self.loops.len());
+        // The loop is the one over an iterator function whose body is being written, or
+        // one around it: the body ends, and its number says where the loop goes.
+        let target = named.map_or(self.loops.len().saturating_sub(1), |at| self.loop_names[at].index);
+        if let Some(body) = self.body_fns.last().filter(|body| target <= body.loops) {
+            let (base, own) = (body.base, target == body.loops);
+            for line in self.drops(base) {
+                let _ = writeln!(out, "{pad}{line}");
+            }
+            self.ways_out += 1;
+            let code = match (own, leaves) {
+                (true, false) => 0,
+                (true, true) => 1,
+                (false, _) => {
+                    let name = label.expect("a loop around the innermost one is named");
+                    let jumps = &mut self.body_fns.last_mut().expect("found above").jumps;
+                    let at = jumps.iter().position(|(other, kind)| other == name && *kind == leaves).unwrap_or_else(|| {
+                        jumps.push((name.to_string(), leaves));
+                        jumps.len() - 1
+                    });
+                    4 + at
+                }
+            };
+            if code != 0 {
+                self.body_fns.last().expect("found above").leaves.set(true);
+            }
+            let _ = writeln!(out, "{pad}return {code};");
+            return;
+        }
+        // What the loop body declared ends here, and with a name, what the bodies of the
+        // loops it leaves declared.
+        let from = match named {
+            Some(at) => self.loops[self.loop_names[at].index],
+            None => *self.loops.last().expect("the checker allows these only in a loop"),
+        };
+        for line in self.drops(from) {
+            let _ = writeln!(out, "{pad}{line}");
+        }
+        self.ways_out += 1;
+        match (leaves, named, &self.break_to) {
+            (_, Some(at), _) => {
+                let to = if leaves { &mut self.loop_names[at].end } else { &mut self.loop_names[at].next };
+                to.1 = true;
+                let _ = writeln!(out, "{pad}goto {};", to.0);
+            }
+            (true, None, Some((label, _))) => {
+                let _ = writeln!(out, "{pad}goto {label};");
+                self.break_to = Some((label.clone(), true));
+            }
+            (true, None, None) => {
+                let _ = writeln!(out, "{pad}break;");
+            }
+            (false, None, _) => {
+                let _ = writeln!(out, "{pad}continue;");
+            }
+        }
     }
 
     /// The condition of a `const assert` that measures a type, as a constant expression of C:
@@ -8926,7 +9387,7 @@ impl<'a> Emitter<'a> {
         };
         let mut lines = std::mem::take(&mut self.pre);
         let post: Vec<String> = std::mem::take(&mut self.post).into_iter().rev().collect();
-        let drops = self.drops(0);
+        let drops = self.drops(self.floor());
         match value {
             Some(value) if !drops.is_empty() || !post.is_empty() || !pending.is_empty() => {
                 let (ctype, temp) = (self.ctype(&ret, span)?, self.temp());
@@ -9271,6 +9732,18 @@ impl<'a> Emitter<'a> {
             let site = site.expect("a function of the module is called through `call_at`");
             values.push(self.called_loc(site));
         }
+        // The call at the head of a `for` over an iterator function runs the copy of the
+        // function made for the body of that loop, and gives it what the body reaches.
+        let renamed = match self.iter_site.take() {
+            Some((id, reaches)) => {
+                if self.copies_asked.insert((name.clone(), id)) {
+                    self.copies.push((name.clone(), id));
+                }
+                values.push(reaches);
+                Some(format!("{name}_y{id}"))
+            }
+            None => renamed,
+        };
         let span = args.first().map_or(Span::new(0, 0), |arg| arg.span);
         let called = self.handed_over(format!("{}({})", renamed.as_deref().unwrap_or(&name), values.join(", ")), gives, &taking.handed, span)?;
         Ok(sequence(&names, called))
@@ -12938,8 +13411,8 @@ impl<'a> Emitter<'a> {
                             exit.push(self.drop_of(error, &cause));
                         }
                         exit.extend(self.post.iter().rev().cloned());
-                        exit.extend(self.drops(0));
-                        exit.push("return;".to_string());
+                        exit.extend(self.drops(self.floor()));
+                        exit.push(self.return_line(None));
                         return self.open(&inner.ty, &temp, value, exit, inner.span);
                     }
                     TryKind::Result(convert) => {
@@ -12971,8 +13444,8 @@ impl<'a> Emitter<'a> {
                     self.exit_blocks.push(block);
                     exit.push(format!("sg_f->sg_ret = {returned}; goto {label};"));
                 } else {
-                    exit.extend(self.drops(0));
-                    exit.push(format!("return {returned};"));
+                    exit.extend(self.drops(self.floor()));
+                    exit.push(self.return_line(Some(&returned)));
                 }
                 self.open(&inner.ty, &temp, value, exit, inner.span)
             }

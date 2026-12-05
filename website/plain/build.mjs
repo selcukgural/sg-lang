@@ -758,7 +758,7 @@ const manCommand = (page) =>
 // two, or a name here with no page, stops the build.
 const REFERENCE_GROUPS = [
   ['Variables and values', ['const', 'false', 'interpolation', 'null', 'operators', 'static', 'this', 'true', 'var']],
-  ['Control flow', ['break', 'conditional', 'continue', 'else', 'for', 'if', 'in', 'is', 'match', 'not', 'or', 'range', 'return', 'when', 'while']],
+  ['Control flow', ['break', 'conditional', 'continue', 'else', 'for', 'if', 'in', 'is', 'match', 'not', 'or', 'range', 'return', 'when', 'while', 'yield']],
   ['Built-in types', ['array', 'bool', 'byte', 'char', 'double', 'float', 'index-from-end', 'int', 'list', 'long', 'nint', 'nuint', 'sbyte', 'short', 'slice', 'string', 'tuple', 'uint', 'ulong', 'ushort', 'void']],
   ['Your own types', ['alias', 'distinct', 'enum', 'flags', 'interface', 'readonly', 'struct', 'type-parameter', 'union', 'where', 'with']],
   ['Ownership and borrowing', ['as', 'checked', 'new', 'read', 'ref', 'same', 'share', 'shared', 'swap', 'weak']],

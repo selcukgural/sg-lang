@@ -1,0 +1,34 @@
+0
+1
+dispose upTo
+after break
+0
+1
+upTo ended
+dispose upTo
+110
+111
+upTo ended
+dispose upTo
+111
+112
+upTo ended
+dispose upTo
+upTo ended
+dispose upTo
+upTo ended
+dispose upTo
+upTo ended
+dispose upTo
+18
+["a", "b", "c"]
+c
+2
+2
+dispose upTo
+at 2
+dispose upTo
+error: too large: 200
+upTo ended
+dispose upTo
+error: none

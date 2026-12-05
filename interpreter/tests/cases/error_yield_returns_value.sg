@@ -1,0 +1,7 @@
+// An iterator function returns nothing: `return` alone ends it (choice 2868).
+yield long one() {
+    return 1
+}
+
+void main() {
+}

@@ -1,0 +1,6 @@
+error: an iterator function is not async
+  `yield` in an async function is not in the language yet
+  --> error_yield_async.sg:2:1
+ 2 | async yield long ticks() {
+   | ^^^^^
+  hint: give the items a channel: `async void produce(Channel<long> out)`

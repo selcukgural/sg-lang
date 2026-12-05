@@ -1,0 +1,9 @@
+error: `xs` cannot be changed or moved while a `for` goes over `xs`
+  --> error_yield_changes_lent.sg:13:9
+ 13 |         xs.add(x)
+    |         ^^
+  the loop is here:
+  --> error_yield_changes_lent.sg:12:14
+ 12 |     for x in multiples(read xs) {
+    |              ^^^^^^^^^^^^^^^^^^
+  hint: keep the changes in a list until the loop ends, and apply them after it

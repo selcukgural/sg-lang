@@ -1,0 +1,138 @@
+// An iterator function (choices 2865-2888): `yield` in front of its type, which is the type of
+// what it gives. A `for` goes over it, and nothing else calls it: each `yield` runs a round of
+// the body of that loop, and the function goes on after it. The function returns nothing, and
+// ends where its body ends, at a `return`, or where the body of the loop leaves the loop.
+
+yield long multiples(read List<long> xs) {
+    for x in read xs {
+        if x % 3 == 0 {
+            yield x
+        }
+    }
+}
+
+struct Node {
+    long value
+    Node*? left
+    Node*? right
+
+    yield long values(read this) {
+        var left = read this.left
+        if left is not null {
+            for v in left.values() {
+                yield v
+            }
+        }
+        yield this.value
+        var right = read this.right
+        if right is not null {
+            for v in right.values() {
+                yield v
+            }
+        }
+    }
+}
+
+Node*? build(long low, long high) {
+    if low >= high {
+        return null
+    }
+    long mid = low + (high - low) / 2
+    return new Node { value = mid, left = build(low, mid), right = build(mid + 1, high) }
+}
+
+long firstAbove(read List<long> xs, long limit) {
+    for x in multiples(read xs) {
+        if x > limit {
+            return x
+        }
+    }
+    return -1
+}
+
+// What a function gives: a value that the round owns, an item lent to look at, which may be kept
+// for as long as what it was lent from, or an item lent to change, for its round alone.
+yield ref long each(ref List<long> xs) {
+    for x in ref xs {
+        yield ref x
+    }
+}
+
+yield read string words(read List<string> xs) {
+    for x in read xs {
+        yield x
+    }
+}
+
+yield string owned(read List<string> xs) {
+    for x in read xs {
+        yield x.clone()
+    }
+}
+
+// A generic iterator function, which gives at two places.
+yield T twice<T>(read List<T> xs) where T : Copyable {
+    for x in read xs {
+        yield x
+        yield x
+    }
+}
+
+void main() {
+    var xs = List<long> { 3, 4, 9, 12 }
+    long total = 0
+    for x in multiples(read xs) {
+        if x > 10 {
+            break
+        }
+        total += x
+    }
+    print(total)
+    print(firstAbove(read xs, 5))
+    var built = build(0, 10)
+    var root = read built
+    if root is not null {
+        long sum = 0
+        for v in root.values() {
+            if v == 7 {
+                break
+            }
+            sum += v
+            print(v)
+        }
+        print(sum)
+    }
+
+    for x in each(ref xs) {
+        x += 1
+    }
+    print(xs)
+    var names = List<string> { "ada", "grace", "al" }
+    var best = read names[0]
+    for w in words(read names) {
+        if w.length() > best.length() {
+            best = w
+        }
+    }
+    print(best)
+    var kept = List<string>()
+    for w in owned(read names) {
+        kept.add(w)
+    }
+    print(kept)
+
+    // A loop around the loop is left, and gone on with, by its name.
+    long counted = 0
+    outer: for i in 0..3 {
+        for x in twice(read xs) {
+            if x == 5 {
+                continue outer
+            }
+            if i == 2 {
+                break outer
+            }
+            counted += x
+        }
+    }
+    print(counted)
+}

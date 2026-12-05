@@ -285,7 +285,8 @@
   generic function or method as a `Func` value, `raw T`, `atomic T`, `vector T[N]` and `Memory.allocate<T>` of a type
   parameter, a `where` that asks for a number (so no arithmetic on a `T`), a value made by the name of a type
   parameter (`T()`, `T.MaxValue`), a cast to one, `hash` called by name on a value of one (`compare` and
-  `equals` are, choice 2842), a `for` over a struct of your own, and types found from where a value goes. A
+  `equals` are, choice 2842), a `for` over a struct of your own by itself (`for x in read tree`; an iterator method is
+  gone over, `for x in tree.values()`), and types found from where a value goes. A
   `T?` or a `shared T` written by a generic function, struct or union does not take every type (`int?`, `int*`): such
   a use is an error where the types are given. The names of the items of a tuple are not kept through a
   generic struct or union (choice 2857). Nothing generic is in the library yet (`min`, `max`, a `Stack`, an
@@ -319,7 +320,13 @@
   source. Replacing only the first places
   (`replacen`), replacing in place without a new text; a `padLeft` is a width: `$"{name,10}"` (229); the positions
   of the characters (`charIndices`); splitting at most n times. Writing the type of an
-  iterator, and a `for` over a type of your own that has `next` (decided with `yield`, choice 2832). `text.capacity()` and
+  iterator, and a `for` over a type of your own that has `next`: an iterator of your own is an iterator function,
+  `yield long values(read this)`, which a `for` goes over and nothing else calls (choices 2865 to 2888). Not in
+  the language with them: an iterator kept as a value (so no `next()` of your own, and no two gone over together),
+  an item lent out of the iterator function itself (a buffer used again each round), an iterator function that
+  ends with an error (it gives a `Result` for each item), one that goes over itself and changes what it gives on,
+  `(...).reversed()` of one, `yield` in an `async` function and a `for` over an iterator function in one, and
+  `for x in read tree` without the name of the method. `text.capacity()` and
   `text.reserve(n)`; a `ref string` given to a `format` method in place of its `Formatter`.
 - A number is written in decimal, hex and binary (`{n:x}`, `{n:b}`) and read in decimal and hex
   (`parse`, `parseHex`), not in binary. C#'s other letters (`N`, `C`, `P`) and formats made of

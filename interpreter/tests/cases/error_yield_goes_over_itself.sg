@@ -1,0 +1,22 @@
+// An iterator function that goes over itself gives each item on as it is (choice 2879).
+struct Node {
+    long value
+    Node*? left
+
+    yield long doubled(read this) {
+        var left = read this.left
+        if left is not null {
+            for v in left.doubled() {
+                yield v * 2
+            }
+        }
+        yield this.value
+    }
+}
+
+void main() {
+    var node = Node { value = 1, left = null }
+    for v in node.doubled() {
+        print(v)
+    }
+}

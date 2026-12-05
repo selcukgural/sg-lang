@@ -320,7 +320,7 @@ impl<'a> Builder<'a> {
             This::Ref => "ref this",
         });
         let params: Vec<String> = this.map(str::to_string).into_iter().chain(signature.params.iter().map(|(name, ty)| format!("{ty} {name}"))).collect();
-        let words = format!("{}{}", if func.public { "public " } else { "" }, if signature.is_async { "async " } else { "" });
+        let words = format!("{}{}{}", if func.public { "public " } else { "" }, if signature.is_async { "async " } else { "" }, if func.yields { "yield " } else { "" });
         // The type parameters of a generic function, and what each is asked for.
         let types = match func.generics.is_empty() {
             true => String::new(),

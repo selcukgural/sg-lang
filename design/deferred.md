@@ -34,6 +34,11 @@ smallest form, a function with type parameters first and a struct and a union wi
 decisions by topic. What stays deferred: an `interface` of your own, associated types, a number as a
 parameter, a generic alias, and the `for` pattern below, which is decided with `yield`.)*
 
+*(5 December 2026, choices [2865 to 2888](decisions/2026-12-05.md#an-iterator-function): `yield` is here, as an
+[iterator function](rules/statements.md#iterator-functions) that a `for` goes over. The `for` pattern below is its
+second step, by the names of the row and with no interface: `for x in read t` is `for x in t.readItems()` when the
+type has an iterator method of that name, `ref t` is `t.refItems()`, and `for x in t` is `t.takeItems()`.)*
+
 | Topic | Decision | Reason |
 |---|---|---|
 | <a id="for-pattern"></a>`for` pattern | Works by pattern, like `foreach` in C#. `takeItems()` is called for `for x in xs`, `readItems()` for `read`, `refItems()` for `ref`, and the returned value implements `Iterator<T>`. If the value is already an `Iterator` it is used directly | It could not be written with an interface, because associated types and overloading on the receiver are deferred |

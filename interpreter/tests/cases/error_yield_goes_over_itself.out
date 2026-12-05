@@ -1,0 +1,6 @@
+error: an iterator function that goes over itself gives each item on as it is
+  the body of this loop does more than `yield` its item, and the function it goes over leads back to the function it is in: each level deep would run one more body for every item
+  --> error_yield_goes_over_itself.sg:9:22
+ 9 |             for v in left.doubled() {
+   |                      ^^^^^^^^^^^^^^
+  hint: `for x in ... { yield x }`; what changes on the way down is given as a parameter and used where the item is first given
