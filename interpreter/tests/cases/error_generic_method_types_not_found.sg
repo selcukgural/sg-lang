@@ -1,0 +1,13 @@
+// The types are found from the arguments alone, not from where the value goes.
+struct Box {
+    int value
+
+    List<T> none<T>(read this) {
+        return List<T>()
+    }
+}
+
+void main() {
+    var box = Box { value = 1 }
+    List<int> made = box.none()
+}

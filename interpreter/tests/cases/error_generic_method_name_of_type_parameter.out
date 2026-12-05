@@ -1,0 +1,9 @@
+error: `T` is a type parameter of the type `same` is written in already
+  --> error_generic_method_name_of_type_parameter.sg:5:12
+ 5 |     T same<T>(T item) {
+   |            ^
+  the type parameter of the type:
+  --> error_generic_method_name_of_type_parameter.sg:2:14
+ 2 | struct Stack<T> {
+   |              ^
+  hint: the method sees it as it is; a type parameter of its own has another name, as `U`

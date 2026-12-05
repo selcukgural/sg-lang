@@ -1559,6 +1559,76 @@ fn follows_the_type_parameters_of_a_generic_struct() {
     assert_eq!(client.finish(), 0);
 }
 
+/// A generic union and a method with type parameters of its own (choice 2813) are followed as a
+/// generic struct is: the union shown once as it is written, a type parameter of a method
+/// declared at the method, a variant of the union written with types the variant as written.
+#[test]
+fn follows_the_type_parameters_of_a_generic_union_and_of_a_method() {
+    let dir = folder("follows_the_type_parameters_of_a_union");
+    let text = "// A value, or none.\nunion Option<T> where T : Clonable {\n    Some(T value)\n    None\n\n    // What it holds, changed.\n    Option<U> then<U>(this, Func<T, U> change) where U : Clonable {\n        match this {\n            Some(value) => { return Option<U>.Some(change(value)) }\n            None => { return Option<U>.None }\n        }\n    }\n}\n\nstruct Box {\n    int value\n\n    // One of the two.\n    U pick<U>(read this, U first, U second) {\n        U kept = first\n        return kept\n    }\n}\n\nstring text(int n) {\n    return \"n\"\n}\n\nvoid main() {\n    var some = Option.Some(1)\n    var none = Option<int>.None\n    var shown = some.then(text)\n    var box = Box { value = 1 }\n    print(box.pick<long>(1, 2))\n    print(box.pick(\"a\", \"b\"))\n    print(none is None)\n    print(shown is None)\n}\n";
+    std::fs::write(dir.join("main.sg"), text).unwrap();
+    let uri = sg::lsp::path_to_uri(&dir.join("main.sg"));
+    let mut client = Client::start();
+    client.open(&uri, text);
+    assert!(client.diagnostics(&uri).is_empty());
+    let mut told = |word: &str, nth: usize| {
+        let found = client.asked_at("textDocument/hover", &uri, place(text, word, nth, 0));
+        found.get("contents").get("value").as_str().unwrap_or_else(|| panic!("nothing is shown for `{word}`")).to_string()
+    };
+    let option = "```sg\nunion Option<T>\n```\n\nA value\\, or none\\.";
+    assert_eq!(told("Option<T> where", 0), option);
+    assert_eq!(told("Option<int>", 0), option);
+    assert_eq!(told("Option.Some(1)", 0), option);
+    assert_eq!(told("T value", 0), "```sg\nT : Clonable\n```");
+    assert_eq!(told("U> then", 0), "```sg\nU : Clonable\n```");
+    assert_eq!(told("U>.None", 0), "```sg\nU : Clonable\n```");
+    assert_eq!(told("U kept", 0), "```sg\nU\n```");
+    assert_eq!(told("then(text)", 0), "```sg\nOption<U> then<U>(this, Func<T, U> change) where U : Clonable\n```\n\nWhat it holds\\, changed\\.");
+    assert_eq!(told("pick<long>", 0), "```sg\nU pick<U>(read this, U first, U second)\n```\n\nOne of the two\\.");
+    assert_eq!(told("pick(\"a\"", 0), "```sg\nU pick<U>(read this, U first, U second)\n```\n\nOne of the two\\.");
+    assert_eq!(told("some = ", 0), "```sg\nOption<int> some\n```");
+    assert_eq!(told("shown = ", 0), "```sg\nOption<string> shown\n```");
+    // A type parameter goes to where it is declared: that of the union, that of the method.
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "T value", 0), Some((uri.clone(), 1, 13, 14)));
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "T, U> change", 0), Some((uri.clone(), 1, 13, 14)));
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "U> change", 0), Some((uri.clone(), 6, 19, 20)));
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "U : Clonable", 0), Some((uri.clone(), 6, 19, 20)));
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "U kept", 0), Some((uri.clone(), 18, 11, 12)));
+    // A variant and a method of the union written with types are those of the union as written.
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "None\n    var shown", 0), Some((uri.clone(), 3, 4, 8)));
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "Some(1)", 0), Some((uri.clone(), 2, 4, 8)));
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "then(text)", 0), Some((uri.clone(), 6, 14, 18)));
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "pick<long>", 0), Some((uri.clone(), 18, 6, 10)));
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "Option<int>", 0), Some((uri.clone(), 1, 6, 12)));
+    // The outline has the union and each method once, and none of their copies.
+    let names: Vec<String> = outline(&mut client, &uri, text).iter().map(|line| line.split(':').next().unwrap().to_string()).collect();
+    assert_eq!(names, ["0 10 Option", "1 22 Some", "2 8 value", "1 22 None", "1 6 then", "0 23 Box", "1 8 value", "1 6 pick", "0 12 text", "0 12 main"]);
+    // Renamed in the head of the method, its parameters, its `where` and its body.
+    let edit = client.rename(&uri, text, "U kept", 0, "TItem").unwrap();
+    let Json::Obj(changes) = edit.get("changes").clone() else { panic!("no changes: {edit:?}") };
+    let renamed = apply_all(text, changes[0].1.as_array());
+    assert!(renamed.contains("TItem pick<TItem>(read this, TItem first, TItem second) {\n        TItem kept = first"), "{renamed}");
+    assert!(renamed.contains("Option<U> then<U>(this, Func<T, U> change) where U : Clonable {") && checks_text(&dir, &renamed), "{renamed}");
+    // Inside a method its own type parameter is offered where a type is written, beside that of
+    // its type, and not in another method; after the dot of a union written with its types, its
+    // variants and its functions are.
+    let offered = client.offered_names(&uri, &text.replacen("        match this {", "        U| other = 1\n        match this {", 1));
+    assert!(offered.contains(&"U".to_string()) && offered.contains(&"T".to_string()), "{offered:?}");
+    let offered = client.offered_names(&uri, &text.replacen("        U kept = first", "        U| kept = first", 1));
+    assert!(offered.contains(&"U".to_string()) && !offered.contains(&"T".to_string()), "{offered:?}");
+    let offered = client.offered_names(&uri, &text.replacen("    var box = Box", "    U| x = 1\n    var box = Box", 1));
+    assert!(!offered.contains(&"U".to_string()), "{offered:?}");
+    let offered = client.offered_names(&uri, &text.replacen("Option<int>.None", "Option<int>.|", 1));
+    assert_eq!(offered, ["None", "Some"]);
+    let offered = client.offered_names(&uri, &text.replacen("    print(box.pick(\"a\", \"b\"))", "    box.|", 1));
+    assert!(offered.contains(&"pick".to_string()) && offered.contains(&"value".to_string()), "{offered:?}");
+    // A call of a method shows the method as it is written, with its types written or found.
+    let shown = Some((vec![("U pick<U>(read this, U first, U second)".to_string(), vec!["U first".to_string(), "U second".to_string()])], 0, 1));
+    assert_eq!(signatures_at(&mut client, &uri, &text.replacen("box.pick<long>(1, 2)", "box.pick<long>(1, |2)", 1)), shown);
+    assert_eq!(signatures_at(&mut client, &uri, &text.replacen("box.pick(\"a\", \"b\")", "box.pick(\"a\", |\"b\")", 1)), shown);
+    assert_eq!(client.finish(), 0);
+}
+
 /// What a `where` gives a value of a type parameter by name (choices 2820, 2842) is shown with its
 /// row of the library, and offered after the dot when the `where` asks for its interface.
 #[test]

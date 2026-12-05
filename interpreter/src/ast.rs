@@ -29,6 +29,10 @@ pub struct Program {
     /// are written with, `Stack<int>`. These are for the tools that show the program as it is
     /// written.
     pub generic_structs: Vec<StructDecl>,
+    /// The generic unions as they are written (`union Option<T>`), kept as the generic structs
+    /// are: a copy of each, `Option<int>`, is among `enums` for each list of types it is
+    /// written with.
+    pub generic_enums: Vec<EnumDecl>,
     /// The name of each generic struct written with its types, `Stack<int>`, by where the type
     /// is written and by the first place of `type_args` a type parameter in it stands for
     /// (`first_type_arg`), which tells the copies of one text apart. Filled in by the checker;
@@ -550,6 +554,12 @@ pub struct StructDecl {
     pub fields: Vec<FieldDecl>,
     /// Functions written in the struct body, with or without `this`.
     pub methods: Vec<Func>,
+    /// The methods with type parameters of their own, `U convert<U>(read this, ...)`, as they
+    /// are written, once the checker has read them: it takes them out of `methods`, where it
+    /// puts a copy for each list of types they are called with, `convert<string>` (choice
+    /// 2813). Only the copies run; these are for the tools that show the program as it is
+    /// written. Empty in a generic struct as it is written, whose methods are all in `methods`.
+    pub generic_methods: Vec<Func>,
     /// Declared without a body in an `extern` block: a type of C whose insides SG does not
     /// see, used only behind a raw pointer (`raw sqlite3`).
     pub opaque: bool,
@@ -588,11 +598,19 @@ impl StructDecl {
     }
 }
 
+#[derive(Clone)]
 pub struct EnumDecl {
     pub public: bool,
     pub name: String,
     pub name_span: Span,
     pub sources: Vec<(String, Span)>,
+    /// `<T>` in `union Option<T>`: the union is written once for any types, and laid out and
+    /// compiled once for each list of types it is written with, as a generic struct is
+    /// (choice 2813). Empty in such a copy, and in an enum, which holds no value of a type.
+    pub generics: Vec<TypeParam>,
+    /// For a copy of a generic union: the full name of the union it was made from, and the
+    /// types in the place of its parameters. Its own name is `Option<int>`.
+    pub made_of: Option<(String, Vec<Ty>)>,
     pub interfaces: Vec<(String, Span)>,
     /// `enum Block : byte`: the integer type of the numbers its variants have.
     pub numbers: Option<(IntTy, Span)>,
@@ -604,6 +622,8 @@ pub struct EnumDecl {
     /// Functions written in the enum body after or between the variants, with or without
     /// `this`.
     pub methods: Vec<Func>,
+    /// The methods with type parameters of their own, as `StructDecl::generic_methods` has them.
+    pub generic_methods: Vec<Func>,
 }
 
 impl EnumDecl {
@@ -615,6 +635,7 @@ impl EnumDecl {
 }
 
 /// `Circle(int radius)` or `Empty`
+#[derive(Clone)]
 pub struct VariantDecl {
     pub name: String,
     pub span: Span,
@@ -678,8 +699,9 @@ pub struct Func {
     /// Declared with `...` after its parameters: a function of C that takes more arguments,
     /// of the types each call gives (`int snprintf(raw byte s, nuint n, read CString f, ...)`).
     pub variadic: bool,
-    /// `<T, U>` after the name: the function is written once for any types, and compiled once
-    /// for each list of types it is called with (choices 2812-2831). Empty in such a copy.
+    /// `<T, U>` after the name of a function or of a method: it is written once for any types,
+    /// and compiled once for each list of types it is called with (choices 2812-2831). Empty in
+    /// such a copy.
     pub generics: Vec<TypeParam>,
     /// For a method of a generic struct: the type parameters of the struct, each with what the
     /// `where` of the struct and the `where` of the method ask of it (choice 2818). `asked` is

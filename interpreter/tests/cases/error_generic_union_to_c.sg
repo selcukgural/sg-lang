@@ -1,0 +1,12 @@
+// A generic union written with types does not go to C (choice 2845).
+union Option<T> : Copyable {
+    Some(T value)
+    None
+}
+
+extern {
+    int puts(Option<int> value)
+}
+
+void main() {
+}

@@ -1,0 +1,8 @@
+// The `where` of a union names one of its type parameters.
+union Option<T> where U : Copyable {
+    Some(T value)
+    None
+}
+
+void main() {
+}

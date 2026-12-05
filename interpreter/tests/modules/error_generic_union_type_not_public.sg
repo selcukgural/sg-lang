@@ -1,0 +1,6 @@
+// A generic union is not written with a type that stays inside another module.
+use options
+
+void main() {
+    var held = options.Option<options.Inner>.None
+}

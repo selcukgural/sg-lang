@@ -1,0 +1,137 @@
+// A generic union written with an interface has it for the types that have it (choice 2825):
+// `Option<int>` is `Copyable`, and `Option<string>` is moved. What the language makes for an
+// interface, it makes for each union written with types; the text of one names the variant
+// without the types (choice 2829).
+
+union Option<T> : Copyable, Equatable, Hashable, Formattable, Clonable {
+    Some(T value)
+    None
+}
+
+// Its own `format`, `equals` and `compare`: in each, `T` has the interface the method is written
+// for.
+union Ranked<T> : Formattable, Equatable, Comparable {
+    Low(T value)
+    High(T value)
+
+    void format(read this, ref Formatter out) {
+        match this {
+            Low(value) => out.write($"low:{value}")
+            High(value) => out.write($"high:{value}")
+        }
+    }
+
+    bool equals(read this, read Ranked<T> other) {
+        match this {
+            Low(value) => {
+                if other is Low(theirs) {
+                    return value.equals(read theirs)
+                }
+                return false
+            }
+            High(value) => {
+                if other is High(theirs) {
+                    return value.equals(read theirs)
+                }
+                return false
+            }
+        }
+    }
+
+    int compare(read this, read Ranked<T> other) {
+        return this.rank() - other.rank()
+    }
+
+    int rank(read this) {
+        match this {
+            Low(_) => { return 0 }
+            High(_) => { return 1 }
+        }
+    }
+
+    // A method that asks more of the type parameter than the union does (choice 2818).
+    bool above(read this, read T limit) where T : Comparable {
+        match this {
+            Low(value) => { return value.compare(read limit) > 0 }
+            High(value) => { return value.compare(read limit) > 0 }
+        }
+    }
+}
+
+// What its `where` asks is there in every method.
+union Sorted<T> where T : Comparable, Copyable {
+    One(T value)
+    Two(T first, T second)
+
+    T least(read this) {
+        match this {
+            One(value) => { return value }
+            Two(first, second) => {
+                if first.compare(read second) <= 0 {
+                    return first
+                }
+                return second
+            }
+        }
+    }
+}
+
+struct Point : Copyable, Equatable, Hashable, Formattable {
+    int x
+    int y
+}
+
+// Not `Copyable`: an `Option<Name>` is moved.
+struct Name : Equatable, Formattable, Clonable {
+    string text
+}
+
+void main() {
+    // Copied, compared, written.
+    var a = Option.Some(3)
+    var b = a
+    print(a == b)
+    print(a != Option<int>.None)
+    print(a)
+    print(Option<int>.None)
+    print($"{b} and {Option.Some(Point { x = 1, y = 2 })}")
+
+    // A type that is moved: the union is moved, and cloned by name.
+    var name = Option.Some(Name { text = "ada".clone() })
+    var copy = name.clone()
+    var moved = name
+    print(moved == copy)
+    print(copy)
+
+    // A key of a set and of a map.
+    var seen = HashSet<Option<int>>()
+    _ = seen.add(Option.Some(1))
+    print(seen.add(Option.Some(1)))
+    _ = seen.add(Option<int>.None)
+    print(seen.length())
+    var counts = HashMap<Option<Point>, int>()
+    counts.add(Option.Some(Point { x = 1, y = 1 }), 10)
+    var found = counts.get(Option.Some(Point { x = 1, y = 1 }))
+    print(found ?? -1)
+
+    // In a union written with types of another one.
+    var inner = Option.Some(Option.Some("deep"))
+    print(inner)
+    print(inner == Option.Some(Option.Some("deep")))
+
+    // Its own methods for the interfaces.
+    var low = Ranked.Low(5)
+    var high = Ranked.High(1)
+    print(low)
+    print(low == Ranked.Low(5))
+    print(low == high)
+    print(low < high)
+    print(high.compare(read low))
+    print(low.above(read 3))
+    print(Ranked.High("b").above(read "c"))
+
+    // The `where` of the union.
+    print(Sorted.Two(9, 4).least())
+    print(Sorted.One(2.5).least())
+    print(Sorted.Two('b', 'a').least())
+}

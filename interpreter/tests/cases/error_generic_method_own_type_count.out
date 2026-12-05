@@ -1,0 +1,5 @@
+error: `none<U>` takes 1 type, and 3 are written
+  the types of a call are written all, or none of them: then they are found from the arguments
+  --> error_generic_method_own_type_count.sg:12:21
+ 12 |     var made = Pair.none<int, long, string>(1, 2)
+    |                     ^^^^

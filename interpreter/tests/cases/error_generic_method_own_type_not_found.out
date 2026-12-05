@@ -1,0 +1,6 @@
+error: what `U` is in this call of `Pair.none` cannot be told from its arguments
+  the types of a call are found from the types of its arguments alone, not from where its value goes
+  --> error_generic_method_own_type_not_found.sg:13:21
+ 13 |     var made = Pair.none(1, 2)
+    |                     ^^^^
+  hint: write them: `Pair.none<U>(...)`, with a type in the place of each name

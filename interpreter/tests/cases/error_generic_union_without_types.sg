@@ -1,0 +1,11 @@
+// A generic union is written with its types where a type is written.
+union Option<T> : Copyable {
+    Some(T value)
+    None
+}
+
+void take(Option value) {
+}
+
+void main() {
+}

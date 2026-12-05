@@ -1,0 +1,4 @@
+error: type `Box` has no method `choose`
+  --> error_generic_method_no_method.sg:16:15
+ 16 |     print(box.choose<int>(1, 2))
+    |               ^^^^^^

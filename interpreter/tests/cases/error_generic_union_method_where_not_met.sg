@@ -1,0 +1,22 @@
+// A method that asks more of the type parameter than the union does is no method of a union
+// whose type lacks it (choice 2818).
+union Option<T> {
+    Some(T value)
+    None
+
+    bool has(read this, read T other) where T : Equatable {
+        match this {
+            Some(value) => { return value.equals(read other) }
+            None => { return false }
+        }
+    }
+}
+
+struct Plain {
+    int x
+}
+
+void main() {
+    var a = Option.Some(Plain { x = 1 })
+    print(a.has(read Plain { x = 1 }))
+}

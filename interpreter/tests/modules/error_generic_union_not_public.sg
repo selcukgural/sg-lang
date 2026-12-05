@@ -1,0 +1,6 @@
+// A generic union that is not `public` is not written outside its module.
+use options
+
+void main() {
+    var kept = options.Kept<int>.Gone
+}

@@ -1,0 +1,5 @@
+error: `T` of `Option` cannot be `read int`: it is a borrow
+  the type in the place of a type parameter is one a value has for itself: it may be kept, returned or let go of
+  --> error_generic_union_borrow_argument.sg:9:20
+ 9 |     var a = Option<read int>.Some(read n)
+   |                    ^^^^^^^^

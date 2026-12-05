@@ -1,0 +1,16 @@
+// A method that calls itself with a larger type each time has no last copy (choice 2828).
+struct Box {
+    int value
+
+    int deep<T>(read this, T item, int n) {
+        if n == 0 {
+            return 0
+        }
+        return this.deep(List<T>(), n - 1)
+    }
+}
+
+void main() {
+    var box = Box { value = 1 }
+    print(box.deep(1, 3))
+}

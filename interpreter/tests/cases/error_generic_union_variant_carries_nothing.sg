@@ -1,0 +1,9 @@
+// A variant that carries nothing is written without parentheses, with the types of its union.
+union Option<T> : Copyable {
+    Some(T value)
+    None
+}
+
+void main() {
+    var a = Option<int>.None()
+}

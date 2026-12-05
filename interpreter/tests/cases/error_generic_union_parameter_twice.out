@@ -1,0 +1,8 @@
+error: `T` is written twice among the type parameters of `Either`
+  --> error_generic_union_parameter_twice.sg:2:17
+ 2 | union Either<T, T> {
+   |                 ^
+  the other one:
+  --> error_generic_union_parameter_twice.sg:2:14
+ 2 | union Either<T, T> {
+   |              ^

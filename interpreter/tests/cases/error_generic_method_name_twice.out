@@ -1,0 +1,8 @@
+error: `T` is written twice among the type parameters of `pick`
+  --> error_generic_method_name_twice.sg:5:15
+ 5 |     T pick<T, T>(read this, T first) {
+   |               ^
+  the other one:
+  --> error_generic_method_name_twice.sg:5:12
+ 5 |     T pick<T, T>(read this, T first) {
+   |            ^

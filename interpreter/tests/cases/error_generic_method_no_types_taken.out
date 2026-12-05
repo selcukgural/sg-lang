@@ -1,0 +1,4 @@
+error: `plain` has no type parameters of its own, so no types are written between `<` and `>`
+  --> error_generic_method_no_types_taken.sg:16:20
+ 16 |     print(box.plain<int>())
+    |                    ^^^^^

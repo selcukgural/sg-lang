@@ -1,0 +1,11 @@
+// A window of a list is a borrow: told as no type for `T`, at the argument that says it.
+List<T> single<T>(T item) {
+    var made = List<T>()
+    made.add(item)
+    return made
+}
+
+void main() {
+    var names = List<string> { "a" }
+    var made = single(names[..])
+}

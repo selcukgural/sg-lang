@@ -1,0 +1,5 @@
+error: C calls `give`, and cannot give it an `Option<int>`
+  C takes and gives integers, `float`, `double`, `bool`, `raw T`, `CFunc<...>` and plain structs
+  --> error_generic_union_export.sg:7:17
+ 7 | export int give(Option<int> value) {
+   |                 ^^^^^^^^^^^

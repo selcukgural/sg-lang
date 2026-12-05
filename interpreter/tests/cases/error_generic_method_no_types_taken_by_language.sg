@@ -1,0 +1,5 @@
+// Nor does a method of the language.
+void main() {
+    var list = List<int>()
+    list.add<int>(1)
+}

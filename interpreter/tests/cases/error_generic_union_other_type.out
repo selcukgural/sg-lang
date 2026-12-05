@@ -1,0 +1,4 @@
+error: expected `Option<int>`, found `Option<string>`
+  --> error_generic_union_other_type.sg:8:21
+ 8 |     Option<int> a = Option.Some("x")
+   |                     ^^^^^^^^^^^^^^^^

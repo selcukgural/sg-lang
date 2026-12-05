@@ -1,6 +1,7 @@
 NAME
-     f<T> - a type parameter: a function or a struct written once for any
-     type, compiled once for each list of types it is used with
+     f<T> - a type parameter: a function, a method, a struct or a union
+     written once for any type, compiled once for each list of types it is
+     used with
 
 SYNOPSIS
      T larger<T>(T a, T b)
@@ -53,6 +54,20 @@ SYNOPSIS
 
      bool has(read this, read T item) where T : Equatable
             a method that asks more of a type than its struct does
+
+     union Option<T> { Some(T value) / None }
+            a union of variants with a type parameter
+
+     Option.Some(3), Option<int>.None
+            a variant built: the types found from what it carries, or written
+
+     U convert<U>(read this, Func<T, U> change)
+            a method with a type parameter of its own, beside those of its
+            type
+
+     box.pick(1, 2), box.pick<long>(1, 2), Stack.of<string>("a")
+            a call of one: its types found from the arguments, or written
+            after its name
 
 DESCRIPTION
      A function with type parameters is written once and works for any types:
@@ -139,18 +154,45 @@ DESCRIPTION
      value of it ends, whatever it holds. The text made for a Formattable one
      names the struct without its types: Pair { first = 1, second = 2 }.
 
-     A struct and a function have type parameters. A union, an enum, an alias
-     and a test have none, a method has those of its struct and none of its
-     own, and a struct laid out as C lays it out (packed, align, a union of
-     fields) is one type; main, an export function and a function of C are one
-     function each, and take no generic struct written with types. A struct
-     that holds itself written with a larger type, as a Grow<List<T>> in
-     Grow<T>, has no last copy and is an error where it is written. Not in the
+     A union of variants has type parameters as a struct has: union Option<T>
+     is written once, and an Option<int> and an Option<string> are two unions
+     of the program. What is said of a struct holds for it: its where, the
+     interfaces that hold for the types that have them, its methods and what
+     they ask. A value of it is one of its variants. A variant that carries
+     values says what the types are, as the arguments of a call do:
+     Option.Some(3) is an Option<int>. One that carries nothing, or does not
+     say every type, is written with them: Option<int>.None, Either<int,
+     string>.Left(1). Nothing but what the variant carries is looked at. A
+     pattern names the variant alone, Some(value), as for any union.
+
+     A method has type parameters of its own, written after its name as those
+     of a function are: T pick<T>(read this, T first, T second), in a struct,
+     a union or an enum. It is called as a generic function is, its types
+     found from the arguments or written after its name, all of them:
+     box.pick(1, 2), box.pick<long>(1, 2). In a generic struct or union the
+     method sees the type parameters of its type beside its own, which have
+     other names, and its where asks of either. A function of a generic type
+     called on the name of the type alone has all of them found from its
+     arguments, and only its own are written after its name: Stack.of("a"),
+     Stack.of<string>("a"), and with those of the type written too,
+     Stack<int>.of<string>("a"). A copy is compiled for each list of types the
+     method is called with, on each type it is called on; a debugger names it
+     by both, Stack<int>.map<string>. The methods the language calls where no
+     call is written (dispose, close, format, equals, compare, hash, clone)
+     have no type parameters of their own.
+
+     A function, a method, a struct and a union of variants have type
+     parameters. An enum, an alias and a test have none, and a type laid out
+     as C lays it out (packed, align, a union of fields) is one type; main, an
+     export function and a function of C are one function each, and take no
+     generic struct or union written with types. A struct or a union that
+     holds itself written with a larger type, as a Grow<List<T>> in Grow<T>,
+     has no last copy and is an error where it is written. Not in the
      language: an interface of your own, a where that asks for a number (so no
      arithmetic on a T), a value made by the name of a type parameter (T(),
      T.MaxValue), a cast to one, raw T, atomic T and vector T[N], a number as
-     a parameter (Buffer<N>), and the name of a generic function as a Func
-     value: it is many functions.
+     a parameter (Buffer<N>), and the name of a generic function or method as
+     a Func value: it is many functions.
 
 EXAMPLES
    One function, several types
@@ -313,6 +355,92 @@ EXAMPLES
          Pair { first = 2, second = 2.5 }
          true
          true
+
+   A union for any type
+         union Option<T> : Formattable {
+             Some(T value)
+             None
+
+             T orElse(this, T other) {
+                 match this {
+                     Some(value) => { return value }
+                     None => { return other }
+                 }
+             }
+         }
+
+         Option<int> half(int n) {
+             if n % 2 == 0 {
+                 return Option.Some(n / 2)
+             }
+             return Option<int>.None
+         }
+
+         void main() {
+             print(half(8))
+             print(half(7))
+             print(half(7).orElse(0))
+             var name = Option.Some("ada")
+             match name {
+                 Some(text) => print(text)
+                 None => print("no name")
+             }
+         }
+
+         Some(4)
+         None
+         0
+         ada
+
+   A method with a type parameter of its own
+         struct Stack<T> {
+             List<T> items
+
+             Stack<T> create() {
+                 return Stack<T> { items = List<T>() }
+             }
+
+             void push(ref this, T item) {
+                 this.items.add(item)
+             }
+
+             List<U> map<U>(read this, Func<read T, U> change) {
+                 var made = List<U>()
+                 for item in read this.items {
+                     made.add(change(item))
+                 }
+                 return made
+             }
+         }
+
+         struct Chooser {
+             bool first
+
+             T pick<T>(read this, T one, T two) {
+                 if this.first {
+                     return one
+                 }
+                 return two
+             }
+         }
+
+         int length(read string text) {
+             return (int)text.length()
+         }
+
+         void main() {
+             var names = Stack<string>.create()
+             names.push("ada")
+             names.push("grace")
+             print(names.map(length))
+             var chooser = Chooser { first = false }
+             print(chooser.pick(1, 2))
+             print(chooser.pick<string>("one", "two"))
+         }
+
+         [3, 5]
+         2
+         two
 
    A value let go of where the function ends
          struct Guard : Disposable {
@@ -578,6 +706,64 @@ WHAT THE COMPILER REFUSES
             |                    ^^^
            hint: write them: `Box<T> { ... }`, with a type in the place of each name
 
+   A variant that does not say the types of its union
+         union Option<T> {
+             Some(T value)
+             None
+         }
+
+         void main() {
+             Option<int> missing = Option.None
+         }
+
+         error: what `T` is in this `Option` cannot be told: `None` carries nothing
+           the types of a union are found from the values its variant carries, not from where the union goes
+           --> example.sg:7:27
+          7 |     Option<int> missing = Option.None
+            |                           ^^^^^^^^^^^
+           hint: write them: `Option<T>.None`, with a type in the place of each name
+
+   Types written for a method that has none of its own
+         struct Counter {
+             int count
+
+             int next(read this) {
+                 return this.count + 1
+             }
+         }
+
+         void main() {
+             var counter = Counter { count = 1 }
+             print(counter.next<int>())
+         }
+
+         error: `next` has no type parameters of its own, so no types are written between `<` and `>`
+           --> example.sg:11:23
+          11 |     print(counter.next<int>())
+             |                       ^^^^^
+
+   A type parameter of a method named as one of its type
+         struct Stack<T> {
+             List<T> items
+
+             T same<T>(T item) {
+                 return item
+             }
+         }
+
+         void main() {
+         }
+
+         error: `T` is a type parameter of the type `same` is written in already
+           --> example.sg:4:12
+          4 |     T same<T>(T item) {
+            |            ^
+           the type parameter of the type:
+           --> example.sg:1:14
+          1 | struct Stack<T> {
+            |              ^
+           hint: the method sees it as it is; a type parameter of its own has another name, as `U`
+
    A function that calls itself with a larger type each time
          int deep<T>(T value, int more) {
              if more == 0 {
@@ -603,7 +789,7 @@ WHAT THE COMPILER REFUSES
             |                ^^^^^^^^^^^^^^^^^^^^^^^
 
 SEE ALSO
-     sg help where, sg help struct, sg help interface, sg help list, sg help
-     nullable, sg help read, sg help async
+     sg help where, sg help struct, sg help union, sg help interface, sg help
+     list, sg help nullable, sg help read, sg help async
 
      https://sg-lang.org/reference/type-parameter.html

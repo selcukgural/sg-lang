@@ -274,19 +274,22 @@
   ones before it already take is not caught (256).
 - Interfaces of your own (`interface`); a `where` asks for the built-in ones. `Disposable` and
   `Closable` on an enum. A `Disposable` value that holds a `raw T` going to another task. `.toString()` on a `Formattable` struct or enum.
-- **Of generics** (choices 2812 to 2857): a function and a struct have type parameters; a union with them
-  and a method with type parameters of its own are the next step, and `union Option<T>` and
-  `U convert<U>(...)` in a type are errors that say so. A generic struct written with types is not taken or
-  given by a function of C or an `export` function, nor named in a `CFunc` (choice 2845). Not in the
-  language: an interface of your own, associated types, a number as a parameter (`Buffer<N>`),
+- **Of generics** (choices 2812 to 2864): a function, a method, a struct and a union of variants have type
+  parameters. A generic struct or union written with types is not taken or given by a function of C or an
+  `export` function, nor named in a `CFunc` (choice 2845). The types of a union are not found from where its
+  value goes: `Option<long> x = Option.Some(1)` is an `Option<int>` given where an `Option<long>` goes, and
+  `Option.None` is written `Option<int>.None` (choice 2858). The methods the language calls (`dispose`,
+  `close`, `format`, `equals`, `compare`, `hash`, `clone`) take no type parameters of their own (choice
+  2862). Not in the language: an interface of your own, associated types, a number as a parameter (`Buffer<N>`),
   specialization, a default type, an alias with type parameters (`alias Link<T> = ...`), the name of a
-  generic function as a `Func` value, `raw T`, `atomic T`, `vector T[N]` and `Memory.allocate<T>` of a type
+  generic function or method as a `Func` value, `raw T`, `atomic T`, `vector T[N]` and `Memory.allocate<T>` of a type
   parameter, a `where` that asks for a number (so no arithmetic on a `T`), a value made by the name of a type
   parameter (`T()`, `T.MaxValue`), a cast to one, `hash` called by name on a value of one (`compare` and
   `equals` are, choice 2842), a `for` over a struct of your own, and types found from where a value goes. A
-  `T?` or a `shared T` written by a generic function or struct does not take every type (`int?`, `int*`): such
+  `T?` or a `shared T` written by a generic function, struct or union does not take every type (`int?`, `int*`): such
   a use is an error where the types are given. The names of the items of a tuple are not kept through a
-  generic struct (choice 2857). Nothing generic is in the library yet (`min`, `max`, a `Stack`).
+  generic struct or union (choice 2857). Nothing generic is in the library yet (`min`, `max`, a `Stack`, an
+  `Option`).
 - The task of `Task.whenAll` kept in a variable to be awaited later (`var all =
   Task.whenAll(tasks)`), and a `for` over a list of tasks (a `break` would leave tasks); a method or a function of a struct
   started as a task (a `Func` is a function written at the top level). Of async: `linesAsync` (a `for`

@@ -1,0 +1,213 @@
+// A generic union (choice 2813): a union of variants written once for any type, laid out and
+// compiled once for each list of types it is written with, as a generic struct is. `Option<int>`
+// and `Option<string>` are two unions of the program. A variant says what the types are by
+// what it carries, `Option.Some(3)`; one that carries nothing is written with them,
+// `Option<int>.None` (choice 2844). A pattern names the variant alone.
+
+union Option<T> {
+    Some(T value)
+    None
+
+    Option<T> of(T value) {
+        return Option<T>.Some(value)
+    }
+
+    Option<T> none() {
+        return Option<T>.None
+    }
+
+    bool isSome(read this) {
+        return this is Some(_)
+    }
+
+    T orElse(this, T other) {
+        match this {
+            Some(value) => { return value }
+            None => { return other }
+        }
+    }
+}
+
+// Two type parameters, and what a `where` gives used in a method.
+union Either<L, R> where L : Formattable where R : Formattable {
+    Left(L value)
+    Right(R value)
+
+    string show(read this) {
+        match this {
+            Left(value) => { return $"left {value}".toString() }
+            Right(value) => { return $"right {value}".toString() }
+        }
+    }
+
+    // The union written with its types the other way round.
+    Either<R, L> flip(this) {
+        match this {
+            Left(value) => { return Either<R, L>.Right(value) }
+            Right(value) => { return Either<R, L>.Left(value) }
+        }
+    }
+}
+
+// A union that holds itself behind a pointer.
+union Chain<T> {
+    End
+    Link(T value, Chain<T>* rest)
+
+    int length(read this) {
+        match this {
+            End => { return 0 }
+            Link(_, rest) => { return 1 + rest.length() }
+        }
+    }
+}
+
+// A variant that carries two values of two type parameters, and one of a type written with one.
+union Found<K, V> {
+    Entry(K key, V value)
+    Many(List<V> values)
+    Nothing
+}
+
+struct Holder<T> {
+    Option<T> held
+    List<Option<T>> all
+}
+
+struct Point : Copyable {
+    int x
+    int y
+}
+
+// A generic function of a generic union: the type of the union is found from the argument.
+bool present<T>(read Option<T> value) {
+    return value is Some(_)
+}
+
+Option<T> first<T>(read List<T> items) where T : Copyable {
+    if items.length() == 0 {
+        return Option<T>.None
+    }
+    return Option.Some(items[0])
+}
+
+Option<int>? maybe(bool yes) {
+    if yes {
+        return Option.Some(1)
+    }
+    return null
+}
+
+void main() {
+    // The types found from what the variant carries, and written.
+    var three = Option.Some(3)
+    var none = Option<int>.None
+    print(three.isSome())
+    print(none.isSome())
+    print(Option.Some(3).orElse(7))
+    print(none.orElse(7))
+
+    // A function of the union, with its types written and found.
+    var made = Option<long>.none()
+    print(made.isSome())
+    var word = Option.of("word")
+    print(word.isSome())
+    print(word.orElse("none"))
+
+    // A type that is moved.
+    var text = Option.Some("text".clone())
+    match text {
+        Some(value) => print(value)
+        None => print("nothing")
+    }
+
+    // A union in a union, and a pattern in a pattern.
+    var nested = Option.Some(Option.Some(7))
+    match read nested {
+        Some(Some(n)) => print(n)
+        Some(None) => print("inner none")
+        None => print("none")
+    }
+    if nested is Some(Some(n)) {
+        print(n + 1)
+    }
+
+    // A tuple carried.
+    var pair = Option.Some((1, "one"))
+    match pair {
+        Some((n, name)) => print($"{n} {name}")
+        None => print("none")
+    }
+
+    // Two type parameters.
+    var left = Either<int, string>.Left(4)
+    print(left.show())
+    var flipped = left.flip()
+    print(flipped.show())
+    var right = Either<int, string>.Right("r")
+    print(right.show())
+
+    // The union behind a pointer of itself.
+    var chain = Chain.Link("a", new Chain.Link("b", new Chain<string>.End))
+    print(chain.length())
+    print(Chain<int>.End.length())
+
+    // Two types found from one variant; one that says only one of them is written.
+    var entry = Found.Entry("key", 2.5)
+    match entry {
+        Entry(key, value) => print($"{key} {value}")
+        Many(values) => print(values.length())
+        Nothing => print("nothing")
+    }
+    var many = Found<string, int>.Many(List<int> { 1, 2, 3 })
+    match many {
+        Entry(key, value) => print($"{key} {value}")
+        Many(values) => print(values.length())
+        Nothing => print("nothing")
+    }
+
+    // In a generic struct, in a list, in a map, in a tuple, in an array, behind `?`.
+    print(present(read three))
+    var holder = Holder<int> { held = three, all = List<Option<int>>() }
+    holder.all.add(Option.Some(9))
+    holder.all.add(Option<int>.None)
+    var total = 0
+    for item in holder.all {
+        if item is Some(n) {
+            total += n
+        }
+    }
+    print(total)
+    print(holder.held.isSome())
+    var byName = HashMap<string, Option<Point>>()
+    byName.add("origin", Option.Some(Point { x = 0, y = 0 }))
+    byName.add("nowhere", Option<Point>.None)
+    var origin = byName.get("origin")
+    if origin is not null {
+        print(origin.isSome())
+    }
+    (Option<int>, Option<string>) both = (Option.Some(1), Option<string>.None)
+    print(both.0.isSome())
+    print(both.1.isSome())
+    Option<int>[2] two = Option<int>[2] { Option.Some(1), Option<int>.None }
+    print(two[1].isSome())
+    var a = maybe(true)
+    if a is not null {
+        print(a.isSome())
+    }
+    print(maybe(false) is null)
+
+    // Behind `shared` and behind a pointer.
+    var held = new shared Option.Some(2)
+    print(held.isSome())
+    var boxed = new Option<long>.None
+    print(boxed.isSome())
+
+    // A generic function.
+    print(present(read holder.held))
+    print(present(read Option<string>.None))
+    var numbers = List<long> { 5, 6 }
+    print(first(read numbers).orElse(0))
+    var empty = List<long>()
+    print(first(read empty).orElse(-1))
+}

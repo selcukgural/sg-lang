@@ -1,0 +1,8 @@
+// And a union without type parameters has no `where`.
+union Shape where T : Copyable {
+    Circle(int radius)
+    Empty
+}
+
+void main() {
+}

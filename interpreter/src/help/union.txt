@@ -19,6 +19,9 @@ SYNOPSIS
      new Name.Node(...), Name* field
             a variant on the heap, for a union that holds itself
 
+     union Option<T> { Some(T value) / None }, Option<int>
+            a union written for any type, and written with a type: see f<T>
+
      Result<T, E>
             the union the language gives for a value or an error: Ok(T value),
             Error(E cause)
@@ -74,6 +77,13 @@ DESCRIPTION
      only when it is Equatable. It may have methods, as a struct does, but no
      fields beside its variants: a value every variant needs is written in
      each variant.
+
+     A union with type parameters after its name, union Option<T>, is written
+     once for any type and laid out once for each list of types it is written
+     with: Option<int> and Option<string> are two types. A variant that
+     carries values says what the types are, Option.Some(3); one that carries
+     nothing is written with them, Option<int>.None. The page of f<T> has the
+     forms, the rules and the errors.
 
    A union of fields
      A union of fields is a type whose fields all start where it starts, so a
@@ -638,6 +648,6 @@ WHAT THE COMPILER REFUSES
 
 SEE ALSO
      sg help match, sg help is, sg help enum, sg help struct, sg help new, sg
-     help unsafe, sg help packed
+     help unsafe, sg help packed, sg help type-parameter
 
      https://sg-lang.org/reference/union.html

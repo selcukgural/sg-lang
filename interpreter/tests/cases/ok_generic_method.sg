@@ -1,0 +1,224 @@
+// A method with type parameters of its own (choice 2813): `T pick<T>(read this, T first, T
+// second)` is written once in its type, and compiled once for each list of types it is called
+// with. The types are written after its name, `box.pick<long>(1, 2)`, all of them, or found
+// from the arguments as those of a generic function are. A struct, a union and an enum have
+// such methods; in a generic struct or union the method sees the type parameters of its type
+// beside its own.
+
+struct Box {
+    int value
+
+    T pick<T>(read this, T first, T second) {
+        if this.value > 0 {
+            return first
+        }
+        return second
+    }
+
+    // Its `where` asks of its own type parameter.
+    string show<T>(read this, read T with) where T : Formattable {
+        return $"{this.value} with {with}".toString()
+    }
+
+    // A function of the type, without `this`.
+    List<T> twice<T>(T item) where T : Copyable {
+        return List<T> { item, item }
+    }
+
+    // What it lends comes from an argument.
+    read T first<T>(read this, read List<T> items) from items {
+        return items[0]
+    }
+
+    // Two type parameters, and a default value.
+    (A, B) both<A, B>(read this, A first, B second, int times = 1) {
+        return (first, second)
+    }
+
+    // It calls another one, and itself, with types of its own.
+    string twiceShown<T>(read this, read T with, int depth = 1) where T : Formattable {
+        if depth == 0 {
+            return this.show(read with)
+        }
+        return $"{this.twiceShown<T>(read with, depth - 1)}!".toString()
+    }
+
+    async T later<T>(read this, T item) where T : Sendable {
+        return item
+    }
+}
+
+struct Stack<T> {
+    List<T> items
+
+    Stack<T> create() {
+        return Stack<T> { items = List<T>() }
+    }
+
+    void push(ref this, T item) {
+        this.items.add(item)
+    }
+
+    // The type parameter of the struct and one of the method's own.
+    List<U> map<U>(read this, Func<read T, U> change) {
+        var made = List<U>()
+        for item in read this.items {
+            made.add(change(item))
+        }
+        return made
+    }
+
+    // A function of the struct: the struct with another type.
+    Stack<U> of<U>(U item) {
+        var made = Stack<U>.create()
+        made.push(item)
+        return made
+    }
+
+    (T, U) pair<U>(T first, U second) {
+        return (first, second)
+    }
+
+    // A method calls one with a type parameter of its own on `this`: asked for when the copy
+    // of this method for the types of its struct is read.
+    int lengths(read this, Func<read T, int> measure) {
+        var total = 0
+        for length in this.map<int>(measure) {
+            total += length
+        }
+        return total
+    }
+
+    // The `where` of a method asks of the type parameter of its type and of its own.
+    bool holds<U>(read this, read T item, read U other) where T : Equatable where U : Formattable {
+        for held in read this.items {
+            if held.equals(read item) {
+                return $"{other}".toString().length() > 0
+            }
+        }
+        return false
+    }
+}
+
+union Option<T> {
+    Some(T value)
+    None
+
+    Option<U> then<U>(this, Func<T, U> change) {
+        match this {
+            Some(value) => { return Option<U>.Some(change(value)) }
+            None => { return Option<U>.None }
+        }
+    }
+
+    U fold<U>(this, U otherwise, Func<T, U> change) {
+        match this {
+            Some(value) => { return change(value) }
+            None => { return otherwise }
+        }
+    }
+}
+
+enum Kind {
+    One
+    Two
+
+    T choose<T>(this, T one, T two) {
+        match this {
+            One => { return one }
+            Two => { return two }
+        }
+    }
+}
+
+int length(read string text) {
+    return (int)text.length()
+}
+
+int size(string text) {
+    return (int)text.length()
+}
+
+string text(int number) {
+    return $"<{number}>".toString()
+}
+
+// A generic function calls a method with its own type parameter as the type.
+string shown<T>(read Box box, read T with) where T : Formattable {
+    return box.show(read with)
+}
+
+async void run() {
+    var box = Box { value = 3 }
+    print(await box.later(4))
+    print(await box.later<string>("later".clone()))
+}
+
+test "a method with a type of its own" {
+    var box = Box { value = 0 }
+    assert(box.pick(1, 2) == 2)
+    assert(box.pick<string>("a", "b") == "b")
+}
+
+void main() {
+    var box = Box { value = 1 }
+    // The types found, one copy for each.
+    print(box.pick(1, 2))
+    print(box.pick("a", "b"))
+    print(box.pick(1.5, 2.5))
+    // The types written.
+    print(box.pick<long>(1, 2))
+    print(box.show(read 2.5))
+    print(box.show<string>(read "text"))
+    var twice = Box.twice(7)
+    print(twice.length())
+    var bytes = Box.twice<byte>(7)
+    print(bytes[1])
+    var names = List<string> { "x".clone() }
+    print(box.first(read names))
+    var both = box.both(1, "one")
+    print(both.1)
+    var written = box.both<bool, char>(true, 'c', 2)
+    print(written.1)
+    print(box.twiceShown(read 9))
+    print(box.twiceShown(read "deep", 3))
+    print(shown(read box, read 1))
+    print(shown(read box, read "s"))
+
+    // On a value that is no name.
+    var boxes = List<Box> { Box { value = 0 } }
+    print(boxes[0].pick<int>(1, 2))
+    print(Box { value = 5 }.pick<string>("made", "not"))
+
+    // In a generic struct.
+    var stack = Stack<string>.create()
+    stack.push("one".clone())
+    stack.push("three".clone())
+    var lengths = stack.map(length)
+    print(lengths[0] + lengths[1])
+    print(stack.lengths(length))
+    var made = Stack<int>.of(2.5)
+    print(made.items[0])
+    var other = Stack<int>.of<string>("s".clone())
+    print(other.items[0])
+    // The types of the struct and of the function, all found from the arguments.
+    var pair = Stack.pair(1, "p")
+    print(pair.1)
+    var typed = Stack.pair<bool>('c', true)
+    print(typed.0)
+    print(stack.holds(read "one", read 1))
+    print(stack.holds<double>(read "two", read 1.5))
+
+    // In a generic union, and in an enum.
+    var some = Option.Some(4)
+    match some.then(text) {
+        Some(value) => print(value)
+        None => print("none")
+    }
+    print(Option<int>.None.fold("nothing".clone(), text))
+    print(Option.Some("four".clone()).fold<int>(0, size))
+    print(Kind.One.choose(10, 20))
+    print(Kind.Two.choose("ten", "twenty"))
+
+    run().wait()
+}

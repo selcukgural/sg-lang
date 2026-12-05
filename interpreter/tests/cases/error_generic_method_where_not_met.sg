@@ -1,0 +1,18 @@
+// What the `where` of the method asks of its own type parameter is asked of the type of each
+// call.
+struct Box {
+    int value
+
+    string show<T>(read this, read T with) where T : Formattable {
+        return $"{with}".toString()
+    }
+}
+
+struct Plain {
+    int x
+}
+
+void main() {
+    var box = Box { value = 1 }
+    print(box.show(read Plain { x = 1 }))
+}

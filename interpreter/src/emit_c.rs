@@ -776,9 +776,9 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
                 continue;
             }
             if tracks(sources, &method.name, Some(owner)) {
-                emitter.tracked.insert(format!("f_{}_{}", cname(owner), method.name));
+                emitter.tracked.insert(method_cname(owner, &method.name));
             }
-            emitter.sigs.insert(format!("f_{}_{}", cname(owner), method.name), params);
+            emitter.sigs.insert(method_cname(owner, &method.name), params);
         }
     }
 
@@ -2196,6 +2196,24 @@ fn copied(decl: &StructDecl, field: &FieldDecl) -> bool {
 /// each folder in front, with its length: `shop.parts.Part` is `4shop_5parts_Part`. No name
 /// of the root starts with a digit, so the two never meet, and the lengths keep two modules
 /// apart whatever their names are.
+/// The C name of a method of a type: `f_`, the type, and the name of the method. A copy of a
+/// method with type parameters of its own, `convert<string>`, has its types written as those of
+/// a copy of a generic function are (see `cname`).
+fn method_cname(owner: &str, name: &str) -> String {
+    let Some(types) = name.find('<') else { return format!("f_{}_{name}", cname(owner)) };
+    // `0` starts no name of a method, and every sign of the types is written as its code.
+    let mut out = format!("f_{}_0{}", cname(owner), &name[..types]);
+    for sign in name[types..].chars() {
+        match sign.is_ascii_alphanumeric() {
+            true => out.push(sign),
+            false => {
+                let _ = write!(out, "_{:02x}", sign as u32);
+            }
+        }
+    }
+    out
+}
+
 fn cname(full: &str) -> String {
     // A copy of a generic function, `shop.larger<shop.Point>`: `0`, which starts no other name,
     // the name of the function, and its types with every sign written as `_` and its code in
@@ -4167,14 +4185,21 @@ impl<'a> Emitter<'a> {
         }
         // A type parameter in a copy of a generic function: the type in its place.
         let placed = type_arg(&ty.name).and_then(|place| self.type_args.get(place));
-        // A generic struct written with its types: the copy of it the checker made for them.
+        // A generic struct or union written with its types: the copy of it the checker made
+        // for them.
         let made = match ty.args.is_empty() {
             true => None,
             false => self.instances.get(&(ty.span.start, ty.span.end, crate::ast::first_type_arg(ty))),
         };
         let mut found = match (Ty::from_name(&ty.name).filter(|_| !own), ty.args.as_slice()) {
             (_, _) if placed.is_some() => placed.expect("tested").clone(),
-            (_, _) if made.is_some() => Ty::Struct(made.expect("tested").clone()),
+            (_, _) if made.is_some() => {
+                let made = made.expect("tested");
+                match self.enums.contains_key(made.as_str()) {
+                    true => Ty::Enum(made.clone()),
+                    false => Ty::Struct(made.clone()),
+                }
+            }
             (None, items) if is_tuple(&ty.name) => {
                 let items = items.iter().map(|item| self.written(item)).collect::<Res<Vec<Ty>>>()?;
                 crate::tuples::named(&items, self.tuple_structs).ok_or_else(unknown)?
@@ -6336,7 +6361,7 @@ impl<'a> Emitter<'a> {
     fn func(&mut self, func: &'a Func, owner: Option<&str>, protos: &mut String, bodies: &mut String) -> Res<()> {
         let ret = self.written(&func.ret)?;
         let name = match owner {
-            Some(owner) => format!("f_{}_{}", cname(owner), func.name),
+            Some(owner) => method_cname(owner, &func.name),
             None => format!("f_{}", cname(&func.name)),
         };
         let mut params = Vec::new();
@@ -13695,8 +13720,8 @@ impl<'a> Emitter<'a> {
                     self.call(format!("a_start_{}", cname(&format!("{owner}.{name}"))), Some(site), args, head, &expr.ty)
                 }
                 Callee::Static { owner, name } => {
-                    self.door(&format!("{owner}.{name}"), format!("f_{}_{name}", cname(owner)));
-                    self.call_at(expr.span, format!("f_{}_{name}", cname(owner)), None, args, head, &expr.ty)
+                    self.door(&format!("{owner}.{name}"), method_cname(owner, name));
+                    self.call_at(expr.span, method_cname(owner, name), None, args, head, &expr.ty)
                 }
                 // A call through a function value kept in a variable.
                 Callee::Value => {
@@ -13827,8 +13852,8 @@ impl<'a> Emitter<'a> {
                     self.call(format!("a_start_{}", cname(&format!("{owner}.{name}"))), Some(site), args, head, &expr.ty)
                 }
                 Callee::Static { owner, name } => {
-                    self.door(&format!("{owner}.{name}"), format!("f_{}_{name}", cname(owner)));
-                    self.call_at(expr.span, format!("f_{}_{name}", cname(owner)), None, args, head, &expr.ty)
+                    self.door(&format!("{owner}.{name}"), method_cname(owner, name));
+                    self.call_at(expr.span, method_cname(owner, name), None, args, head, &expr.ty)
                 }
                 // `read FolderRef this`: the method borrows the owner, not what it holds (it is not
                 // opened); `FolderRef this` takes an owner of its own. An async method called
@@ -13842,8 +13867,8 @@ impl<'a> Emitter<'a> {
                         return self.call_with(format!("a_start_{}", cname(&full)), vec![site, receiver], args, false, &expr.ty);
                     }
                     let receiver = self.method_receiver(recv, owner, *this, *whole)?;
-                    self.door(&full, format!("f_{}_{name}", cname(owner)));
-                    self.call_at(expr.span, format!("f_{}_{name}", cname(owner)), Some(receiver), args, false, &expr.ty)
+                    self.door(&full, method_cname(owner, name));
+                    self.call_at(expr.span, method_cname(owner, name), Some(receiver), args, false, &expr.ty)
                 }
                 // A call through a function value kept in a field.
                 Callee::FieldValue(_) => {

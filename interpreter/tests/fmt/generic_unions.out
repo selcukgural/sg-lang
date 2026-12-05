@@ -1,0 +1,37 @@
+union Option<T> : Copyable, Equatable where T : Clonable {
+    Some(T value)
+    None
+    Option<U> then<U>(this, Func<T, U> change) where U : Clonable
+        where T : Formattable {
+        match this {
+            Some(value) => { return Option<U>.Some(change(value)) }
+            None => { return Option<U>.None }
+        }
+    }
+}
+
+public union Either<L, R>
+    where L : Formattable {
+    Left(L value)
+    Right(R value)
+}
+
+struct Box {
+    int value
+    T pick<T>(read this, T first, T second) {
+        return this.pick<T>(first, second)
+    }
+    (A, B) both<A, B>(read this, A first, B second) {
+        return (first, second)
+    }
+}
+
+void main() {
+    var a = Option.Some(1)
+    var b = Option<int>.None
+    var c = Either<int, string>.Left(1)
+    var box = Box { value = 1 }
+    print(box.pick<long>(1, 2) < 3 || a == b)
+    print(box.both<int, string>(1, "a").1)
+    print(c is Left(_))
+}

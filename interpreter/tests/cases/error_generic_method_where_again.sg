@@ -1,0 +1,11 @@
+// What the type asks of its type parameter is not asked again by a method with its own.
+struct Stack<T> where T : Copyable {
+    List<T> items
+
+    U pass<U>(read this, U item) where T : Copyable {
+        return item
+    }
+}
+
+void main() {
+}

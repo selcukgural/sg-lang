@@ -1,0 +1,9 @@
+// The types found from a variant are the types of the value: a number written is an `int`.
+union Option<T> : Copyable {
+    Some(T value)
+    None
+}
+
+void main() {
+    Option<int> a = Option.Some("x")
+}

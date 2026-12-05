@@ -1,0 +1,14 @@
+// The arguments of a function of a generic struct say the types of the struct and of the
+// function: the one they do not say is written after the name of the function.
+struct Pair<K, V> {
+    K first
+    V second
+
+    List<U> none<U>(K first, V second) {
+        return List<U>()
+    }
+}
+
+void main() {
+    var made = Pair.none(1, 2)
+}

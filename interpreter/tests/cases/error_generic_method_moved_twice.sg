@@ -1,0 +1,11 @@
+// A value of a type parameter of a method is moved, as one of a function is (choice 2821).
+struct Box {
+    int value
+
+    (T, T) twice<T>(read this, T item) {
+        return (item, item)
+    }
+}
+
+void main() {
+}

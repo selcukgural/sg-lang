@@ -1,0 +1,8 @@
+error: `item` was moved and can no longer be used
+  --> error_generic_method_moved_twice.sg:6:23
+ 6 |         return (item, item)
+   |                       ^^^^
+  it was moved here:
+  --> error_generic_method_moved_twice.sg:6:17
+ 6 |         return (item, item)
+   |                 ^^^^

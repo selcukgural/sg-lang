@@ -1,0 +1,8 @@
+error: `Kept` exists in the `options` module but is not public
+  --> error_generic_union_not_public.sg:5:16
+ 5 |     var kept = options.Kept<int>.Gone
+   |                ^^^^^^^^^^^^^^^^^
+  it is defined here, without `public`:
+  --> options/options.sg:28:7
+ 28 | union Kept<T> {
+    |       ^^^^

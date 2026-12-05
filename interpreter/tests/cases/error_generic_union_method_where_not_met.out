@@ -1,0 +1,8 @@
+error: `has` asks for an `Equatable` type as `T`, and `Plain` is not `Equatable`
+  --> error_generic_union_method_where_not_met.sg:21:11
+ 21 |     print(a.has(read Plain { x = 1 }))
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  asked for here:
+  --> error_generic_union_method_where_not_met.sg:7:39
+ 7 |     bool has(read this, read T other) where T : Equatable {
+   |                                       ^^^^^^^^^^^^^^^^^^^

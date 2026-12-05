@@ -1,0 +1,13 @@
+// Only the types of the function's own are written after its name.
+struct Pair<K, V> {
+    K first
+    V second
+
+    List<U> none<U>(K first, V second) {
+        return List<U>()
+    }
+}
+
+void main() {
+    var made = Pair.none<int, long, string>(1, 2)
+}

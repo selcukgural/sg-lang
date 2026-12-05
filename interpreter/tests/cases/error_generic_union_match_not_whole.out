@@ -1,0 +1,6 @@
+error: this `match` does not handle `None`
+  every variant of `Option<int>` needs an arm
+  --> error_generic_union_match_not_whole.sg:9:11
+ 9 |     match a {
+   |           ^
+  hint: add an arm for each, or `_ => ...` for everything else

@@ -1,0 +1,4 @@
+error: `Option<int>` has no variant `Missing`
+  --> error_generic_union_no_variant.sg:8:25
+ 8 |     var a = Option<int>.Missing
+   |                         ^^^^^^^

@@ -1,0 +1,5 @@
+error: `format` has no type parameters of its own: the language calls it where no call is written, and gives it no types
+  `dispose`, `close`, `format`, `equals`, `compare`, `hash` and `clone` are the methods the language calls for a type
+  --> error_generic_method_format.sg:5:17
+ 5 |     void format<T>(read this, ref Formatter out) {
+   |                 ^

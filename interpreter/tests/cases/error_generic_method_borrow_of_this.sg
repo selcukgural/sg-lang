@@ -1,0 +1,15 @@
+// And what it lends of the value it is called on.
+struct Box {
+    int value
+
+    read int own<T>(read this, T other) {
+        return read this.value
+    }
+}
+
+void main() {
+    var box = Box { value = 1 }
+    var held = box.own("other")
+    box.value = 2
+    print(held)
+}

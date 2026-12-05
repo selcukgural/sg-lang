@@ -1,0 +1,13 @@
+// A type that does not go where the method writes its type parameter is told at the call.
+struct Box {
+    int value
+
+    T? none<T>(read this) {
+        return null
+    }
+}
+
+void main() {
+    var box = Box { value = 1 }
+    var made = box.none<int?>()
+}

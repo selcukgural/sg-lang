@@ -1,0 +1,6 @@
+error: what `T` is in this call of `none` cannot be told from its arguments
+  the types of a call are found from the types of its arguments alone, not from where its value goes
+  --> error_generic_method_types_not_found.sg:12:26
+ 12 |     List<int> made = box.none()
+    |                          ^^^^
+  hint: write them: `none<T>(...)`, with a type in the place of each name

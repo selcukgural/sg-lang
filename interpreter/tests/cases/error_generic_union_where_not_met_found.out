@@ -1,0 +1,8 @@
+error: `Sorted` asks for a `Comparable` type as `T`, and `List<int>` is not `Comparable`
+  --> error_generic_union_where_not_met_found.sg:8:24
+ 8 |     var b = Sorted.One(List<int>())
+   |                        ^^^^^^^^^^^
+  asked for here:
+  --> error_generic_union_where_not_met_found.sg:2:17
+ 2 | union Sorted<T> where T : Comparable {
+   |                 ^^^^^^^^^^^^^^^^^^^^

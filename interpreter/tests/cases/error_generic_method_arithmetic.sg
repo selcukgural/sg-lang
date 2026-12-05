@@ -1,0 +1,11 @@
+// The body is checked where it is written: no `where` gives arithmetic.
+struct Box {
+    int value
+
+    T add<T>(read this, T a, T b) {
+        return a + b
+    }
+}
+
+void main() {
+}

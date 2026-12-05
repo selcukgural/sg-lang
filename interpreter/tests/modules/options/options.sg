@@ -1,0 +1,67 @@
+// A generic union of a module, and methods with type parameters of their own: `public` ones are
+// used by any file that names the module, and each union made of one, each copy of a method, is
+// made once for the whole program (choice 2827).
+public union Option<T> : Copyable, Equatable, Formattable {
+    Some(T value)
+    None
+
+    public Option<U> then<U>(this, Func<T, U> change) {
+        match this {
+            Some(value) => { return Option<U>.Some(change(value)) }
+            None => { return Option<U>.None }
+        }
+    }
+
+    public T orElse(this, T other) {
+        match this {
+            Some(value) => { return value }
+            None => { return other }
+        }
+    }
+
+    U hidden<U>(read this, U item) {
+        return item
+    }
+}
+
+// Not `public`: seen in this module only.
+union Kept<T> {
+    Held(T value)
+    Gone
+}
+
+struct Inner {
+    int x
+}
+
+public struct Picker {
+    public bool first
+
+    public T pick<T>(read this, T one, T two) {
+        if this.first {
+            return one
+        }
+        return two
+    }
+
+    T inner<T>(read this, T item) {
+        return item
+    }
+
+    // A method of this module calls the ones that are not `public`.
+    public int through(read this) {
+        return this.inner(4) + Option.Some(1).hidden(2)
+    }
+}
+
+public Option<T> some<T>(T value) {
+    return Option.Some(value)
+}
+
+public int inside() {
+    var kept = Kept.Held(Inner { x = 4 })
+    match kept {
+        Held(inner) => { return inner.x }
+        Gone => { return 0 }
+    }
+}

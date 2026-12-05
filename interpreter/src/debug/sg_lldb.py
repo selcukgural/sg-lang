@@ -991,17 +991,46 @@ def _modules(name):
     return "".join(part + "." for part in parts), name
 
 
-def _copy(rest):
-    """`0larger_3cint_3e` as `larger<int>`: a copy of a generic function is written with `0`
-    in front, the name of the function, and its types with each sign as `_` and its code in
-    hex. None for any other name."""
+def _copy_end(rest):
+    """Where the copy written at the start of `rest` ends, `0Stack_3cint_3e` of
+    `0Stack_3cint_3e_push`: after the `_3e` that closes its first `_3c`. None when no copy
+    starts there."""
     if not rest.startswith("0"):
         return None
-    types = rest.find("_3c")
-    if types < 0:
+    at = rest.find("_3c")
+    if at < 0:
         return None
+    depth = 0
+    while at < len(rest):
+        if rest[at] != "_":
+            at += 1
+            continue
+        sign = rest[at + 1 : at + 3]
+        at += 3
+        if sign == "3c":
+            depth += 1
+        elif sign == "3e":
+            depth -= 1
+            if depth == 0:
+                return at
+    return None
+
+
+def _copy(rest):
+    """`0larger_3cint_3e` as `larger<int>`: a copy of a generic function, struct or union is
+    written with `0` in front, its name, and its types with each sign as `_` and its code in
+    hex. None for any other name."""
+    if _copy_end(rest) != len(rest):
+        return None
+    types = rest.find("_3c")
     modules, name = _modules(rest[1:types])
     return modules + name + re.sub(r"_([0-9a-f]{2})", lambda sign: chr(int(sign.group(1), 16)), rest[types:])
+
+
+def _method(name):
+    """The name of a method as SG writes it: a copy of one with type parameters of its own,
+    `0pick_3cint_3e`, as `pick<int>`."""
+    return _copy(name) or name
 
 
 def _owner_of(frame):
@@ -1060,6 +1089,11 @@ def sg_function(name, frame):
         return "test %s" % test if test is not None else None
     else:
         return None
+    # A method of a copy of a generic struct or union, `0Stack_3cint_3e_push`: the copy by the
+    # name of the type and its types, then the method (choice 2829).
+    end = _copy_end(rest)
+    if end is not None and rest[end : end + 1] == "_":
+        return "%s.%s" % (_copy(rest[:end]), _method(rest[end + 1 :]))
     copy = _copy(rest)
     if copy is not None:
         return copy
@@ -1067,13 +1101,13 @@ def sg_function(name, frame):
     if owner is not None and rest.startswith(owner + "_"):
         method = rest[len(owner) + 1 :]
         modules, owner = _modules(owner)
-        return "%s%s.%s" % (modules, owner, method)
+        return "%s%s.%s" % (modules, owner, _method(method))
     modules, rest = _modules(rest)
     # A method without `this`: a type is written with a capital letter first, and no name
     # has a `_` inside.
     if rest[:1].isupper() and "_" in rest:
         owner, method = rest.split("_", 1)
-        return "%s%s.%s" % (modules, owner, method)
+        return "%s%s.%s" % (modules, owner, _method(method))
     return modules + rest
 
 

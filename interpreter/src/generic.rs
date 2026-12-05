@@ -1,4 +1,4 @@
-//! A copy of a generic function for one list of types.
+//! A copy of a generic function, struct or union for one list of types.
 //!
 //! `T larger<T>(T a, T b) where T : Comparable` is written once and compiled once for each list
 //! of types it is called with (choices 2812, 2827). The checker reads the function as written
@@ -37,21 +37,7 @@ fn placed(ty: &mut TypeExpr, names: &[String], first: usize) {
 /// (`copy_method`): a method nothing calls is not compiled for these types.
 pub(crate) fn copy_struct(template: &StructDecl, name: String, types: &[crate::types::Ty], first: usize) -> StructDecl {
     let names: Vec<String> = template.generics.iter().map(|param| param.name.clone()).collect();
-    let fields = template
-        .fields
-        .iter()
-        .map(|field| {
-            let mut ty = field.ty.clone();
-            type_expr(&mut ty, &mut Visit { ty: &mut |ty| placed(ty, &names, first), expr: &mut |_| {} });
-            let default = field.default.clone().map(|mut default| {
-                if let FieldDefault::Expr(value) = &mut default {
-                    in_expr(value, &names, first);
-                }
-                default
-            });
-            FieldDecl { public: field.public, readonly: field.readonly, ty, name: field.name.clone(), span: field.span, bits: field.bits, align: field.align, default }
-        })
-        .collect();
+    let fields = template.fields.iter().map(|field| copy_field(field, &names, first)).collect();
     StructDecl {
         public: template.public,
         name,
@@ -62,18 +48,60 @@ pub(crate) fn copy_struct(template: &StructDecl, name: String, types: &[crate::t
         interfaces: template.interfaces.clone(),
         fields,
         methods: Vec::new(),
+        generic_methods: Vec::new(),
         opaque: false,
         layout: LayoutDecl::default(),
     }
 }
 
-/// The copy of the method `name` of the generic struct `template` for the copy of the struct
-/// whose types are at `first` in the list of the types of all copies.
-pub(crate) fn copy_method(template: &StructDecl, name: &str, types: &[crate::types::Ty], first: usize) -> Option<Func> {
+/// A field of a generic struct, or of a variant of a generic union, in a copy: each type
+/// parameter written in its type and in its default value as its place in the list of types.
+fn copy_field(field: &FieldDecl, names: &[String], first: usize) -> FieldDecl {
+    let mut ty = field.ty.clone();
+    type_expr(&mut ty, &mut Visit { ty: &mut |ty| placed(ty, names, first), expr: &mut |_| {} });
+    let default = field.default.clone().map(|mut default| {
+        if let FieldDefault::Expr(value) = &mut default {
+            in_expr(value, names, first);
+        }
+        default
+    });
+    FieldDecl { public: field.public, readonly: field.readonly, ty, name: field.name.clone(), span: field.span, bits: field.bits, align: field.align, default }
+}
+
+/// The copy of the generic union `template` named `name`, `Option<int>`: its variants, with
+/// each type parameter of the union written as its place in the list of the types of all
+/// copies, as in a copy of a generic struct. Its methods are copied one by one, as theirs are.
+pub(crate) fn copy_union(template: &EnumDecl, name: String, types: &[crate::types::Ty], first: usize) -> EnumDecl {
     let names: Vec<String> = template.generics.iter().map(|param| param.name.clone()).collect();
-    let mut made = template.methods.iter().find(|method| method.name == name)?.clone();
+    let variants = template
+        .variants
+        .iter()
+        .map(|variant| VariantDecl { name: variant.name.clone(), span: variant.span, fields: variant.fields.iter().map(|field| copy_field(field, &names, first)).collect(), number: variant.number.clone() })
+        .collect();
+    EnumDecl {
+        public: template.public,
+        name,
+        name_span: template.name_span,
+        sources: template.sources.clone(),
+        generics: Vec::new(),
+        made_of: Some((template.name.clone(), types.to_vec())),
+        interfaces: template.interfaces.clone(),
+        numbers: None,
+        flags: None,
+        variants,
+        methods: Vec::new(),
+        generic_methods: Vec::new(),
+    }
+}
+
+/// The copy of the method `name` among `methods`, those of the generic struct or union
+/// `template` whose type parameters are `generics`, for the copy of the type whose types are at
+/// `first` in the list of the types of all copies.
+pub(crate) fn copy_method(template: &str, generics: &[TypeParam], methods: &[Func], name: &str, types: &[crate::types::Ty], first: usize) -> Option<Func> {
+    let names: Vec<String> = generics.iter().map(|param| param.name.clone()).collect();
+    let mut made = methods.iter().find(|method| method.name == name)?.clone();
     each_type(&mut made, &mut Visit { ty: &mut |ty| placed(ty, &names, first), expr: &mut |_| {} });
-    made.made_of = Some((template.name.clone(), types.to_vec()));
+    made.made_of = Some((template.to_string(), types.to_vec()));
     made.owner_generics = Vec::new();
     Some(made)
 }

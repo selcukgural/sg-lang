@@ -1,0 +1,5 @@
+error: `pick<T>` takes 1 type, and 2 are written
+  the types of a call are written all, or none of them: then they are found from the arguments
+  --> error_generic_method_type_count.sg:16:15
+ 16 |     print(box.pick<int, long>(1, 2))
+    |               ^^^^

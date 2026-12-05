@@ -1,0 +1,8 @@
+// A generic union that holds itself by value has no finite size, as any union.
+union Chain<T> {
+    Link(T value, Chain<T> rest)
+    End
+}
+
+void main() {
+}

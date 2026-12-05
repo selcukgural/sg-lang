@@ -1,0 +1,9 @@
+// Also of a type found from what a variant carries.
+union Sorted<T> where T : Comparable {
+    One(T value)
+    Empty
+}
+
+void main() {
+    var b = Sorted.One(List<int>())
+}

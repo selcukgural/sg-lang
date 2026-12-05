@@ -1,0 +1,6 @@
+error: what `R` is in this `Either` cannot be told from what `Left` carries
+  the types of a union are found from the values its variant carries, not from where the union goes
+  --> error_generic_union_one_type_not_found.sg:8:20
+ 8 |     var a = Either.Left(1)
+   |                    ^^^^
+  hint: write them: `Either<L, R>.Left(...)`, with a type in the place of each name

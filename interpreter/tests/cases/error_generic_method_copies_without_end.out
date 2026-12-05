@@ -1,0 +1,9 @@
+error: the copies of `deep` call for one another without end
+  a generic method is compiled once for each list of types it is called with, and here each copy calls for another one, 64 deep so far: `deep<List<List<List<List<List<List<List<List<List<List<List<...`
+  --> error_generic_method_copies_without_end.sg:15:11
+ 15 |     print(box.deep(1, 3))
+    |           ^^^^^^^^^^^^^^
+  the call that asks for one more:
+  --> error_generic_method_copies_without_end.sg:9:16
+ 9 |         return this.deep(List<T>(), n - 1)
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^

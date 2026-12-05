@@ -1,0 +1,13 @@
+// A function of a generic struct without type parameters of its own takes none after its name.
+struct Pair<K, V> {
+    K first
+    V second
+
+    Pair<K, V> of(K first, V second) {
+        return Pair<K, V> { first = first, second = second }
+    }
+}
+
+void main() {
+    var made = Pair.of<int>(1, 2)
+}

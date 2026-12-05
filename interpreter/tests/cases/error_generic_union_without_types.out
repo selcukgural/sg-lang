@@ -1,0 +1,9 @@
+error: `Option` is written with its types: `Option<T>`
+  a type in the place of each name: the union is laid out and compiled for those types
+  --> error_generic_union_without_types.sg:7:11
+ 7 | void take(Option value) {
+   |           ^^^^^^
+  it has type parameters:
+  --> error_generic_union_without_types.sg:2:7
+ 2 | union Option<T> : Copyable {
+   |       ^^^^^^

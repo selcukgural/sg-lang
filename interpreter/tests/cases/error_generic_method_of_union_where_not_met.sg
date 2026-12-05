@@ -1,0 +1,21 @@
+// A method of a generic union with a type parameter of its own: both are asked for.
+union Option<T> {
+    Some(T value)
+    None
+
+    string with<U>(read this, read U other) where T : Formattable where U : Formattable {
+        match this {
+            Some(value) => { return $"{value} {other}".toString() }
+            None => { return $"{other}".toString() }
+        }
+    }
+}
+
+struct Plain {
+    int x
+}
+
+void main() {
+    var a = Option.Some(Plain { x = 1 })
+    print(a.with(read 1))
+}

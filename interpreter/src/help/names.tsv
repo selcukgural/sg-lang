@@ -54,7 +54,7 @@ var	keyword	Keywords	declares a variable; its type comes from its value	var	http
 vector	keyword	Keywords	vector byte[16] holds the items of an array of numbers as one vector of C, aligned to its size, for the instructions of SIMD in a library of C	vector	https://sg-lang.org/reference/vector
 weak	keyword	Keywords	weak T: a look at a shared value that does not keep it alive; share asks for an owner	weak	https://sg-lang.org/reference/weak
 when	keyword	Keywords	adds a condition to an arm of a match, or makes a lock block wait until one holds	when	https://sg-lang.org/reference/when
-where	keyword	Keywords	asks an interface of a type parameter of a function or a struct: what a value of the type can do there	where	https://sg-lang.org/reference/where
+where	keyword	Keywords	asks an interface of a type parameter of a function, a method, a struct or a union: what a value of the type can do there	where	https://sg-lang.org/reference/where
 while	keyword	Keywords	repeats a block as long as a condition holds	while	https://sg-lang.org/reference/while
 with	keyword	Keywords	a copy of a struct with some fields changed: p with { x = 3 }	with	https://sg-lang.org/reference/with
 bool	type	Primitive types	true or false; the only type a condition can be	bool	https://sg-lang.org/reference/bool
@@ -88,7 +88,7 @@ $"{x}"	sign	Signs	text with values written into it, checked when the program is 
 a + b * c	sign	Signs	the order in which the operators of an expression are applied, from the tightest to the loosest, and how parentheses change it	operators	https://sg-lang.org/reference/operators
 a..b	sign	Signs	a range: the numbers from a up to b, without b; in a pattern, a..=b takes b too	range	https://sg-lang.org/reference/range
 c ? a : b	sign	Signs	a value picked by a condition: a when c is true, b when it is false; only that arm runs	conditional	https://sg-lang.org/reference/conditional
-f<T>	sign	Signs	a type parameter: a function or a struct written once for any type, compiled once for each list of types it is used with	type-parameter	https://sg-lang.org/reference/type-parameter
+f<T>	sign	Signs	a type parameter: a function, a method, a struct or a union written once for any type, compiled once for each list of types it is used with	type-parameter	https://sg-lang.org/reference/type-parameter
 T?	sign	Signs	a T that may be null; it is tested before it is used as a T	nullable	https://sg-lang.org/reference/nullable
 T[]	sign	Signs	a slice: a window onto items that something else owns	slice	https://sg-lang.org/reference/slice
 T*	sign	Signs	a pointer that owns a value on the heap	pointer	https://sg-lang.org/reference/pointer

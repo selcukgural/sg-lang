@@ -1,5 +1,0 @@
-error: a method with type parameters of its own is not here yet: `convert<...>`
-  --> error_generic_struct_method_type_parameter.sg:5:14
- 5 |     U convert<U>(read this) {
-   |              ^
-  hint: a function has them, and takes the value as a parameter: `convert<T>(read value, ...)` outside the type
