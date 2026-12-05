@@ -256,8 +256,8 @@ function checkRev(grammar) {
   notes.push(`${behind}. Before the extension is published, set \`rev\` in extension.toml to the commit of main that last changed ${GRAMMAR}/src${last ? ` (${last})` : ''}; \`node check.js --release\` refuses it until then`);
 }
 
-// The run buttons (choices 2557, 2563 and 2574): in a sample, beside `main` at the top and the
-// name of a test written as plain text with no `'`, and nowhere else; and the tasks of
+// The run buttons (choices 2557, 2563, 2574 and 2805): in a sample, beside `main` at the top, the
+// name of a test written as plain text with no `'`, and the name of an example, and nowhere else; and the tasks of
 // `tasks.json`, each of a tag the buttons have, give every tag the file and the folder to run,
 // each value Zed fills in written in single quotes.
 function checkRunnables() {
@@ -279,6 +279,9 @@ function checkRunnables() {
     'test "it\'s a name" {',
     '}',
     '',
+    'test Shelf.main {',
+    '}',
+    '',
   ].join('\n');
   const work = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'sg-runnables-'));
   const file = path.join(work, 'sample.sg');
@@ -287,7 +290,7 @@ function checkRunnables() {
   fs.rmSync(work, { recursive: true, force: true });
   const found = [...run.stdout.matchAll(/capture: \d+ - (\w+), start: \((\d+), \d+\), end: \(\d+, \d+\), text: `([^`]*)`/g)]
     .filter(match => !match[1].startsWith('_')).map(match => `${match[2]} ${match[1]} ${match[3]}`);
-  const expected = ['5 run main', '8 run a plain name', '8 sg_test a plain name'];
+  const expected = ['5 run main', '8 run a plain name', '8 sg_test a plain name', '17 run Shelf.main', '17 sg_test Shelf.main'];
   if (run.status !== 0 || found.join('|') !== expected.join('|')) {
     wrong.push(`languages/sg/runnables.scm finds ${JSON.stringify(found)} in its sample, where ${JSON.stringify(expected)} are`);
   }

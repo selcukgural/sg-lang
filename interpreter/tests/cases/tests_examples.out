@@ -1,0 +1,19 @@
+ok    half
+Point { x = 1, y = 2 }
+ok    Point
+ok    Point.sum
+ok    Shape.area
+Read | Write
+ok    Access
+ok    Cents
+ok    Limit
+ok    Seen
+ok    a test with a name of its own still runs
+FAIL  twice
+panic: assert failed: twice(2) == 4
+  left:  5
+  right: 4
+  --> tests_examples.sg:88:5
+ 88 |     assert(twice(2) == 4)
+    |     ^^^^^^^^^^^^^^^^^^^^^
+1 of 10 test(s) failed

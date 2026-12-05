@@ -712,6 +712,25 @@ impl<'a> Parser<'a> {
         self.at_word("flags") && *self.peek_at(1) == Tok::Enum
     }
 
+    /// `test` is a word only in front of the name of a test, `test "name"`, or of the
+    /// declaration a test is the example of, `test half {` or `test Path.join {` (choice 2802).
+    fn at_test(&self) -> bool {
+        if !self.at_word("test") {
+            return false;
+        }
+        match self.peek_at(1) {
+            Tok::Str(_) => true,
+            Tok::Ident(_) => {
+                let mut ahead = 2;
+                while *self.peek_at(ahead) == Tok::Dot && matches!(self.peek_at(ahead + 1), Tok::Ident(_)) {
+                    ahead += 2;
+                }
+                *self.peek_at(ahead) == Tok::LBrace
+            }
+            _ => false,
+        }
+    }
+
     /// Whether the body of the type whose first word is `at` tokens ahead holds variants: a
     /// line that is a name alone or a name and `(` (choice 2735). A union of variants knows which
     /// one it holds, and a union of fields (`uint value`) is laid out as C lays it out.
@@ -1345,7 +1364,7 @@ impl<'a> Parser<'a> {
             if *self.peek() == Tok::Public {
                 return Err(Diag::error(self.span(), "`public` is written before `export`").hint("`public export int name(...) { ... }`"));
             }
-            if matches!(self.peek(), Tok::Struct | Tok::Enum) || self.at_alias() || self.at_distinct() || self.at_flags() || self.at_word("extern") || (matches!(self.peek(), Tok::Ident(word) if word == "test") && matches!(self.peek_at(1), Tok::Str(_))) {
+            if matches!(self.peek(), Tok::Struct | Tok::Enum) || self.at_alias() || self.at_distinct() || self.at_flags() || self.at_word("extern") || self.at_test() {
                 return Err(Diag::error(export_span, "`export` is written in front of a function that C calls").hint("`export int compare(raw void a, raw void b) { ... }`"));
             }
             if self.at_word("async") {
@@ -1356,7 +1375,7 @@ impl<'a> Parser<'a> {
         let is_async = self.at_word("async");
         if is_async {
             self.bump();
-            if matches!(self.peek(), Tok::Struct | Tok::Enum) || self.at_alias() || self.at_distinct() || self.at_flags() || (matches!(self.peek(), Tok::Ident(word) if word == "test") && matches!(self.peek_at(1), Tok::Str(_))) {
+            if matches!(self.peek(), Tok::Struct | Tok::Enum) || self.at_alias() || self.at_distinct() || self.at_flags() || self.at_test() {
                 return Err(Diag::error(async_span, "`async` is written in front of a function").hint("`async int count(string path) { ... }`"));
             }
         }
@@ -1375,18 +1394,32 @@ impl<'a> Parser<'a> {
             self.skip_newlines();
             return Ok(());
         }
-        // `test` is a word only here, in front of the name of a test.
-        let at_test = matches!(self.peek(), Tok::Ident(word) if word == "test") && matches!(self.peek_at(1), Tok::Str(_));
-        if at_test {
+        if self.at_test() {
             if public {
                 return Err(Diag::error(public_span, "a test is not `public`: only the test command runs it"));
             }
             let start = self.bump().span.start;
-            let Tok::Str(name) = self.peek().clone() else { unreachable!("checked above") };
-            let name_span = self.bump().span;
+            let mut example = Vec::new();
+            let (name, name_span) = match self.peek().clone() {
+                Tok::Str(name) => (name, self.bump().span),
+                // The example of a declaration (choice 2802): its name is the name of the test.
+                _ => {
+                    loop {
+                        let Tok::Ident(part) = self.peek().clone() else { unreachable!("checked by at_test") };
+                        example.push((part, self.bump().span));
+                        if *self.peek() != Tok::Dot {
+                            break;
+                        }
+                        self.bump();
+                    }
+                    // `Point . sum` is named `Point.sum`, as `sg fmt` writes it.
+                    let name = example.iter().map(|(part, _)| part.as_str()).collect::<Vec<_>>().join(".");
+                    (name, example[0].1.to(example[example.len() - 1].1))
+                }
+            };
             let body = self.block()?;
             let range = Span::new(start, self.prev_end());
-            program.tests.push(TestDecl { name, name_span, body, range });
+            program.tests.push(TestDecl { name, name_span, example, body, range });
         } else if self.at_word("using") {
             // The word an alias was written with before choice 1920.
             let start = self.span().start;
@@ -2802,7 +2835,7 @@ impl<'a> Parser<'a> {
                 return Err(Diag::error(start, format!("a line cannot start with {text}"))
                     .hint(format!("the statement ended on the previous line; to continue it, put {text} at the end of that line")));
             }
-            Tok::Ident(word) if word == "test" && matches!(self.peek_at(1), Tok::Str(_)) => {
+            Tok::Ident(word) if word == "test" && self.at_test() => {
                 return Err(Diag::error(start, "a test is written at the top level of the file, not inside a function"));
             }
             _ if self.at_declaration() && (tail == Tail::Never || self.at_initialized_declaration()) => {

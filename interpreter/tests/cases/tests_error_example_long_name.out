@@ -1,0 +1,5 @@
+error: an example is of a declaration of its own file, named as it is written there
+  --> tests_error_example_long_name.sg:7:6
+ 7 | test shop.Point.sum {
+   |      ^^^^^^^^^^^^^^
+  hint: `test half { ... }`, or for a method `test Path.join { ... }`

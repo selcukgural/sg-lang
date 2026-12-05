@@ -1,0 +1,7 @@
+// The example of a declaration is written in its file (choice 2803): another file of the module
+// is told so.
+use numbers
+
+void main() {
+    print(numbers.twice(4))
+}

@@ -1,5 +1,10 @@
 # Not here yet
 
+- **Of the example of a declaration (2802-2811)**: an example inside a `//` comment, lines of one hidden from the
+  reader, one that must fail to compile or is not run (2809, not taken); what an example prints compared with
+  what it should (Go's `// Output:`, 2808, not taken); more than one example of a declaration (2804); the pages of
+  the library made from its code with their examples, and examples in the language's own module (`sg doc`, with
+  the preview, 1392).
 - **Of tuples (2741-2781)**: a tuple of places on the left of `=` and `for (k, v) in m` (2749, not taken); a
   function of the library that gives a tuple, `frexp`, the two ends of a channel, `splitAt` (2778-2780, not taken);
   a tuple in a signature of C or in plain data read out of bytes, where a struct with a name is written (2781, not

@@ -263,6 +263,36 @@
 #                                 ^^ constant.numeric.integer.sg
 >}
 >
+>test twice {
+#^^^^ storage.type.sg
+#     ^^^^^ entity.name.function.sg
+>    assert(try twice("4") == 8)
+#    ^^^^^^ storage.type.sg
+#           ^^^ keyword.control.sg
+#               ^^^^^ entity.name.function.sg
+#                     ^ string.quoted.double.sg
+#                      ^ string.quoted.double.sg
+#                       ^ string.quoted.double.sg
+#                          ^^ keyword.operator.comparison.sg
+#                             ^ constant.numeric.integer.sg
+>}
+>
+>test Counter.add {
+#^^^^ storage.type.sg
+#     ^^^^^^^ entity.name.type.sg
+#             ^^^ entity.name.function.sg
+>    var hits = Counter("hits")
+#    ^^^ storage.type.sg
+#             ^ keyword.operator.assignment.sg
+#               ^^^^^^^ entity.name.type.sg
+#                       ^ string.quoted.double.sg
+#                        ^^^^ string.quoted.double.sg
+#                            ^ string.quoted.double.sg
+>    hits.add(1)
+#         ^^^ entity.name.function.sg
+#             ^ constant.numeric.integer.sg
+>}
+>
 >void main() {
 #^^^^ storage.type.primitive.sg
 #     ^^^^ entity.name.function.sg

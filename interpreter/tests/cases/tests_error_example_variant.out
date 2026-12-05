@@ -1,0 +1,5 @@
+error: `Red` is a variant: the example is of its type
+  --> tests_error_example_variant.sg:7:12
+ 7 | test Color.Red {
+   |            ^^^
+  hint: `test Color { ... }`

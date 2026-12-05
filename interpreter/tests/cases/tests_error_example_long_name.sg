@@ -1,0 +1,9 @@
+// The name of an example is that of a declaration of its own file, as written there: one word,
+// or a type and its method.
+int half(int value) {
+    return value / 2
+}
+
+test shop.Point.sum {
+    assert(half(4) == 2)
+}

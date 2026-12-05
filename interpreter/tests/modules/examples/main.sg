@@ -1,0 +1,6 @@
+// The examples of a module are run with its tests: `sg test` on the folder.
+use numbers
+
+void main() {
+    print(numbers.twice(4))
+}

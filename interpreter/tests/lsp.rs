@@ -1403,6 +1403,54 @@ fn shows_the_comment_above_a_declaration() {
     assert_eq!(client.finish(), 0);
 }
 
+/// The hover of a declaration shows its example (choice 2806): the body of `test half { ... }`
+/// as code under the comment, without the indent the lines share; one with no comment shows the
+/// example alone. The name of the test goes to the declaration.
+#[test]
+fn shows_the_example_of_a_declaration() {
+    let dir = folder("shows_the_example");
+    let text = "struct Point {\n    int x\n\n    int sum(read this) {\n        return this.x\n    }\n}\n\n// Half of the value.\nint half(int value) {\n    return value / 2\n}\n\ntest half {\n    assert(half(7) == 3)\n\n    if half(1) == 0 {\n        print(\"``` in a text\")\n    }\n}\n\ntest Point.sum { assert(Point { x = 2 }.sum() == 2) }\n\nvoid main() {\n    print(half(Point { x = 4 }.sum()))\n}\n";
+    std::fs::write(dir.join("main.sg"), text).unwrap();
+    let uri = sg::lsp::path_to_uri(&dir.join("main.sg"));
+    let mut client = Client::start();
+    client.open(&uri, text);
+    assert!(client.diagnostics(&uri).is_empty());
+    let mut told = |word: &str, nth: usize| {
+        let found = client.asked_at("textDocument/hover", &uri, place(text, word, nth, 0));
+        found.get("contents").get("value").as_str().unwrap_or_else(|| panic!("nothing is shown for `{word}`")).to_string()
+    };
+    let half = "```sg\nint half(int value)\n```\n\nHalf of the value\\.\n\nExample:\n\n````sg\nassert(half(7) == 3)\n\nif half(1) == 0 {\n    print(\"``` in a text\")\n}\n````";
+    assert_eq!(told("half(Point", 0), half);
+    assert_eq!(told("half {", 0), half);
+    assert_eq!(told("sum()))", 0), "```sg\nint sum(read this)\n```\n\nExample:\n\n```sg\nassert(Point { x = 2 }.sum() == 2)\n```");
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "half {", 0), Some((uri.clone(), 9, 4, 8)));
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "sum {", 0), Some((uri.clone(), 3, 8, 11)));
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "Point.sum", 0), Some((uri.clone(), 0, 7, 12)));
+    // The outline shows each test among the declarations, by what is written after `test`.
+    let names: Vec<String> = outline(&mut client, &uri, text).iter().map(|line| line.split(':').next().unwrap().to_string()).collect();
+    assert_eq!(names, ["0 23 Point", "1 8 x", "1 6 sum", "0 12 half", "0 12 half", "0 12 Point.sum", "0 12 main"]);
+    // A rename of the declaration, from its example or from the declaration, renames the name of
+    // its example with it (choice 2807).
+    for (word, nth, to, written) in [("half {", 0, "halve", "test halve {"), ("sum(read", 0, "total", "test Point.total {"), ("Point.sum", 0, "Spot", "test Spot.sum {")] {
+        let edit = client.rename(&uri, text, word, nth, to).unwrap();
+        let Json::Obj(changes) = edit.get("changes").clone() else { panic!("no changes: {edit:?}") };
+        let renamed = apply_all(text, changes[0].1.as_array());
+        assert!(renamed.contains(written), "{renamed}");
+        assert!(checks_text(&dir, &renamed), "{renamed}");
+    }
+    assert_eq!(client.finish(), 0);
+}
+
+/// Whether a text, written as the `main.sg` of a folder of its own beside `dir`, checks with its
+/// tests.
+fn checks_text(dir: &Path, text: &str) -> bool {
+    let other = dir.with_extension("renamed");
+    std::fs::create_dir_all(&other).unwrap();
+    std::fs::write(other.join("main.sg"), text).unwrap();
+    let sg = env!("CARGO_BIN_EXE_sg");
+    std::process::Command::new(sg).arg("test").arg(other.join("main.sg")).output().is_ok_and(|out| out.status.success())
+}
+
 /// The hover of a member of the language's own tells its row of the library (choice 2480): the
 /// signature, what it does, and the page that tells of it.
 #[test]

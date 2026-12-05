@@ -1166,7 +1166,7 @@ fn at_cursor(state: &Arc<Mutex<State>>, method: &str, params: &Json) -> Option<J
             let (span, shown) = match named {
                 Some(named) => match &named.target {
                     Target::Symbol(id) => {
-                        doc = markdown_text(&index.symbols[*id].doc);
+                        doc = index.told(*id);
                         (named.span, index.symbols[*id].shown.clone())
                     }
                     Target::Module(module) => (named.span, format!("module {module}")),
@@ -1397,7 +1397,7 @@ fn symbol_kind(kind: SymbolKind) -> f64 {
 
 /// What a file declares, as the editor shows it in its outline (`textDocument/documentSymbol`):
 /// each type with its fields, variants and methods inside it, and what a variant carries inside
-/// the variant. From the newest check that read the file, placed in the text the editor has now:
+/// the variant, and its tests. From the newest check that read the file, placed in the text the editor has now:
 /// a declaration whose name has changed since is left out, one whose body has changed reaches
 /// over what was written in it.
 fn document_symbols(state: &Arc<Mutex<State>>, params: &Json) -> Option<Json> {
@@ -1434,8 +1434,24 @@ fn document_symbols(state: &Arc<Mutex<State>>, params: &Json) -> Option<Json> {
         }
         Some(Json::obj(fields))
     }
-    let outline = index.files.get(file)?.outline.iter().filter_map(|id| shown(*id, index, &inside, &shift, &lines, now)).collect();
-    Some(Json::Arr(outline))
+    let known = index.files.get(file)?;
+    let mut outline: Vec<(usize, Json)> = known.outline.iter().filter_map(|id| Some((index.symbols[*id].range.start, shown(*id, index, &inside, &shift, &lines, now)?))).collect();
+    // The tests, among the declarations in the order they are written: `test half` and
+    // `test "a name"`, named by what is written after `test` (choice 2806).
+    for test in &known.tests {
+        let Some(name) = shift.span_to_new(test.name_span) else { continue };
+        let range = shift.span_around_to_new(test.range);
+        let written = now[name.start..name.end].to_string();
+        outline.push((test.range.start, Json::obj(vec![
+            ("name", Json::str(written.clone())),
+            ("detail", Json::str(format!("test {written}"))),
+            ("kind", Json::num(12)),
+            ("range", range_json(lines.range(now, range))),
+            ("selectionRange", range_json(lines.range(now, name))),
+        ])));
+    }
+    outline.sort_by_key(|(start, _)| *start);
+    Some(Json::Arr(outline.into_iter().map(|(_, each)| each).collect()))
 }
 
 /// The colours of the names of a file (`textDocument/semanticTokens/full`, choice 2546): of the

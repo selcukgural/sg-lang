@@ -1,0 +1,8 @@
+// Only a type has methods to be the example of.
+int half(int value) {
+    return value / 2
+}
+
+test half.value {
+    assert(half(4) == 2)
+}

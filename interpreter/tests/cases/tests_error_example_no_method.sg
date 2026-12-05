@@ -1,0 +1,12 @@
+// The second word of the name of an example is a method of the type.
+struct Point {
+    int x
+
+    int sum(read this) {
+        return this.x
+    }
+}
+
+test Point.sun {
+    assert(Point { x = 1 }.sum() == 1)
+}

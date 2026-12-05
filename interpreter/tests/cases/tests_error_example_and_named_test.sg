@@ -1,0 +1,13 @@
+// The name of an example is a line of the report as the name of any test is: a test named the
+// same in quotes is a second test of that name.
+int half(int value) {
+    return value / 2
+}
+
+test "half" {
+    assert(half(4) == 2)
+}
+
+test half {
+    assert(half(5) == 2)
+}

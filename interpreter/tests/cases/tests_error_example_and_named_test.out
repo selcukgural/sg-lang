@@ -1,0 +1,8 @@
+error: there are two tests named "half"
+  --> tests_error_example_and_named_test.sg:11:6
+ 11 | test half {
+    |      ^^^^
+  the other one is here:
+  --> tests_error_example_and_named_test.sg:7:6
+ 7 | test "half" {
+   |      ^^^^^^

@@ -1,0 +1,12 @@
+// A declaration has one example (choice 2804): more cases go in it, or in a test of its own name.
+int half(int value) {
+    return value / 2
+}
+
+test half {
+    assert(half(4) == 2)
+}
+
+test half {
+    assert(half(5) == 2)
+}

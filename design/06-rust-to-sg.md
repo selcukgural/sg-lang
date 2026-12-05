@@ -808,6 +808,7 @@ Last brought up to date: 28 November 2026, the hundred-and-sixty-sixth slice (`d
 | Rust | SG | Status | Note |
 |---|---|---|---|
 | `#[test] fn name()` | `test "name" { }` | built | At the top level of the file, next to the code |
+| An example in ```` ``` ```` under `///`, run by `cargo test --doc` | `test half { }` | built | The example of `half` is a test named by it, written as code beside it, which the editor shows under the comment of `half`; no code in comments, no hidden `#` lines, no `compile_fail` (2802-2809) |
 | `cargo test` | `sg test file.sg` | built | `sg test --compiled` runs them compiled, each test in a process of its own (the program starts itself again with `--only N`), where Rust's harness runs them on threads of one process; `sg test <path> --only "name"` runs the tests of that whole name, in every module, where `cargo test name` runs every test whose path holds the text (2554) |
 | `cargo run` | `sg file.sg` | built | The interpreter |
 | `cargo build`, `cargo build --release` | `sg build file.sg`, `sg build file.sg --release` | built | A debug build checks overflow and reports leaks. What it makes on the way is in a folder of the temporary folder only its user opens, made new and removed at the end, where Cargo keeps it in `target/`. `sg build shop` from the folder above `shop` asks for `-o`, as `go build` does, where Cargo names the program after the package in `target/`. The C compiler is the one `CC` names, as Cargo's `cc` crate takes it |

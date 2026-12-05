@@ -908,3 +908,26 @@ test "nothing" {
     name: (string_literal
       (string_content))
     body: (block)))
+
+================================================================================
+Examples of declarations
+================================================================================
+
+test half {
+}
+
+test Path.join {
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (test_declaration
+    name: (example_name
+      name: (identifier))
+    body: (block))
+  (test_declaration
+    name: (example_name
+      owner: (identifier)
+      name: (identifier))
+    body: (block)))

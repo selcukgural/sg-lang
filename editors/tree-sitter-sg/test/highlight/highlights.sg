@@ -173,3 +173,18 @@ async Result<int, IoError> load(read string path, Shape shape) {
     // <- keyword.control
     //     ^ type
 }
+
+test area {
+// <- keyword
+//   ^ function
+}
+
+test Point.sum {
+// <- keyword
+//   ^ type
+//         ^ function
+}
+
+test "a name" {
+//   ^ string
+}

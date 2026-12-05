@@ -1,0 +1,18 @@
+// The example of a declaration is laid out as a test is: one space after `test`, the name with no
+// space around its dot, one space before `{`.
+struct Point {
+    int x
+    int sum(read this) {
+        return this.x
+    }
+}
+
+int half(int value) {
+    return value / 2
+}
+test half {
+    assert(half(4) == 2)
+}
+test Point.sum { assert(Point { x = 1 }.sum() == 1) }
+test "a name" {
+}

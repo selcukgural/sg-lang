@@ -3336,6 +3336,79 @@ fn disposes(ty: &Ty, structs: &HashMap<String, StructInfo>) -> bool {
     looks(ty, structs, &mut Vec::new())
 }
 
+/// The declaration `test half { ... }` or `test Path.join { ... }` is the example of (choices
+/// 2802-2804): a function, a type, a method of a type, a const or a static of the file the test
+/// is written in, named as it is written there. The name is noted where it is written, so that
+/// the editor goes to the declaration from it and renames it with the declaration.
+fn example_of(prog: &Program, names: &Names, test: &TestDecl) -> Res<()> {
+    let file = names.file(test.name_span).map(|file| file.start);
+    let here = |span: Span| names.file(span).map(|file| file.start) == file;
+    let module = names.module(test.name_span);
+    let full = |name: &str| if module.is_empty() { name.to_string() } else { format!("{module}.{name}") };
+    // The declarations of the file, each with its full name and where its name is written; the
+    // types with their methods and their variants.
+    let mut declared: Vec<(&str, Span)> = Vec::new();
+    let mut types: Vec<(&str, Span, &[Func], &[VariantDecl])> = Vec::new();
+    for func in prog.funcs.iter().filter(|func| !func.name.contains('#')) {
+        declared.push((&func.name, func.name_span));
+    }
+    for decl in &prog.structs {
+        types.push((&decl.name, decl.name_span, &decl.methods, &[]));
+    }
+    for decl in &prog.enums {
+        types.push((&decl.name, decl.name_span, &decl.methods, &decl.variants));
+    }
+    declared.extend(types.iter().map(|(name, span, _, _)| (*name, *span)));
+    declared.extend(prog.aliases.iter().map(|decl| (decl.name.as_str(), decl.name_span)));
+    declared.extend(prog.consts.iter().filter(|decl| decl.local.is_none() && decl.assert.is_none()).map(|decl| (decl.name.as_str(), decl.name_span)));
+    declared.extend(prog.statics.iter().filter(|decl| decl.local.is_none()).map(|decl| (decl.name.as_str(), decl.name_span)));
+    declared.retain(|(_, span)| here(*span));
+    types.retain(|(_, span, _, _)| here(*span));
+    let shown = |name: &str| short_name(name).to_string();
+    let (first, first_at) = &test.example[0];
+    let owner = full(first);
+    let whole = test.name_span;
+    if test.example.len() > 2 {
+        return Err(Diag::error(whole, "an example is of a declaration of its own file, named as it is written there")
+            .hint("`test half { ... }`, or for a method `test Path.join { ... }`"));
+    }
+    let Some((_, owner_at)) = declared.iter().find(|(name, _)| *name == owner) else {
+        let diag = Diag::error(*first_at, format!("there is no `{first}` in this file to be the example of"));
+        if let Some(span) = names.spans.get(&owner).filter(|span| !here(**span)) {
+            return Err(diag.related(*span, "it is declared in another file").hint("the example of a declaration is written in its file"));
+        }
+        let written: Vec<String> = declared.iter().map(|(name, _)| shown(name)).collect();
+        return Err(match nearest(first, written.iter().map(String::as_str)) {
+            Some(close) => diag.hint(format!("`test {close}`")).guess(*first_at, close),
+            None => diag.note("an example is of a function, a type, a method, a const or a static of the file"),
+        });
+    };
+    if test.example.len() == 1 {
+        names.note(*first_at, || Meant::Global(owner.clone()));
+        return Ok(());
+    }
+    let (member, member_at) = &test.example[1];
+    let Some((_, _, methods, variants)) = types.iter().find(|(name, ..)| *name == owner) else {
+        return Err(Diag::error(*member_at, format!("`{first}` is not a type: an example is of `{first}` itself"))
+            .related(*owner_at, "it is declared here")
+            .hint(format!("`test {first} {{ ... }}`")));
+    };
+    if variants.iter().any(|variant| variant.name == *member) {
+        return Err(Diag::error(*member_at, format!("`{member}` is a variant: the example is of its type"))
+            .hint(format!("`test {first} {{ ... }}`")));
+    }
+    if !methods.iter().any(|method| method.name == *member) {
+        let diag = Diag::error(*member_at, format!("`{first}` has no method `{member}`")).related(*owner_at, "it is declared here");
+        return Err(match nearest(member, methods.iter().map(|method| method.name.as_str())) {
+            Some(close) => diag.hint(format!("`test {first}.{close}`")).guess(*member_at, close),
+            None => diag,
+        });
+    }
+    names.note(*first_at, || Meant::Global(owner.clone()));
+    names.note(*member_at, || Meant::Member { owner: owner.clone(), name: member.clone() });
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 fn check_tests(
     prog: &mut Program,
@@ -3372,7 +3445,15 @@ fn check_tests(
             return Err(Diag::error(test.name_span, format!("the name of a test is one line of the report, with no control character and none that is not seen; this one has `{shown}`"))
                 .hint(format!("{how}: `test \"{fixed}\"`")));
         }
+        if !test.example.is_empty() {
+            example_of(prog, names, test)?;
+        }
         if let Some(first) = prog.tests[..position].iter().find(|other| other.name == test.name && names.module(other.name_span) == names.module(test_span)) {
+            if !test.example.is_empty() && !first.example.is_empty() {
+                return Err(Diag::error(test.name_span, format!("`{}` has two examples", test.name))
+                    .related(first.name_span, "the other one is here")
+                    .hint("a declaration has one example; more cases go in it, or in a test with a name of its own: `test \"...\" { ... }`"));
+            }
             return Err(Diag::error(test.name_span, format!("there are two tests named \"{}\"", test.name))
                 .related(first.name_span, "the other one is here"));
         }

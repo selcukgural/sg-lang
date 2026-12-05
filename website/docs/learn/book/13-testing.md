@@ -204,6 +204,55 @@ Write what you expect instead: `var at = find(read xs, 2) ?? panic("2 is in the 
 test stops with that message. The tests are checked only by the test command: `sg example.sg` and `sg build`
 leave them out entirely, so run `sg test` before you call a change done.
 
+## An example of a declaration
+
+A test may be named by a declaration instead of a text. `test celsius { ... }` is the example of `celsius`:
+it runs with the other tests, under that name, and the editor shows its body with the comment of `celsius`
+wherever the name is pointed at, so whoever reads the function sees it used, and the example is checked
+each time the tests run.
+
+```sg test
+// The temperature in degrees Celsius, from degrees Fahrenheit.
+double celsius(double fahrenheit) {
+    return (fahrenheit - 32) * 5 / 9
+}
+
+test celsius {
+    assert(celsius(212) == 100)
+    assert(celsius(-40) == -40)
+}
+
+struct Reading {
+    double fahrenheit
+
+    // Whether water freezes at it.
+    bool freezing(read this) {
+        return celsius(this.fahrenheit) <= 0
+    }
+}
+
+test Reading.freezing {
+    assert(Reading { fahrenheit = 30 }.freezing())
+    assert(!Reading { fahrenheit = 40 }.freezing())
+}
+
+void main() {
+    print(celsius(98.6))
+}
+```
+
+```text
+ok    celsius
+ok    Reading.freezing
+2 test(s) passed
+```
+
+An example is of a function, a type, a method (`Reading.freezing`), a const or a static of its own file,
+named as it is written there. Renaming `celsius` in the editor renames the example with it, and an example of a
+name the file does not declare is an error, with the nearest name as a hint. A declaration has one example;
+other cases go in it, or in tests with names of their own. It sees what any test of the file sees, the names
+that are not `public` among them.
+
 ## Compiled: `sg test --compiled`
 
 `sg test` runs the tests in the interpreter, which needs no C compiler. `sg test example.sg --compiled` builds

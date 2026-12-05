@@ -1,0 +1,17 @@
+// Twice the value.
+public int twice(int value) {
+    return value * 2
+}
+
+test twice {
+    assert(twice(4) == 8)
+}
+
+int hidden(int value) {
+    return value + 1
+}
+
+// An example sees what is not public in its file, as any test does.
+test hidden {
+    assert(hidden(1) == 2)
+}

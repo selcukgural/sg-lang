@@ -1,0 +1,9 @@
+error: `half` has two examples
+  --> tests_error_example_twice.sg:10:6
+ 10 | test half {
+    |      ^^^^
+  the other one is here:
+  --> tests_error_example_twice.sg:6:6
+ 6 | test half {
+   |      ^^^^
+  hint: a declaration has one example; more cases go in it, or in a test with a name of its own: `test "..." { ... }`

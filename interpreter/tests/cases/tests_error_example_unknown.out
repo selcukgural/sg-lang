@@ -1,0 +1,5 @@
+error: there is no `cont` in this file to be the example of
+  --> tests_error_example_unknown.sg:7:6
+ 7 | test cont {
+   |      ^^^^
+  hint: `test count`

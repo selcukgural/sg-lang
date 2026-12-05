@@ -279,11 +279,12 @@ The settings, and what each does, are on its page: `sg help sg-fmt`, or `sg fmt 
 belongs to, the first mistake of each function, method and test, each with its notes, its hint and a link to the
 second place it names, and reads what the editor has not saved. A program of a folder is checked with every
 module of the folder, also one that nothing uses yet. With the cursor on a name the editor shows what it is, as
-the line that declares it (`int half(int value)`) with the `//` lines written right above it, and goes to where
+the line that declares it (`int half(int value)`) with the `//` lines written right above it and its example
+(`test half { ... }`, [An example of a declaration](./13-testing.md#an-example-of-a-declaration)), and goes to where
 it is declared, in the file, in a module or in a package (a function of C, to its line of the `extern` block), or to where the type of a value is. A name of the
 language's own module opens a copy of its file that cannot be edited; over a method of a type of the language
 (`text.length()`) it shows the line of the library that tells of it. The outline of a file lists what it
-declares. The editor can list every place a name is used, and rename it everywhere the program writes it, in
+declares, and its tests. The editor can list every place a name is used, and rename it everywhere the program writes it, in
 the program and its `local` packages: the server checks the program again with the new name and gives the edits
 only when nothing is wrong and every name means what it meant, so a new name that another already has where it
 is used is refused, with why. A name of the language, of a package of the cache, or one C knows is not renamed.

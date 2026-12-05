@@ -1,0 +1,9 @@
+// A variant has no example of its own (choice 2803): the example is of its type.
+enum Color {
+    Red
+    Green
+}
+
+test Color.Red {
+    print(Color.Red)
+}

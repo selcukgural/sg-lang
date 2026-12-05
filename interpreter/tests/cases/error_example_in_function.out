@@ -1,0 +1,4 @@
+error: a test is written at the top level of the file, not inside a function
+  --> error_example_in_function.sg:7:5
+ 7 |     test half {
+   |     ^^^^
