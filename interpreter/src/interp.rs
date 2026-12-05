@@ -6250,11 +6250,11 @@ impl<'a, 'e> Interp<'a, 'e> {
     /// with the loop meanwhile. A loop that only gives each item on is not a loop of its own:
     /// the function it goes over gives to the loop this one gives to, however deep the
     /// functions go over one another (choice 2879).
-    fn stmt_for_iterator(&mut self, stmt: &'a Stmt, over: crate::ast::Over, frame: &mut Frame) -> Res<Flow> {
+    fn stmt_for_iterator(&mut self, stmt: &'a Stmt, passes: bool, frame: &mut Frame) -> Res<Flow> {
         let StmtKind::ForEach { var, iter, body, label, .. } = &stmt.kind else { unreachable!() };
         self.expr(iter, frame)?;
         let (func, this, args, span) = self.iter_call.take().expect("the checker finds the call of an iterator function at the head of this loop");
-        if over == crate::ast::Over::Passes {
+        if passes {
             self.iter_run = true;
             self.call(func, this, args, span)?;
             // The loop this function gives to was left: the function ends here too.
@@ -6314,7 +6314,7 @@ impl<'a, 'e> Interp<'a, 'e> {
     fn stmt_for_each(&mut self, stmt: &'a Stmt, frame: &mut Frame) -> Res<Flow> {
         let StmtKind::ForEach { var, iter, body, by, label, over, .. } = &stmt.kind else { unreachable!() };
         if let Some(over) = over {
-            return self.stmt_for_iterator(stmt, *over, frame);
+            return self.stmt_for_iterator(stmt, over.passes, frame);
         }
         // A const is gone over where it is, each item copied as it comes: an array of
         // 64 MB of `embed` is not copied whole first (#45).

@@ -10832,8 +10832,10 @@ impl<'a> Checker<'a> {
                 let found = found?;
                 if self.iter_found.replace(false) {
                     *by = None;
-                    let passes = self.for_over_iterator(var, *var_span, iter, body, label.as_ref(), found, stmt_span)?;
-                    *over = Some(if passes { Over::Passes } else { Over::Each });
+                    let passes = self.for_over_iterator(var, *var_span, iter, body, label.as_ref(), found.clone(), stmt_span)?;
+                    *over = Some(Over { item: found, passes });
+                    // The call gives the loop nothing but how it ended: a number, in compiled code.
+                    iter.ty = Ty::Int(IntTy::Int);
                     return Ok(());
                 }
                 if let Ty::Channel(item) = found.strip_borrow() {

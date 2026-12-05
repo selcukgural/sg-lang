@@ -1877,13 +1877,14 @@ pub enum StmtKind {
 }
 
 /// How a `for` goes over an iterator function.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Over {
-    /// The body is the loop's own: it runs for each item the function gives.
-    Each,
+#[derive(Clone, PartialEq)]
+pub struct Over {
+    /// What the function gives each round: the type of the name of the loop.
+    pub item: Ty,
     /// The loop is in an iterator function and its body is `yield x` alone, `x` its name: each
     /// item is given on as it is, to the body the function around it gives to (choice 2879).
-    Passes,
+    /// Otherwise the body is the loop's own, and runs for each item.
+    pub passes: bool,
 }
 
 /// The name of a loop (`outer: for ...`), or the loop a `break` or `continue` names, and where
