@@ -1,0 +1,8 @@
+// The `close` of an interface over `IClosable` takes the value and gives a `Result` (choice 2923).
+interface ISink : IClosable {
+    void put(ref this, int value)
+    void close(ref this)
+}
+
+void main() {
+}

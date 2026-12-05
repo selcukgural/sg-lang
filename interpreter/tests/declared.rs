@@ -132,7 +132,13 @@ fn a_wrong_declaration_leaves_the_others_known() {
             // type that says the same goes too.
             let owner = symbol.full.split('.').next().unwrap_or("");
             let holds = |kind: &str, range: &sg::diag::Span| symbol.kind == SymbolKind::Method && ["Field", "Variant"].contains(&kind) && line_around(&text, *range).split(|c: char| !c.is_alphanumeric()).any(|word| word == owner);
-            let missing: Vec<&(String, String)> = before.iter().filter(|(key, range)| !after.contains_key(*key) && !inside(range.start) && !holds(&key.0, range)).map(|(key, _)| key).collect();
+            // And a method of the same type that the language calls by its name goes with the
+            // interface of the program the type names, when that one is over the interface of
+            // the language that asks for the method (choice 2921): `Window : IHandle` is no
+            // `IHandle` without its `area`, so it is not `IDisposable`, and its `dispose` goes.
+            let called = ["format", "equals", "hash", "compare", "clone", "dispose", "close"];
+            let asked = |key: &(String, String)| symbol.kind == SymbolKind::Method && key.0 == "Method" && text.contains("interface ") && key.1.rsplit_once('.').is_some_and(|(of, method)| of == owner && called.contains(&method));
+            let missing: Vec<&(String, String)> = before.iter().filter(|(key, range)| !after.contains_key(*key) && !inside(range.start) && !holds(&key.0, range) && !asked(key)).map(|(key, _)| key).collect();
             if !missing.is_empty() {
                 wrong.push(format!("{name}: no longer known: {missing:?}"));
             }

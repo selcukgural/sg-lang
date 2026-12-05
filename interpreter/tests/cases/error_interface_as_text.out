@@ -1,0 +1,6 @@
+error: a value is not written as text through `IShape` yet
+  through an interface a value has the methods the interface declares; what `IFormattable` gives is reached where the type is known, or asked of a type parameter with `where T : IShape`
+  --> error_interface_as_text.sg:25:11
+ 25 |     print(shape)
+    |           ^^^^^
+  hint: a method of `IShape` that gives the text, such as `string describe(read this)`

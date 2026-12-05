@@ -1,0 +1,31 @@
+// A panic in a method called through an interface is told where the method is written, as one
+// called on the value is (choice 2920).
+interface ISource {
+    int next(ref this)
+}
+
+struct Down : ISource {
+    int at
+
+    int next(ref this) {
+        this.at -= 1
+        if this.at < 0 {
+            panic("below zero")
+        }
+        return this.at
+    }
+}
+
+int drain(ref ISource source) {
+    var total = 0
+    for _ in 0..3 {
+        total += source.next()
+    }
+    return total
+}
+
+void main() {
+    ISource* source = new Down { at = 2 }
+    print(source.next())
+    print(drain(ref source))
+}

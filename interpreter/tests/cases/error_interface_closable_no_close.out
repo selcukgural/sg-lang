@@ -1,0 +1,6 @@
+error: `ISink` is `IClosable`, so it declares a `close` that takes the value and says how closing went
+  a value behind an `ISink*` is closed through the interface before it ends
+  --> error_interface_closable_no_close.sg:2:11
+ 2 | interface ISink : IClosable {
+   |           ^^^^^
+  hint: `Result<void, E> close(this)`, with the error type closing gives

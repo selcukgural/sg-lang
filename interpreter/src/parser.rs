@@ -2053,7 +2053,7 @@ impl<'a> Parser<'a> {
         let open = self.open_brace()?;
         let mut methods = Vec::new();
         self.lines(open, |parser| parser.interface_member(&name, &mut methods))?;
-        Ok(InterfaceDecl { public: false, name, name_span, over, methods })
+        Ok(InterfaceDecl { public: false, name, name_span, over, methods, under: Vec::new(), table: Vec::new() })
     }
 
     /// A line of an interface: the signature of a method, which is a method without its body.

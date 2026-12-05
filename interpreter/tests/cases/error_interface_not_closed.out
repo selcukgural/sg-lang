@@ -1,0 +1,5 @@
+error: `sink` is not closed before its block ends, so the error its `close` gives would be lost
+  --> error_interface_not_closed.sg:20:12
+ 20 |     ISink* sink = new Memory { count = 0 }
+    |            ^^^^
+  hint: `try sink.close()`; to drop the error on purpose, `_ = sink.close()`

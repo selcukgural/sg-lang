@@ -1,0 +1,10 @@
+// An interface that names `Self` outside `this` is asked of a type parameter, and is not the type of a value (choice 2918).
+interface ISame {
+    bool same(read this, read Self other)
+}
+
+void show(read ISame value) {
+}
+
+void main() {
+}

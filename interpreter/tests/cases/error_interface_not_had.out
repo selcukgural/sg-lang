@@ -1,0 +1,6 @@
+error: expected `read IShape`, found `read Other`
+  `Other` is not `IShape`: a type has an interface by naming it after its `:`
+  --> error_interface_not_had.sg:34:10
+ 34 |     show(read other)
+    |          ^^^^^^^^^^
+  hint: `Other : IShape`, with the methods `IShape` declares

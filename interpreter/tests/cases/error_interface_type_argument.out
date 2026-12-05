@@ -1,0 +1,5 @@
+error: `T` of `keep` cannot be `IShape`: it is an interface, and a value of one is lent or owned on the heap: it has no size of its own
+  the type in the place of a type parameter is one a value has for itself: the function may keep the value, return it or let go of it
+  --> error_interface_type_argument.sg:29:21
+ 29 |     var kept = keep(shape)
+    |                     ^^^^^

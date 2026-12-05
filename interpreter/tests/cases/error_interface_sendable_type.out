@@ -1,0 +1,6 @@
+error: `Job` is `IJob`, which is `ISendable`, and a `Job` cannot go to another task: it holds a `shared checked int` (the field `count` of `Job`)
+  a `shared checked int` is checked within one task; one that several tasks change is `shared locked`
+  an `IJob*` may be given to another task, whatever type is behind it
+  --> error_interface_sendable_type.sg:6:14
+ 6 | struct Job : IJob {
+   |              ^^^^

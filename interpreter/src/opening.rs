@@ -436,7 +436,7 @@ impl Opener<'_> {
                 let lent = if matches!(expr.ty, Ty::Ref(_)) { Use::LendChange } else { Use::Lend };
                 self.reached(inner, lent)?;
             }
-            ExprKind::AsSlice(inner) => self.expr(inner, used)?,
+            ExprKind::AsSlice(inner) | ExprKind::AsInterface { inner, .. } => self.expr(inner, used)?,
             ExprKind::Load(inner) | ExprKind::Widen(_, inner) | ExprKind::Cast { expr: inner, .. } | ExprKind::Unary(_, inner) => self.expr(inner, Use::Value)?,
             ExprKind::New(inner) | ExprKind::Atomic(inner) | ExprKind::NewShared { value: inner, .. } | ExprKind::Share(inner) | ExprKind::WeakOf(inner) => self.expr(inner, Use::Value)?,
             ExprKind::IsNull { expr: inner, .. } | ExprKind::Try { expr: inner, .. } | ExprKind::Await(inner) => self.expr(inner, Use::Value)?,

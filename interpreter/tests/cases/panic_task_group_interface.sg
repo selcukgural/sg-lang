@@ -1,0 +1,59 @@
+// A panic in a task of a `TaskGroup` unwinds frames that hold owners of an interface (choices
+// 2619, 2922): the `dispose` of the type behind each runs on the way, of an owner the task was
+// given, of one it made and of those in its list, and the group goes on. The times are far
+// apart, so that compiled code, on a real clock, prints the same lines; they are written to the
+// standard error, with the messages, to keep their order.
+interface IHeld : ISendable {
+    read string name(read this)
+    int item(read this, int at)
+}
+
+struct Noisy : IHeld, IDisposable {
+    string label
+    List<int> numbers
+
+    read string name(read this) {
+        return read this.label
+    }
+
+    int item(read this, int at) {
+        return this.numbers[at]
+    }
+
+    void dispose(ref this) {
+        printError($"dispose {this.label}")
+    }
+}
+
+struct Quiet : IHeld {
+    int n
+
+    read string name(read this) {
+        return "quiet"
+    }
+
+    int item(read this, int at) {
+        return this.n + at
+    }
+}
+
+IHeld* noisy(string label) {
+    return new Noisy { label = label, numbers = List<int> { 1, 2, 3 } }
+}
+
+// Panics in a method called through the interface, after a wait, holding owners in its frame.
+async void reads(IHeld* given, int ms, int at) {
+    IHeld* own = noisy($"{given.name()}, own".toString())
+    var more = List<IHeld*> { noisy($"{given.name()}, listed".toString()), new Quiet { n = 1 } }
+    await Task.delay(ms)
+    printError($"{given.name()} read {given.item(at)} and {own.item(0)} and {more[1].item(at)}")
+}
+
+async void main() {
+    var group = TaskGroup()
+    group.add(reads(noisy("first".clone()), 100, 1))
+    group.add(reads(noisy("second".clone()), 200, 7))
+    group.add(reads(new Quiet { n = 10 }, 300, 2))
+    await group.whenAll()
+    printError("the group ended")
+}

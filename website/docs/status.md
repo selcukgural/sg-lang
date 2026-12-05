@@ -40,8 +40,9 @@ loses as well as those it wins.
 
 ## Not yet
 
-An interface as the type of a value (a program declares its own interfaces, and a function asks for one
-with `where`), and a full standard library. Closures are left out on purpose: a function value is the
+Async methods in an interface of a program (a program declares its own interfaces, asks for one with
+`where`, and uses one as the type of a value: `read IShape`, `IShape*`), the readers and writers of the
+library behind such interfaces, and a full standard library. Closures are left out on purpose: a function value is the
 address of a named function. For now the reference of the language is the index of every name, under Reference at the top of each page, and the pages of the library are written by hand until `sg doc` makes them from the source. The full
 list of what is missing is kept in the repository:
 [Not here yet](https://github.com/sg-language/sg-lang/blob/main/interpreter/docs/not-here-yet.md).

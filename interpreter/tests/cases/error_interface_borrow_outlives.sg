@@ -1,0 +1,30 @@
+// A borrow of a value through an interface does not outlive the value (choice 2915).
+interface IShape {
+    double area(read this)
+    void grow(ref this)
+    double take(this)
+}
+
+struct Circle : IShape {
+    double r
+
+    double area(read this) {
+        return this.r
+    }
+
+    void grow(ref this) {
+        this.r += 1.0
+    }
+
+    double take(this) {
+        return this.r
+    }
+}
+
+read IShape pick() {
+    var circle = Circle { r = 1.0 }
+    return read circle
+}
+
+void main() {
+}

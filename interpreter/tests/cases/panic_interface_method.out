@@ -1,0 +1,5 @@
+1
+panic: below zero
+  --> panic_interface_method.sg:13:13
+ 13 |             panic("below zero")
+    |             ^^^^^^^^^^^^^^^^^^^

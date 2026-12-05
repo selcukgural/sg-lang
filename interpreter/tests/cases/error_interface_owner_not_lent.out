@@ -1,0 +1,5 @@
+error: expected `read IShape`, found `Circle*`
+  --> error_interface_owner_not_lent.sg:30:10
+ 30 |     show(circle)
+    |          ^^^^^^
+  hint: lend it with `read`: `read circle`

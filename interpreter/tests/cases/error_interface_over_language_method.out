@@ -1,0 +1,6 @@
+error: `Window` is `IDisposable`, so it says what is done when it ends
+  `IHandle` is over `IDisposable`, so a type that names it is `IDisposable` too
+  --> error_interface_over_language_method.sg:6:17
+ 6 | struct Window : IHandle {
+   |                 ^^^^^^^
+  hint: a method `void dispose(ref this) { ... }`

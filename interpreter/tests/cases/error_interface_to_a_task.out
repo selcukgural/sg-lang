@@ -1,0 +1,5 @@
+error: `work` takes an `IShape*` here, which holds an `IShape`, which cannot go to another task: the type behind an `IShape` is not known here, and `IShape` does not ask that it may go to another task: `interface IShape : ISendable`
+  what goes to another task, comes back from one or is held by a `locked` value owns all it holds: no borrow, no `shared checked` value, no `Task`
+  --> error_interface_to_a_task.sg:30:31
+ 30 |     var task = Task.run(work, shape)
+    |                               ^^^^^

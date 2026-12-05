@@ -1,0 +1,4 @@
+error: expected `ref IShape`, found `read Circle`
+  --> error_interface_read_as_ref.sg:30:10
+ 30 |     grow(read circle)
+    |          ^^^^^^^^^^^

@@ -1,0 +1,59 @@
+// An interface over `ISendable` asks every type that has it to go to another task, so an
+// `IJob*` goes to one whatever is behind it (choice 2924).
+interface IJob : ISendable {
+    long run(ref this, long seed)
+    read string name(read this)
+}
+
+struct Square : IJob {
+    long side
+    string label
+
+    long run(ref this, long seed) {
+        this.side += seed
+        return this.side * this.side
+    }
+
+    read string name(read this) {
+        return read this.label
+    }
+}
+
+struct Sum : IJob {
+    List<long> values
+
+    long run(ref this, long seed) {
+        long total = seed
+        for value in read this.values {
+            total += value
+        }
+        return total
+    }
+
+    read string name(read this) {
+        return "sum"
+    }
+}
+
+string work(IJob* job, long seed) {
+    var got = job.run(seed)
+    return $"{job.name()}: {got}".toString()
+}
+
+void main() {
+    var jobs = List<IJob*>()
+    jobs.add(new Square { side = 3, label = "square" })
+    jobs.add(new Sum { values = List<long> { 1, 2, 3 } })
+    var tasks = List<Task<string>>()
+    long seed = 1
+    while jobs.length() > 0 {
+        var job = jobs.removeLast()
+        if job is not null {
+            tasks.add(Task.run(work, job, seed))
+        }
+        seed += 10
+    }
+    for line in Task.whenAll(tasks).wait() {
+        print(line)
+    }
+}

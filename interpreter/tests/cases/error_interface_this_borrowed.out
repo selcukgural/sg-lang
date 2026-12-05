@@ -1,0 +1,6 @@
+error: `take` takes `this` by value and uses it up, but this value is only borrowed
+  a method that takes `this` uses the value up, so it is called on an `IShape*`, which owns it
+  --> error_interface_this_borrowed.sg:25:12
+ 25 |     return shape.take()
+    |            ^^^^^
+  hint: make `take` take `read this` if it only looks

@@ -275,6 +275,22 @@ impl Offer<'_> {
                     self.symbol(id, "0");
                 }
             }
+        } else if let Some(full) = ty.interface().or(match ty {
+            Ty::Interface(full) => Some(full.as_str()),
+            _ => None,
+        }) {
+            // A value of an interface has the methods the interface declares, with those of
+            // the interfaces it is over (choice 2920).
+            let mut interfaces: Vec<usize> = Vec::new();
+            if let Some(asked) = index.globals.get(full) {
+                interfaces.push(*asked);
+                interfaces.extend(index.own_interfaces.get(asked).into_iter().flatten().filter(|id| *id != asked));
+            }
+            for (id, symbol) in index.symbols.iter().enumerate() {
+                if symbol.kind == SymbolKind::Method && symbol.container.is_some_and(|owner| interfaces.contains(&owner)) {
+                    self.symbol(id, "0");
+                }
+            }
         } else if let Some(owner) = language_type(ty) {
             self.language(&owner, false);
         }
@@ -1056,8 +1072,14 @@ pub fn items(index: &Index, file: usize, context: &Context, visible: &[usize], m
                 let symbol = &index.symbols[*id];
                 offer.push(Item { label: symbol.name.clone(), kind: symbol_kind(symbol.kind), detail: symbol.shown.clone(), doc: index.told(*id), sort: format!("0{:05}", 50_000 + at) });
             }
-            // An interface is named after a `:` and after `where`, not where a value or a type is.
-            for id in visible.iter().filter(|id| index.symbols[**id].kind != SymbolKind::Interface) {
+            // An interface is named after a `:` and after `where`, and where a type may start
+            // (choice 2915): at the start of a line (`IShape* shape = ...`, a field), after
+            // `read` and `ref`, between `<` and `>` (`List<IShape*>`), and after `(` and `,`,
+            // where the parameters of a function are written; not where only a value is, after
+            // `=`, `return` or an operator.
+            let before = text[text[..hole].rfind('\n').map_or(0, |at| at + 1)..hole].trim_end();
+            let typed = before.trim_start().is_empty() || before.ends_with(['<', '(', ',']) || ["read", "ref"].iter().any(|word| before.strip_suffix(word).is_some_and(|rest| !rest.ends_with(|c: char| c.is_alphanumeric() || c == '_')));
+            for id in visible.iter().filter(|id| typed || index.symbols[**id].kind != SymbolKind::Interface) {
                 let symbol = &index.symbols[*id];
                 let sort = match () {
                     _ if offer.module_of(symbol) == module => "1",

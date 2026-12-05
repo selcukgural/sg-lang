@@ -11,7 +11,10 @@ are merged. Its first step, [the renaming](#the-renaming), is built (5 December 
 [the decisions by topic](../rules/types.md#names-of-interfaces). The first step of [the pilot](#the-pilot),
 declaring an interface and asking for it after `where`, is built too (choices
 [2904 to 2913](../decisions/2026-12-05.md#an-interface-of-the-programs-own), the row
-["An interface of your own"](../rules/types.md#an-interface-of-your-own)); the three forms are next.
+["An interface of your own"](../rules/types.md#an-interface-of-your-own)), and so is its second step, the
+three forms `read I`, `ref I` and `I*` with the tables in compiled code (choices
+[2915 to 2930](../decisions/2026-12-05.md#an-interface-as-the-type-of-a-value), the row
+["An interface as a type"](../rules/types.md#an-interface-as-a-type)); the async methods are next.
 
 Decided on 5 December 2026:
 
@@ -165,6 +168,13 @@ The same contracts make a database work the way `IDataReader` does; the [pilot](
   always awaited where it is written, one frame is enough for each place.
 - In the interpreter a value of an interface is the value and its type, and a call is found by name.
 
+As built (choice [2928](../decisions/2026-12-05.md#an-interface-as-the-type-of-a-value)), with what the
+building added: the table holds what drops a value twice, at once and as a step of the list that drops deep
+values, so that a chain owned through an interface is let go of on a small stack; its identity is the name of
+the type; it holds the tables of the same type for every interface under its own, near and far; and the
+address it holds for a method is of a function made for the method of the type, which takes the value where
+it lies, so that every call is of a type of C that matches. An `I*?` is the two words and a flag for now.
+
 ## What an async call through an interface costs
 
 Measured on 5 December 2026 on a Mac with Apple silicon, the release build of `main` at 1dc62398, the median of
@@ -278,9 +288,13 @@ both change `check.rs` and the meaning of `where`. Its order:
    *Built on 5 December 2026 (choices
    [2904 to 2913](../decisions/2026-12-05.md#an-interface-of-the-programs-own)). Left for the steps after
    it: an interface over an interface of the language, where the type that names it has that one too, by
-   naming it alone (step 2); async methods and the default values of their parameters (step 3).*
+   naming it alone (built with step 2); async methods and the default values of their parameters (step 3).*
 2. **The three forms.** `read I`, `ref I`, `I*`, the value given into them, the tables in C, `dispose` through the
    table, `IClosable` and `ISendable` on an interface.
+   *Built on 5 December 2026 (choices
+   [2915 to 2930](../decisions/2026-12-05.md#an-interface-as-the-type-of-a-value)), with an interface over
+   interfaces of the language. Left for later, each told by its message: a value written as text, compared
+   or copied through an interface, `shared I`, and asking a value of an interface for another interface.*
 3. **Async methods.** The frame kept at the place of the `await`; measured against the table above.
 4. **The contracts of `std`.** `IReader`, `IWriter`, `IAsyncReader`, `IAsyncWriter` on `StreamReader`, `StreamWriter`,
    the standard streams and the reader of a connection. The first program: the gzip of a socket written to a file,

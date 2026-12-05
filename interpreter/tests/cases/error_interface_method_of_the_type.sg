@@ -1,0 +1,28 @@
+// A method of the type behind an interface that the interface does not declare is not reached through it (choice 2920).
+interface IShape {
+    double area(read this)
+    void grow(ref this)
+    double take(this)
+}
+
+struct Circle : IShape {
+    double r
+
+    double area(read this) {
+        return this.r
+    }
+
+    void grow(ref this) {
+        this.r += 1.0
+    }
+
+    double take(this) {
+        return this.r
+    }
+}
+
+void main() {
+    var circle = Circle { r = 1.0 }
+    IShape* shape = new circle
+    var copy = shape.clone()
+}

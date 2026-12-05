@@ -1,0 +1,74 @@
+// An interface over interfaces of the language (choice 2921): a type that names it has them
+// too, with nothing more written, so `Rect` writes `format`, is compared with `==` and is
+// disposed of; and a `where` that asks for it is given what they give.
+interface IShape : IFormattable, IEquatable {
+    double area(read this)
+}
+
+interface IHandle : IShape, IDisposable {
+    int id(read this)
+}
+
+struct Rect : IShape {
+    double w
+    double h
+
+    double area(read this) {
+        return this.w * this.h
+    }
+
+    void format(read this, ref Formatter f) {
+        f.write($"Rect({this.w} x {this.h})")
+    }
+}
+
+struct Window : IHandle {
+    int number
+    Rect frame
+
+    double area(read this) {
+        return this.frame.area()
+    }
+
+    int id(read this) {
+        return this.number
+    }
+
+    void format(read this, ref Formatter f) {
+        f.write($"Window {this.number} of {this.frame}")
+    }
+
+    void dispose(ref this) {
+        print($"window {this.number} ends")
+    }
+}
+
+double bigger(read IShape a, read IShape b) {
+    if a.area() > b.area() {
+        return a.area()
+    }
+    return b.area()
+}
+
+double larger<T>(read T a, read T b) where T : IShape {
+    if a == b {
+        print($"equal: {a}")
+    }
+    return bigger(read a, read b)
+}
+
+void main() {
+    var a = Rect { w = 2.0, h = 3.0 }
+    var b = Rect { w = 2.0, h = 3.0 }
+    var c = Rect { w = 5.0, h = 1.5 }
+    print(larger(read a, read b))
+    print(larger(read a, read c))
+    print(a == c)
+    var first = Window { number = 1, frame = a }
+    var second = Window { number = 2, frame = c }
+    print(larger(read first, read second))
+    print(first)
+    IHandle* owned = new second
+    print(owned.id())
+    print(bigger(read owned, read first))
+}

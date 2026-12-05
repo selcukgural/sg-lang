@@ -1,6 +1,0 @@
-error: an interface over `IFormattable`, an interface of the language, is not in the language yet
-  for now an interface is over interfaces of the program
-  --> error_interface_over_of_language.sg:2:20
- 2 | interface IShape : IFormattable {
-   |                    ^^^^^^^^^^^^
-  hint: a type names both, `: IShape, IFormattable`; and a `where` asks for both, `where T : IShape, IFormattable`

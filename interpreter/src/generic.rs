@@ -237,6 +237,7 @@ fn expr(expr: &mut Expr, on: &mut Visit) {
         | ExprKind::Unsafe(inner)
         | ExprKind::Unbox(inner)
         | ExprKind::AsSlice(inner)
+        | ExprKind::AsInterface { inner, .. }
         | ExprKind::Load(inner)
         | ExprKind::Cast { expr: inner, .. }
         | ExprKind::Widen(_, inner)

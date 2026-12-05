@@ -51,6 +51,36 @@ union Either {
     Next(Result<Either*, string> next)
 }
 
+// A chain owned through an interface, its links of two types: the type behind an `INode*` is
+// found where it is dropped, in the table of the link (choice 2922).
+interface INode {
+    long id(read this)
+}
+
+struct Plain : INode {
+    long n
+    INode*? next
+
+    long id(read this) {
+        return this.n
+    }
+}
+
+struct Told : INode, IDisposable {
+    long n
+    INode*? next
+
+    long id(read this) {
+        return this.n
+    }
+
+    void dispose(ref this) {
+        if (this.n - 1) % 250000 == 0 {
+            print($"told {this.n}")
+        }
+    }
+}
+
 void main(List<string> args) {
     var depth = (nint)1000000
     var t = Tree.Leaf
@@ -114,4 +144,15 @@ void main(List<string> args) {
     }
     e = Either.Done
     print("a result")
+
+    INode*? n = null
+    for i in 0..depth {
+        if i % 2 == 0 {
+            n = new Plain { n = (long)i, next = n }
+        } else {
+            n = new Told { n = (long)i, next = n }
+        }
+    }
+    n = null
+    print("through an interface")
 }

@@ -1,7 +1,7 @@
 ---
 name: interface
 kind: keyword
-summary: What a type can do: eight of the language, named after the colon of a type, and those a program declares itself.
+summary: What a type can do: eight of the language, named after the colon of a type, and those a program declares itself, which are types of values too.
 see: struct, union, enum, where, f<T>, this, unsafe, HashSet
 learn: ../docs/learn/book/05-structs-and-enums.md#built-in-interfaces
 ---
@@ -26,6 +26,9 @@ learn: ../docs/learn/book/05-structs-and-enums.md#built-in-interfaces
 | `public interface IName` | one that other modules see |
 | `struct Name : IName`, `union Name : IName`, `enum Name : IName` | a type that has it, and writes each of its methods |
 | `where T : IName` | asks it of a type parameter: see `where` |
+| `read IName`, `ref IName` | a value of any type that has the interface, lent to read or to change |
+| `IName*` | a value of any type that has it, owned on the heap; `IName*?` when it may be missing |
+| `interface IName : IFormattable` | an interface over one of the language: a type that names it has that one too |
 | `Self` | in a signature of an interface, the type that has the interface |
 | `IName` | the name of an interface: `I` and a capital letter, which no other type starts with |
 
@@ -37,11 +40,13 @@ for a copy, a comparison or a hash it did not want. A struct that is not `IForma
 that is not `IEquatable` cannot be compared with `==`, and the error says which interface to add.
 
 The language has eight interfaces, and a program declares its own with `interface`
-([below](#an-interface-of-the-program)). An interface is not the type of a value: a function cannot take "any
-`IFormattable` value" as a `read IFormattable`. A function written for any type asks for an interface with
-`where`, `void show<T>(read T value) where T : IFormattable`, and is compiled once for each type it is called
-with. Each use is checked where the compiler sees the type, and costs a plain call of that type's method when
-the program runs.
+([below](#an-interface-of-the-program)). An interface of the language is not the type of a value: a function
+cannot take "any `IFormattable` value" as a `read IFormattable`. A function written for any type asks for an
+interface with `where`, `void show<T>(read T value) where T : IFormattable`, and is compiled once for each
+type it is called with. Each use is checked where the compiler sees the type, and costs a plain call of that
+type's method when the program runs. An interface of the program is asked for the same way, and is also the
+type of a value: `read IShape`, `ref IShape` and `IShape*`
+([below](#an-interface-as-the-type-of-a-value)).
 
 The name of every interface starts with `I` and a capital letter, and no other type's does: a struct, a
 union, an enum, an alias, a distinct type or a type parameter named so is an error. A name after a colon or in a
@@ -89,16 +94,61 @@ of the program have an interface of the program; a number, a `string` or a `List
 An interface is over others when it names them after its colon, `interface IStream : IReader, IWriter`. A type
 that names `IStream` writes the methods of all three and goes wherever one of them is asked for. A method two
 of them declare the same way is one method; declared in two ways, no type could have both, and the interface
-that is over the two is an error. An interface is over interfaces of the program only, for now.
+that is over the two is an error.
+
+An interface is over interfaces of the language the same way: `interface IShape : IFormattable, IEquatable`.
+A type that names `IShape` has them with nothing more written: it is written by `print`, compared with `==`,
+and where the interface is over `IDisposable` it writes `dispose`. A `where` that asks for `IShape` is given
+what they give. `unsafe` is written by a type, not by an interface: `interface IJob : ISendable` asks every
+type that names it to be one that goes to another task, and the compiler looks into each.
 
 A function, a struct or a method asks for an interface of the program as for one of the language, with
 `where T : IShape`, and calls its methods on a value of `T`. It is compiled once for each type it is used
-with, and each call is a plain call of that type's method. An interface is not written as the type of a value
-yet: `read IShape`, `IShape*` and `List<IShape>` are refused.
+with, and each call is a plain call of that type's method.
 
 With `public` in front, other modules see the interface, and name it after a `use` or with its module in
 front, `shapes.IShape`. `public` is not written on its methods. A method a type writes for a `public`
 interface is `public` too, since a function of any module that asks for the interface calls it.
+
+## An interface as the type of a value
+
+An interface of the program is written where a type is, in the three forms every value has. `read IShape`
+lends a value of any type that has the interface, to be read; `ref IShape` lends one to be changed; `IShape*`
+owns one on the heap. Their rules are those of `read T`, `ref T` and `T*`: what is lent to change is lent
+once, a borrow does not outlive what it borrows, and an owner is moved. What is written around a `T*` is
+written around an `IShape*`: `IShape*?` for one that may be missing, `List<IShape*>`, a field of a struct,
+what a function gives. The interface alone is no type, since a value of it may be of any size: `IShape shape`,
+`List<IShape>` and `IShape[3]` are refused, and so is `shared IShape` for now.
+
+A value goes into these forms where it is given, with nothing written. A `read Circle` goes where a
+`read IShape` is asked for, a `ref Circle` where a `ref IShape` is, and a `Circle*` where an `IShape*` is,
+which moves the owner: `shapes.add(new circle)`. A value of an interface goes the same way where one of an
+interface under it is asked for, a `ref IStream` where a `ref IReader` goes. A value of a type that carries
+a borrow is lent as the interface and is not owned as one.
+
+A method is called as on any value, `shape.area()`, and what runs is the method of the type behind the
+value. Through an interface a value has the methods the interface declares, and those of the interfaces it
+is over: no fields, and no other method of its type. A method that takes `read this` is called through all
+three forms, one that takes `ref this` through a `ref IShape` and an `IShape*` that can be changed, and one
+that takes `this` only on an `IShape*`, which it uses up. A value is not written as text, compared or copied
+through an interface yet, also when the interface is over `IFormattable`; a method of the interface that
+gives the text does it for now.
+
+When an `IShape*` ends, the value behind it ends as a value of its type does: its `dispose` runs, what it
+owns is let go of, and its memory is freed. A local `ISink*` whose interface is over `IClosable` is closed
+before it ends, as a local of an `IClosable` struct is; such an interface declares its `close(this)`. An
+`IJob*` goes to another task when its interface is over `ISendable`, and any other owner of an interface stays
+in its task.
+
+An interface that names `Self` outside `this`, as `bool same(read this, read Self other)`, is asked of a type
+parameter and is not the type of a value: behind an interface the type is not known, so two values could not
+be told to be of one type. And the type in the place of a type parameter is not an interface: `List<IShape*>`
+holds owners, and a `read IShape` is not given where a `read T` is asked for.
+
+Which form: a parameter takes the interface as a type, `ref IReader`. `where T : IReader` is for code that
+has to keep the type: to give back the same type, to hold a `List<T>`, or for a loop so hot that one call
+through a table shows. In compiled code a value of an interface is two words, where the value lies and a
+table of its type, and a call through it is one load and one call.
 
 ## Examples
 
@@ -411,6 +461,209 @@ bob is ahead of ada
 `IRanked` is given where an `INamed` is asked for. `Self` in `before` is the type that has the interface:
 `Player` writes `read Player other`, and in `first` it is `T`, so `a` and `b` are of one type.
 
+### A value of any type that has an interface
+
+```sg
+interface IShape {
+    double area(read this)
+    void grow(ref this, double by)
+}
+
+struct Square : IShape {
+    double side
+
+    double area(read this) {
+        return this.side * this.side
+    }
+
+    void grow(ref this, double by) {
+        this.side += by
+    }
+}
+
+struct Circle : IShape {
+    double radius
+
+    double area(read this) {
+        return 3.0 * this.radius * this.radius
+    }
+
+    void grow(ref this, double by) {
+        this.radius += by
+    }
+}
+
+double twice(read IShape shape) {
+    return shape.area() * 2.0
+}
+
+void enlarge(ref IShape shape) {
+    shape.grow(1.0)
+}
+
+double total(read List<IShape*> shapes) {
+    double sum = 0.0
+    for shape in read shapes {
+        sum += shape.area()
+    }
+    return sum
+}
+
+void main() {
+    var square = Square { side = 2.0 }
+    print(twice(read square))
+    enlarge(ref square)
+    print(square.area())
+
+    var shapes = List<IShape*>()
+    shapes.add(new square)
+    shapes.add(new Circle { radius = 1.0 })
+    print(total(read shapes))
+
+    IShape* last = new Circle { radius = 2.0 }
+    last.grow(1.0)
+    print(last.area())
+}
+```
+
+```text
+8
+9
+12
+27
+```
+
+`twice` and `enlarge` are compiled once, and take a `Square` or a `Circle`: `read square` goes where a
+`read IShape` is asked for. The list owns two shapes of two types, and `shape.area()` in `total` runs the
+`area` of the type behind each. `last.grow(1.0)` changes the circle through its owner.
+
+### A wrapper over any reader, and a value under its interface
+
+```sg
+interface IReader {
+    int next(ref this)
+}
+
+interface IWriter {
+    void put(ref this, int value)
+}
+
+interface IStream : IReader, IWriter {
+    int held(read this)
+}
+
+struct Counter : IReader {
+    int at
+
+    int next(ref this) {
+        this.at += 1
+        return this.at
+    }
+}
+
+struct Pipe : IStream, IDisposable {
+    int sum
+
+    int next(ref this) {
+        return this.sum
+    }
+
+    void put(ref this, int value) {
+        this.sum += value
+    }
+
+    int held(read this) {
+        return this.sum
+    }
+
+    void dispose(ref this) {
+        print($"the pipe ends with {this.sum}")
+    }
+}
+
+struct Doubler : IReader {
+    IReader* inner
+
+    int next(ref this) {
+        return this.inner.next() * 2
+    }
+}
+
+void copy(ref IReader source, ref IWriter target, int count) {
+    for _ in 0..count {
+        target.put(source.next())
+    }
+}
+
+void main() {
+    var counter = Counter { at = 0 }
+    IStream* pipe = new Pipe { sum = 0 }
+    copy(ref counter, ref pipe, 3)
+    print(pipe.held())
+
+    var doubled = Doubler { inner = new counter }
+    copy(ref doubled, ref pipe, 2)
+    print(pipe.held())
+
+    IReader* reader = pipe
+    print(reader.next())
+}
+```
+
+```text
+6
+24
+24
+the pipe ends with 24
+```
+
+`copy` is written once for every source and every target. `Doubler` owns what it wraps through `IReader`, so
+it wraps a `Counter` here and would wrap any other reader. A `Pipe` is an `IStream`, which is over `IReader`
+and `IWriter`: `ref pipe` goes where a `ref IWriter` is asked for, and the `IStream*` is given to an
+`IReader*` at the end. Where that last owner ends, the `dispose` of the `Pipe` behind it runs.
+
+### An interface over interfaces of the language
+
+```sg
+interface INamed : IFormattable, IEquatable {
+    read string name(read this)
+}
+
+struct City : INamed {
+    string title
+    int people
+
+    read string name(read this) {
+        return read this.title
+    }
+
+    void format(read this, ref Formatter f) {
+        f.write($"{this.title} ({this.people})")
+    }
+}
+
+void greet(read INamed who) {
+    print($"hello, {who.name()}")
+}
+
+void main() {
+    var a = City { title = "Oslo", people = 700000 }
+    var b = City { title = "Oslo", people = 700000 }
+    print(a)
+    print(a == b)
+    greet(read a)
+}
+```
+
+```text
+Oslo (700000)
+true
+hello, Oslo
+```
+
+`City` names only `INamed`, and is `IFormattable` and `IEquatable` by that: it writes `format`, and `==`
+compares its fields.
+
 ## What the compiler refuses
 
 ### A method the interface declares is missing
@@ -521,14 +774,14 @@ error: `twice` asks for an `IShape` type as `T`, and `Square` is not `IShape`
 
 `Square` has an `area` of the right form, and still is not an `IShape`: a type has an interface by naming it.
 
-### An interface of the program as the type of a value
+### An interface alone as a type
 
 ```sg error
 interface IShape {
     double area(read this)
 }
 
-double twice(read IShape shape) {
+double twice(IShape shape) {
     return shape.area() * 2.0
 }
 
@@ -537,13 +790,111 @@ void main() {
 ```
 
 ```text
-error: `IShape` is an interface, and an interface as the type of a value is not in the language yet
-  for now an interface is asked of a type parameter, and the function is compiled for each type it is called with
+error: `IShape` is an interface: a value of it is lent, `read IShape` or `ref IShape`, or owned on the heap, `IShape*`
+  an interface says what a value can do, not how large it is, so a value of it is reached where it lies
   --> example.sg:5:14
- 5 | double twice(read IShape shape) {
-   |              ^^^^^^^^^^^
-  hint: `where T : IShape` after the parameters, and `T` where the type is written
+ 5 | double twice(IShape shape) {
+   |              ^^^^^^
 ```
+
+### A value of a type that does not name the interface
+
+```sg error
+interface IShape {
+    double area(read this)
+}
+
+struct Square {
+    double side
+
+    double area(read this) {
+        return this.side * this.side
+    }
+}
+
+double twice(read IShape shape) {
+    return shape.area() * 2.0
+}
+
+void main() {
+    var square = Square { side = 2.0 }
+    print(twice(read square))
+}
+```
+
+```text
+error: expected `read IShape`, found `read Square`
+  `Square` is not `IShape`: a type has an interface by naming it after its `:`
+  --> example.sg:19:17
+ 19 |     print(twice(read square))
+    |                 ^^^^^^^^^^^
+  hint: `Square : IShape`, with the methods `IShape` declares
+```
+
+### A method that takes `this`, through a borrow
+
+```sg error
+interface ISink {
+    void put(ref this, int value)
+    int finish(this)
+}
+
+int drain(ref ISink sink) {
+    sink.put(1)
+    return sink.finish()
+}
+
+void main() {
+}
+```
+
+```text
+error: `finish` takes `this` by value and uses it up, but this value is only borrowed
+  a method that takes `this` uses the value up, so it is called on an `ISink*`, which owns it
+  --> example.sg:8:12
+ 8 |     return sink.finish()
+   |            ^^^^
+  hint: make `finish` take `read this` if it only looks
+```
+
+`finish` uses the value up, so only its owner calls it: an `ISink*`.
+
+### An owner of an interface given to another task
+
+```sg error
+interface IShape {
+    double area(read this)
+}
+
+struct Square : IShape {
+    double side
+
+    double area(read this) {
+        return this.side * this.side
+    }
+}
+
+double work(IShape* shape) {
+    return shape.area()
+}
+
+void main() {
+    IShape* shape = new Square { side = 2.0 }
+    var task = Task.run(work, shape)
+    print(task.wait())
+}
+```
+
+```text
+error: `work` takes an `IShape*` here, which holds an `IShape`, which cannot go to another task: the type behind an `IShape` is not known here, and `IShape` does not ask that it may go to another task: `interface IShape : ISendable`
+  what goes to another task, comes back from one or is held by a `locked` value owns all it holds: no borrow, no `shared checked` value, no `Task`
+  --> example.sg:19:31
+ 19 |     var task = Task.run(work, shape)
+    |                               ^^^^^
+```
+
+`interface IShape : ISendable` asks every type that names it to be one that goes to another task, and then an
+`IShape*` goes too.
 
 ### What an interface does not hold
 
@@ -647,7 +998,7 @@ Only the name of an interface starts with `I` and a capital letter, so that the 
 it is read. A name whose first word is a short form, `IPAddress`, is written as the naming rule writes a short
 form, as a word: `IpAddress`.
 
-### An interface used as a type
+### An interface of the language used as a type
 
 ```sg error
 void show(read IFormattable value) {
@@ -661,14 +1012,16 @@ void main() {
 
 ```text
 error: there is no type named `IFormattable`
-  `IFormattable` is an interface, and an interface is not a type: it is written after the name of a struct, an enum or a union, `struct Label : IFormattable`, and a parameter takes a type
+  `IFormattable` is an interface of the language, which is not the type of a value: it is written after the name of a struct, an enum or a union, `struct Label : IFormattable`, and asked of a type parameter
   --> example.sg:1:11
  1 | void show(read IFormattable value) {
-   |           ^^^^^^^^^^^^^^^^
+   |           ^^^^^^^^^^^^^^^^^
+  hint: `where T : IFormattable` after the parameters, and `T` where the type is written
 ```
 
-An interface says what a type can do; it is not a type a value has. A function takes the type itself, or
-asks for the interface of a type parameter with `where`.
+An interface of the language says what a type can do; it is not a type a value has. A function takes the
+type itself, or asks for the interface of a type parameter with `where`. An interface of the program is the
+type of a value, and may be over one of the language: `interface IShown : IFormattable`, then `read IShown`.
 
 ### A field that does not have the interface
 

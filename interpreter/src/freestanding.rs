@@ -179,6 +179,8 @@ fn scan(body_of: &Block, is_async: bool, name_span: Span, rule: &Rule) -> Body {
             if let Some(call) = calls(expr) {
                 body.calls.push(call);
             }
+            // A call through an interface may run the method of any type that has it.
+            body.calls.extend(interface_targets(expr));
         },
         &mut |stmt| {
             lock.get_or_insert(stmt.span);

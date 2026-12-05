@@ -113,6 +113,21 @@
 //! gives such a window; an index into a window is checked against the count. `sort` and
 //! `reverse` on a window move the items where they are, with the list's merge sort.
 //!
+//! A value of an interface of the program's own (choices 2915-2929): `read IShape`, `ref IShape`
+//! and `IShape*` are one C type, two words passed by value as a window is: where the value lies
+//! and the table of its type for the interface (`sg_I_...`, `need`). The table is one static
+//! block for each pair of a type and an interface the code makes a value of (`table`): the size
+//! and the alignment of the type, what drops a value of it, its name, one address for each
+//! method in the order `InterfaceDecl::table` gives, and the addresses of the tables of the same
+//! type for the interfaces under that one, so a value of an interface becomes one of an
+//! interface under it by one load. A call goes through a small function of the interface
+//! (`sg_ic_...`) that loads the address and calls it; what it reaches is a function made for
+//! the method of the type (`sg_tm_...`), which takes the value where it lies, so that every
+//! call is of a C type that matches. An `IShape*` owns the value: its drop runs the drop of
+//! the type behind it and frees the block, counting how deep it is as the drop of a type that
+//! holds itself does. An `IShape*?` is those two words and a flag. The table types and the
+//! tables are written once every body is (`interfaces_written`).
+//!
 //! Writing and comparing: for each struct, enum and list that is written or compared, one
 //! helper is made that writes it into a text (`sg_show_...`) and one that tells whether two
 //! are equal (`sg_same_...`). They call the `format`, `equals` and `compare` a struct or an
@@ -715,6 +730,10 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
         window_temps: HashMap::new(),
         statics: prog.statics.iter().map(|decl| (decl.name.as_str(), decl)).collect(),
         statics_used: std::collections::BTreeSet::new(),
+        interfaces: prog.interfaces.iter().map(|decl| (decl.name.as_str(), decl)).collect(),
+        implementors: &prog.implementors,
+        dyns: Vec::new(),
+        tables: Vec::new(),
     };
     // Every struct and enum is named first, so that a type can point at itself or at a later
     // one. Then the types themselves, each after the types it holds by value.
@@ -733,6 +752,16 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
         emitter.enum_decl(decl, &mut done)?;
     }
 
+    // What a call through an interface takes: the parameters the interface declares. An
+    // interface that is asked of type parameters only may name types no value has (`Self`).
+    for decl in &prog.interfaces {
+        for (of, place) in &decl.table {
+            let method = &emitter.interfaces[of.as_str()].methods[*place];
+            if let Ok(params) = method.params.iter().map(|param| emitter.written(&param.ty)).collect::<Res<Vec<Ty>>>() {
+                emitter.sigs.insert(interface_caller(&decl.name, &method.name), params);
+            }
+        }
+    }
     // What each function takes: an argument is shaped for the parameter it goes to. An async
     // function is given its arguments by what puts them in its frame, or in the frame of a task.
     for func in &prog.funcs {
@@ -879,6 +908,8 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
         emitter.copy = None;
         written?;
     }
+    // The tables of the interfaces the code holds values of, and what calls through them.
+    emitter.interfaces_written()?;
     // What a body reaches is declared before the copies that are given it.
     protos.insert_str(0, &std::mem::take(&mut emitter.side_protos));
     bodies.push_str(&std::mem::take(&mut emitter.side_bodies));
@@ -1747,6 +1778,8 @@ fn is_char_method(name: &str) -> bool {
 /// What a `T*` or a `shared T` points at: what is reached through it as through a `T*`.
 fn pointee(ty: &Ty) -> Option<&Ty> {
     match ty {
+        // An `IShape*` is a value of its own, two words: nothing is reached along it.
+        Ty::Ptr(inner) if matches!(**inner, Ty::Interface(_)) => None,
         Ty::Ptr(inner) | Ty::Shared(inner, _) => Some(inner),
         _ => None,
     }
@@ -2126,6 +2159,9 @@ fn flat(mut ty: &Ty) -> &Ty {
 fn behind<'t>(place: &str, ty: &'t Ty) -> (String, &'t Ty) {
     let (mut at, mut ty) = (place.to_string(), flat(ty));
     while let Ty::Read(inner) | Ty::Ref(inner) | Ty::Ptr(inner) | Ty::Shared(inner, _) = ty {
+        if matches!(**inner, Ty::Interface(_)) {
+            break;
+        }
         (at, ty) = (format!("(*{at})"), flat(inner));
     }
     (at, ty)
@@ -2140,6 +2176,18 @@ fn is_text_view(ty: &Ty) -> bool {
 /// `read string`, it is a value of its own and not a pointer to one.
 fn is_window(ty: &Ty) -> bool {
     matches!(flat(ty), Ty::Read(inner) | Ty::Ref(inner) if matches!(**inner, Ty::Slice(_)))
+}
+
+/// `read IShape` and `ref IShape`: where a value lies and the table of its type for the
+/// interface (choice 2928). Like a window, it is a value of its own and not a pointer to one.
+fn is_dyn(ty: &Ty) -> bool {
+    matches!(flat(ty), Ty::Read(inner) | Ty::Ref(inner) if matches!(**inner, Ty::Interface(_)))
+}
+
+/// A borrow that is a value of its own, wider than a pointer: a window, or a value of an
+/// interface.
+fn is_wide(ty: &Ty) -> bool {
+    is_window(ty) || is_dyn(ty)
 }
 
 /// The array or the slice a value is or leads to, behind borrows and pointers.
@@ -2200,6 +2248,9 @@ fn mangle(ty: &Ty) -> Option<String> {
         Ty::CString => "cstring".to_string(),
         Ty::Struct(name) => format!("S_{}", cname(name)),
         Ty::Enum(name) => format!("E_{}", cname(name)),
+        // A value of an interface: `sg_I_...` is its two words, lent or owned.
+        Ty::Interface(name) => format!("I_{}", cname(name)),
+        Ty::Read(inner) | Ty::Ref(inner) if matches!(**inner, Ty::Interface(_)) => mangle(inner)?,
         Ty::Ptr(inner) => format!("P_{}", mangle(inner)?),
         Ty::Raw(inner) if **inner == Ty::Void => "R_void".to_string(),
         Ty::Raw(inner) => format!("R_{}", mangle(inner)?),
@@ -2213,6 +2264,8 @@ fn mangle(ty: &Ty) -> Option<String> {
         Ty::Channel(item) => format!("CH_{}", mangle(item)?),
         Ty::Sender(item) => format!("SN_{}", mangle(item)?),
         Ty::Nullable(inner) => match &**inner {
+            // An `IShape*?` is the two words and a flag.
+            Ty::Ptr(behind) if matches!(**behind, Ty::Interface(_)) => format!("O_{}", mangle(inner)?),
             // A pointer that may be `null` is the same pointer.
             Ty::Ptr(_) | Ty::Shared(..) | Ty::Weak(..) => mangle(inner)?,
             Ty::Nullable(_) => return None,
@@ -2263,6 +2316,11 @@ fn mangle(ty: &Ty) -> Option<String> {
         }
         _ => return None,
     })
+}
+
+/// The C name of what calls the method `method` through a value of the interface `interface`.
+fn interface_caller(interface: &str, method: &str) -> String {
+    format!("sg_ic_{}_{method}", cname(interface))
 }
 
 /// What a `shared` or `weak` value holds, and what is in front of it (`how` in
@@ -2382,6 +2440,7 @@ fn may_leave(expr: &Expr) -> bool {
         ExprKind::Int(..) | ExprKind::Float(..) | ExprKind::Bool(_) | ExprKind::Str(_) | ExprKind::Char(_) | ExprKind::Null | ExprKind::Var(_) | ExprKind::FuncRef(_) | ExprKind::CVar(_) | ExprKind::Constant { .. } | ExprKind::Const(_) | ExprKind::Static(_) | ExprKind::Embed(_) | ExprKind::SizeOf { .. } | ExprKind::End => false,
         ExprKind::Array { args, items, .. } => any(&mut args.iter().chain(items.iter().flatten())),
         ExprKind::AsSlice(inner)
+        | ExprKind::AsInterface { inner, .. }
         | ExprKind::Field { recv: inner, .. }
         | ExprKind::New(inner)
         | ExprKind::Atomic(inner)
@@ -2416,7 +2475,11 @@ fn may_leave(expr: &Expr) -> bool {
 
 /// A `T?` that is kept as a value and a flag: every `T?` but a pointer.
 fn is_option(ty: &Ty) -> bool {
-    matches!(ty, Ty::Nullable(inner) if !matches!(**inner, Ty::Ptr(_) | Ty::Shared(..) | Ty::Weak(..)))
+    match ty {
+        // An `IShape*?` too: the two words of an `IShape*` and a flag.
+        Ty::Nullable(inner) => inner.interface().is_some() || !matches!(**inner, Ty::Ptr(_) | Ty::Shared(..) | Ty::Weak(..)),
+        _ => false,
+    }
 }
 
 /// A `T*?`, a `shared T?` or a `weak T?` is the pointer, null for nothing: the type it is.
@@ -2745,6 +2808,17 @@ struct Emitter<'a> {
     statics: HashMap<&'a str, &'a StaticDecl>,
     /// The statics the code reads: each is defined once, outside the functions.
     statics_used: std::collections::BTreeSet<String>,
+    /// The interfaces of the program's own, by full name.
+    interfaces: HashMap<&'a str, &'a InterfaceDecl>,
+    /// The types that have each of them (`Program::implementors`).
+    implementors: &'a HashMap<String, Vec<String>>,
+    /// The interfaces whose values the code holds, in the order they were first met: the
+    /// table type of each and what calls through it are written once every body is
+    /// (`interfaces_written`).
+    dyns: Vec<String>,
+    /// The tables the code names, each a type and an interface it has, in the order they were
+    /// first named: written with the table types.
+    tables: Vec<(Ty, String)>,
     /// The functions of the language's own module left out of the C (`Program::left_out`).
     left_out: &'a std::collections::BTreeSet<String>,
     /// The files of the program: a type name is looked up from the file it is written in.
@@ -3365,6 +3439,15 @@ impl<'a> Emitter<'a> {
             Ty::Str | Ty::Formatter => "sg_string".to_string(),
             Ty::Struct(name) => format!("S_{}", cname(name)),
             Ty::Enum(name) => format!("E_{}", cname(name)),
+            // A value of an interface is one C type, lent or owned: where it lies and the
+            // table of its type.
+            Ty::Read(inner) | Ty::Ref(inner) | Ty::Ptr(inner) if matches!(**inner, Ty::Interface(_)) => {
+                self.need(inner, span)?;
+                if matches!(ty, Ty::Ptr(_)) {
+                    self.need(ty, span)?;
+                }
+                format!("sg_{}", mangle(inner).expect("an interface has a C name"))
+            }
             // A window is one C type whether it is read through or written through.
             Ty::Read(inner) | Ty::Ref(inner) if matches!(**inner, Ty::Slice(_)) => self.ctype(inner, span)?,
             Ty::Result(..) | Ty::List(_) | Ty::Func(..) | Ty::CFunc(..) | Ty::Map(..) | Ty::Set(_) | Ty::Entry(..) | Ty::Array(..) | Ty::Vector(..) | Ty::Slice(_) => {
@@ -3569,6 +3652,47 @@ impl<'a> Emitter<'a> {
     fn need(&mut self, ty: &Ty, span: Span) -> Res<()> {
         let Some(name) = mangle(ty) else { return Ok(()) };
         match ty {
+            // A value of an interface: where it lies and the table of its type. The table type
+            // is written once every body is (`interfaces_written`), since the methods it
+            // holds take and give types that may not be laid out yet.
+            Ty::Interface(full) => {
+                if !self.made.insert(name.clone()) {
+                    return Ok(());
+                }
+                let _ = writeln!(self.types, "typedef struct sg_T_{name} sg_T_{name};\ntypedef struct {{ void* at; const sg_T_{name}* table; }} sg_{name};");
+                // The drop of the value behind it goes through the list of deep values.
+                self.made.insert("deep".to_string());
+                self.dyns.push(full.clone());
+                let decl: &'a InterfaceDecl = self.interfaces[full.as_str()];
+                for under in &decl.under {
+                    self.need(&Ty::Interface(under.clone()), span)?;
+                }
+            }
+            // An `IShape*`: the two words, which own the value. Its drop runs the drop of the
+            // type behind it, found in the table, and frees the block; the type may hold an
+            // `IShape*` itself, so the drop counts how deep it is, as that of a type that holds
+            // itself does (`deep`).
+            Ty::Ptr(inner) if matches!(**inner, Ty::Interface(_)) => {
+                if !self.made.insert(name.clone()) {
+                    return Ok(());
+                }
+                self.need(inner, span)?;
+                let fat = format!("sg_{}", mangle(inner).expect("an interface has a C name"));
+                let free = "if (v->table->align > 16) sg_aligned_free(v->at); else free(v->at);";
+                let _ = writeln!(self.glue_protos, "static inline {fat} sg_move_{name}({fat}* v);\nstatic inline void sg_drop_{name}({fat}* v);");
+                self.deep_protos(&name, &fat, false, "static");
+                let _ = writeln!(self.glue, "static inline {fat} sg_move_{name}({fat}* v) {{ {fat} out = *v; v->at = NULL; return out; }}");
+                let _ = writeln!(
+                    self.glue,
+                    "static void sg_dropd_{name}({fat}* v, int d) {{\n    if (__builtin_expect(d >= SG_DEEP, 0)) {{ sg_deep_run(sg_step_{name}, v, 0); return; }}\n    if (v->at) {{ v->table->drop(v->at, d + 1); {free} }}\n}}"
+                );
+                let _ = writeln!(self.glue, "static inline void sg_drop_{name}({fat}* v) {{ sg_dropd_{name}(v, 0); }}");
+                let _ = writeln!(self.glue, "static sg_deep_next sg_freed_{name}(sg_deep* s, void* p, int64_t i) {{ (void)s; (void)i; {fat}* v = p; {free} return SG_DEEP_DONE; }}");
+                let _ = writeln!(
+                    self.glue,
+                    "static sg_deep_next sg_step_{name}(sg_deep* s, void* p, int64_t i) {{ (void)i; {fat}* v = p; if (!v->at) return SG_DEEP_DONE; sg_deep_push(s, sg_freed_{name}, v, 0); return (sg_deep_next){{ v->table->step, v->at }}; }}"
+                );
+            }
             Ty::Ptr(inner) => {
                 if !self.made.insert(name.clone()) {
                     return Ok(());
@@ -4277,7 +4401,7 @@ impl<'a> Emitter<'a> {
     }
 
     fn full(&self, name: &str, at: Span) -> Option<String> {
-        let known = |full: &str| self.structs.contains_key(full) || self.enums.contains_key(full) || self.aliases.contains_key(full);
+        let known = |full: &str| self.structs.contains_key(full) || self.enums.contains_key(full) || self.aliases.contains_key(full) || self.interfaces.contains_key(full);
         let file = self.files.iter().find(|file| at.start <= file.end)?;
         let own = if file.module.is_empty() || name.contains('.') { name.to_string() } else { format!("{}.{name}", file.module) };
         if known(&own) {
@@ -4296,7 +4420,7 @@ impl<'a> Emitter<'a> {
             }
         }
         let public = |full: &str| {
-            let alias = || self.aliases.get(full).map(|decl| decl.public);
+            let alias = || self.aliases.get(full).map(|decl| decl.public).or_else(|| self.interfaces.get(full).map(|decl| decl.public));
             self.structs.get(full).map(|decl| decl.public).or_else(|| self.enums.get(full).map(|decl| decl.public)).or_else(alias) == Some(true)
         };
         file.uses.iter().map(|(used, _)| format!("{used}.{name}")).find(|full| public(full))
@@ -4363,6 +4487,7 @@ impl<'a> Emitter<'a> {
             (None, []) => match self.full(&ty.name, ty.span) {
                 // An alias is the type it names; the checker has seen that it ends.
                 Some(full) if self.aliases.contains_key(full.as_str()) => self.written(&self.aliases[full.as_str()].ty)?,
+                Some(full) if self.interfaces.contains_key(full.as_str()) => Ty::Interface(full),
                 Some(full) if self.structs.contains_key(full.as_str()) => Ty::Struct(full),
                 Some(full) => Ty::Enum(full),
                 None => return Err(unknown()),
@@ -4468,6 +4593,10 @@ impl<'a> Emitter<'a> {
     /// dropped as before. What a `Task`, a channel or a `weak` value holds is not looked through.
     fn deep(&self, ty: &Ty) -> bool {
         let ty = unpointed(ty);
+        // The type behind an `IShape*` is not known where it is dropped.
+        if matches!(ty, Ty::Ptr(inner) if matches!(**inner, Ty::Interface(_))) {
+            return true;
+        }
         let Some(name) = mangle(ty) else { return false };
         self.once("deep", &name, || self.droppable(ty) && self.reaches(ty, &name))
     }
@@ -4506,8 +4635,148 @@ impl<'a> Emitter<'a> {
                 Some(decl) => decl.variants.iter().flat_map(|variant| &variant.fields).filter_map(|field| self.written(&field.ty).ok()).collect(),
                 None => Vec::new(),
             },
+            // What an `IShape*` owns is a value of any type that has the interface.
+            Ty::Interface(name) => self.having(name),
             _ => Vec::new(),
         }
+    }
+
+    /// The table of the type `from` for the interface `interface`, by its C name: one static
+    /// block for each pair the code names (choice 2928). It is written once every body is
+    /// (`interfaces_written`), with the tables of the type for the interfaces under this one,
+    /// whose addresses it holds.
+    fn table(&mut self, from: &Ty, interface: &str, span: Span) -> Res<String> {
+        let to = Ty::Interface(interface.to_string());
+        let (Some(of), Some(named), true) = (mangle(from), mangle(&to), matches!(from, Ty::Struct(_) | Ty::Enum(_))) else {
+            return Err(not_yet(span, &format!("a `{from}` used as a `{}`", short_name(interface))));
+        };
+        let name = format!("sg_tab_{of}_{named}");
+        if self.made.insert(name.clone()) {
+            self.need(&to, span)?;
+            self.tables.push((from.clone(), interface.to_string()));
+            let decl: &'a InterfaceDecl = self.interfaces[interface];
+            for under in &decl.under {
+                self.table(from, under, span)?;
+            }
+        }
+        Ok(name)
+    }
+
+    /// Writes, once every body is written, what the values of interfaces need (choice 2928).
+    /// For each interface the code holds a value of: its table type, which is the size and the
+    /// alignment of the type behind a value, what drops it (at once, and as a step of the list
+    /// of deep values), its name, one address for each method in the order of
+    /// `InterfaceDecl::table`, and the addresses of the tables of the same type for the
+    /// interfaces under it; and for each method, what calls it through the two words of a
+    /// value. For each table the code names: what its addresses point at, a function for each
+    /// method that takes the value where it lies and calls the method of the type (one that
+    /// takes `this` by value moves the value out and frees its block first), and the table.
+    fn interfaces_written(&mut self) -> Res<()> {
+        let mut at = 0;
+        while at < self.dyns.len() {
+            let full = self.dyns[at].clone();
+            at += 1;
+            let decl: &'a InterfaceDecl = self.interfaces[full.as_str()];
+            let name = mangle(&Ty::Interface(full.clone())).expect("an interface has a C name");
+            let mut members = String::new();
+            for (slot, (of, place)) in decl.table.iter().enumerate() {
+                let method: &'a Func = &self.interfaces[of.as_str()].methods[*place];
+                let (ret, params) = self.method_ctypes(method)?;
+                let taken: String = params.iter().map(|param| format!(", {param}")).collect();
+                let _ = write!(members, " {ret} (*m{slot})(void*{taken});");
+                let named: String = params.iter().enumerate().map(|(index, param)| format!(", {param} a{index}")).collect();
+                let passed: String = (0..params.len()).map(|index| format!(", a{index}")).collect();
+                let caller = interface_caller(&full, &method.name);
+                let gives = if ret == "void" { "" } else { "return " };
+                let _ = writeln!(self.glue_protos, "static inline {ret} {caller}(sg_{name} self{named});");
+                let _ = writeln!(self.glue, "static inline {ret} {caller}(sg_{name} self{named}) {{ {gives}self.table->m{slot}(self.at{passed}); }}");
+            }
+            for (place, under) in decl.under.iter().enumerate() {
+                let _ = write!(members, " const sg_T_{}* i{place};", mangle(&Ty::Interface(under.clone())).expect("an interface has a C name"));
+            }
+            let _ = writeln!(
+                self.late_types,
+                "struct sg_T_{name} {{ size_t size; size_t align; void (*drop)(void*, int); sg_deep_next (*step)(sg_deep*, void*, int64_t); const char* name;{members} }};"
+            );
+        }
+        let mut at = 0;
+        while at < self.tables.len() {
+            let (ty, interface) = self.tables[at].clone();
+            at += 1;
+            let (Ty::Struct(owner) | Ty::Enum(owner)) = &ty else { unreachable!("a table is of a struct, a union or an enum") };
+            let decl: &'a InterfaceDecl = self.interfaces[interface.as_str()];
+            let span = decl.name_span;
+            let (of, to) = (mangle(&ty).expect("it has a C name"), mangle(&Ty::Interface(interface.clone())).expect("an interface has a C name"));
+            let target = self.ctype(&ty, span)?;
+            // What drops a value of the type where it lies: once for the type.
+            if self.made.insert(format!("sg_td_{of}")) {
+                let (deep, drops) = (self.deep(&ty), self.droppable(&ty));
+                let drop = match (deep, drops) {
+                    (true, _) => format!("sg_dropd_{of}(({target}*)p, d);"),
+                    (false, true) => format!("(void)d; sg_drop_{of}(({target}*)p);"),
+                    (false, false) => "(void)p; (void)d;".to_string(),
+                };
+                let step = match (deep, drops) {
+                    (true, _) => format!("return sg_step_{of}(s, p, i);"),
+                    (false, true) => format!("(void)s; (void)i; sg_drop_{of}(({target}*)p); return SG_DEEP_DONE;"),
+                    (false, false) => "(void)s; (void)p; (void)i; return SG_DEEP_DONE;".to_string(),
+                };
+                let _ = writeln!(self.glue_protos, "static void sg_td_{of}(void* p, int d);\nstatic sg_deep_next sg_ts_{of}(sg_deep* s, void* p, int64_t i);");
+                let _ = writeln!(self.glue, "static void sg_td_{of}(void* p, int d) {{ {drop} }}\nstatic sg_deep_next sg_ts_{of}(sg_deep* s, void* p, int64_t i) {{ {step} }}");
+            }
+            let mut entries = String::new();
+            for (of_interface, place) in &decl.table {
+                let method: &'a Func = &self.interfaces[of_interface.as_str()].methods[*place];
+                let through = format!("sg_tm_{of}_{}", method.name);
+                let _ = write!(entries, ", {through}");
+                if !self.made.insert(through.clone()) {
+                    continue;
+                }
+                let called = method_cname(owner, &method.name);
+                if self.left_out.contains(&format!("{owner}.{}", method.name)) || self.tracked.contains(&called) {
+                    return Err(not_yet(span, &format!("the method `{}` of `{}` called through `{}`", method.name, short_name(owner), short_name(&interface))));
+                }
+                let (ret, params) = self.method_ctypes(method)?;
+                let named: String = params.iter().enumerate().map(|(index, param)| format!(", {param} a{index}")).collect();
+                let passed: String = (0..params.len()).map(|index| format!(", a{index}")).collect();
+                let gives = if ret == "void" { "" } else { "return " };
+                let body = match method.this {
+                    // The value leaves the heap and its block is freed, as when the method is
+                    // called on a `T*`.
+                    Some(This::Value) => format!("{target} v = *({target}*)p; sg_free_as(p, {target}); {gives}{called}(v{passed});"),
+                    _ => format!("{gives}{called}(({target}*)p{passed});"),
+                };
+                let _ = writeln!(self.glue_protos, "static {ret} {through}(void* p{named});");
+                let _ = writeln!(self.glue, "static {ret} {through}(void* p{named}) {{ {body} }}");
+            }
+            let under: String = decl.under.iter().map(|under| format!(", &sg_tab_{of}_{}", mangle(&Ty::Interface(under.clone())).expect("an interface has a C name"))).collect();
+            let shown = c_string(&ty.to_string());
+            let _ = writeln!(self.glue_protos, "static const sg_T_{to} sg_tab_{of}_{to};");
+            let _ = writeln!(self.glue, "static const sg_T_{to} sg_tab_{of}_{to} = {{ sizeof({target}), _Alignof({target}), sg_td_{of}, sg_ts_{of}, {shown}{entries}{under} }};");
+        }
+        Ok(())
+    }
+
+    /// The C types a method of an interface gives and takes after `this`, as the interface
+    /// declares them.
+    fn method_ctypes(&mut self, method: &Func) -> Res<(String, Vec<String>)> {
+        let ret = self.written(&method.ret)?;
+        let ret = self.ctype(&ret, method.ret.span)?;
+        let mut params = Vec::new();
+        for param in &method.params {
+            let ty = self.written(&param.ty)?;
+            params.push(self.ctype(&ty, param.ty.span)?);
+        }
+        Ok((ret, params))
+    }
+
+    /// The types of the program that have an interface of its own.
+    fn having(&self, interface: &str) -> Vec<Ty> {
+        let ty = |name: &String| match self.structs.contains_key(name.as_str()) {
+            true => Ty::Struct(name.clone()),
+            false => Ty::Enum(name.clone()),
+        };
+        self.implementors.get(interface).into_iter().flatten().map(ty).collect()
     }
 
     /// The C statement that drops what is at `place` inside the drop of a type that holds itself:
@@ -4570,6 +4839,14 @@ impl<'a> Emitter<'a> {
     fn owns_writer(&self, ty: &Ty, seen: &mut Vec<String>) -> bool {
         match ty {
             Ty::Writer => true,
+            // Behind an interface: a value of any type that has it.
+            Ty::Interface(name) => {
+                if seen.contains(name) {
+                    return false;
+                }
+                seen.push(name.clone());
+                self.having(name).iter().any(|ty| self.owns_writer(ty, seen))
+            }
             Ty::Ptr(inner) | Ty::Shared(inner, _) | Ty::Locked(inner) | Ty::List(inner) | Ty::Set(inner) | Ty::Nullable(inner) | Ty::Array(inner, _) | Ty::Task(inner) => {
                 self.owns_writer(inner, seen)
             }
@@ -5386,7 +5663,7 @@ impl<'a> Emitter<'a> {
     /// A pointer to a value that is only looked at: `read x`, or a value kept for the statement.
     fn pointer(&mut self, expr: &'a Expr) -> Res<String> {
         // A window is not a pointer to its items: it is pointed at where it is kept.
-        if expr.ty.is_borrow() && !expr.is_place() && !is_window(&expr.ty) {
+        if expr.ty.is_borrow() && !expr.is_place() && !is_wide(&expr.ty) {
             return self.value(expr);
         }
         // What a field of a `packed` struct holds is looked at in a copy (see `address`).
@@ -9898,7 +10175,7 @@ impl<'a> Emitter<'a> {
             ExprKind::Cond { cond, then, els } => of(cond).max(of(then)).max(of(els)),
             // An array is its items and nothing else: nothing is allocated for it.
             ExprKind::Array { args, items, .. } => all(&mut args.iter().chain(items.iter().flatten())),
-            ExprKind::AsSlice(inner) => of(inner),
+            ExprKind::AsSlice(inner) | ExprKind::AsInterface { inner, .. } => of(inner),
         }
     }
 
@@ -12442,7 +12719,7 @@ impl<'a> Emitter<'a> {
                     };
                 }
                 let local = &self.local(name).ty;
-                let place = if expr.ty.is_borrow() && !is_text_view(local) && !is_window(local) { format!("(*{cname})") } else { cname };
+                let place = if expr.ty.is_borrow() && !is_text_view(local) && !is_wide(local) { format!("(*{cname})") } else { cname };
                 Ok(if self.narrowed(name, &expr.ty) { format!("{place}.value") } else { place })
             }
             // A `shared checked` value whose contents are reached: the same place, opened.
@@ -12460,7 +12737,7 @@ impl<'a> Emitter<'a> {
                 if let Some(option) = lent_option(&expr.ty) {
                     return self.boxed(&field, option, expr.span);
                 }
-                Ok(if expr.ty.is_borrow() && !is_text_view(&expr.ty) && !is_window(&expr.ty) { format!("(*{field})") } else { field })
+                Ok(if expr.ty.is_borrow() && !is_text_view(&expr.ty) && !is_wide(&expr.ty) { format!("(*{field})") } else { field })
             }
             // An item of a list: the index is checked, and the item is used where it is.
             ExprKind::Index { recv, index, kind: IndexKind::List } => {
@@ -12646,7 +12923,7 @@ impl<'a> Emitter<'a> {
         let late = self.late.take();
         let before = (self.pre.len(), self.post.len());
         let value = self.value(expr)?;
-        if expr.ty.is_borrow() && !is_window(&expr.ty) {
+        if expr.ty.is_borrow() && !is_wide(&expr.ty) {
             self.late = late;
             // A call that gives a borrow (`b.next().name`) is made once, however often the
             // place is named (`b.next().n += 1` reads and writes it).
@@ -13143,7 +13420,7 @@ impl<'a> Emitter<'a> {
                 }
                 Ok(format!("{place}.m_{name}"))
             }
-            ExprKind::Field { .. } if expr.ty.is_borrow() && !is_text_view(&expr.ty) && !is_window(&expr.ty) => Ok(format!("(&{})", self.lvalue(expr)?)),
+            ExprKind::Field { .. } if expr.ty.is_borrow() && !is_text_view(&expr.ty) && !is_wide(&expr.ty) => Ok(format!("(&{})", self.lvalue(expr)?)),
             ExprKind::Field { .. } => self.lvalue(expr),
             // The name of a function, as a value: its address.
             // A function C can call, as a `CFunc`: an `export` function by the name C sees, a
@@ -13493,6 +13770,8 @@ impl<'a> Emitter<'a> {
             ExprKind::Borrow { expr: inner, .. } if is_text_view(&expr.ty) => self.view(inner),
             // A window that is lent again is the same window.
             ExprKind::Borrow { expr: inner, .. } if is_window(&expr.ty) => self.window(inner),
+            // And a value of an interface lent again is the same two words.
+            ExprKind::Borrow { expr: inner, .. } if is_dyn(&expr.ty) => self.value(inner),
             ExprKind::Borrow { expr: inner, .. } if inner.is_place() => self.address(inner),
             // A value that has no name, lent: it is kept until the statement ends.
             ExprKind::Borrow { expr: inner, .. } if !inner.ty.is_borrow() => Ok(format!("(&{})", self.look(inner)?)),
@@ -13837,6 +14116,25 @@ impl<'a> Emitter<'a> {
             }
             // A borrow of a list or of an array, used as a window onto all of it.
             ExprKind::AsSlice(inner) => self.window(inner),
+            // A borrow or an owner of a value, used as one of an interface its type has: where
+            // the value lies, and the table of its type for the interface (choice 2928).
+            ExprKind::AsInterface { inner, from, interface } => {
+                let to = self.ctype(&expr.ty, expr.span)?;
+                match from {
+                    // From an interface over this one: the table is in the table it has.
+                    Ty::Interface(over) => {
+                        let decl: &'a InterfaceDecl = self.interfaces[over.as_str()];
+                        let place = decl.under.iter().position(|under| under == interface).expect("the checker found the interface under it");
+                        let (held, value, temp) = (self.ctype(&inner.ty, inner.span)?, self.first(inner, head)?, self.temp());
+                        Ok(format!("({{ {held} {temp} = {value}; ({to}){{ {temp}.at, {temp}.table->i{place} }}; }})"))
+                    }
+                    _ => {
+                        let table = self.table(from, interface, expr.span)?;
+                        let value = self.first(inner, head)?;
+                        Ok(format!("(({to}){{ (void*){value}, &{table} }})"))
+                    }
+                }
+            }
             // A new array. With braces, each item is written; with one value in parentheses,
             // every item gets it; with neither, every item is zero.
             ExprKind::Array { args, items, .. } => {
@@ -14340,6 +14638,45 @@ impl<'a> Emitter<'a> {
                 // `read FolderRef this`: the method borrows the owner, not what it holds (it is not
                 // opened); `FolderRef this` takes an owner of its own. An async method called
                 // without `await` starts as a task, with `this` in front of its arguments.
+                // A call through an interface (choice 2920): the two words of the value, then
+                    // the arguments, given to what finds the method in the table.
+                Callee::Interface { interface, this, .. } => {
+                    let held = recv.ty.strip_borrow().clone();
+                    let fat_ty = Ty::Read(Box::new(Ty::Interface(interface.clone())));
+                    self.ctype(&fat_ty, expr.span)?;
+                    let before = self.mark();
+                    let fat = match (&held, this) {
+                        // `read IShape`, `ref IShape`: the two words as they are.
+                        (Ty::Interface(_), _) => self.value(recv)?,
+                        // `this` by value: the `IShape*` gives the value away, and what the
+                        // table calls frees its block.
+                        (Ty::Ptr(inner), This::Value) if matches!(**inner, Ty::Interface(_)) => self.value(recv)?,
+                        (_, This::Value) => return Err(not_yet(recv.span, "a method that takes `this` called through an interface on a pointer to its owner").hint("give the owner a name first")),
+                        // An `IShape*` that has a name, or is lent: read where it is, along
+                        // the pointers above it.
+                        _ if recv.is_place() || recv.ty.is_borrow() => {
+                            let mut address = if recv.is_place() { self.address(recv)? } else { self.value(recv)? };
+                            let mut ty = &held;
+                            while let Some(inner) = pointee(ty) {
+                                address = format!("(*{address})");
+                                ty = inner;
+                            }
+                            format!("(*{address})")
+                        }
+                        // One with no name is kept until the statement ends.
+                        _ => {
+                            let mut place = self.look(recv)?;
+                            let mut ty = &held;
+                            while let Some(inner) = pointee(ty) {
+                                place = format!("(*{place})");
+                                ty = inner;
+                            }
+                            place
+                        }
+                    };
+                    let receiver = self.part(recv, &fat_ty, fat, before);
+                    self.call_with(interface_caller(interface, name), vec![receiver], args, false, &expr.ty)
+                }
                 Callee::Method { owner, this, whole } => {
                     let full = format!("{owner}.{name}");
                     if self.async_methods.contains(&full) {

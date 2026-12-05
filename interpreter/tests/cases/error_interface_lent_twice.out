@@ -1,0 +1,10 @@
+error: `circle` cannot be changed here: `ref circle` is given to this call before it, and the call still uses it
+  the parts of a call are computed from left to right, and it runs after the last one
+  --> error_interface_lent_twice.sg:29:26
+ 29 |     both(ref circle, ref circle)
+    |                          ^^^^^^
+  lent to the call here:
+  --> error_interface_lent_twice.sg:29:10
+ 29 |     both(ref circle, ref circle)
+    |          ^^^^^^^^^^
+  hint: compute it before the call: `var value = ref circle`, then give it `value`

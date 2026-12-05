@@ -1,0 +1,6 @@
+error: expected `IShape*`, found `Other*`
+  `Other` is not `IShape`: a type has an interface by naming it after its `:`
+  --> error_interface_not_had_owned.sg:29:21
+ 29 |     IShape* shape = new Other { n = 1 }
+    |                     ^^^^^^^^^^^^^^^^^^^
+  hint: `Other : IShape`, with the methods `IShape` declares

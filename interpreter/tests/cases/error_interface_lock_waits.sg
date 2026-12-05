@@ -1,0 +1,37 @@
+// A call through an interface may run the method of any type that has it (choice 2925): one of them waits, and a `lock` block does not wait.
+interface IStep {
+    void step(ref this)
+}
+
+struct Quick : IStep {
+    int n
+
+    void step(ref this) {
+        this.n += 1
+    }
+}
+
+struct Slow : IStep {
+    shared locked int count
+
+    void step(ref this) {
+        lock this.count as count {
+            count += 1
+        }
+    }
+}
+
+void run(ref IStep step, read shared locked int total) {
+    lock total as held {
+        step.step()
+        held += 1
+    }
+}
+
+void main() {
+    var total = new shared locked 0
+    var quick = Quick { n = 0 }
+    run(ref quick, read total)
+    var slow = Slow { count = new shared locked 0 }
+    run(ref slow, read total)
+}

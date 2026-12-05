@@ -660,6 +660,11 @@ pub enum Ty {
     Null,
     Struct(String),
     Enum(String),
+    /// A value of any type that has an interface of the program's own, by the full name of the
+    /// interface (choices 2915-2929). Only ever behind `read`, `ref` or `*`: `read IShape` and
+    /// `ref IShape` lend the value, `IShape*` owns it on the heap. Each of the three is two
+    /// words, where the value lies and the table of its type for the interface.
+    Interface(String),
     /// `T*`: owning pointer.
     Ptr(Box<Ty>),
     /// `T?`
@@ -779,7 +784,7 @@ impl Ty {
             }
             Ty::Result(a, b) | Ty::Map(a, b) | Ty::Entry(a, b) => a.has_distinct() || b.has_distinct(),
             Ty::Func(params, ret) | Ty::CFunc(params, ret) => params.iter().any(Ty::has_distinct) || ret.has_distinct(),
-            Ty::Int(_) | Ty::Float(_) | Ty::Param(..) | Ty::Bool | Ty::Char | Ty::Str | Ty::Fmt | Ty::Void | Ty::Never | Ty::Null | Ty::Struct(_) | Ty::Enum(_) | Ty::Formatter | Ty::TextIter(_) | Ty::Reader(_) | Ty::Writer | Ty::Group | Ty::Source | Ty::Token | Ty::Listener(_) | Ty::Socket(_) | Ty::CString => false,
+            Ty::Int(_) | Ty::Float(_) | Ty::Param(..) | Ty::Bool | Ty::Char | Ty::Str | Ty::Fmt | Ty::Void | Ty::Never | Ty::Null | Ty::Struct(_) | Ty::Enum(_) | Ty::Interface(_) | Ty::Formatter | Ty::TextIter(_) | Ty::Reader(_) | Ty::Writer | Ty::Group | Ty::Source | Ty::Token | Ty::Listener(_) | Ty::Socket(_) | Ty::CString => false,
         }
     }
 
@@ -978,12 +983,25 @@ impl Ty {
             Ty::Struct(name) | Ty::Enum(name) => declared.contains(name),
             // A type parameter is copied only where its `where` says so (choice 2821).
             Ty::Param(_, bounds) => bounds.has("ICopyable"),
-            Ty::Str | Ty::Ptr(_) | Ty::Shared(..) | Ty::Weak(..) | Ty::Formatter | Ty::List(_) | Ty::Map(..) | Ty::Set(_) | Ty::Entry(..) | Ty::Slice(_) | Ty::TextIter(_) | Ty::Reader(_) | Ty::Writer | Ty::Locked(_) | Ty::Atomic(_) | Ty::Task(_) | Ty::Group | Ty::Channel(_) | Ty::Sender(_) | Ty::Source | Ty::Token | Ty::Listener(_) | Ty::Socket(_) | Ty::CString => false,
+            Ty::Str | Ty::Interface(_) | Ty::Ptr(_) | Ty::Shared(..) | Ty::Weak(..) | Ty::Formatter | Ty::List(_) | Ty::Map(..) | Ty::Set(_) | Ty::Entry(..) | Ty::Slice(_) | Ty::TextIter(_) | Ty::Reader(_) | Ty::Writer | Ty::Locked(_) | Ty::Atomic(_) | Ty::Task(_) | Ty::Group | Ty::Channel(_) | Ty::Sender(_) | Ty::Source | Ty::Token | Ty::Listener(_) | Ty::Socket(_) | Ty::CString => false,
         }
     }
 
     pub fn is_borrow(&self) -> bool {
         matches!(self, Ty::Read(_) | Ty::Ref(_))
+    }
+
+    /// The interface of the program's own a value of this type is reached through, by its full
+    /// name: of `read IShape`, `ref IShape` and `IShape*`, and of an `IShape*?`.
+    pub fn interface(&self) -> Option<&str> {
+        match self {
+            Ty::Read(inner) | Ty::Ref(inner) | Ty::Ptr(inner) => match &**inner {
+                Ty::Interface(name) => Some(name),
+                _ => None,
+            },
+            Ty::Nullable(inner) if matches!(**inner, Ty::Ptr(_)) => inner.interface(),
+            _ => None,
+        }
     }
 
     /// The type behind `read` / `ref`.
@@ -1015,6 +1033,7 @@ impl fmt::Display for Ty {
                     false => f.write_str(name),
                 }
             }
+            Ty::Interface(name) => f.write_str(name),
             Ty::Param(name, _) if NAMING.with(std::cell::Cell::get) => write!(f, "{OPEN}{name}"),
             Ty::Param(name, _) => f.write_str(name),
             Ty::Formatter => f.write_str("Formatter"),

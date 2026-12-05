@@ -428,10 +428,27 @@ The row ["Waiting on several channels"](rules/concurrency.md#waiting-on-several-
 > double total<T>(read List<T> shapes) where T : IShape { ... }   // compiled for each type
 > ```
 >
-> An interface holds signatures and nothing else, and its name starts with `I` and a capital letter. The
-> interface as the type of a value (`read IShape`, `IShape*`) is the next step of
-> [the direction](directions/interfaces.md). The row
+> An interface holds signatures and nothing else, and its name starts with `I` and a capital letter. The row
 > ["An interface of your own"](rules/types.md#an-interface-of-your-own) has the rules.
+>
+> **5 December 2026 (choices 2915 to 2930).** An interface of your own is the type of a value too, in the
+> three forms every value has:
+>
+> ```
+> double twice(read IShape shape) {            // lent: a value of any type that has IShape
+>     return shape.area() * 2.0
+> }
+>
+> var circle = Circle { radius = 1.0 }
+> print(twice(read circle))                    // a read Circle goes where a read IShape goes
+> var shapes = List<IShape*>()                 // owned, on the heap, each of its own type
+> shapes.add(new circle)                       // a Circle* goes where an IShape* goes
+> ```
+>
+> `ref IShape` lends a value to be changed. A method is called as on a value, and what runs is the method
+> of the type behind it. An interface is over interfaces of the language as well
+> (`interface IShape : IFormattable`), and the type that names it has them with nothing more written. The
+> row ["An interface as a type"](rules/types.md#an-interface-as-a-type) has the rules.
 
 Generic code is compiled separately for each type (monomorphization): as fast as C, at the cost of a larger binary.
 

@@ -1,0 +1,137 @@
+// A wrapper owns what it wraps through an interface, so it works over any reader (choices
+// 2915, 2916): `copy` is written once for every source and every target. A method through an
+// interface takes and gives what any method does: a window to fill, a window to read, a
+// `Result` that `try` opens.
+union ReadError : IFormattable {
+    Broken(string why)
+}
+
+interface IReader {
+    Result<nint, ReadError> readBytes(ref this, ref byte[] buffer)
+}
+
+interface IWriter {
+    Result<void, ReadError> writeBytes(ref this, read byte[] bytes)
+    nint written(read this)
+}
+
+struct Counter : IReader, IDisposable {
+    int left
+    byte next
+
+    Result<nint, ReadError> readBytes(ref this, ref byte[] buffer) {
+        nint got = 0
+        while got < buffer.length() && this.left > 0 {
+            buffer[got] = this.next
+            this.next = this.next.wrappingAdd(1)
+            this.left -= 1
+            got += 1
+        }
+        return Ok(got)
+    }
+
+    void dispose(ref this) {
+        print($"counter ends with {this.left} left")
+    }
+}
+
+struct Doubler : IReader, IDisposable {
+    IReader* inner
+    string name
+
+    Doubler create(IReader* inner, string name) {
+        return Doubler { inner = inner, name = name }
+    }
+
+    Result<nint, ReadError> readBytes(ref this, ref byte[] buffer) {
+        var got = try this.inner.readBytes(ref buffer)
+        for i in 0..got {
+            buffer[i] = buffer[i].wrappingMultiply(2)
+        }
+        return Ok(got)
+    }
+
+    void dispose(ref this) {
+        print($"doubler {this.name} ends")
+    }
+}
+
+struct Failing : IReader {
+    int after
+
+    Result<nint, ReadError> readBytes(ref this, ref byte[] buffer) {
+        if this.after == 0 {
+            return Error(ReadError.Broken("the source broke"))
+        }
+        this.after -= 1
+        buffer[0] = 9
+        return Ok(1)
+    }
+}
+
+struct Memory : IWriter {
+    List<byte> bytes
+
+    Result<void, ReadError> writeBytes(ref this, read byte[] bytes) {
+        this.bytes.addAll(bytes)
+        return Ok()
+    }
+
+    nint written(read this) {
+        return this.bytes.length()
+    }
+}
+
+struct Sum : IWriter {
+    long total
+    nint count
+
+    Result<void, ReadError> writeBytes(ref this, read byte[] bytes) {
+        for b in bytes {
+            this.total += (long)b
+        }
+        this.count += bytes.length()
+        return Ok()
+    }
+
+    nint written(read this) {
+        return this.count
+    }
+}
+
+Result<long, ReadError> copy(ref IReader source, ref IWriter target) {
+    var buffer = byte[7]
+    long total = 0
+    while true {
+        var got = try source.readBytes(ref buffer)
+        if got == 0 {
+            return Ok(total)
+        }
+        try target.writeBytes(buffer[0..got])
+        total += (long)got
+    }
+}
+
+void report(Result<long, ReadError> done, read IWriter target) {
+    match done {
+        Ok(count) => print($"copied {count}, target has {target.written()}")
+        Error(cause) => print($"failed: {cause}, target has {target.written()}")
+    }
+}
+
+void main() {
+    var source = Counter { left = 20, next = 250 }
+    var memory = Memory { bytes = List<byte>() }
+    report(copy(ref source, ref memory), read memory)
+    print(memory.bytes)
+
+    IReader* wrapped = new Doubler(new Doubler(new Counter { left = 10, next = 1 }, "inner"), "outer")
+    var sum = Sum { total = 0, count = 0 }
+    report(copy(ref wrapped, ref sum), read sum)
+    print(sum.total)
+
+    var failing = Doubler(new Failing { after = 3 }, "failing")
+    IWriter* heap = new Sum { total = 0, count = 0 }
+    report(copy(ref failing, ref heap), read heap)
+    print("end")
+}

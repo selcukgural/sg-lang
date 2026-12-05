@@ -1,0 +1,5 @@
+error: `raw` is not written in front of an interface
+  a value of `IShape` is lent, `read IShape` or `ref IShape`, or owned on the heap, `IShape*`
+  --> error_interface_raw.sg:24:11
+ 24 | void show(raw IShape shape) {
+    |           ^^^^^^^^^^

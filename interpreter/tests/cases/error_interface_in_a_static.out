@@ -1,0 +1,5 @@
+error: a static cannot hold an `IShape*?`, which holds an `IShape`: the type behind an `IShape` is not known here, and `IShape` does not ask that it may go to another task: `interface IShape : ISendable`
+  every task reaches a static, so what it holds owns all it holds: no borrow, no `shared checked` value, no `Task`
+  --> error_interface_in_a_static.sg:24:8
+ 24 | static IShape*? Kept = null
+    |        ^^^^^^^^

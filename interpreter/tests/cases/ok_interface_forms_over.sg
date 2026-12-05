@@ -1,0 +1,85 @@
+// A value of an interface goes where one of an interface under it goes (choice 2916), lent
+// and owned; the methods of the interfaces under it are called through it (choice 2920); and
+// where an owner of it ends, the `dispose` of the type behind it runs (choice 2922).
+interface IReader {
+    int next(ref this)
+}
+
+interface IWriter {
+    void put(ref this, int value)
+    int total(read this)
+}
+
+interface IStream : IReader, IWriter {
+    string label(read this)
+}
+
+struct Pipe : IStream, IDisposable {
+    int at
+    int sum
+    string name
+
+    int next(ref this) {
+        this.at += 1
+        return this.at
+    }
+
+    void put(ref this, int value) {
+        this.sum += value
+    }
+
+    int total(read this) {
+        return this.sum
+    }
+
+    string label(read this) {
+        return this.name.clone()
+    }
+
+    void dispose(ref this) {
+        print($"dispose {this.name}")
+    }
+}
+
+int drain(ref IReader source, int count) {
+    var sum = 0
+    for _ in 0..count {
+        sum += source.next()
+    }
+    return sum
+}
+
+void fill(ref IWriter sink, int value) {
+    sink.put(value)
+}
+
+int both(ref IStream stream) {
+    fill(ref stream, 10)
+    var got = drain(ref stream, 3)
+    stream.put(got)
+    return stream.total()
+}
+
+int owned(IWriter* sink) {
+    sink.put(5)
+    return sink.total()
+}
+
+IReader* asReader(IStream* stream) {
+    return stream
+}
+
+void main() {
+    var pipe = Pipe { at = 0, sum = 0, name = "a" }
+    print(both(ref pipe))
+    print(pipe.label())
+    IStream* heap = new Pipe { at = 100, sum = 0, name = "b" }
+    print(both(ref heap))
+    print(heap.label())
+    print(owned(heap))
+    print("after owned")
+    IStream* third = new Pipe { at = 7, sum = 0, name = "c" }
+    var reader = asReader(third)
+    print(reader.next())
+    print("end")
+}

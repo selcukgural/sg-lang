@@ -1,0 +1,32 @@
+// The type written in the place of a type parameter is not an interface (choice 2926).
+interface IShape {
+    double area(read this)
+    void grow(ref this)
+    double take(this)
+}
+
+struct Circle : IShape {
+    double r
+
+    double area(read this) {
+        return this.r
+    }
+
+    void grow(ref this) {
+        this.r += 1.0
+    }
+
+    double take(this) {
+        return this.r
+    }
+}
+
+void look<T>(read T value) {
+}
+
+void show(read IShape shape) {
+    look<IShape>(shape)
+}
+
+void main() {
+}

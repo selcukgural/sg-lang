@@ -1,5 +1,6 @@
 error: there is no type named `IFormattable`
-  `IFormattable` is an interface, and an interface is not a type: it is written after the name of a struct, an enum or a union, `struct Label : IFormattable`, and a parameter takes a type
-  --> error_interface_as_type.sg:2:11
- 2 | void show(read IFormattable value) {
+  `IFormattable` is an interface of the language, which is not the type of a value: it is written after the name of a struct, an enum or a union, `struct Label : IFormattable`, and asked of a type parameter
+  --> error_interface_as_type.sg:3:11
+ 3 | void show(read IFormattable value) {
    |           ^^^^^^^^^^^^^^^^^
+  hint: `where T : IFormattable` after the parameters, and `T` where the type is written

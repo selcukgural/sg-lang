@@ -307,6 +307,7 @@ pub(crate) fn expr(expr: &mut Expr) {
         | ExprKind::RawCast { expr: inner, .. }
         | ExprKind::Unbox(inner)
         | ExprKind::AsSlice(inner)
+        | ExprKind::AsInterface { inner, .. }
         | ExprKind::Load(inner)
         | ExprKind::Borrow { expr: inner, .. }
         | ExprKind::IsVariant { expr: inner, .. } => self::expr(inner),

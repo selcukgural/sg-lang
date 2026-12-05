@@ -1,0 +1,7 @@
+// `unsafe` is written by a type, not by an interface (choice 2921).
+interface IJob : unsafe ISendable {
+    void run(ref this)
+}
+
+void main() {
+}

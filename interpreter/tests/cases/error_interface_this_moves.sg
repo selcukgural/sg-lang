@@ -1,0 +1,28 @@
+// A method that takes `this` uses up the value an owner of an interface holds (choice 2920).
+interface IShape {
+    double area(read this)
+    void grow(ref this)
+    double take(this)
+}
+
+struct Circle : IShape {
+    double r
+
+    double area(read this) {
+        return this.r
+    }
+
+    void grow(ref this) {
+        this.r += 1.0
+    }
+
+    double take(this) {
+        return this.r
+    }
+}
+
+void main() {
+    IShape* shape = new Circle { r = 1.0 }
+    print(shape.take())
+    print(shape.area())
+}

@@ -1,0 +1,70 @@
+// An interface of the program's own as the type of a value, in its three forms (choices 2915,
+// 2916, 2920): `read IShape` and `ref IShape` lend a value of any type that has the interface,
+// and `IShape*` owns one on the heap. A value goes into them where it is given, with nothing
+// written, and a method called through them is the method of the type behind the value: one
+// that takes `this` by value uses up the value an `IShape*` owns.
+interface IShape {
+    double area(read this)
+    void scale(ref this, double by)
+    string name(this)
+}
+
+struct Circle : IShape {
+    double r
+
+    double area(read this) {
+        return 3.0 * this.r * this.r
+    }
+
+    void scale(ref this, double by) {
+        this.r = this.r * by
+    }
+
+    string name(this) {
+        return "circle"
+    }
+}
+
+struct Square : IShape {
+    double side
+
+    double area(read this) {
+        return this.side * this.side
+    }
+
+    void scale(ref this, double by) {
+        this.side = this.side * by
+    }
+
+    string name(this) {
+        return "square"
+    }
+}
+
+double twice(read IShape shape) {
+    return shape.area() * 2.0
+}
+
+void grow(ref IShape shape) {
+    shape.scale(2.0)
+}
+
+void main() {
+    var c = Circle { r = 1.0 }
+    var s = Square { side = 2.0 }
+    print(twice(read c))
+    print(twice(read s))
+    grow(ref c)
+    print(c.area())
+    var shapes = List<IShape*>()
+    shapes.add(new c)
+    shapes.add(new Square { side = 3.0 })
+    for shape in read shapes {
+        print(shape.area())
+    }
+    IShape* owned = new s
+    print(owned.area())
+    owned.scale(0.5)
+    print(owned.area())
+    print(owned.name())
+}
