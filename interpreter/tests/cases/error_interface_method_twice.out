@@ -1,0 +1,8 @@
+error: method `close` is declared twice
+  --> error_interface_method_twice.sg:4:9
+ 4 |     int close(ref this)
+   |         ^^^^^
+  the other one:
+  --> error_interface_method_twice.sg:3:9
+ 3 |     int close(ref this)
+   |         ^^^^^

@@ -88,7 +88,7 @@ pub fn references(index: &Index, file: usize) -> Vec<Lens> {
     let Some(known) = index.files.get(file) else { return Vec::new() };
     let counts = counted(index);
     let lens = |id: usize, symbol: &crate::index::Symbol| Lens { name: symbol.name_span, action: Action::References(counts.get(&id).copied().unwrap_or(0)) };
-    let kinds = [SymbolKind::Function, SymbolKind::Struct, SymbolKind::Enum, SymbolKind::Alias, SymbolKind::Const, SymbolKind::Static, SymbolKind::CVariable];
+    let kinds = [SymbolKind::Function, SymbolKind::Struct, SymbolKind::Enum, SymbolKind::Interface, SymbolKind::Alias, SymbolKind::Const, SymbolKind::Static, SymbolKind::CVariable];
     let mut lenses: Vec<Lens> = known.outline.iter().map(|id| (*id, &index.symbols[*id])).filter(|(_, symbol)| kinds.contains(&symbol.kind) && !(symbol.kind == SymbolKind::Function && symbol.full == "main")).map(|(id, symbol)| lens(id, symbol)).collect();
     let outlined: HashSet<usize> = known.outline.iter().copied().collect();
     for (id, symbol) in index.symbols.iter().enumerate() {

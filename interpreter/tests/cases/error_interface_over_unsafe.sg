@@ -1,0 +1,6 @@
+// `unsafe` is the promise of a type, not of an interface (choice 2908).
+interface IShape : unsafe ISendable {
+}
+
+void main() {
+}

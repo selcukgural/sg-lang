@@ -44,6 +44,10 @@ pub struct Program {
     pub tests: Vec<TestDecl>,
     /// `alias FolderRef = shared Folder`: another name for a type.
     pub aliases: Vec<AliasDecl>,
+    /// `interface IShape { double area(read this) }`: the interfaces of the program's own
+    /// (choices 2904-2913). Only the checker reads them: a function written for any type that
+    /// has one is compiled for each such type, and its copies call the methods of that type.
+    pub interfaces: Vec<InterfaceDecl>,
     /// The files the program was read from, in the order of their text.
     pub files: Vec<FileScope>,
     /// The types of the fields of each struct that holds only plain data (numbers, `bool`,
@@ -531,6 +535,21 @@ pub struct AliasDecl {
     pub name: String,
     pub name_span: Span,
     pub ty: TypeExpr,
+}
+
+/// `interface IWriter : IClosable { Result<void, IoError> flush(ref this) }` (choices 2904-2913):
+/// the methods a type has that names the interface after its `:`, each as its signature, and the
+/// interfaces it is over, whose methods such a type has as well.
+#[derive(Clone)]
+pub struct InterfaceDecl {
+    /// Written with `public`: other modules see it.
+    pub public: bool,
+    pub name: String,
+    pub name_span: Span,
+    /// The interfaces written after `:`, each where it is written.
+    pub over: Vec<(String, Span)>,
+    /// The signatures: each a function without a body.
+    pub methods: Vec<Func>,
 }
 
 #[derive(Clone)]

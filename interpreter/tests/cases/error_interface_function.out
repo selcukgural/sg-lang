@@ -1,0 +1,6 @@
+error: `create` takes no `this`, and an interface holds only methods
+  a function of a type, as `create`, is called on a type that is known, so it is not asked for through an interface
+  --> error_interface_function.sg:3:10
+ 3 |     Self create(double radius)
+   |          ^^^^^^
+  hint: `Self create(read this, double radius)`, or `ref this`, or `this`

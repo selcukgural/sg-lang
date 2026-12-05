@@ -60,14 +60,50 @@ pub fn refused_as(index: &Index, id: usize, to: &str) -> Option<String> {
         _ if matches!(symbol.kind, SymbolKind::Struct | SymbolKind::Enum | SymbolKind::Alias | SymbolKind::TypeParameter) && !symbol.c_name && crate::diag::named_as_interface(to) => {
             Some(format!("`{to}` is named as an interface is: only the name of an interface starts with `I` and a capital letter"))
         }
+        _ if symbol.kind == SymbolKind::Interface && !crate::diag::named_as_interface(to) => Some(format!("the name of an interface starts with `I` and a capital letter, and `{to}` does not")),
         _ => refused(index, id),
     }
+}
+
+/// The methods renamed with the method `id`, itself among them: a method an interface of the
+/// program declares is one method with those the types that have the interface write for it,
+/// and with the same name of an interface over or under it, so they keep one name. Any other
+/// symbol is renamed alone.
+pub fn together(index: &Index, id: usize) -> Vec<usize> {
+    let Some(symbol) = index.symbols.get(id) else { return Vec::new() };
+    let owner_of = |id: usize| index.symbols[id].container.filter(|_| index.symbols[id].kind == SymbolKind::Method);
+    if owner_of(id).is_none() {
+        return vec![id];
+    }
+    let named: Vec<usize> = index.symbols.iter().enumerate().filter(|(_, other)| other.kind == SymbolKind::Method && other.name == symbol.name && other.container.is_some()).map(|(other, _)| other).collect();
+    let has = |owner: usize, interface: usize| index.own_interfaces.get(&owner).is_some_and(|all| all.contains(&interface));
+    let is_interface = |owner: usize| index.symbols[owner].kind == SymbolKind::Interface;
+    let mut group = vec![id];
+    let mut at = 0;
+    while at < group.len() {
+        let owner = owner_of(group[at]).expect("a method of a type or of an interface");
+        for other in &named {
+            let Some(of) = owner_of(*other) else { continue };
+            // One of the two is an interface, and the other has it or is over it.
+            let one = (is_interface(owner) && has(of, owner)) || (is_interface(of) && has(owner, of));
+            if one && !group.contains(other) {
+                group.push(*other);
+            }
+        }
+        at += 1;
+    }
+    group
 }
 
 /// The edits that rename each symbol of `renames` to its new name: every place the index knows
 /// it is written. A place in a file no one edits refuses the whole.
 pub fn edits(index: &Index, renames: &[(usize, String)]) -> Result<Edits, String> {
-    let new_names: HashMap<usize, &str> = renames.iter().map(|(id, to)| (*id, to.as_str())).collect();
+    let mut new_names: HashMap<usize, &str> = renames.iter().map(|(id, to)| (*id, to.as_str())).collect();
+    for (id, to) in renames {
+        for with in together(index, *id) {
+            new_names.entry(with).or_insert(to.as_str());
+        }
+    }
     let mut edits = Edits::new();
     for (file, found) in index.files.iter().enumerate() {
         for each in &found.refs {

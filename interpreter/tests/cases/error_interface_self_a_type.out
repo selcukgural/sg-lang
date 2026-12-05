@@ -1,0 +1,4 @@
+error: `Self` names the type that has an interface, in the signatures of the interface, so a type cannot have the name
+  --> error_interface_self_a_type.sg:2:8
+ 2 | struct Self {
+   |        ^^^^

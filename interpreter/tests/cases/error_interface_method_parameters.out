@@ -1,0 +1,10 @@
+error: this is not the `grow` that `IShape` asks for
+  it takes 0 parameters after `this`, and `IShape` declares 1 parameter
+  --> error_interface_method_parameters.sg:9:10
+ 9 |     void grow(ref this) {
+   |          ^^^^
+  `IShape` declares it here:
+  --> error_interface_method_parameters.sg:3:10
+ 3 |     void grow(ref this, double by)
+   |          ^^^^
+  hint: `void grow(ref this, double by)`

@@ -1,0 +1,11 @@
+// A `where` asks for an interface, not for a type (choice 2909).
+struct Point {
+    int x
+}
+
+int twice<T>(read T shape) where T : Point {
+    return 2
+}
+
+void main() {
+}

@@ -1,0 +1,5 @@
+error: an iterator function of an interface is not in the language yet
+  for now an interface holds the signatures of methods that return
+  --> error_interface_yield.sg:3:5
+ 3 |     yield double corners(read this)
+   |     ^^^^^

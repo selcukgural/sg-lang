@@ -1,0 +1,17 @@
+// A type that names an interface writes every method of it (choice 2907).
+interface IShape {
+    double area(read this)
+    double edge(read this)
+    read string name(read this)
+}
+
+struct Circle : IShape {
+    double radius
+
+    double edge(read this) {
+        return this.radius
+    }
+}
+
+void main() {
+}

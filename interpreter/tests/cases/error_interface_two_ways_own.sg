@@ -1,0 +1,11 @@
+// An interface does not declare another way a method of an interface it is over (choice 2908).
+interface IReader {
+    int close(ref this)
+}
+
+interface IStream : IReader {
+    void close(ref this)
+}
+
+void main() {
+}

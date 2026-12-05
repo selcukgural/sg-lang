@@ -1,0 +1,9 @@
+// An interface is over interfaces that are declared (choice 2908).
+interface IShape {
+}
+
+interface ISolid : IShap {
+}
+
+void main() {
+}

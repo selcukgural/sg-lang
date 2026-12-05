@@ -572,7 +572,8 @@ code that started it waits for.
 
 A struct has type parameters too, `struct Stack<T>`: the chapter on
 [structs](05-structs-and-enums.md#structs-for-any-type) shows them. A union, a method (beyond the type
-parameters of its struct) and an alias have none of their own. There are no interfaces of your own, no
+parameters of its struct) and an alias have none of their own. A `where` asks for an interface of your own too
+([interfaces of your own](05-structs-and-enums.md#interfaces-of-your-own)). There is no
 arithmetic on a `T` (no `where` asks for a number), and a `T` is not made by its name (`T()`); the name of
 such a function is not a `Func` value either, since it is many functions. The reference pages of `f<T>` and
 `where` list every form and every error.

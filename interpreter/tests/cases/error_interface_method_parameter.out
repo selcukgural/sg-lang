@@ -1,0 +1,10 @@
+error: this is not the `grow` that `IShape` asks for
+  `reason` is `string`, and `IShape` declares `read string` there
+  --> error_interface_method_parameter.sg:10:10
+ 10 |     void grow(ref this, double amount, string reason) {
+    |          ^^^^
+  `IShape` declares it here:
+  --> error_interface_method_parameter.sg:4:10
+ 4 |     void grow(ref this, double by, read string why)
+   |          ^^^^
+  hint: `void grow(ref this, double by, read string why)`

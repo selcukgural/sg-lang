@@ -1,0 +1,9 @@
+// An interface names each interface it is over once (choice 2908).
+interface IShape {
+}
+
+interface ISolid : IShape, IShape {
+}
+
+void main() {
+}

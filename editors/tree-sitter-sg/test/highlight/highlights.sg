@@ -198,3 +198,17 @@ T larger<T>(T a, T b) where T : IComparable { return a < b ? b : a }
 //                    ^ keyword
 //                          ^ type
 //                              ^ type
+
+public interface IShape : shapes.INamed {
+// <- keyword
+//     ^ keyword
+//               ^ type
+//                      ^ punctuation.delimiter
+//                        ^ variable
+//                               ^ type
+    double area(read this)
+    // <- type.builtin
+    //     ^ function.definition
+    //          ^ keyword
+    //               ^ variable.special
+}

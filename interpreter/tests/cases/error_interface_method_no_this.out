@@ -1,0 +1,10 @@
+error: this is not the `area` that `IShape` asks for
+  it takes no `this`, and `IShape` declares `read this`
+  --> error_interface_method_no_this.sg:9:12
+ 9 |     double area() {
+   |            ^^^^
+  `IShape` declares it here:
+  --> error_interface_method_no_this.sg:3:12
+ 3 |     double area(read this)
+   |            ^^^^
+  hint: `double area(read this)`

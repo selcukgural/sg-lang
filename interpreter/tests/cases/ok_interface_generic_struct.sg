@@ -1,0 +1,66 @@
+// A generic struct names an interface for every list of its types, and a generic struct or a
+// method asks for one of its type parameter (choices 2907, 2909).
+interface IHolder {
+    int count(read this)
+    Self same(read this)
+}
+
+struct Stack<T> : IHolder where T : IClonable {
+    List<T> items
+
+    int count(read this) {
+        return (int)this.items.length()
+    }
+
+    Stack<T> same(read this) {
+        return Stack<T> { items = this.items.clone() }
+    }
+}
+
+interface IShape {
+    double area(read this)
+}
+
+struct Circle : IShape {
+    double radius
+
+    double area(read this) {
+        return this.radius * this.radius * 3.0
+    }
+}
+
+struct Canvas<T> where T : IShape {
+    List<T> shapes
+
+    double total(read this) {
+        double sum = 0.0
+        for shape in read this.shapes {
+            sum += shape.area()
+        }
+        return sum
+    }
+}
+
+// A method of a generic struct asks for an interface of its own `where`.
+struct Box<T> {
+    T held
+
+    double weight(read this) where T : IShape {
+        return this.held.area() * 2.0
+    }
+}
+
+int twice<T>(read T holder) where T : IHolder {
+    return holder.same().count() * 2
+}
+
+void main() {
+    var names = Stack<string> { items = List<string> { "a", "b" } }
+    print(twice(read names))
+    var canvas = Canvas<Circle> { shapes = List<Circle> { Circle { radius = 1.0 }, Circle { radius = 2.0 } } }
+    print(canvas.total())
+    var box = Box<Circle> { held = Circle { radius = 1.0 } }
+    print(box.weight())
+    var plain = Box<int> { held = 4 }
+    print(plain.held)
+}

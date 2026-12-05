@@ -178,6 +178,7 @@ module.exports = grammar({
       $.struct_declaration,
       $.union_declaration,
       $.enum_declaration,
+      $.interface_declaration,
       $.alias_declaration,
       $.distinct_declaration,
       $.const_declaration,
@@ -215,11 +216,12 @@ module.exports = grammar({
 
     // `where T : IComparable, IHashable` after the parameters, one for each type parameter that
     // is asked for an interface. `where` is a word only there, and a name anywhere else.
+    // An interface of another module is named with its module in front: `shapes.IShape`.
     where_clause: $ => seq(
       'where',
       field('parameter', $._type_identifier),
       ':',
-      commaSep1(field('interface', $._type_identifier)),
+      commaSep1(field('interface', choice($._type_identifier, $.scoped_type_identifier))),
     ),
 
     parameter_list: $ => seq(
@@ -299,7 +301,23 @@ module.exports = grammar({
     // `: ICopyable, unsafe ISendable`, and for an enum the type of its numbers first: `: byte`.
     interface_list: $ => seq(
       ':',
-      commaSep1(choice($.primitive_type, seq(optional('unsafe'), $._type_identifier))),
+      commaSep1(choice($.primitive_type, seq(optional('unsafe'), $._type_identifier), $.scoped_type_identifier)),
+    ),
+
+    // `interface IShape : INamed { double area(read this) }`: the signatures of the methods a
+    // type has that names the interface after its `:`, and the interfaces it is over.
+    interface_declaration: $ => seq(
+      optional('public'),
+      'interface',
+      field('name', $._type_identifier),
+      optional(field('interfaces', $.interface_list)),
+      field('body', $.signature_list),
+    ),
+
+    signature_list: $ => seq(
+      '{',
+      lines($, $.function_signature),
+      '}',
     ),
 
     field_declaration_list: $ => seq(
@@ -403,11 +421,14 @@ module.exports = grammar({
       '}',
     ),
 
+    // A function of C in an `extern` block, and a method in an interface: a function without
+    // its body. Only the method of an interface says where a borrow it gives comes from.
     function_signature: $ => seq(
       optional('public'),
       field('return_type', $._type),
       field('name', $._name),
       field('parameters', $.parameter_list),
+      optional(field('sources', $.from_clause)),
     ),
 
     // `int opterr`: a variable of C.

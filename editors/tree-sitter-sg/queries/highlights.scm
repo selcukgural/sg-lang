@@ -84,6 +84,7 @@
   "extern"
   "flags"
   "from"
+  "interface"
   "locked"
   "new"
   "packed"

@@ -1,0 +1,15 @@
+// A function of the type is not the method an interface declares (choice 2907).
+interface IShape {
+    double area(read this)
+}
+
+struct Circle : IShape {
+    double radius
+
+    double area() {
+        return 1.0
+    }
+}
+
+void main() {
+}

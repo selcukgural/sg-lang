@@ -1,0 +1,11 @@
+// `Self` is written in the signatures of an interface (choice 2910).
+struct Count {
+    int n
+
+    Self same(read this) {
+        return Count { n = this.n }
+    }
+}
+
+void main() {
+}

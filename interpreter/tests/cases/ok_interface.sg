@@ -1,0 +1,79 @@
+// An interface of your own (choices 2904 to 2909): the signatures of the methods a type has
+// that names it after its `:`. A function asks for it of a type parameter with `where`, and is
+// compiled for each type it is called with.
+interface IShape {
+    double area(read this)
+    read string name(read this)
+    void grow(ref this, double by)
+}
+
+struct Circle : IShape {
+    double radius
+
+    double area(read this) {
+        return 3.0 * this.radius * this.radius
+    }
+
+    read string name(read this) {
+        return "circle"
+    }
+
+    void grow(ref this, double by) {
+        this.radius += by
+    }
+}
+
+// A type names an interface of its own beside those of the language.
+struct Square : IShape, IFormattable {
+    double side
+
+    double area(read this) {
+        return this.side * this.side
+    }
+
+    read string name(read this) {
+        return "square"
+    }
+
+    void grow(ref this, double by) {
+        this.side += by
+    }
+}
+
+double total<T>(read List<T> shapes) where T : IShape {
+    double sum = 0.0
+    for shape in read shapes {
+        sum += shape.area()
+    }
+    return sum
+}
+
+void enlarge<T>(ref T shape) where T : IShape {
+    shape.grow(1.0)
+    print($"{shape.name()}: {shape.area()}")
+}
+
+// Asked for with an interface of the language.
+void show<T>(read T shape) where T : IShape, IFormattable {
+    print($"{shape} is a {shape.name()}")
+}
+
+// Through a pointer, and of a value that may be missing once it is known to be there.
+double first<T>(read List<T*> shapes) where T : IShape {
+    if shapes.length() == 0 {
+        return 0.0
+    }
+    return shapes[0].area()
+}
+
+void main() {
+    var circles = List<Circle> { Circle { radius = 1.0 }, Circle { radius = 2.0 } }
+    print(total(read circles))
+    var square = Square { side = 2.0 }
+    enlarge(ref square)
+    enlarge(ref circles[0])
+    show(read square)
+    var owned = List<Square*> { new Square { side = 5.0 } }
+    print(first(read owned))
+    print(total(read List<Square>()))
+}

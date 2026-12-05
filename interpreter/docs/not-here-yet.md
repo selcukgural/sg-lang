@@ -272,7 +272,7 @@
   for how it starts (choices 243, 248), a constant as an end of a range (`int.MaxValue`), a range open at
   one end (`5..=`), `..=` outside a pattern (254, 255). A pattern of an `or` inside the parentheses that the
   ones before it already take is not caught (256).
-- Interfaces of your own (`interface`), which come before the preview ([the direction](../../design/directions/interfaces.md)); a `where` asks for the built-in ones. `IDisposable` and
+- **Of interfaces of your own** (choices 2904 to 2913): an interface is declared, a type has it, and a `where` asks for it. Not in the language yet, each told so where it is written: the interface as the type of a value (`read IShape`, `IShape*`, `List<IShape>`), which is the next step of [the direction](../../design/directions/interfaces.md); an interface over an interface of the language (`interface IShape : IFormattable`); an `async` method, an iterator function and a default value of a parameter in an interface; an interface with type parameters. Not in the direction: fields, bodies, functions of the type, associated types. `IDisposable` and
   `IClosable` on an enum. An `IDisposable` value that holds a `raw T` going to another task. `.toString()` on an `IFormattable` struct or enum.
 - **Of generics** (choices 2812 to 2864): a function, a method, a struct and a union of variants have type
   parameters. A generic struct or union written with types is not taken or given by a function of C or an
@@ -280,7 +280,7 @@
   value goes: `Option<long> x = Option.Some(1)` is an `Option<int>` given where an `Option<long>` goes, and
   `Option.None` is written `Option<int>.None` (choice 2858). The methods the language calls (`dispose`,
   `close`, `format`, `equals`, `compare`, `hash`, `clone`) take no type parameters of their own (choice
-  2862). Not in the language: an interface of your own, associated types, a number as a parameter (`Buffer<N>`),
+  2862). Not in the language: associated types, a number as a parameter (`Buffer<N>`),
   specialization, a default type, an alias with type parameters (`alias Link<T> = ...`), the name of a
   generic function or method as a `Func` value, `raw T`, `atomic T`, `vector T[N]` and `Memory.allocate<T>` of a type
   parameter, a `where` that asks for a number (so no arithmetic on a `T`), a value made by the name of a type

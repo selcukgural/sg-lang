@@ -1,0 +1,11 @@
+// An interface as the type of a value is not in the language yet (choice 2911).
+interface IShape {
+    double area(read this)
+}
+
+double twice(read IShape shape) {
+    return shape.area() * 2.0
+}
+
+void main() {
+}

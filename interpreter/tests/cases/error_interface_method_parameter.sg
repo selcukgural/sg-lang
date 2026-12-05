@@ -1,0 +1,15 @@
+// A parameter is of the type, and lent the way, the interface declares; its name is the
+// type's own (choice 2907).
+interface IShape {
+    void grow(ref this, double by, read string why)
+}
+
+struct Circle : IShape {
+    double radius
+
+    void grow(ref this, double amount, string reason) {
+    }
+}
+
+void main() {
+}

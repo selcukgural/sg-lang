@@ -1,0 +1,75 @@
+// An interface over others (choice 2908): a type that names it has the methods of every one
+// of them, and goes where any of them is asked for. `close`, which two of them declare one
+// way, is one method.
+interface ISource {
+    void close(ref this)
+    int next(ref this)
+}
+
+interface ISink {
+    void close(ref this)
+    void put(ref this, int value)
+}
+
+interface IPipe : ISource, ISink {
+    int held(read this)
+}
+
+interface ICountedPipe : IPipe {
+    int count(read this)
+}
+
+struct Pipe : ICountedPipe {
+    int value
+    int puts
+
+    void close(ref this) {
+        this.value = -1
+    }
+
+    int next(ref this) {
+        return this.value
+    }
+
+    void put(ref this, int value) {
+        this.value = value
+        this.puts += 1
+    }
+
+    int held(read this) {
+        return this.value
+    }
+
+    int count(read this) {
+        return this.puts
+    }
+}
+
+void fill<T>(ref T sink, int value) where T : ISink {
+    sink.put(value)
+}
+
+int drain<T>(ref T source) where T : ISource {
+    var got = source.next()
+    source.close()
+    return got
+}
+
+// What is asked to be an `IPipe` is an `ISink` and an `ISource` too.
+int through<T>(ref T pipe, int value) where T : IPipe {
+    fill(ref pipe, value)
+    var before = pipe.held()
+    return before + drain(ref pipe) + pipe.held()
+}
+
+int counted<T>(ref T pipe) where T : ICountedPipe {
+    fill(ref pipe, 3)
+    fill(ref pipe, 4)
+    return pipe.count() * 10 + through(ref pipe, 5)
+}
+
+void main() {
+    var pipe = Pipe { value = 0, puts = 0 }
+    print(through(ref pipe, 7))
+    print(counted(ref pipe))
+}

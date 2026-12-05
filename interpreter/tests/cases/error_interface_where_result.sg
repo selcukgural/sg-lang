@@ -1,0 +1,11 @@
+// A call through an interface gives what the interface declares (choice 2909).
+interface IShape {
+    double area(read this)
+}
+
+int twice<T>(read T shape) where T : IShape {
+    return shape.area()
+}
+
+void main() {
+}

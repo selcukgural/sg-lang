@@ -1,0 +1,5 @@
+error: `finish` takes `this` by value and uses it up, but this value is only borrowed
+  --> error_interface_where_this_borrowed.sg:8:5
+ 8 |     job.finish()
+   |     ^^^
+  hint: make `finish` take `read this` if it only looks

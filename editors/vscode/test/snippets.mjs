@@ -36,6 +36,7 @@ const cases = {
   'Struct': { tail: '\n\nvoid main() {\n    print(Name { value = 3 }.value)\n}\n', prints: '3\n' },
   'Enum': { tail: '\n\nvoid main() {\n    if Name.First is not Second {\n        print("first")\n    }\n}\n', prints: 'first\n' },
   'Union': { tail: '\n\nvoid main() {\n    print(Name.NotFound("a.txt"))\n    print(Name.Empty)\n}\n', prints: 'NotFound("a.txt")\nEmpty\n' },
+  'Interface': { tail: '\n\nstruct Name : IName {\n    int held\n\n    int value(read this) {\n        return this.held\n    }\n}\n\nint twice<T>(read T named) where T : IName {\n    return named.value() * 2\n}\n\nvoid main() {\n    print(twice(read Name { held = 3 }))\n}\n', prints: '6\n' },
   'Enum with numbers': { tail: '\n\nvoid main() {\n    print((byte)Name.Second)\n}\n', prints: '2\n' },
   'match': { ...inMain(['var value = 0']), typed: { 3: 'print("none")', 0: 'print("some")' }, prints: 'none\n' },
   'match on a Result': { ...inMain(['var result = int.parse("12")']), typed: { 3: 'print(value)', 0: 'print(error)' }, prints: '12\n' },

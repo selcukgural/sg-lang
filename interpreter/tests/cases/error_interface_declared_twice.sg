@@ -1,0 +1,9 @@
+// One name is one interface (choice 2904).
+interface IReader {
+}
+
+interface IReader {
+}
+
+void main() {
+}

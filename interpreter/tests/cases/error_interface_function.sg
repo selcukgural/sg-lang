@@ -1,0 +1,7 @@
+// An interface holds no functions of the type (choice 2906).
+interface IShape {
+    Self create(double radius)
+}
+
+void main() {
+}

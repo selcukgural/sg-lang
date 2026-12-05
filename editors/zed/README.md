@@ -55,8 +55,9 @@ It is not in Zed's registry yet. It is installed from this folder, as a dev exte
   `call hierarchy: show outgoing calls` on the name of a function, a method or a function of C list
   who calls it, by the function, method or test each call is in, and what it calls;
   `editor: go to implementation` goes from an interface of the language after `:` to the types that
-  say it, and from a method it asks for (`equals`, `format`, ...) to those types' methods. Not looked
-  at in a window yet.
+  say it, and from a method it asks for (`equals`, `format`, ...) to those types' methods; from an
+  interface of the program to the types that have it, and from a method it declares to the methods
+  they write for it. Not looked at in a window yet.
 
 What it does not give: an icon for `.sg` files (see below), and snippets.
 

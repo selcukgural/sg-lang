@@ -1,0 +1,9 @@
+error: `twice` asks for an `IShape` type as `T`, and `int` is not `IShape`
+  only a struct, a union or an enum of the program has an interface of the program, by naming it after its `:`
+  --> error_interface_where_not_met_number.sg:11:17
+ 11 |     print(twice(read 3))
+    |                 ^^^^^^
+  asked for here:
+  --> error_interface_where_not_met_number.sg:6:31
+ 6 | double twice<T>(read T shape) where T : IShape {
+   |                               ^^^^^^^^^^^^^^^^

@@ -1,0 +1,10 @@
+error: `twice` asks for an `IShape` type as `T`, and `Point` is not `IShape`
+  a type has an interface of the program when it names it after its `:` and writes its methods
+  --> error_interface_where_not_met.sg:15:17
+ 15 |     print(twice(read Point { x = 1 }))
+    |                 ^^^^^^^^^^^^^^^^^^^^
+  asked for here:
+  --> error_interface_where_not_met.sg:10:31
+ 10 | double twice<T>(read T shape) where T : IShape {
+    |                               ^^^^^^^^^^^^^^^^
+  hint: `Point : IShape`, with `area`

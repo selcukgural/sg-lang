@@ -382,7 +382,8 @@ The row ["Waiting on several channels"](rules/concurrency.md#waiting-on-several-
 >
 > **5 December 2026 (choices 2812 to 2835).** Generics of your own came back in their smallest form, in two
 > steps: a function with type parameters, which is in the language, and a struct, a union and a method with
-> them, which are next. Your own `interface` stays deferred. What is in the language:
+> them, which are next. Your own `interface` came the same day (choices 2904 to 2913), after this block. What
+> is in the language:
 >
 > ```
 > T larger<T>(T a, T b) where T : IComparable {
@@ -403,6 +404,34 @@ The row ["Waiting on several channels"](rules/concurrency.md#waiting-on-several-
 > `from`. The body is checked once against it, and a copy is made for each list of types the function is
 > called with. The rows ["Generics"](rules/types.md#generics) and ["Form of `where`"](rules/types.md#form-of-where)
 > have the rules.
+>
+> **5 December 2026 (choices 2904 to 2913).** An interface of your own is in the language, in its first step:
+>
+> ```
+> public interface IShape {
+>     double area(read this)                   // a signature: a method without its body
+>     void grow(ref this, double by)
+> }
+>
+> interface ISolid : IShape {                  // over another: a type that names it writes the methods of both
+>     bool larger(read this, read Self other)  // Self: the type that has the interface
+> }
+>
+> struct Cube : ISolid, IFormattable {         // named after the colon, beside those of the language
+>     double side
+>
+>     public double area(read this) { ... }    // public, since IShape is
+>     public void grow(ref this, double by) { ... }
+>     bool larger(read this, read Cube other) { ... }
+> }
+>
+> double total<T>(read List<T> shapes) where T : IShape { ... }   // compiled for each type
+> ```
+>
+> An interface holds signatures and nothing else, and its name starts with `I` and a capital letter. The
+> interface as the type of a value (`read IShape`, `IShape*`) is the next step of
+> [the direction](directions/interfaces.md). The row
+> ["An interface of your own"](rules/types.md#an-interface-of-your-own) has the rules.
 
 Generic code is compiled separately for each type (monomorphization): as fast as C, at the cost of a larger binary.
 

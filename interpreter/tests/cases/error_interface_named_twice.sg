@@ -1,0 +1,11 @@
+// A type names an interface once (choice 2907).
+interface IShape {
+    double area(read this)
+}
+
+struct Point : IShape, IShape {
+    int x
+}
+
+void main() {
+}

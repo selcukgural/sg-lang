@@ -169,4 +169,8 @@ fn tells_of_each_name_against_the_rule() {
     .collect();
     assert_eq!(found, wanted);
     assert!(misnamed("void main() {\n    print(\n}\n").is_err());
+    // An interface is named with `I` and PascalCase (choice 2905), and its methods as methods.
+    let found: Vec<(String, &str, String)> = misnamed("interface shape_thing {\n    int Count_Of(read this, int how_many)\n}\n\ninterface i_reader {\n}\n\ninterface IWriter {\n}\n\nvoid main() {\n}\n").unwrap().into_iter().map(|name| (name.written, name.named.word(), name.wanted)).collect();
+    let wanted: Vec<(String, &str, String)> = [("shape_thing", "interface", "IShapeThing"), ("Count_Of", "method", "countOf"), ("how_many", "parameter", "howMany"), ("i_reader", "interface", "IReader")].into_iter().map(|(written, what, wanted)| (written.to_string(), what, wanted.to_string())).collect();
+    assert_eq!(found, wanted);
 }

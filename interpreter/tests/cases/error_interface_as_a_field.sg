@@ -1,0 +1,11 @@
+// An interface as the type of a value is not in the language yet (choice 2911).
+interface IShape {
+    double area(read this)
+}
+
+struct Canvas {
+    IShape* shape
+}
+
+void main() {
+}

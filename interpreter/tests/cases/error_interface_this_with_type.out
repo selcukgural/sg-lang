@@ -1,0 +1,6 @@
+error: `this` of a method of an interface is written without a type
+  the type is the one that names the interface
+  --> error_interface_this_with_type.sg:7:17
+ 7 |     double area(read shared checked Node this)
+   |                 ^^^^^^^^^^^^^^^^^^^^^^^^
+  hint: `read this`, `ref this` or `this`

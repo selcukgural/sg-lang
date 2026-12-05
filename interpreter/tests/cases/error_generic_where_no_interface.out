@@ -1,5 +1,5 @@
 error: there is no interface named `Shape`
-  the interfaces a `where` asks for: `ICopyable`, `IClonable`, `IEquatable`, `IHashable`, `IComparable`, `IFormattable`, `ISendable`
+  the interfaces of the language a `where` asks for: `ICopyable`, `IClonable`, `IEquatable`, `IHashable`, `IComparable`, `IFormattable`, `ISendable`
   --> error_generic_where_no_interface.sg:2:30
  2 | T pass<T>(T value) where T : Shape {
    |                              ^^^^^

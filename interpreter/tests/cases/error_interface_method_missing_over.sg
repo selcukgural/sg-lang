@@ -1,0 +1,19 @@
+// A type has the methods of the interfaces its interface is over as well (choice 2908).
+interface INamed {
+    read string name(read this)
+}
+
+interface IShape : INamed {
+    double area(read this)
+}
+
+struct Circle : IShape {
+    double radius
+
+    double area(read this) {
+        return this.radius
+    }
+}
+
+void main() {
+}

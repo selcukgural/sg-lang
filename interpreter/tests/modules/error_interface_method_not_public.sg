@@ -1,0 +1,14 @@
+// A method written for a `public` interface is `public`: a function of any module that asks
+// for the interface calls it (choice 2913).
+use shapekit
+
+struct Circle : IShape {
+    double radius
+
+    double area(read this) {
+        return this.radius
+    }
+}
+
+void main() {
+}

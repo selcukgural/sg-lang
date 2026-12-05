@@ -1,5 +1,5 @@
 error: `Iterator` is not in the language yet
-  interfaces for now: `ICopyable`, `IClonable`, `IFormattable`, `IEquatable`, `IHashable`, `IComparable`, `IDisposable` and `IClosable`
+  the interfaces of the language: `ICopyable`, `IClonable`, `IFormattable`, `IEquatable`, `IHashable`, `IComparable`, `IDisposable` and `IClosable`
   --> error_interface_not_yet.sg:1:27
  1 | struct Point : ICopyable, Iterator {
    |                           ^^^^^^^^

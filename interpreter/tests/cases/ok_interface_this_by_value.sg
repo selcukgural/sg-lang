@@ -1,0 +1,44 @@
+// A method of an interface that takes `this` by value uses the value up, as a method of a type
+// does: a copy of an `ICopyable` one (choice 2909).
+interface IJob {
+    int finish(this)
+    int peek(read this)
+}
+
+struct Job : IJob {
+    int cost
+
+    int finish(this) {
+        return this.cost
+    }
+
+    int peek(read this) {
+        return this.cost
+    }
+}
+
+struct Step : IJob, ICopyable {
+    int cost
+
+    int finish(this) {
+        return this.cost * 2
+    }
+
+    int peek(read this) {
+        return this.cost
+    }
+}
+
+int run<T>(T job) where T : IJob {
+    var before = job.peek()
+    return before + job.finish()
+}
+
+int runTwice<T>(T job) where T : IJob, ICopyable {
+    return job.finish() + job.finish()
+}
+
+void main() {
+    print(run(Job { cost = 4 }))
+    print(runTwice(Step { cost = 5 }))
+}

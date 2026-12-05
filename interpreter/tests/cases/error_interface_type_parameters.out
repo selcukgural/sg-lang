@@ -1,0 +1,5 @@
+error: an interface with type parameters is not in the language yet
+  what is written once for any type is a function, or a struct, that asks for the interface: `where T : IName`
+  --> error_interface_type_parameters.sg:2:18
+ 2 | interface ISource<T> {
+   |                  ^

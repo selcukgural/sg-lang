@@ -1,0 +1,7 @@
+// An interface of the language is not declared again (choice 2905).
+interface IComparable {
+    int compare(read this, read Self other)
+}
+
+void main() {
+}

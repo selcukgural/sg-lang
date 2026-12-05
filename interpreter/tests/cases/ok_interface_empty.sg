@@ -1,0 +1,31 @@
+// An interface with no methods, and one that only puts others together (choice 2908).
+interface IMarked {
+}
+
+interface INamed {
+    read string name(read this)
+}
+
+interface IMarkedName : IMarked, INamed {
+}
+
+struct Tag : IMarkedName {
+    string text
+
+    read string name(read this) {
+        return read this.text
+    }
+}
+
+void mark<T>(read T value) where T : IMarked {
+    print("marked")
+}
+
+void show<T>(read T value) where T : IMarkedName {
+    mark(read value)
+    print(value.name())
+}
+
+void main() {
+    show(read Tag { text = "one" })
+}

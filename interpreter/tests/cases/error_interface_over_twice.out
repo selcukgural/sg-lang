@@ -1,0 +1,4 @@
+error: `IShape` is written twice
+  --> error_interface_over_twice.sg:5:28
+ 5 | interface ISolid : IShape, IShape {
+   |                            ^^^^^^

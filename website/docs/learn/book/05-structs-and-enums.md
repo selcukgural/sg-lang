@@ -1,6 +1,6 @@
 ---
 title: Structs, enums and unions
-description: Your own types, the methods on them, the built-in interfaces they take, and the match that looks inside them.
+description: Your own types, the methods on them, the interfaces they take, built in and your own, and the match that looks inside them.
 sidebar_position: 5
 ---
 
@@ -399,6 +399,71 @@ says the types by what it carries, `Option.Some(3)`, and one that carries nothin
 `Option<int>.None`. A method may have type parameters of its own after its name,
 `List<U> map<U>(read this, Func<read T, U> change)`, called as a generic function is. An enum has none. The
 reference page of `f<T>` lists every form and every error.
+
+## Interfaces of your own
+
+The interfaces above are the language's. A program declares its own with `interface`: the methods a type
+must have, each written as its signature, without a body.
+
+```sg
+interface IShape {
+    double area(read this)
+    read string name(read this)
+}
+
+struct Square : IShape {
+    double side
+
+    double area(read this) {
+        return this.side * this.side
+    }
+
+    read string name(read this) {
+        return "square"
+    }
+}
+
+struct Disc : IShape {
+    double radius
+
+    double area(read this) {
+        return 3.0 * this.radius * this.radius
+    }
+
+    read string name(read this) {
+        return "disc"
+    }
+}
+
+void describe<T>(read T shape) where T : IShape {
+    print($"a {shape.name()} of {shape.area()}")
+}
+
+void main() {
+    describe(read Square { side = 2.0 })
+    describe(read Disc { radius = 1.0 })
+}
+```
+
+```text
+a square of 4
+a disc of 3
+```
+
+`Square` and `Disc` name `IShape` after their colon and write both methods, each as the interface declares
+it: the same `this`, the same parameters and the same result. Leave one out, or give it another type, and the
+error shows the signature to write. A type is an `IShape` only by naming it; methods of the right names are
+not enough.
+
+`describe` is written once for any type that has `IShape`. It is compiled for `Square` and again for `Disc`,
+so `shape.area()` costs what a call of `Square.area` costs. An interface is not written as the type of a
+value yet: a parameter is a `T` with a `where`, not a `read IShape`.
+
+An interface holds signatures and nothing else: no fields, no bodies, no functions without `this`. Its name
+starts with `I` and a capital letter, as every interface's does. It can be over others,
+`interface ISolid : IShape`, and a type that names `ISolid` then writes the methods of both; `Self` in a
+signature stands for the type that has the interface. The reference page of `interface` has every form and
+every error.
 
 ## Tuples
 

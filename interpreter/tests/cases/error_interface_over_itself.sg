@@ -1,0 +1,7 @@
+// An interface is not over itself (choice 2908).
+interface IShape : IShape {
+    double area(read this)
+}
+
+void main() {
+}

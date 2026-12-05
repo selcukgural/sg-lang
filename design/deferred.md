@@ -3,7 +3,7 @@
 - **comptime:** a const given the value of a call was built in the hundred-and-fourth slice and taken out in the hundred-and-forty-fifth (["No call in a const"](rules/types.md#no-call-in-a-const), choice 1606); a value a function finds is a `static`. The rest of comptime, making types when the program is compiled (Zig's way to generics), stays out.
 - **Not in the first version:** macros. Async was in this line until 14 November 2026; its direction is now decided ([Async, the direction](directions/async.md)), and it is built after threads.
 - **After the review (5 December 2026):** the rich error of a wrapper, `IoError.Wrapped(IError*)`, set out in [interfaces, after the review](directions/interfaces.md#after-the-review).
-- **Before the preview (decided on 5 December 2026):** an `interface` of your own, used as a type too (`read IReader`, `IWriter*`): [Interfaces of your own, the direction](directions/interfaces.md). Its first step, the `I` every interface is named with, is built ([names of interfaces](rules/types.md#names-of-interfaces)).
+- **Before the preview (decided on 5 December 2026):** an `interface` of your own, used as a type too (`read IReader`, `IWriter*`): [Interfaces of your own, the direction](directions/interfaces.md). Built so far: the `I` every interface is named with ([names of interfaces](rules/types.md#names-of-interfaces)), and declaring an interface, a type that has it and a `where` that asks for it ([an interface of your own](rules/types.md#an-interface-of-your-own)). Still to come: the interface as the type of a value, async methods, and the contracts of `std`.
 - **After the first version:** implementing an interface outside the definition of the type (`extend`), associated types, default method bodies, operator definitions, constant parameters, a variable that `is not` opens into the outer scope, a `sync` that pushes the data to disk after `close` (`Flush(true)` in C#), generic type aliases (`alias Link<T> = shared checked T`), lazy list chains (like LINQ).
 
 *Decided on 15 November 2026: no overloads, for now.* Two functions or methods do not share a name; a second form takes a
@@ -32,9 +32,10 @@ out of [the decisions by topic](rules/README.md), as they were. *(5 December 202
 [2812 to 2835](decisions/2026-12-05.md#a-function-with-type-parameters): generics of your own came back in their
 smallest form, a function with type parameters first and a struct and a union with them after it. The rows
 ["Generics"](rules/types.md#generics) and ["Form of `where`"](rules/types.md#form-of-where) are back among the
-decisions by topic. What stays deferred: an `interface` of your own, associated types, a number as a
+decisions by topic. What stays deferred: associated types, a number as a
 parameter, a generic alias, and the `for` pattern below, which is decided with `yield`. An `interface` of your
-own was taken up the same day, to come before the preview: [the direction](directions/interfaces.md).)*
+own was taken up the same day, to come before the preview: [the direction](directions/interfaces.md), whose
+first steps are built.)*
 
 *(5 December 2026, choices [2865 to 2888](decisions/2026-12-05.md#an-iterator-function): `yield` is here, as an
 [iterator function](rules/statements.md#iterator-functions) that a `for` goes over. The `for` pattern below came

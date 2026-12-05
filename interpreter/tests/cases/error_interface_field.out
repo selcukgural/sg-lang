@@ -1,0 +1,6 @@
+error: an interface has no fields, and `radius` is written as one
+  an interface says what a type does, not what it holds: the signatures of its methods
+  --> error_interface_field.sg:3:12
+ 3 |     double radius
+   |            ^^^^^^
+  hint: a method that gives the value: `double radius(read this)`

@@ -1,0 +1,7 @@
+// The name of an interface starts with `I` and a capital letter (choice 2905).
+interface Shape {
+    double area(read this)
+}
+
+void main() {
+}

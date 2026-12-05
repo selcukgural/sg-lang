@@ -1,0 +1,10 @@
+// An interface is over interfaces (choice 2908).
+struct Point {
+    int x
+}
+
+interface IShape : Point {
+}
+
+void main() {
+}

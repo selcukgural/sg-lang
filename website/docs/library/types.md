@@ -108,7 +108,8 @@ Read | Write: true false true
 What a generic function calls by name on a value of one of its type parameters, each when the `where` of the
 parameter asks for its interface. A copy of the function calls what its type has: a fractional number is
 compared in its total order, a distinct type as its base, and a type with `==` and no `equals` of its own (a
-`T?`, a tuple, a collection) with `==`.
+`T?`, a tuple, a collection) with `==`. A value of a type parameter asked for an interface of the program has
+the methods that interface declares as well: the reference page of `interface` has them.
 
 | Signature | What it does |
 |---|---|

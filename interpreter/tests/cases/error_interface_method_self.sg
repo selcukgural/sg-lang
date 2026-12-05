@@ -1,0 +1,15 @@
+// `Self` in an interface is the type that writes the method (choice 2910).
+interface IMergeable {
+    Self merge(read this, read Self other)
+}
+
+struct Count : IMergeable {
+    int n
+
+    Count merge(read this, Count other) {
+        return Count { n = this.n + other.n }
+    }
+}
+
+void main() {
+}

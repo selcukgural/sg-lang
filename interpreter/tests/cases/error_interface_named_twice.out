@@ -1,0 +1,4 @@
+error: `IShape` is written twice
+  --> error_interface_named_twice.sg:6:24
+ 6 | struct Point : IShape, IShape {
+   |                        ^^^^^^

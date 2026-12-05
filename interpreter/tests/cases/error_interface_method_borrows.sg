@@ -1,0 +1,15 @@
+// What the method gives borrows from where the interface declares (choice 2907).
+interface IPicker {
+    read string pick(read this, read string other) from other
+}
+
+struct Label : IPicker {
+    string text
+
+    read string pick(read this, read string other) {
+        return this.text
+    }
+}
+
+void main() {
+}

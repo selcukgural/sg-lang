@@ -1,0 +1,4 @@
+error: expected `double`, found `string`
+  --> error_interface_where_argument_type.sg:7:16
+ 7 |     shape.grow("a lot")
+   |                ^^^^^^^

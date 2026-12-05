@@ -1,0 +1,8 @@
+error: `IHidden` exists in the `shapekit` module but is not public
+  --> error_interface_not_public_where.sg:2:38
+ 2 | int twice<T>(read T value) where T : shapekit.IHidden {
+   |                                      ^^^^^^^^^^^^^^^^
+  it is defined here, without `public`:
+  --> shapekit/shapekit.sg:6:11
+ 6 | interface IHidden {
+   |           ^^^^^^^

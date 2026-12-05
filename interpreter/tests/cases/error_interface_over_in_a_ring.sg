@@ -1,0 +1,12 @@
+// An interface is not over itself through others (choice 2908).
+interface IFirst : ISecond {
+}
+
+interface ISecond : IThird {
+}
+
+interface IThird : IFirst {
+}
+
+void main() {
+}

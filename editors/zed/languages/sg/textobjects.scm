@@ -14,10 +14,10 @@
     (_)* @function.inside
     "}")) @function.around
 
-; A function of C has no body.
+; A function of C has no body, and neither has a method as an interface declares it.
 (function_signature) @function.around
 
-; A struct, a union, an enum and an `extern` block. Inside: their members.
+; A struct, a union, an enum, an interface and an `extern` block. Inside: their members.
 (struct_declaration
   body: (field_declaration_list
     "{"
@@ -38,6 +38,12 @@
 
 (enum_declaration
   body: (enum_variant_list
+    "{"
+    (_)* @class.inside
+    "}")) @class.around
+
+(interface_declaration
+  body: (signature_list
     "{"
     (_)* @class.inside
     "}")) @class.around

@@ -1,0 +1,7 @@
+// An async method of an interface is not in the language yet (choice 2906).
+interface IShape {
+    async double area(read this)
+}
+
+void main() {
+}

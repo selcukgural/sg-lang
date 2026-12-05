@@ -1,0 +1,8 @@
+error: `ILimit` is already the name of a const
+  --> error_interface_name_of_const.sg:4:11
+ 4 | interface ILimit {
+   |           ^^^^^^
+  declared here:
+  --> error_interface_name_of_const.sg:2:11
+ 2 | const int ILimit = 3
+   |           ^^^^^^

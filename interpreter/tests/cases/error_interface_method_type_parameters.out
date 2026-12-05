@@ -1,0 +1,10 @@
+error: this is not the `area` that `IShape` asks for
+  it has type parameters of its own, and the one `IShape` declares has none
+  --> error_interface_method_type_parameters.sg:9:12
+ 9 |     double area<U>(read this, U scale) {
+   |            ^^^^
+  `IShape` declares it here:
+  --> error_interface_method_type_parameters.sg:3:12
+ 3 |     double area(read this, int scale)
+   |            ^^^^
+  hint: `double area(read this, int scale)`

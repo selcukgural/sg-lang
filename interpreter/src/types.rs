@@ -323,7 +323,7 @@ impl Num {
 
 /// The names of the items of a tuple, or none (choice 2755): behind one pointer, so that a `Ty`
 /// takes no more room than a `Func` does. Read as a slice.
-#[derive(Clone, PartialEq, Debug, Default)]
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
 // One thin pointer: a `Vec` or a boxed slice in its place would make every `Ty` larger.
 #[allow(clippy::box_collection)]
 pub struct Labels(Option<Box<Vec<String>>>);
@@ -343,43 +343,61 @@ impl std::ops::Deref for Labels {
 }
 
 /// What the `where` of a type parameter asks of the type that takes its place (choice 2816):
-/// the interfaces, each a bit. `IHashable` holds `IEquatable`, as every key is compared.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub struct Bounds(u8);
+/// the interfaces of the language, each a bit, and the interfaces of the program's own, by their
+/// full names (choice 2909). `IHashable` holds `IEquatable`, as every key is compared.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct Bounds(u8, Labels);
 
 impl Bounds {
-    /// The interfaces a `where` names, in the order they are told.
+    /// The interfaces of the language a `where` names, in the order they are told.
     pub const NAMES: [&'static str; 7] = ["ICopyable", "IClonable", "IEquatable", "IHashable", "IComparable", "IFormattable", "ISendable"];
 
-    /// With the interface of this name; `None` when a `where` does not take the name.
-    pub fn with(self, name: &str) -> Option<Bounds> {
+    /// With the interface of the language of this name; `None` when a `where` does not take the
+    /// name.
+    pub fn with(&self, name: &str) -> Option<Bounds> {
         let place = Bounds::NAMES.iter().position(|known| *known == name)?;
         let equatable = if name == "IHashable" { 1 << 2 } else { 0 };
-        Some(Bounds(self.0 | 1 << place | equatable))
+        Some(Bounds(self.0 | 1 << place | equatable, self.1.clone()))
     }
 
-    /// Whether the interface of this name is asked for.
-    pub fn has(self, name: &str) -> bool {
+    /// With the interface of the program's own of this full name.
+    pub fn with_own(&self, full: &str) -> Bounds {
+        let mut own = self.1.to_vec();
+        if !own.iter().any(|known| known == full) {
+            own.push(full.to_string());
+        }
+        Bounds(self.0, own.into())
+    }
+
+    /// Whether the interface of the language of this name is asked for.
+    pub fn has(&self, name: &str) -> bool {
         Bounds::NAMES.iter().position(|known| *known == name).is_some_and(|place| self.0 & 1 << place != 0)
     }
 
-    /// The interfaces asked for, by name.
-    pub fn names(self) -> impl Iterator<Item = &'static str> {
-        Bounds::NAMES.into_iter().filter(move |name| self.has(name))
+    /// The interfaces of the language asked for, by name.
+    pub fn names(&self) -> impl Iterator<Item = &'static str> {
+        let bits = self.0;
+        Bounds::NAMES.into_iter().enumerate().filter(move |(place, _)| bits & 1 << place != 0).map(|(_, name)| name)
+    }
+
+    /// The interfaces of the program's own asked for, by full name, as they are written.
+    pub fn own(&self) -> &[String] {
+        &self.1
     }
 
     /// What either asks for.
-    pub fn and(self, other: Bounds) -> Bounds {
-        Bounds(self.0 | other.0)
+    pub fn and(&self, other: &Bounds) -> Bounds {
+        other.1.iter().fold(Bounds(self.0 | other.0, self.1.clone()), |all, own| all.with_own(own))
     }
 
     /// What is asked for here and not by `other`.
-    pub fn without(self, other: Bounds) -> Bounds {
-        Bounds(self.0 & !other.0)
+    pub fn without(&self, other: &Bounds) -> Bounds {
+        let own: Vec<String> = self.1.iter().filter(|own| !other.1.contains(own)).cloned().collect();
+        Bounds(self.0 & !other.0, own.into())
     }
 
-    pub fn is_empty(self) -> bool {
-        self.0 == 0
+    pub fn is_empty(&self) -> bool {
+        self.0 == 0 && self.1.is_empty()
     }
 }
 

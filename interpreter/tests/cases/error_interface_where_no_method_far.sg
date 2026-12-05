@@ -1,0 +1,12 @@
+// A value of a type parameter has the methods of the interfaces it is asked for (choice 2909).
+interface IShape {
+    double area(read this)
+    double edge(read this)
+}
+
+double twice<T>(read T shape) where T : IShape {
+    return shape.perimeter() * 2.0
+}
+
+void main() {
+}

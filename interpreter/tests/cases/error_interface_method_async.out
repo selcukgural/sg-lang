@@ -1,0 +1,10 @@
+error: this is not the `area` that `IShape` asks for
+  it is async, and the one `IShape` declares is not
+  --> error_interface_method_async.sg:9:18
+ 9 |     async double area(read this) {
+   |                  ^^^^
+  `IShape` declares it here:
+  --> error_interface_method_async.sg:3:12
+ 3 |     double area(read this)
+   |            ^^^^
+  hint: `double area(read this)`

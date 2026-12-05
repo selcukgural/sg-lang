@@ -1,0 +1,10 @@
+error: this is not the `merge` that `IMergeable` asks for
+  `other` is `Count`, and `IMergeable` declares `read Count` there
+  --> error_interface_method_self.sg:9:11
+ 9 |     Count merge(read this, Count other) {
+   |           ^^^^^
+  `IMergeable` declares it here:
+  --> error_interface_method_self.sg:3:10
+ 3 |     Self merge(read this, read Self other)
+   |          ^^^^^
+  hint: `Count merge(read this, read Count other)`

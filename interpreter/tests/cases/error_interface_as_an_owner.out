@@ -1,0 +1,5 @@
+error: there is no variable or type named `IShape`
+  `IShape` is an interface: it has no values and no functions of its own, and its methods are called on a value of a type that has it
+  --> error_interface_as_an_owner.sg:7:16
+ 7 |     var area = IShape.area()
+   |                ^^^^^^

@@ -1,0 +1,5 @@
+error: a method of an interface is seen wherever the interface is, so `public` is not written on it
+  --> error_interface_method_public.sg:3:5
+ 3 |     public double area(read this)
+   |     ^^^^^^
+  hint: `public interface IShape` lets other modules see the interface, with every method

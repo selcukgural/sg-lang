@@ -1,0 +1,10 @@
+error: this is not the `area` that `IShape` asks for
+  it gives `int`, and `IShape` declares `double`
+  --> error_interface_method_result.sg:9:9
+ 9 |     int area(read this) {
+   |         ^^^^
+  `IShape` declares it here:
+  --> error_interface_method_result.sg:3:12
+ 3 |     double area(read this)
+   |            ^^^^
+  hint: `double area(read this)`

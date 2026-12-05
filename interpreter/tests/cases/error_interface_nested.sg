@@ -1,0 +1,9 @@
+// A type is not written inside an interface (choice 2906).
+interface IShape {
+    struct Point {
+        int x
+    }
+}
+
+void main() {
+}

@@ -114,7 +114,9 @@ call. **Go to Implementations** (Ctrl+F12, Cmd+F12 on a Mac) on an interface of 
 `:` (`struct Point : IEquatable`) lists the structs and enums of the program and its packages that
 say it; on a method an interface asks for (`format`, `equals`, `hash`, `compare`, `clone`,
 `dispose`, `close`), the methods of that name of those types, or the type where the language makes
-the method. As for the rest, the extension has no code for these.
+the method. On an interface of the program (`interface IShape`), wherever it is named, it lists
+the types that have it, and on a method it declares the methods those types write for it; a
+rename of such a method renames them all. As for the rest, the extension has no code for these.
 
 ## Laying out a file
 
@@ -219,6 +221,7 @@ the word in brackets picks that form alone.
 | `format`, `compare` | the methods an `IFormattable` and an `IComparable` type write themselves |
 | `enum` | an enum, a list of names; with numbers (`enumnumbers`) |
 | `union` | a union, whose variants carry values |
+| `interface` | an interface with the signature of a method |
 | `match` | a `match` with an arm for `_`; on a `Result`, with `Ok` and `Error` (`matchresult`) |
 | `if` | `if`; with `else` (`ifelse`); `if value is not null` (`ifnotnull`); `if result is Ok(value)` (`ifis`) |
 | `for` | over a range `0..count`; the last first (`forreversed`); over a collection with `read` (`forread`) or `ref` (`forref`); over the entries of a `HashMap` (`formap`) |

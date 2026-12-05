@@ -80,7 +80,14 @@ DESCRIPTION
      without a borrow, a shared checked value, a task or a raw pointer is.
      IHashable holds IEquatable, as a key is compared once its hash is found.
      IDisposable and IClosable are not asked for: a value of any type is let
-     go of where it ends. A program has no interfaces of its own.
+     go of where it ends.
+
+     A where asks for an interface of the program too, where T : IShape, alone
+     or beside those of the language, and with its module in front when it is
+     of another module, where T : shapes.IShape. The body then calls the
+     methods the interface declares on a value of T, and those of every
+     interface it is over. Only a struct, a union or an enum that names the
+     interface after its colon is given as that T: see interface.
 
      What each one gives is the same for every type. .clone() of a value of a
      type parameter copies the whole value: of a T* it gives a T* that owns a

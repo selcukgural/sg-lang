@@ -153,6 +153,7 @@ fn symbol_kind(kind: SymbolKind) -> u32 {
         SymbolKind::Variant => VARIANT,
         SymbolKind::Field => FIELD,
         SymbolKind::Alias => CLASS,
+        SymbolKind::Interface => INTERFACE,
         SymbolKind::Const => CONSTANT,
         SymbolKind::Static | SymbolKind::CVariable | SymbolKind::Parameter | SymbolKind::Local => VARIABLE,
         SymbolKind::TypeParameter => TYPE_PARAMETER,
@@ -257,6 +258,21 @@ impl Offer<'_> {
             for (name, _) in asked.into_iter().filter(|(_, asked)| *asked) {
                 if let Some((signatures, told)) = crate::lsp::language_member(&format!("type parameter.{name}")) {
                     self.push(Item { label: name.to_string(), kind: METHOD, detail: signatures, doc: told, sort: format!("1{name}") });
+                }
+            }
+            // And the methods of the interfaces of the program it is asked for, with those of
+            // the interfaces they are over (choice 2909).
+            let mut interfaces: Vec<usize> = Vec::new();
+            for asked in bounds.own().iter().filter_map(|full| index.globals.get(full)) {
+                for id in std::iter::once(asked).chain(index.own_interfaces.get(asked).into_iter().flatten()) {
+                    if !interfaces.contains(id) {
+                        interfaces.push(*id);
+                    }
+                }
+            }
+            for (id, symbol) in index.symbols.iter().enumerate() {
+                if symbol.kind == SymbolKind::Method && symbol.container.is_some_and(|owner| interfaces.contains(&owner)) {
+                    self.symbol(id, "0");
                 }
             }
         } else if let Some(owner) = language_type(ty) {
@@ -878,6 +894,24 @@ fn asks_an_interface(before: &str) -> bool {
     !param.is_empty() && param.chars().all(is_word) && asked.chars().all(|c| is_word(c) || c == ',' || c == ' ')
 }
 
+/// Whether what a line holds before the cursor names an interface next: after the `:` in the
+/// head of a struct, a union, an enum or an interface, with the names already written after it.
+/// Gives the word the head starts with.
+fn head_names_an_interface(before: &str) -> Option<&'static str> {
+    let (head, said) = before.split_once(':')?;
+    if !said.chars().all(|c| is_word(c) || c == ',' || c == ' ' || c == '.') {
+        return None;
+    }
+    let mut words = head.split_whitespace().rev();
+    // The name, with its sources and type parameters, then the word in front of it.
+    let name = words.next()?;
+    let name = name.split('<').next().unwrap_or(name);
+    if name.is_empty() || !name.chars().all(is_word) || head.contains('(') && !head.contains("align(") && !head.contains("packed(") {
+        return None;
+    }
+    ["struct", "union", "enum", "interface"].into_iter().find(|word| words.clone().next() == Some(*word))
+}
+
 /// The type parameters of the generic function the cursor at `at` is in, as its head writes
 /// them between `<` and `>` after its name: read from the text, so that they are offered also
 /// while the function does not parse yet.
@@ -953,7 +987,7 @@ pub fn items(index: &Index, file: usize, context: &Context, visible: &[usize], m
             let declared = |symbol: &Symbol| symbol.file == file && symbol.origin != crate::index::Origin::Std && !symbol.full.contains('#') && symbol.name != HOLE;
             match owner {
                 None => {
-                    let kinds = [SymbolKind::Function, SymbolKind::Struct, SymbolKind::Enum, SymbolKind::Alias, SymbolKind::Const, SymbolKind::Static];
+                    let kinds = [SymbolKind::Function, SymbolKind::Struct, SymbolKind::Enum, SymbolKind::Interface, SymbolKind::Alias, SymbolKind::Const, SymbolKind::Static];
                     for (id, symbol) in index.symbols.iter().enumerate() {
                         if declared(symbol) && symbol.container.is_none() && kinds.contains(&symbol.kind) {
                             offer.symbol(id, "1");
@@ -984,7 +1018,31 @@ pub fn items(index: &Index, file: usize, context: &Context, visible: &[usize], m
                     let summary = help::words().find(|(word, ..)| word == name).map_or(String::new(), |(_, _, summary, _)| summary.to_string());
                     offer.push(Item { label: name.to_string(), kind: INTERFACE, detail: format!("interface {name}"), doc: summary, sort: format!("0{at:05}") });
                 }
+                // And the interfaces of the program the file sees (choice 2909), its own first.
+                for id in visible.iter().filter(|id| index.symbols[**id].kind == SymbolKind::Interface) {
+                    let sort = if offer.module_of(&index.symbols[*id]) == module { "1" } else { "2" };
+                    offer.symbol(*id, sort);
+                }
                 return offer.items;
+            }
+            // After the `:` in the head of a type or of an interface, the interfaces it names:
+            // those of the language for a type, and those of the program (choices 2907, 2908).
+            // An enum writes the type of its numbers there too, so it is offered the rest as well.
+            let head = head_names_an_interface(&text[text[..hole].rfind('\n').map_or(0, |at| at + 1)..hole]);
+            if let Some(word) = head {
+                if word != "interface" {
+                    for (at, name) in crate::check::INTERFACES.iter().enumerate() {
+                        let summary = help::words().find(|(word, ..)| word == name).map_or(String::new(), |(_, _, summary, _)| summary.to_string());
+                        offer.push(Item { label: name.to_string(), kind: INTERFACE, detail: format!("interface {name}"), doc: summary, sort: format!("0{at:05}") });
+                    }
+                }
+                for id in visible.iter().filter(|id| index.symbols[**id].kind == SymbolKind::Interface) {
+                    let sort = if offer.module_of(&index.symbols[*id]) == module { "1" } else { "2" };
+                    offer.symbol(*id, sort);
+                }
+                if word != "enum" {
+                    return offer.items;
+                }
             }
             // The type parameters of the generic function the cursor is in.
             for (at, name) in type_params_around(text, hole).into_iter().enumerate() {
@@ -998,7 +1056,8 @@ pub fn items(index: &Index, file: usize, context: &Context, visible: &[usize], m
                 let symbol = &index.symbols[*id];
                 offer.push(Item { label: symbol.name.clone(), kind: symbol_kind(symbol.kind), detail: symbol.shown.clone(), doc: index.told(*id), sort: format!("0{:05}", 50_000 + at) });
             }
-            for id in visible {
+            // An interface is named after a `:` and after `where`, not where a value or a type is.
+            for id in visible.iter().filter(|id| index.symbols[**id].kind != SymbolKind::Interface) {
                 let symbol = &index.symbols[*id];
                 let sort = match () {
                     _ if offer.module_of(symbol) == module => "1",

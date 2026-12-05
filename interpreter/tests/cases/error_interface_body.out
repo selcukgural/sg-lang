@@ -1,0 +1,6 @@
+error: `area` has a body, and an interface holds only the signature of a method
+  each type that names the interface writes the method; what would be the same for all of them is a function that asks for the interface with `where`
+  --> error_interface_body.sg:3:28
+ 3 |     double area(read this) {
+   |                            ^
+  hint: `double area(read this)`

@@ -1,0 +1,7 @@
+// An interface with type parameters is not in the language yet (choice 2906).
+interface ISource<T> {
+    T next(ref this)
+}
+
+void main() {
+}

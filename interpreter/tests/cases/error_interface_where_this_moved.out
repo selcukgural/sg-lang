@@ -1,0 +1,8 @@
+error: `job` was moved and can no longer be used
+  --> error_interface_where_this_moved.sg:8:5
+ 8 |     job.finish()
+   |     ^^^
+  it was moved here:
+  --> error_interface_where_this_moved.sg:7:5
+ 7 |     job.finish()
+   |     ^^^

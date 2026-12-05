@@ -1,0 +1,12 @@
+// A generic struct asks for an interface of the program of its type parameter (choice 2909).
+interface IShape {
+    double area(read this)
+}
+
+struct Canvas<T> where T : IShape {
+    List<T> shapes
+}
+
+void main() {
+    var canvas = Canvas<int> { shapes = List<int>() }
+}

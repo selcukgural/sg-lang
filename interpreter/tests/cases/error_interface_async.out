@@ -1,0 +1,5 @@
+error: an async method of an interface is not in the language yet
+  for now an interface holds the signatures of methods that are not async
+  --> error_interface_async.sg:3:5
+ 3 |     async double area(read this)
+   |     ^^^^^

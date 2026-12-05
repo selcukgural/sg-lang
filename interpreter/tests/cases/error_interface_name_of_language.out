@@ -1,0 +1,4 @@
+error: `IComparable` is an interface of the language and cannot be redefined
+  --> error_interface_name_of_language.sg:2:11
+ 2 | interface IComparable {
+   |           ^^^^^^^^^^^

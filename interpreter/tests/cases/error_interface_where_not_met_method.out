@@ -1,0 +1,9 @@
+error: `weight` asks for an `IShape` type as `T`, and `int` is not `IShape`
+  only a struct, a union or an enum of the program has an interface of the program, by naming it after its `:`
+  --> error_interface_where_not_met_method.sg:16:11
+ 16 |     print(box.weight())
+    |           ^^^^^^^^^^^^
+  asked for here:
+  --> error_interface_where_not_met_method.sg:9:30
+ 9 |     double weight(read this) where T : IShape {
+   |                              ^^^^^^^^^^^^^^^^

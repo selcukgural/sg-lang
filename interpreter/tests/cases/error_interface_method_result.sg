@@ -1,0 +1,15 @@
+// The method gives what the interface declares (choice 2907).
+interface IShape {
+    double area(read this)
+}
+
+struct Circle : IShape {
+    double radius
+
+    int area(read this) {
+        return 1
+    }
+}
+
+void main() {
+}

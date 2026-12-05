@@ -1,0 +1,19 @@
+// What is asked to be an interface is not asked to be one over it (choice 2909).
+interface INamed {
+    read string name(read this)
+}
+
+interface IShape : INamed {
+    double area(read this)
+}
+
+double twice<T>(read T shape) where T : IShape {
+    return shape.area() * 2.0
+}
+
+double named<T>(read T shape) where T : INamed {
+    return twice(read shape)
+}
+
+void main() {
+}

@@ -1,0 +1,4 @@
+error: `IShape` is over itself
+  --> error_interface_over_itself.sg:2:20
+ 2 | interface IShape : IShape {
+   |                    ^^^^^^
