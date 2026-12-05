@@ -31,7 +31,7 @@ pub fn header(prog: &Program, name: &str, links: &[String]) -> String {
     let mut callback_text = String::new();
     for full in &plain {
         let decl = prog.structs.iter().find(|decl| decl.name == *full).expect("a plain struct is declared");
-        for (field, ty) in decl.fields.iter().zip(&prog.plain[full].fields) {
+        for (field, ty) in decl.fields.iter().zip(fields(prog, full)) {
             let ty = crate::raw::array_parts(ty).0;
             if matches!(ty, Ty::CFunc(..)) && callback(&callbacks, ty).is_none() {
                 let typedef = format!("{}_{}", short_name(full), field.name);
@@ -111,7 +111,9 @@ pub fn header(prog: &Program, name: &str, links: &[String]) -> String {
                 Some(typedef) => typedef.to_string(),
                 None => declare(ty, "", &callbacks),
             };
-            text.push_str(&crate::raw::c_definition(short_name(full), &prog.plain[full], &c_type, &|at| names[at].to_string()));
+            // Each field under the type written, a distinct type by its name (choice 2788).
+            let plain = crate::raw::Plain { fields: fields(prog, full).to_vec(), ..prog.plain[full].clone() };
+            text.push_str(&crate::raw::c_definition(short_name(full), &plain, &c_type, &|at| names[at].to_string()));
         }
         text.push('\n');
     }
@@ -161,9 +163,14 @@ pub fn macro_name(name: &str) -> String {
     out
 }
 
-/// A parameter named as a word of C is written with `_` after it.
+/// A parameter named as a word of C is written with `_` after it; so is one named as a word
+/// the headers of Windows make one (`far`, `near`, `pascal`: macros of nothing), which C read
+/// there would lose (choice 2796).
 fn param_name(name: &str) -> String {
-    const WORDS: &[&str] = &["bool", "true", "false", "inline", "restrict", "signed", "unsigned", "typedef", "union", "volatile", "register", "auto", "extern", "goto", "sizeof", "static", "default", "case", "char", "short", "long", "const"];
+    const WORDS: &[&str] = &[
+        "bool", "true", "false", "inline", "restrict", "signed", "unsigned", "typedef", "union", "volatile", "register", "auto", "extern", "goto", "sizeof", "static", "default", "case", "char",
+        "short", "long", "const", "far", "near", "pascal",
+    ];
     if WORDS.contains(&name) {
         format!("{name}_")
     } else {
@@ -225,7 +232,7 @@ fn named(ty: &Ty, prog: &Program, found: &mut Named) {
                 return;
             }
             found.visiting.push(name.clone());
-            for field in &prog.plain[name].fields {
+            for field in fields(prog, name) {
                 named(field, prog, found);
             }
             found.visiting.pop();
@@ -235,6 +242,11 @@ fn named(ty: &Ty, prog: &Program, found: &mut Named) {
         Ty::Struct(name) if !found.handles.contains(name) => found.handles.push(name.clone()),
         _ => {}
     }
+}
+
+/// The types of the fields of a plain struct as they are written, a distinct type by its name.
+fn fields<'p>(prog: &'p Program, name: &str) -> &'p [Ty] {
+    prog.plain_named.get(name).map_or(&prog.plain[name].fields, |named| named)
 }
 
 /// The plain structs that `ty` names, each with whether it is held by value (in place or in

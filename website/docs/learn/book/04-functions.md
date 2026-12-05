@@ -361,6 +361,28 @@ The types of a `Func` must match exactly: a `Func<int, bool>` does not go where 
 expected. A `Func` can take borrows too: `Func<read string, nint>` is a function that looks at a text and
 returns a length.
 
+A `Func` is called by the name of the variable or the field that holds it, `step(4)` or `this.onClick(...)`.
+One in an item of a list, or given by another expression, is kept in a variable first:
+
+```sg error
+int twice(int x) {
+    return x * 2
+}
+
+void main() {
+    var steps = List<Func<int, int>> { twice }
+    print(steps[0](5))
+}
+```
+
+```text
+error: a `Func` is called by the name of a variable or a field, not as the value of an expression
+  --> example.sg:7:11
+ 7 |     print(steps[0](5))
+   |           ^^^^^^^^^^^
+  hint: keep it in a variable first: `var h = steps[0]`, then `h(5)`
+```
+
 ## Using what a call gives
 
 A value that a call returns must be used: kept, passed on, or compared. A call whose value is dropped is an

@@ -1,0 +1,8 @@
+// `CreateFileA` is declared by a header of Windows: a library written on one system builds on
+// all three (choice 2798).
+export int CreateFileA(int handle) {
+    return handle
+}
+
+void main() {
+}

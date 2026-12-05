@@ -21,9 +21,12 @@ learn: ../docs/learn/book/11-c.md#being-called-by-c
 ## What it means
 
 `export` in front of a function at the top level makes it a function of C. C sees it under the name written,
-without its module, so the name is one in the whole program, is not a word of C, does not start as the names
-of the code SG writes do (`sg_`, `f_` and the like), and is not a function of C's library that the runtime uses
-(`strlen`, `qsort`, `atoi`). It is not a method, not `async` and not `main`.
+without its module, so the name is one in the whole program, is not a word of C (`far`, `near` and `pascal`
+of Windows among them), does not start with `_`, which C keeps for itself and the system, nor as the names of
+the code SG writes do (`sg_`, `f_` and the like), and is not a name of C's library or of the system: a function
+of C's library that the runtime uses (`strlen`, `qsort`, `atoi`), or a name a header the code SG writes
+includes declares on Linux, macOS or Windows (`sleep`, `link`, `CreateFileA`), so that a library written on
+one system builds on all three. It is not a method, not `async` and not `main`.
 
 It takes and gives what C has: integers, `float`, `double`, `bool`, raw pointers, `CFunc` values and structs
 of plain data by value. A text from C is a `read CString`, its `const char*`, which `string.fromCString(text)`

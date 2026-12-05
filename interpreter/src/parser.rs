@@ -4218,6 +4218,29 @@ impl<'a> Parser<'a> {
         Ok(Expr { ty: Ty::Void, moved: false, kind, span: Span::new(start, self.prev_end()) })
     }
 
+    /// The error for `(value)(4)`: a `Func` is called by the name of a variable or a field
+    /// (choice 2797), so a call of what a value in parentheses gives is refused, with the way
+    /// to write it.
+    fn call_of_value(&self, inner: &Expr, span: Span) -> Diag {
+        let written = &self.src[inner.span.start..inner.span.end];
+        // The arguments as written, up to the `)` that closes them.
+        let mut depth = 0usize;
+        let close = self.toks[self.i..].iter().find(|token| {
+            match token.tok {
+                Tok::LParen | Tok::LBracket | Tok::LBrace => depth += 1,
+                Tok::RParen | Tok::RBracket | Tok::RBrace => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            depth == 0
+        });
+        let args = close.map_or("(...)", |close| &self.src[self.span().start..close.span.end]);
+        let hint = match &inner.kind {
+            ExprKind::Var(_) | ExprKind::Field { .. } => format!("write it without the parentheses: `{written}{args}`"),
+            _ => format!("keep it in a variable first: `var h = {written}`, then `h{args}`"),
+        };
+        Diag::error(span, "a `Func` is called by the name of a variable or a field, not as the value of an expression").hint(hint)
+    }
+
     /// An index or an end of a range. `^n` counts from the end (1921) and is read as `End - n`,
     /// `End` being the length of what is indexed. What follows `^` is one operand, as after
     /// `-`; an operator after it is refused, since `^k + 1` could be read either way (1924).
@@ -4366,7 +4389,12 @@ impl<'a> Parser<'a> {
                     return Ok(Expr { ty: Ty::Void, moved: false, kind: ExprKind::Tuple(items), span: Span::new(start.start, self.prev_end()) });
                 }
                 self.expect(Tok::RParen, "`)`")?;
-                return Ok(Expr { ty: Ty::Void, moved: false, kind: inner.kind, span: Span::new(start.start, self.prev_end()) });
+                let span = Span::new(start.start, self.prev_end());
+                // `(handlers[0])(4)`: a `Func` is called by the name it is kept under (choice 2797).
+                if *self.peek() == Tok::LParen {
+                    return Err(self.call_of_value(&inner, span));
+                }
+                return Ok(Expr { ty: Ty::Void, moved: false, kind: inner.kind, span });
             }
             // `for x in List<int> { 1, 2 } {`: the `{` starts the block, so the items are not read.
             Tok::Ident(_) if !self.struct_literals && self.at_braced_collection() => {

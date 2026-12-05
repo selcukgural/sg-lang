@@ -9,6 +9,10 @@
 //! It writes `std_names.rs` from the sources of the language's own module (`src/std/`): every
 //! name they declare at the top that starts with a capital, which no package and no folder of a
 //! program may take (choice 2636).
+//!
+//! It writes `c_system_names.bin` from `src/c_system_names.txt`, the names of the system no
+//! `export` function may take (choice 2794), each with the bytes it shares with the one before
+//! it given as a count (choice 2800): 1.1 MB of names in half of it.
 
 use std::path::Path;
 
@@ -43,6 +47,27 @@ fn main() {
     code.push_str(&format!("/// A line for every member of the language's own types, for the language server.\npub(crate) static MEMBERS: &str = include_str!({:?});\n", members.to_str().unwrap()));
     std::fs::write(Path::new(&std::env::var("OUT_DIR").unwrap()).join("help.rs"), code).unwrap();
     std_names(&root);
+    system_names(&root);
+}
+
+/// `src/c_system_names.txt`, a name a line in the order of their bytes, written as a byte for
+/// how many bytes the name shares with the one before it, then the rest of it and a line end.
+/// `emit_c::c_name_taken` reads it back.
+fn system_names(root: &str) {
+    println!("cargo:rerun-if-changed=src/c_system_names.txt");
+    let text = std::fs::read_to_string(Path::new(root).join("src").join("c_system_names.txt")).unwrap();
+    let mut out = Vec::with_capacity(text.len() / 2);
+    let mut before = "";
+    for name in text.lines() {
+        assert!(before < name, "src/c_system_names.txt is in the order of the bytes, each name once: `{name}` after `{before}`");
+        assert!(!name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'), "`{name}` in src/c_system_names.txt is not a name of C");
+        let shared = before.bytes().zip(name.bytes()).take(255).take_while(|(a, b)| a == b).count();
+        out.push(shared as u8);
+        out.extend_from_slice(&name.as_bytes()[shared..]);
+        out.push(b'\n');
+        before = name;
+    }
+    std::fs::write(Path::new(&std::env::var("OUT_DIR").unwrap()).join("c_system_names.bin"), out).unwrap();
 }
 
 /// The names the files of `src/std/` declare at the top that start with a capital: a line with

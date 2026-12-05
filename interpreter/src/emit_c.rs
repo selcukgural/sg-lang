@@ -216,20 +216,55 @@ const RUNTIME_PARTS: &[&str] = &[
 ];
 
 /// Whether an `export` function may not be named `name` in C, and why: a name the code SG
-/// writes uses for its own (its prefixes), or a function of C's library or of the system that
-/// the runtime calls or that a header it includes declares, which a function of that name
-/// would clash with or replace in the whole program (choice 1334). The names the runtime calls
-/// are read from its C, so the list keeps up with it.
+/// writes uses for its own (its prefixes); a name C keeps for itself and the system, one that
+/// starts with `_` (choice 2799); a function of C's library or of the system that the runtime
+/// calls, which a function of that name would clash with or replace in the whole program
+/// (choice 1334); or a name a header the runtime includes declares or defines, on any of the
+/// systems SG builds for (choices 2794, 2798), so that a library written on one builds on
+/// all. The names the runtime calls are read from its C, so the list keeps up with it; those of
+/// the headers are in `src/c_system_names.txt`, which the test `system_names.rs` checks on each
+/// system and can write.
 pub fn c_name_taken(name: &str) -> Option<String> {
     static CALLED: std::sync::OnceLock<HashSet<String>> = std::sync::OnceLock::new();
     if let Some(prefix) = ["sg_", "SG_", "f_", "S_", "E_", "v_"].into_iter().find(|prefix| name.starts_with(prefix)) {
         return Some(format!("the names that start with `{prefix}` belong to the code SG writes"));
     }
+    if name.starts_with('_') {
+        return Some("C keeps the names that start with `_` for itself and the system".to_string());
+    }
     let called = CALLED.get_or_init(|| RUNTIME_PARTS.iter().flat_map(|part| called_in(part)).collect());
-    match C_LIBRARY.contains(&name) || called.contains(name) {
-        true => Some(format!("`{name}` is a function of C's library or of the system, which the code SG writes uses")),
+    if C_LIBRARY.contains(&name) || called.contains(name) {
+        return Some(format!("`{name}` is a function of C's library or of the system, which the code SG writes uses"));
+    }
+    match system_name(name) {
+        true => Some(format!("`{name}` is declared by a header of C's library or of the system that the code SG writes includes, on Linux, macOS or Windows")),
         false => None,
     }
+}
+
+/// Whether `name` is one of `src/c_system_names.txt`, read back from what `build.rs` makes of
+/// it into one block of bytes, in their order, and found by halves: no name is allocated alone.
+fn system_name(name: &str) -> bool {
+    /// The names one after the other, and where each starts and ends.
+    type Names = (Vec<u8>, Vec<(u32, u32)>);
+    static NAMES: std::sync::OnceLock<Names> = std::sync::OnceLock::new();
+    let (text, at) = NAMES.get_or_init(|| {
+        let bytes: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/c_system_names.bin"));
+        let (mut text, mut places) = (Vec::with_capacity(bytes.len() * 2), Vec::new());
+        let (mut before, mut at) = (0..0, 0);
+        // A count, which may be any byte, then the rest up to the line end.
+        while at < bytes.len() {
+            let end = at + 1 + bytes[at + 1..].iter().position(|b| *b == b'\n').expect("each name ends a line");
+            let start = text.len();
+            text.extend_from_within(before.start..before.start + bytes[at] as usize);
+            text.extend_from_slice(&bytes[at + 1..end]);
+            before = start..text.len();
+            places.push((start as u32, text.len() as u32));
+            at = end + 1;
+        }
+        (text, places)
+    });
+    at.binary_search_by(|(start, end)| text[*start as usize..*end as usize].cmp(name.as_bytes())).is_ok()
 }
 
 /// The names in a piece of C that come right before a `(`: the functions and the macros it

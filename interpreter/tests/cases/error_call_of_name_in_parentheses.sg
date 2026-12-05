@@ -1,0 +1,9 @@
+// `(f)(4)`: a name in parentheses is called without them (choice 2797).
+int twice(int x) {
+    return x * 2
+}
+
+void main() {
+    Func<int, int> f = twice
+    print((f)(4))
+}

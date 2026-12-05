@@ -1,0 +1,7 @@
+// C keeps the names that start with `_` for itself and the system (choice 2799).
+export int _sleepX(int seconds) {
+    return seconds
+}
+
+void main() {
+}

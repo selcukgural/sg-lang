@@ -28,6 +28,9 @@ pub struct Program {
     /// `char`, raw pointers, and arrays and structs of them), in the order they are declared:
     /// what lies in raw memory, laid out as C lays it out. Filled in by the checker.
     pub plain: crate::raw::PlainTypes,
+    /// The same fields with each distinct type still written, as the header of a library names
+    /// them (choice 2788); `plain` has the base that lays the values out.
+    pub plain_named: std::collections::HashMap<String, Vec<Ty>>,
     /// What each function of C takes and gives, under its full name. Filled in by the checker.
     pub foreign: std::collections::HashMap<String, (Vec<Ty>, Ty)>,
     /// The variables of C declared in `extern` blocks (`extern { int opterr }`).

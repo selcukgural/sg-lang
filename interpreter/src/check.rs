@@ -1986,7 +1986,7 @@ fn declared(prog: &mut Program, src: &str, tests: bool, names: &mut Names) -> Re
                 .hint("give the function C calls a name of its own"));
         }
         if C_WORDS.contains(&c_name) {
-            return Err(Diag::error(func.name_span, format!("C cannot see a function of SG named `{c_name}`")).note(format!("`{c_name}` is a word of C")));
+            return Err(Diag::error(func.name_span, format!("C cannot see a function of SG named `{c_name}`")).note(format!("`{c_name}` is a word of C{}", windows_word(c_name))));
         }
         if let Some(why) = crate::emit_c::c_name_taken(c_name) {
             return Err(Diag::error(func.name_span, format!("C cannot see a function of SG named `{c_name}`")).note(why));
@@ -2145,6 +2145,7 @@ fn declared(prog: &mut Program, src: &str, tests: bool, names: &mut Names) -> Re
     // The consts: the type of each, then its initializer, checked, then what each holds, found by
     // running the initializers when the program is compiled.
     prog.plain = plain_types(&structs);
+    prog.plain_named = plain_named(&structs);
     let mut const_table = ConstTable { embeds: prog.embeds.iter().map(|embed| embed.bytes.as_ref().map_or(0, |bytes| bytes.len())).collect(), ..ConstTable::default() };
     // The consts the parser made for the default values of fields and of parameters speak of
     // the field or the parameter.
@@ -2440,6 +2441,7 @@ fn bodies(prog: &mut Program, decls: &Decls, src: &str, tests: bool) -> Vec<Diag
     }
     // What lies in raw memory is laid out from the types of the fields.
     prog.plain = plain_types(structs);
+    prog.plain_named = plain_named(structs);
     if whole {
         // What `==`, `format` and the end of a value reach inside a struct or an enum.
         let fields = field_types(structs, enums);
@@ -4267,12 +4269,19 @@ fn held(holder: Holder, inner: Ty, ty: &TypeExpr, names: &Names) -> Res<Ty> {
     })
 }
 
-/// The words of C, which no function C calls may be named.
+/// The words of C, which no function C calls, and no type or field the header of a library
+/// names, may be named; with them `far`, `near` and `pascal`, which the headers of Windows make
+/// words too, macros of nothing (choice 2796).
 const C_WORDS: &[&str] = &[
     "auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else", "enum", "extern", "float", "for", "goto", "if",
     "inline", "int", "long", "register", "restrict", "return", "short", "signed", "sizeof", "static", "struct", "switch", "typedef", "union",
-    "unsigned", "void", "volatile", "while", "asm", "typeof",
+    "unsigned", "void", "volatile", "while", "asm", "typeof", "far", "near", "pascal",
 ];
+
+/// What a message about a word of C adds for one only the headers of Windows make a word.
+fn windows_word(name: &str) -> &'static str {
+    if ["far", "near", "pascal"].contains(&name) { " on Windows, whose headers make it one" } else { "" }
+}
 
 thread_local! {
     /// What each `shared locked T` written in the program holds, and where: checked against
@@ -12070,6 +12079,14 @@ impl<'a> Checker<'a> {
                     let index = written.find('[').map_or("0", |at| written[at + 1..].trim_end_matches(']').trim());
                     return Err(Diag::error(ty.span, "there is no `?[i]`: `?.` reaches fields and methods, not items")
                         .hint(format!("`{name}?.get({index})` gives `null` when `{name}` is `null` or has no such item; or test it first: `if {name} is not null {{ ... {name}[{index}] ... }}`")));
+                }
+                // `handlers[0](5)` with a variable `handlers` reads like an array built with a
+                // value; a `Func` is called by the name it is kept under (choice 2797).
+                if let (true, true, None, Some(_)) = (ty.args.is_empty(), ty.suffixes.iter().all(|suffix| matches!(suffix, Suffix::Array(_) | Suffix::Named(..))), items.as_ref(), self.var_named(&ty.name)) {
+                    let written = &self.src[ty.span.start..ty.span.end];
+                    let given = self.src.get(ty.span.end..span.end).filter(|text| text.starts_with('(')).unwrap_or("(...)");
+                    return Err(Diag::error(span, "a `Func` is called by the name of a variable or a field, not as the value of an expression")
+                        .hint(format!("keep it in a variable first: `var h = {written}`, then `h{given}`")));
                 }
                 let built = resolve_type(ty, self.names, false)?;
                 let Ty::Array(item, length) = &built else {
@@ -20518,7 +20535,7 @@ fn header_names(prog: &Program, sigs: &HashMap<String, FuncSig>, structs: &HashM
         let short = short_name(full);
         let span = span_of(full);
         if C_WORDS.contains(&short) {
-            return Err(Diag::error(span, format!("the header of the library names `{short}`, and `{short}` is a word of C")).hint("give the type another name"));
+            return Err(Diag::error(span, format!("the header of the library names `{short}`, and `{short}` is a word of C{}", windows_word(short))).hint("give the type another name"));
         }
         if let Some(other) = seen.insert(short, full) {
             return Err(Diag::error(span, format!("the header of the library would name two types `{short}`"))
@@ -20531,7 +20548,7 @@ fn header_names(prog: &Program, sigs: &HashMap<String, FuncSig>, structs: &HashM
         if let Some(info) = structs.get(full.as_str()).filter(|info| !info.opaque && not_plain(&Ty::Struct(full.clone()), structs).is_none()) {
             for (field, _) in &info.fields {
                 if C_WORDS.contains(&field.as_str()) {
-                    return Err(Diag::error(span, format!("the header of the library writes the field `{field}` of `{short}`, and `{field}` is a word of C"))
+                    return Err(Diag::error(span, format!("the header of the library writes the field `{field}` of `{short}`, and `{field}` is a word of C{}", windows_word(field)))
                         .hint("give the field another name"));
                 }
             }
@@ -20588,6 +20605,16 @@ fn plain_types(structs: &HashMap<String, StructInfo>) -> crate::raw::PlainTypes 
         }
     }
     plain
+}
+
+/// The types of the fields of each struct of plain data as they are written, a distinct type
+/// under its own name: what the header of a library declares (choice 2788).
+fn plain_named(structs: &HashMap<String, StructInfo>) -> HashMap<String, Vec<Ty>> {
+    structs
+        .iter()
+        .filter(|(name, _)| not_plain(&Ty::Struct((*name).clone()), structs).is_none())
+        .map(|(name, info)| (name.clone(), info.fields.iter().map(|(_, ty)| ty.clone()).collect()))
+        .collect()
 }
 
 /// How a packing is written: `packed`, or `packed(2)` (choice 2371).
