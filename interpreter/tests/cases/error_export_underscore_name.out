@@ -1,0 +1,5 @@
+error: C cannot see a function of SG named `_sleepX`
+  C keeps the names that start with `_` for itself and the system
+  --> error_export_underscore_name.sg:2:12
+ 2 | export int _sleepX(int seconds) {
+   |            ^^^^^^^

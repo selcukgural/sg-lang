@@ -1,0 +1,5 @@
+error: a `Func` is called by the name of a variable or a field, not as the value of an expression
+  --> error_call_in_parentheses.sg:9:11
+ 9 |     print((handlers[0])(4))
+   |           ^^^^^^^^^^^^^
+  hint: keep it in a variable first: `var h = handlers[0]`, then `h(4)`

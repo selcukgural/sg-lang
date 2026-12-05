@@ -1,0 +1,5 @@
+error: C cannot see a function of SG named `sleep`
+  `sleep` is declared by a header of C's library or of the system that the code SG writes includes, on Linux, macOS or Windows
+  --> error_export_system_name.sg:2:12
+ 2 | export int sleep(int seconds) {
+   |            ^^^^^

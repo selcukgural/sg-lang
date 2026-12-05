@@ -1,0 +1,7 @@
+// `sleep` is declared by a header of the system the code SG writes includes (choice 2794).
+export int sleep(int seconds) {
+    return seconds
+}
+
+void main() {
+}

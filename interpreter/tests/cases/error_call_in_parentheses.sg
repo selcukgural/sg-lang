@@ -1,0 +1,10 @@
+// A `Func` is called by the name it is kept under, not as the value of an expression in
+// parentheses (choice 2797).
+int twice(int x) {
+    return x * 2
+}
+
+void main() {
+    var handlers = Func<int, int>[1] { twice }
+    print((handlers[0])(4))
+}

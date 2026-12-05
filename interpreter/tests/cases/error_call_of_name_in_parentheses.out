@@ -1,0 +1,5 @@
+error: a `Func` is called by the name of a variable or a field, not as the value of an expression
+  --> error_call_of_name_in_parentheses.sg:8:11
+ 8 |     print((f)(4))
+   |           ^^^
+  hint: write it without the parentheses: `f(4)`
