@@ -307,5 +307,7 @@ test "https: the certificate of an authority given is trusted, one not given is 
     assert(text.contains("s_server"))
     process.kill()
     _ = try process.wait()
-    try Directory.deleteAll(read work)
+    // On Windows a file the server had open may still be held for a moment after it has ended (system error
+    // 32), and the folder is only the test's own: a folder left behind does not fail the test.
+    _ = Directory.deleteAll(read work)
 }
