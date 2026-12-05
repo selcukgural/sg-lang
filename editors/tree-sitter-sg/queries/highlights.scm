@@ -44,6 +44,11 @@
 (reversed_range_expression
   method: (field_identifier) @function.method)
 
+; The declaration an example is of, `test half` and `test Path.join`: a function or a method,
+; unless the rule of capitals below makes it a type, a const or a static.
+(example_name
+  name: (identifier) @function)
+
 ; Types, variants, consts and statics are written in PascalCase, and everything else is not:
 ; `sg fmt` holds the rule. So a name with a capital letter is one of them wherever it stands,
 ; `Ok(value)`, `FileKind.File` and `BlockSize` among them.

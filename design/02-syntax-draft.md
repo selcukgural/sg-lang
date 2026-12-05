@@ -2889,6 +2889,23 @@ assert(warehouse.ship("K-1", 5))                 // error: assert needs a bool, 
 Each test runs in a separate process; when one fails the others continue. There is no `assertEqual`, the single form
 is `assert`. The full example is in the [example programs](05-examples.md) file.
 
+A test named by a declaration of its file instead of a text is the example of that declaration (choices
+2802-2811, Zig's doctest): it runs as any test does, and the editor shows its body under the comment of the
+declaration.
+
+```
+// Half of the value, cut toward zero.
+int half(int value) {
+    return value / 2
+}
+
+test half {                                      // Rust: an example in ``` under ///, run by cargo test
+    assert(half(7) == 3)
+}
+
+test Path.join { ... }                           // the example of a method
+```
+
 ## Previous variant: C# direction, generation model
 
 Abandoned, kept for comparison.

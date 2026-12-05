@@ -1,0 +1,10 @@
+// An example is written at the top level of the file, as any test is.
+int half(int value) {
+    return value / 2
+}
+
+void main() {
+    test half {
+        assert(half(4) == 2)
+    }
+}

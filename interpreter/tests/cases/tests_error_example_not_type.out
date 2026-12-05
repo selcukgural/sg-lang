@@ -1,0 +1,9 @@
+error: `half` is not a type: an example is of `half` itself
+  --> tests_error_example_not_type.sg:6:11
+ 6 | test half.value {
+   |           ^^^^^
+  it is declared here:
+  --> tests_error_example_not_type.sg:2:5
+ 2 | int half(int value) {
+   |     ^^^^
+  hint: `test half { ... }`

@@ -68,6 +68,15 @@ test "twice doubles a number" {
     assert((twice("21") ?? 0) == 42)
 }
 
+test twice {
+    assert(try twice("4") == 8)
+}
+
+test Counter.add {
+    var hits = Counter("hits")
+    hits.add(1)
+}
+
 void main() {
     var hits = Counter("hits")
     hits.add(2)

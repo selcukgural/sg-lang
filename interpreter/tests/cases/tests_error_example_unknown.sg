@@ -1,0 +1,9 @@
+// An example names a declaration of its file: a name the file does not declare is a mistake,
+// with the nearest name as a hint.
+int count(int value) {
+    return value
+}
+
+test cont {
+    assert(count(1) == 1)
+}

@@ -20,3 +20,9 @@
     .))
   (#not-match? @sg_test "'")
   (#set! tag sg-test))
+
+; The example of a declaration, `test half` or `test Path.join` (choice 2805): its name is the
+; name of the test.
+((test_declaration
+  name: (example_name) @run @sg_test)
+  (#set! tag sg-test))

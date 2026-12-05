@@ -1,0 +1,9 @@
+error: `Point` has no method `sun`
+  --> tests_error_example_no_method.sg:10:12
+ 10 | test Point.sun {
+    |            ^^^
+  it is declared here:
+  --> tests_error_example_no_method.sg:2:8
+ 2 | struct Point {
+   |        ^^^^^
+  hint: `test Point.sum`

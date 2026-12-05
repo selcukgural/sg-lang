@@ -1,0 +1,9 @@
+error: there is no `twice` in this file to be the example of
+  --> exampleelsewhere/numbers/more.sg:5:6
+ 5 | test twice {
+   |      ^^^^^
+  it is declared in another file:
+  --> exampleelsewhere/numbers/twice.sg:1:12
+ 1 | public int twice(int value) {
+   |            ^^^^^
+  hint: the example of a declaration is written in its file

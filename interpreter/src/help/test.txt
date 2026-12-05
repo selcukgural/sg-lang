@@ -1,11 +1,19 @@
 NAME
      test - a block of checks written next to the code, which only sg test
-     compiles and runs
+     compiles and runs; named by a declaration, it is that declaration's
+     example
 
 SYNOPSIS
      test "name" { ... }
             a test, written at the top level of a file; the name is any text
             on one line
+
+     test half { ... }
+            the example of half, a function, a type, a const or a static of
+            the file: a test named half
+
+     test Path.join { ... }
+            the example of the method join of the type Path of the file
 
      sg test file.sg
             runs the tests of the file and of the modules it uses
@@ -25,7 +33,8 @@ DESCRIPTION
      the functions it checks. Only sg test compiles and runs it: sg file.sg
      and sg build leave the tests out, so they cost the program nothing. A
      file that holds only tests needs no main. test is a keyword only at the
-     top level and in front of a text, so it can still be a name elsewhere.
+     top level, in front of a text or of a name and {, so it can still be a
+     name elsewhere.
 
      Inside the block, assert checks what should hold. A test fails when an
      assert is false, when it panics, when a try meets an error, or when it
@@ -50,6 +59,16 @@ DESCRIPTION
      character that is not seen, such as one of no width (\u{200b}) or a mark
      that turns the text (\u{202e}). Compiled with --compiled, each test runs
      in a process of its own, and the report is the same, letter for letter.
+
+     A test written with the name of a declaration in place of a text, test
+     half { ... }, is the example of that declaration: of a function, a type,
+     a method (test Path.join), a const or a static of the same file, named as
+     it is written there. It is a test like the others, run by sg test and
+     named half in the report, and the editor shows its body under the comment
+     of half wherever the name is pointed at. The name is a use of the
+     declaration: renaming half renames the example with it, and an example of
+     a name the file does not declare is an error. A declaration has one
+     example; more cases go in it, or in tests with names of their own.
 
 EXAMPLES
    Tests next to the code
@@ -80,6 +99,48 @@ EXAMPLES
 
      This is what sg test example.sg prints, and sg test example.sg --compiled
      prints the same. sg example.sg leaves the tests out and prints 1200.
+
+   The example of a declaration
+         // The price of sending a parcel, in cents: 450 up to 500 grams, and 50 more for each full 100 grams
+         // over that.
+         int shippingCents(int grams) {
+             if grams <= 500 {
+                 return 450
+             }
+             return 450 + (grams - 500) / 100 * 50
+         }
+
+         test shippingCents {
+             assert(shippingCents(500) == 450)
+             assert(shippingCents(1250) == 800)
+         }
+
+         struct Parcel {
+             int grams
+
+             // What sending it costs.
+             int cents(read this) {
+                 return shippingCents(this.grams)
+             }
+         }
+
+         test Parcel.cents {
+             var parcel = Parcel { grams = 600 }
+             assert(parcel.cents() == 500)
+         }
+
+         void main() {
+             print(Parcel { grams = 2000 }.cents())
+         }
+
+         ok    shippingCents
+         ok    Parcel.cents
+         2 test(s) passed
+
+     Pointed at in the editor, shippingCents shows its signature, the two
+     lines of its comment, and under them the body of test shippingCents as
+     its example. The example is checked each time the tests run, so it cannot
+     fall behind the code it shows.
 
    Setup is a function
          struct Cart {
@@ -334,35 +395,36 @@ WHAT THE COMPILER REFUSES
      sg example.sg runs a program, which starts at main. sg test example.sg
      runs this file as it is.
 
-   A name that is not a text
+   An example of a name the file does not declare
+     The file parcels.sg:
+
          int shippingCents(int grams) {
              return grams <= 500 ? 450 : 450 + (grams - 500) / 100 * 50
          }
 
-         test smallParcel {
+         test shipingCents {
              assert(shippingCents(120) == 450)
          }
 
-         void main() {
-             print(shippingCents(120))
-         }
+         $ sg test parcels.sg
+         error: there is no `shipingCents` in this file to be the example of
+           --> parcels.sg:5:6
+          5 | test shipingCents {
+            |      ^^^^^^^^^^^^
+           hint: `test shippingCents`
 
-         error: expected `(`, found `{`
-           --> example.sg:5:18
-          5 | test smallParcel {
-            |                  ^
+     The name after test is a declaration of the same file. One declared in
+     another file of the module is told so, with where it is: its example is
+     written beside it. A variant has no example of its own; the example is of
+     its type.
 
-     Without a text after it, test is not a keyword: the line reads as a
-     function named smallParcel that returns a type test, and a function needs
-     its parameters. The name of a test is written in quotes: test "a small
-     parcel" { }.
-
-     sg test refuses three more things, which sg example.sg does not see,
-     since it leaves the tests out: two tests of one module with the same name
-     (error: there are two tests named "..."), a name with a control character
-     or one that is not seen (error: the name of a test is one line of the
-     report, with no control character and none that is not seen; this one has
-     `\n`, with the hint of the name with a space in its place, or without the
+     sg test refuses four more things, which sg example.sg does not see, since
+     it leaves the tests out: two tests of one module with the same name
+     (error: there are two tests named "..."), two examples of one declaration
+     (error: `...` has two examples), a name with a control character or one
+     that is not seen (error: the name of a test is one line of the report,
+     with no control character and none that is not seen; this one has `\n`,
+     with the hint of the name with a space in its place, or without the
      character when it has no width), and try on a T? in a test (error: `try`
      on `int?` returns `null` to the caller, and a test has no caller).
 

@@ -1,0 +1,7 @@
+public int thrice(int value) {
+    return value * 3
+}
+
+test twice {
+    assert(twice(4) == 8)
+}

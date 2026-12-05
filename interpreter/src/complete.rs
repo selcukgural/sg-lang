@@ -28,6 +28,9 @@ pub enum Context {
     Member(usize),
     /// A name standing alone.
     Name,
+    /// The name of the declaration a test is the example of, after `test` at the start of a line
+    /// (choice 2807): of the file, or a method of the type of the file written before a dot.
+    Example(Option<String>),
     /// A module, after `use`.
     Module,
 }
@@ -107,6 +110,16 @@ pub fn context(text: &str, start: usize, at: usize) -> Option<Context> {
     if let Some(rest) = before.trim_start().strip_prefix("use ") {
         return rest.chars().all(|c| is_word(c) || c == '.' || c == ' ').then_some(Context::Module);
     }
+    // `test half`, `test Path.join`: a test of the top of the file, not `test "name"`.
+    if let Some(rest) = before.strip_prefix("test ") {
+        let rest = rest.trim_start();
+        if rest.is_empty() {
+            return Some(Context::Example(None));
+        }
+        if let Some(owner) = rest.strip_suffix('.').filter(|owner| !owner.is_empty() && owner.chars().all(is_word)) {
+            return Some(Context::Example(Some(owner.to_string())));
+        }
+    }
     let Some(front) = before.strip_suffix('.') else { return Some(Context::Name) };
     // `none?.items`: the `?` is the dot's.
     let front = front.strip_suffix('?').unwrap_or(front);
@@ -161,7 +174,7 @@ impl Offer<'_> {
 
     fn symbol(&mut self, id: usize, sort: &str) {
         let symbol = &self.index.symbols[id];
-        let item = Item { label: symbol.name.clone(), kind: symbol_kind(symbol.kind), detail: symbol.shown.clone(), doc: crate::lsp::markdown_text(&symbol.doc), sort: format!("{sort}{}", symbol.name) };
+        let item = Item { label: symbol.name.clone(), kind: symbol_kind(symbol.kind), detail: symbol.shown.clone(), doc: self.index.told(id), sort: format!("{sort}{}", symbol.name) };
         self.push(item);
     }
 
@@ -849,6 +862,27 @@ pub fn items(index: &Index, file: usize, context: &Context, visible: &[usize], m
             }
         }
         Context::Member(end) => member(&mut offer, file, *end, text),
+        Context::Example(owner) => {
+            let declared = |symbol: &Symbol| symbol.file == file && symbol.origin != crate::index::Origin::Std && !symbol.full.contains('#') && symbol.name != HOLE;
+            match owner {
+                None => {
+                    let kinds = [SymbolKind::Function, SymbolKind::Struct, SymbolKind::Enum, SymbolKind::Alias, SymbolKind::Const, SymbolKind::Static];
+                    for (id, symbol) in index.symbols.iter().enumerate() {
+                        if declared(symbol) && symbol.container.is_none() && kinds.contains(&symbol.kind) {
+                            offer.symbol(id, "1");
+                        }
+                    }
+                }
+                Some(owner) => {
+                    let Some(owner) = index.symbols.iter().position(|symbol| declared(symbol) && symbol.container.is_none() && symbol.name == *owner) else { return Vec::new() };
+                    for (id, symbol) in index.symbols.iter().enumerate() {
+                        if symbol.container == Some(owner) && symbol.kind == SymbolKind::Method {
+                            offer.symbol(id, "1");
+                        }
+                    }
+                }
+            }
+        }
         Context::Name => {
             // A name being declared is the program's to choose. A word alone on its line in a
             // union or an enum is read as a variant, but with a body written further in below
@@ -862,7 +896,7 @@ pub fn items(index: &Index, file: usize, context: &Context, visible: &[usize], m
             }
             for (at, id) in index.hole_globals.iter().enumerate() {
                 let symbol = &index.symbols[*id];
-                offer.push(Item { label: symbol.name.clone(), kind: symbol_kind(symbol.kind), detail: symbol.shown.clone(), doc: crate::lsp::markdown_text(&symbol.doc), sort: format!("0{:05}", 50_000 + at) });
+                offer.push(Item { label: symbol.name.clone(), kind: symbol_kind(symbol.kind), detail: symbol.shown.clone(), doc: index.told(*id), sort: format!("0{:05}", 50_000 + at) });
             }
             for id in visible {
                 let symbol = &index.symbols[*id];

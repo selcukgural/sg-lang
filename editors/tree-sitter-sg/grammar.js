@@ -389,7 +389,15 @@ module.exports = grammar({
       field('name', $._type_identifier),
     ),
 
-    test_declaration: $ => seq('test', field('name', $.string_literal), field('body', $.block)),
+    // `test "name" { ... }`, or the example of a declaration of the file: `test half { ... }`,
+    // `test Path.join { ... }` (choice 2802).
+    test_declaration: $ => seq('test', field('name', choice($.string_literal, $.example_name)), field('body', $.block)),
+
+    // The name of the declaration an example is of: a name, or a type and its method.
+    example_name: $ => choice(
+      field('name', $.identifier),
+      seq(field('owner', $.identifier), '.', field('name', $.identifier)),
+    ),
 
     // ---------------------------------------------------------------------------------------
     // Types

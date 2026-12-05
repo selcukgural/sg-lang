@@ -1,0 +1,93 @@
+// The example of a declaration (choices 2802-2808): `test half { ... }` is a test whose name is
+// the name of a function, a type, a method, a const or a static of the file, as it is written
+// there. It runs as any test does, in the order of the file, and the report names it so.
+
+// Half of the value, cut toward zero.
+int half(int value) {
+    return value / 2
+}
+
+test half {
+    assert(half(7) == 3)
+    assert(half(-7) == -3)
+}
+
+// A point on the plane.
+struct Point : Formattable {
+    int x
+    int y
+
+    int sum(read this) {
+        return this.x + this.y
+    }
+}
+
+test Point {
+    var p = Point { x = 1, y = 2 }
+    print(p)
+}
+
+test Point.sum {
+    assert(Point { x = 1, y = 2 }.sum() == 3)
+}
+
+union Shape {
+    Circle(int radius)
+    Square(int side)
+
+    int area(read this) {
+        match this {
+            Circle(r) => return 3 * r * r
+            Square(s) => return s * s
+        }
+    }
+}
+
+test Shape.area {
+    assert(Shape.Square(3).area() == 9)
+}
+
+flags enum Access : uint {
+    Read
+    Write
+}
+
+test Access {
+    print(Access.Read | Access.Write)
+}
+
+distinct Cents = long
+
+test Cents {
+    Cents price = 120
+    assert(price / 5 == 24)
+}
+
+const int Limit = 3
+
+test Limit {
+    assert(half(Limit) == 1)
+}
+
+static List<int> Seen = List<int> { 1, 2 }
+
+test Seen {
+    assert(Seen.length() == 2)
+}
+
+test "a test with a name of its own still runs" {
+    assert(half(Limit * 2) == Limit)
+}
+
+// An example that fails is told as any test is, by the name of what it is the example of.
+int twice(int value) {
+    return value + value + 1
+}
+
+test twice {
+    assert(twice(2) == 4)
+}
+
+void main() {
+    print(half(7))
+}

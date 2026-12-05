@@ -479,10 +479,16 @@ pub fn short_name(full: &str) -> &str {
     full.rsplit_once('.').map_or(full, |(_, name)| name)
 }
 
-/// `test "name" { ... }`: compiled and run only by the test command.
+/// `test "name" { ... }`: compiled and run only by the test command. Or `test half { ... }`, the
+/// example of a declaration of its file (choices 2802-2808): a test like any other, whose name is
+/// the name of the declaration as written, and which the editor shows with it.
 pub struct TestDecl {
     pub name: String,
+    /// Where its name is written: with its quotes, or the name of the declaration.
     pub name_span: Span,
+    /// The words of the name of the declaration it is the example of, each where it is written
+    /// (`Path`, `join`); empty for a test with a name of its own.
+    pub example: Vec<(String, Span)>,
     pub body: Block,
     /// The whole of the test, from `test` to its `}`: what the editor shows a call from it under.
     pub range: Span,

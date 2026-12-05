@@ -193,6 +193,33 @@ fn what_is_offered_in_a_const_and_a_default_value() {
     std::fs::remove_file(&path).unwrap();
 }
 
+/// What is offered after `test` (choice 2807): the declarations of the file an example may be
+/// of, and after a type and a dot its methods; after `test "`, nothing, as in a text.
+#[test]
+fn what_is_offered_for_an_example() {
+    sg::fetch::fetch_nothing();
+    let text = "struct Point {\n    int x\n\n    int sum(read this) {\n        return this.x\n    }\n}\n\nenum Color {\n    Red\n}\n\nconst int Limit = 3\n\n// Half of the value.\nint half(int value) {\n    return value / 2\n}\n\ntest half {\n    assert(half(Limit) == 1)\n}\n\ntest Point.sum {\n    assert(Point { x = 2 }.sum() == 2)\n}\n\ntest \"named\" {\n    assert(true)\n}\n\nvoid main() {\n    print(half(4))\n}\n";
+    let path = std::env::temp_dir().join(format!("sg-complete-example-{}.sg", std::process::id()));
+    std::fs::write(&path, text).unwrap();
+    let offered = |before: &str, name: &str| -> Vec<(String, String)> {
+        let at = text.find(before).unwrap_or_else(|| panic!("`{before}` is in the program")) + before.len();
+        let written = format!("{}{}", &text[..at], &text[at + name.len()..]);
+        let found = sg::complete::offered(&path, true, HashMap::from([(path.clone(), written)]), &path, &path, at, &[]);
+        let mut items: Vec<(String, String)> = found.map(|(_, items)| items.into_iter().map(|item| (item.label, item.doc)).collect()).unwrap_or_default();
+        items.sort();
+        items
+    };
+    let labels = |items: Vec<(String, String)>| items.into_iter().map(|(label, _)| label).collect::<Vec<_>>();
+    assert_eq!(labels(offered("test ", "half")), ["Color", "Limit", "Point", "half", "main"]);
+    // What is offered elsewhere shows the example under the comment.
+    let called = offered("    print(", "half");
+    let half = called.iter().find(|(label, _)| label == "half").unwrap();
+    assert_eq!(half.1, "Half of the value\\.\n\nExample:\n\n```sg\nassert(half(Limit) == 1)\n```");
+    assert_eq!(labels(offered("test Point.", "sum")), ["sum"]);
+    assert!(offered("test \"", "named").is_empty());
+    std::fs::remove_file(&path).unwrap();
+}
+
 /// What is offered in the shapes the completion once missed (choice 2793): the count of an array
 /// named by a const of a block, a type in the one field of a struct that names a source, the
 /// parameter after `from`, a name in a pattern of an `or` after the first, a `when` and an arm of a

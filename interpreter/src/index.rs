@@ -171,6 +171,10 @@ pub struct Index {
     pub hole_scope: Option<Vec<(String, Ty)>>,
     /// The consts and statics of the blocks seen there, the innermost first.
     pub hole_globals: Vec<usize>,
+    /// The example of a declaration (`test half { ... }`, choice 2806), by the number of its
+    /// symbol: the lines of the body of the test, as written there, without the indent they
+    /// share.
+    pub examples: HashMap<usize, String>,
 }
 
 /// The `//` lines right above the line a declaration starts on, with no empty line between
@@ -191,6 +195,37 @@ fn doc_above(text: &str, start: usize) -> String {
     }
     lines.reverse();
     lines.join("\n")
+}
+
+/// The lines of the body of an example, without the line of its `{` and of its `}` when nothing
+/// else is on them, and without the indent the lines that are not empty share.
+fn example_lines(body: &str) -> String {
+    let lines: Vec<&str> = body.lines().map(str::trim_end).collect();
+    let first = lines.iter().position(|line| !line.is_empty()).unwrap_or(lines.len());
+    let last = lines.iter().rposition(|line| !line.is_empty()).map_or(first, |at| at + 1);
+    let lines = &lines[first..last];
+    let indent = lines.iter().filter(|line| !line.is_empty()).map(|line| line.len() - line.trim_start().len()).min().unwrap_or(0);
+    lines.iter().map(|line| line.get(indent..).unwrap_or("")).collect::<Vec<_>>().join("\n")
+}
+
+impl Index {
+    /// What tells of a symbol, as markdown: the `//` lines above it (`lsp::markdown_text`), and
+    /// its example under them as code (choice 2806).
+    pub fn told(&self, id: usize) -> String {
+        let mut told = crate::lsp::markdown_text(&self.symbols[id].doc);
+        if let Some(example) = self.examples.get(&id) {
+            // A fence longer than any run of backticks in the code, which may hold one in a text.
+            let mut fence = "```".to_string();
+            while example.contains(fence.as_str()) {
+                fence.push('`');
+            }
+            if !told.is_empty() {
+                told.push_str("\n\n");
+            }
+            told.push_str(&format!("Example:\n\n{fence}sg\n{example}\n{fence}"));
+        }
+        told
+    }
 }
 
 /// The types of the language's own module are written without it.
@@ -470,6 +505,19 @@ impl<'a> Builder<'a> {
         (file, Span::new(span.start - start, span.end - start))
     }
 
+    /// The example of each declaration that has one: the test that names it, whose name the
+    /// checker noted as a use of the declaration.
+    fn examples(&mut self, prog: &Program) {
+        for test in prog.tests.iter().filter(|test| !test.example.is_empty()) {
+            let (file, last) = self.in_file(test.example[test.example.len() - 1].1);
+            let Some(Target::Symbol(id)) = self.index.ref_at(file, last.start).map(|named| &named.target) else { continue };
+            let id = *id;
+            let Some(text) = self.text(Span::new(test.name_span.end, test.range.end)) else { continue };
+            let (Some(open), Some(close)) = (text.find('{'), text.rfind('}')) else { continue };
+            self.index.examples.insert(id, example_lines(&text[open + 1..close]));
+        }
+    }
+
     fn noted(&mut self, prog: &Program) {
         let recorded = self.decls.recorded();
         self.index.hole_scope = recorded.scope;
@@ -659,6 +707,7 @@ impl Index {
         }
         builder.noted(prog);
         builder.ordered();
+        builder.examples(prog);
         builder.index
     }
 

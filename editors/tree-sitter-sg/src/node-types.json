@@ -3727,6 +3727,32 @@
     }
   },
   {
+    "type": "example_name",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      },
+      "owner": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "extern_block",
     "named": true,
     "fields": {
@@ -10519,6 +10545,10 @@
         "multiple": false,
         "required": true,
         "types": [
+          {
+            "type": "example_name",
+            "named": true
+          },
           {
             "type": "string_literal",
             "named": true

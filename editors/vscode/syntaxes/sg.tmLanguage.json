@@ -163,6 +163,17 @@
           "match": "(?<!\\.)\\b(?:if|else|while|for|in|return|break|continue|match|try|await|lock|when|with|is|not|or|as|unsafe|select(?=\\s*[({])|ended(?=\\s*=>)|cancelled(?=\\s*=>))\\b"
         },
         {
+          "comment": "The example of a declaration: `test half {`, `test Path.join {`; the name of a function or a method, a capital making it a type, a const or a static",
+          "match": "^(test)[ \\t]+(?:([A-Z]\\w*)|([A-Za-z_]\\w*))(?:[ \\t]*(\\.)[ \\t]*(?:([A-Z]\\w*)|([A-Za-z_]\\w*)))?(?=[ \\t]*\\{)",
+          "captures": {
+            "1": { "name": "storage.type.sg" },
+            "2": { "name": "entity.name.type.sg" },
+            "3": { "name": "entity.name.function.sg" },
+            "5": { "name": "entity.name.type.sg" },
+            "6": { "name": "entity.name.function.sg" }
+          }
+        },
+        {
           "name": "storage.type.sg",
           "match": "\\b(?:var|const|static|struct|enum|union|use|extern|export|async|test|assert|interface|embed|packed|align)\\b"
         },
