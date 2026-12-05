@@ -19,11 +19,11 @@ SYNOPSIS
             lends it to a function that takes a ref StreamWriter
 
 DESCRIPTION
-     Stderr is the standard error of the program, the place
-     [printError](print-error.md) writes to, as a StreamWriter; it has the
-     methods of [Stdout](stdout.md), and every function and test has it as if
-     the program had lent it as a ref parameter. Each write gives a
-     Result<void, IoError>, and write puts no line break after what it writes.
+     Stderr is the standard error of the program, the place printError writes
+     to, as a StreamWriter; it has the methods of Stdout, and every function
+     and test has it as if the program had lent it as a ref parameter. Each
+     write gives a Result<void, IoError>, and write puts no line break after
+     what it writes.
 
      What print and Stdout wrote goes out before Stderr writes, so on a
      terminal the two come in the order they were written. In a test, what

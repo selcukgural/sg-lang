@@ -13,13 +13,13 @@ SYNOPSIS
             writes x with no line break, and gives a Result
 
 DESCRIPTION
-     printError writes as [print](print.md) does, the same values in the same
-     way, with a line break after each, to the standard error instead of the
-     standard output. The standard output is for what the program makes, which
-     another program may read: program > out.txt, program | sort. The standard
-     error is for what a person should read, a message or a warning, so that
-     it does not mix into that output and still shows on the terminal when the
-     output goes to a file.
+     printError writes as print does, the same values in the same way, with a
+     line break after each, to the standard error instead of the standard
+     output. The standard output is for what the program makes, which another
+     program may read: program > out.txt, program | sort. The standard error
+     is for what a person should read, a message or a warning, so that it does
+     not mix into that output and still shows on the terminal when the output
+     goes to a file.
 
      What print wrote before goes out first, so on a terminal the two come in
      the order they were written. A line of printError is one write of the

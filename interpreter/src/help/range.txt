@@ -17,7 +17,7 @@ SYNOPSIS
             from the start, to the end, the whole
 
      xs[1..^1], xs[^2..]
-            an end counted from the end: see [xs[^1]](index-from-end.md)
+            an end counted from the end: see xs[^1]
 
      ref xs[a..b]
             a part of a list, an array or a slice, to write

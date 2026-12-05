@@ -22,13 +22,13 @@ DESCRIPTION
      and it is never assigned. Its type is always written. Every task can
      reach it, so it comes in three kinds: read only, atomic, and locked.
 
-     When the value is made as a [const](const.md) is, of numbers, texts,
-     other consts and operators, it lies in the program's data from the start,
-     at no cost. Any other value, one a function finds, is found the first
-     time the static is used, once, whichever task comes first; a task that
-     reads it meanwhile waits for it. A later read is one load and one branch.
-     Nothing is found before main, so a function that gives a static its value
-     never runs when the program does not read the static.
+     When the value is made as a const is, of numbers, texts, other consts and
+     operators, it lies in the program's data from the start, at no cost. Any
+     other value, one a function finds, is found the first time the static is
+     used, once, whichever task comes first; a task that reads it meanwhile
+     waits for it. A later read is one load and one branch. Nothing is found
+     before main, so a function that gives a static its value never runs when
+     the program does not read the static.
 
      What lies in the program from the start takes at most 64 MB, as a const
      does. A larger value made as a const is, static byte[N] Ones = byte[N](1)
@@ -43,7 +43,7 @@ DESCRIPTION
      any other is lent as read, so it can be looked at but not changed. A
      static atomic value changes through its methods. A static locked value is
      reached only in a lock block, where one task at a time holds it; it is
-     the one place locked is written without [shared](shared.md).
+     the one place locked is written without shared.
 
      What finds a value cannot lock, wait or await, so finding cannot
      deadlock, and it cannot need the static itself. What a static holds

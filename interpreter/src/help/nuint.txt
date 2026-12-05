@@ -33,12 +33,11 @@ DESCRIPTION
      615. It is C's size_t and uintptr_t: the count and the size that
      functions of C take and give, and an address read as a number.
 
-     SG itself counts with [nint](nint.md): a length, an index and
-     Memory.sizeOf<T>() are nints, so they can go below zero in arithmetic and
-     say so. A nuint is for the edge with C and for addresses. On the way to C
-     a length is written (nuint)xs.length(); on the way back a count is
-     written (nint)n, which also makes it an index. An index never takes a
-     nuint on its own.
+     SG itself counts with nint: a length, an index and Memory.sizeOf<T>() are
+     nints, so they can go below zero in arithmetic and say so. A nuint is for
+     the edge with C and for addresses. On the way to C a length is written
+     (nuint)xs.length(); on the way back a count is written (nint)n, which
+     also makes it an index. An index never takes a nuint on its own.
 
      A byte, a ushort and a uint become a nuint on its own, and a nuint
      becomes a ulong. Nothing with a sign does: a nint or an int goes to a

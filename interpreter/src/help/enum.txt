@@ -27,9 +27,9 @@ SYNOPSIS
 DESCRIPTION
      An enum lists its variants, one per line, with no commas, and a value of
      it is always exactly one of them. The variants are names and carry
-     nothing; a type whose variants carry values is a [union](union.md). An
-     enum is written with its name in front, Light.Red, and in a pattern
-     without it: Red.
+     nothing; a type whose variants carry values is a union. An enum is
+     written with its name in front, Light.Red, and in a pattern without it:
+     Red.
 
      match on an enum must have an arm for every variant, so a variant added
      later shows each place that has to handle it. is tests for one variant in

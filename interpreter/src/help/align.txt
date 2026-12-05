@@ -42,8 +42,8 @@ DESCRIPTION
      It is for a layout that the machine or C asks for: a line of the cache to
      each value, so that tasks on different cores do not pass one line between
      them; 16 or 32 bytes for the instructions that work on several numbers at
-     once; a page of 4096 bytes. A type is [packed](packed.md) or align(N),
-     not both, and a packed struct holds no type written with align(N).
+     once; a page of 4096 bytes. A type is packed or align(N), not both, and a
+     packed struct holds no type written with align(N).
 
      align(N) in front of the type of a field puts that field at a multiple of
      N, with empty bytes before it where needed, and makes the struct or union

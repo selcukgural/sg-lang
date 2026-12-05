@@ -248,7 +248,12 @@ mod tests {
         for (file, text) in PAGES {
             assert!(names().any(|n| n.page == *file), "{file}.txt: no name of the index has it as its page");
             assert!(text.starts_with("NAME\n"), "{file}.txt");
+            // A link of the Markdown keeps its text alone, and code that looks like one stays code.
+            assert!(!text.contains(".md)") && !text.contains("](#") && !text.contains(".html)"), "{file}.txt: a link left as Markdown");
         }
+        let array = page("array").unwrap();
+        assert!(array.contains("int[5](7)") && !array.contains("int5 "), "code with brackets and parentheses, read as a link");
+        assert!(page("range").unwrap().contains("see xs[^1]"), "a link whose text holds brackets");
     }
 
     /// Each sign is found by its marks alone, and no two signs share them.

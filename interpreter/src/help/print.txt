@@ -19,8 +19,8 @@ DESCRIPTION
      print writes one value and ends the line: each call is a line of its own,
      and there is no form that stays on the line. To write a line piece by
      piece, use Stdout.write(x) for the pieces and Stdout.writeLine(x) for the
-     last one (see [Stdout](stdout.md)). To put several values on one line,
-     write them into a text: print($"{name}: {count}").
+     last one (see Stdout). To put several values on one line, write them into
+     a text: print($"{name}: {count}").
 
      It takes one value of any type that can be written as text: a number, a
      bool, a char, a string, a $"...", a list, an array, a tuple, an enum, and

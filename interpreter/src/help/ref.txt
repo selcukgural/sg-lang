@@ -97,8 +97,8 @@ EXAMPLES
      Two windows that share no item are two places, so both may be lent for
      changing. Whether they overlap is checked when the second is taken: where
      the ends are numbers, when the program compiles; otherwise when it runs,
-     as an index out of range is. [swap](swap.md) exchanges the two items, one
-     from each window.
+     as an index out of range is. swap exchanges the two items, one from each
+     window.
 
 WHAT THE COMPILER REFUSES
    A call that does not say ref

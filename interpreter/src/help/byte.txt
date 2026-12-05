@@ -12,7 +12,7 @@ SYNOPSIS
      text[i], text.asBytes()
             one byte of a text, all of them as a read byte[]
 
-     List<byte>, read byte[], byte4
+     List<byte>, read byte[], byte[4](0)
             bytes a list owns, a window onto bytes, an array of four
 
      int x = b

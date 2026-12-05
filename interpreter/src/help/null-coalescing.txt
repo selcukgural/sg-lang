@@ -43,8 +43,7 @@ DESCRIPTION
      There is no ??=.
 
      ?? is a test of a flag, or of a pointer for a T*?, as an if is. In
-     compiled code, an await on the right of ?? is not taken yet: see
-     [await](await.md).
+     compiled code, an await on the right of ?? is not taken yet: see await.
 
 EXAMPLES
    A value in place of null

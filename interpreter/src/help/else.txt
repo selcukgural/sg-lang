@@ -103,7 +103,7 @@ EXAMPLES
          80
 
      In else, name is not null, and the number port of a parse that did not
-     fail is seen. [is](is.md) has the whole of these rules.
+     fail is seen. is has the whole of these rules.
 
    After an if whose else leaves
          union Shape {

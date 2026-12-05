@@ -12,7 +12,7 @@ SYNOPSIS
      bool verbose = false in a parameter
             the default of a parameter
 
-     bool[30], bool30
+     bool[30], bool[30](false)
             an array of false: alone, it is filled with its zero value
 
      i < n && xs[i] > 0
@@ -25,10 +25,10 @@ SYNOPSIS
             an arm of a match, at the top or inside a variant
 
 DESCRIPTION
-     false is one of the two values of a [bool](bool.md); [true](true.md) is
-     the other. It is what a comparison gives when it does not hold, and what
-     a test gives when the answer is no: contains for an item that is not
-     there, add of a HashSet for an item that already was. !false is true.
+     false is one of the two values of a bool; true is the other. It is what a
+     comparison gives when it does not hold, and what a test gives when the
+     answer is no: contains for an item that is not there, add of a HashSet
+     for an item that already was. !false is true.
 
      && stops at false: when its left side is false, so is the whole, and the
      right side is not run. That is what makes i < xs.length() && xs[i] > 0

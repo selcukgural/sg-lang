@@ -30,9 +30,8 @@ DESCRIPTION
      The same item of a list given twice, swap(ref xs[i], ref xs[i]), changes
      nothing, and is not an error: a shuffle or a sort may exchange an item
      with itself. A function of the program given two items of one list as ref
-     stops the program in that case instead (see [ref](ref.md)). The same item
-     written twice with a number, ref xs[1] beside ref xs[1], is a compile
-     error.
+     stops the program in that case instead (see ref). The same item written
+     twice with a number, ref xs[1] beside ref xs[1], is a compile error.
 
      A value that borrows (a struct with <from source>) carries its borrow to
      the other place: after the swap each place counts as borrowing from both

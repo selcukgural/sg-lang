@@ -197,8 +197,8 @@ WHAT THE COMPILER REFUSES
           3 |     if name {
             |        ^^^^
 
-     A T? is tested with [is](is.md): if name is not null, and in the block
-     name is a string.
+     A T? is tested with is: if name is not null, and in the block name is a
+     string.
 
    A bool as a number
          void main() {

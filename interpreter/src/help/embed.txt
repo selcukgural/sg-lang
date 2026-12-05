@@ -138,9 +138,9 @@ EXAMPLES
          258 x 1
 
      A GIF starts with thirteen bytes whose numbers of 16 bits lie at bytes 6
-     and 8, little-endian, so a [packed](packed.md) struct lays them out as
-     the file does. fromBytes takes exactly as many bytes as the struct has;
-     the const assert makes sure the file has them.
+     and 8, little-endian, so a packed struct lays them out as the file does.
+     fromBytes takes exactly as many bytes as the struct has; the const assert
+     makes sure the file has them.
 
    From a module
      The file shop/assets/files/banner.txt:

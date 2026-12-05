@@ -38,12 +38,12 @@ DESCRIPTION
      .length() of a const array or text, and an item or a field of one. Consts
      may name each other in any order, but not in a circle. A const calls no
      function, so the compiler runs none of the program's code; a value a
-     function finds is a [static](static.md). An overflow, a division by zero
-     or an index outside the array is a compile error, not a panic.
+     function finds is a static. An overflow, a division by zero or an index
+     outside the array is a compile error, not a panic.
 
      A const takes at most 64 MB, since it is written into the program; a
-     larger value is a [static](static.md). An array of zeros, const int[N]
-     Zeros = int[N](), adds nothing to the file of the program.
+     larger value is a static. An array of zeros, const int[N] Zeros =
+     int[N](), adds nothing to the file of the program.
 
      Every use reads the one value. var copy = Table copies it, and Table[i]
      reads it where it lies. Nothing can write into a const. A local cannot
@@ -429,7 +429,7 @@ WHAT THE COMPILER REFUSES
             |       ^^^^^^^^^
 
      A list owns a block of the heap. A table is an array, and a list built
-     once when the program runs is a [static](static.md).
+     once when the program runs is a static.
 
    A const that needs itself
          const int A = B + 1

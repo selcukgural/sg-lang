@@ -92,7 +92,7 @@ EXAMPLES
 
      This is what sg test example.sg prints. A false assert would print FAIL
      and the test's name, then the same message it writes in a program; see
-     [test](test.md).
+     test.
 
    Comparing structs
          struct Money : Copyable, Equatable, Formattable {

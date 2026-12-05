@@ -31,9 +31,9 @@ SYNOPSIS
 DESCRIPTION
      A float is a floating-point number of 32 bits, as IEEE 754 sets it out:
      about 7 digits, up to about 3.4e38 (float.MaxValue). It takes half the
-     room of a [double](double.md), which is what a list of a million values,
-     a file format or a function of C may ask for. Where none of those asks, a
-     double is the better choice.
+     room of a double, which is what a list of a million values, a file format
+     or a function of C may ask for. Where none of those asks, a double is the
+     better choice.
 
      A number with a point or an exponent takes the type it is used as, so
      float x = 0.1 is a float, and in a var it is a double. No letter at its
