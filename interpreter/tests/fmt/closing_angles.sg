@@ -1,0 +1,39 @@
+alias Grid = List< List<int> >
+
+struct Board {
+    List<List<int> > rows
+    HashMap<string, List<List<int> > > named
+    List<List<int> >? spare
+}
+
+List< List<T> > wrap<T>(List<T> one) {
+    var all = List<List<T> >()
+    all.add(one)
+    return all
+}
+
+List<List<List<int> > > deep(read List<List<List<int> > > from) {
+    return List<List<List<int>	> >()
+}
+
+Result<List<List<int> >, string> tried() {
+    return Ok(List<List<int>  >())
+}
+
+nint count(Func<int, List<List<int> > > make) {
+    return make(1).length()
+}
+
+void main() {
+    List< List<int> > a = List< List<int> >()
+    List<List<int>> b = List<List<int>>()
+    HashMap<string, List<int> > d = HashMap<string, List<int> >()
+    var w = wrap<List<int> >(List<List<int> >())
+    var s = 256 >> 2
+    var t = 256 >>2
+    var u = 256>>2
+    s >>= 1
+    print(a.length() + b.length() + d.length() + w.length() + s + t + u)
+    print(wrap<int>(List<int>()).length() >> 1 > 0)
+    print(a.length()>b.length())
+}

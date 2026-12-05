@@ -404,9 +404,10 @@ fn space(settings: &Settings, file: &Tokens, row_start: usize, at: usize) -> Opt
     if ra == Role::Label {
         return Some(true);
     }
-    // `>>` is two `>` with nothing between them: what the author wrote stays.
+    // `>>` is two `>` with nothing between them, so between two `>` what the author wrote stays;
+    // but the `>` that closes a type stands against the one before it: `List<List<int>>`.
     if *a == Tok::Gt && *b == Tok::Gt {
-        return None;
+        return (rb == Role::Type).then_some(false);
     }
     // The signs of a type: `List<int>`, `int?`, `byte*`, `byte[16]`.
     if rb == Role::Type && matches!(b, Tok::Lt | Tok::Gt | Tok::Question | Tok::Star | Tok::LBracket | Tok::RBracket) {
@@ -538,9 +539,16 @@ fn width(text: &str) -> usize {
 /// What a file is written as: the pieces of its lines, given the spans of the `use` lines that
 /// bring nothing (2464), which go. The file must parse.
 pub fn pieces(src: &str, settings: &Settings, unused: &[Span]) -> Result<Vec<Piece>, Diag> {
+    Ok(laid_out(src, settings, unused)?.0)
+}
+
+/// The pieces of `pieces`, and where each `>` that closes a type starts in `src`: `check_same`
+/// lets such a one come to touch the `>` before it.
+fn laid_out(src: &str, settings: &Settings, unused: &[Span]) -> Result<(Vec<Piece>, Vec<usize>), Diag> {
     // A file nested deep is read as the checker reads it, on a stack large enough.
     let crate::parser::Marked { toks, roles, .. } = crate::on_large_stack(|| crate::parser::roles(src))?;
     let (toks, roles) = plain(toks, roles);
+    let closes: Vec<usize> = toks.iter().zip(&roles).filter(|(token, role)| token.tok == Tok::Gt && **role == Role::Type).map(|(token, _)| token.span.start).collect();
     let lines = lines_of(src);
     let rows = rows_of(src, &lines, &toks);
     let file = Tokens::new(&toks, &roles);
@@ -773,7 +781,7 @@ pub fn pieces(src: &str, settings: &Settings, unused: &[Span]) -> Result<Vec<Pie
         pieces.push(Piece { first: rows[at].first, last: rows[at].last + 1, text: format!("{}{newline}", written[at]) });
         at += 1;
     }
-    Ok(pieces)
+    Ok((pieces, closes))
 }
 
 /// A token as written. A text between three quotes that goes over lines has its lines moved as
@@ -807,9 +815,9 @@ fn token_text(src: &str, token: &Token, shift: isize) -> String {
 /// The pieces of `src` that `format` changes, for an editor (2462): what it writes is checked
 /// as `format` checks it.
 pub fn changed(src: &str, settings: &Settings, unused: &[Span]) -> Result<Vec<Piece>, Diag> {
-    let pieces = pieces(src, settings, unused)?;
+    let (pieces, closes) = laid_out(src, settings, unused)?;
     let text: String = pieces.iter().map(|piece| piece.text.as_str()).collect();
-    check_same(src, &text, unused)?;
+    check_same(src, &text, unused, &closes)?;
     let starts: Vec<usize> = std::iter::once(0).chain(src.match_indices('\n').map(|(at, _)| at + 1)).collect();
     let offset = |line: usize| starts.get(line).copied().unwrap_or(src.len()).min(src.len());
     Ok(pieces.into_iter().filter(|piece| src[offset(piece.first)..offset(piece.last)] != piece.text).collect())
@@ -817,15 +825,15 @@ pub fn changed(src: &str, settings: &Settings, unused: &[Span]) -> Result<Vec<Pi
 
 /// The file written in the layout of `settings`, the `use` lines at `unused` gone.
 pub fn format(src: &str, settings: &Settings, unused: &[Span]) -> Result<String, Diag> {
-    let pieces = pieces(src, settings, unused)?;
+    let (pieces, closes) = laid_out(src, settings, unused)?;
     let text: String = pieces.iter().map(|piece| piece.text.as_str()).collect();
-    check_same(src, &text, unused)?;
+    check_same(src, &text, unused, &closes)?;
     Ok(text)
 }
 
 /// A token as `check_same` compares it: its kind, the text of a `$"..."`, and whether a `>` touches
-/// the one before.
-type Compared = (Tok, String, bool);
+/// the one before (`None` for a `>` that closes a type, which is the same touching or apart).
+type Compared = (Tok, String, Option<bool>);
 
 /// The tokens with each run of `use` lines in one order, as `sortUses` puts them: the order of
 /// the `use` lines is not part of what a program does.
@@ -852,8 +860,10 @@ fn uses_in_order<T: Clone>(tokens: Vec<(Compared, T)>) -> Vec<(Compared, T)> {
 
 /// What `fmt` promises (2460): the text it writes gives the same tokens, the same line ends and
 /// the same comments as the text it read, but for the `use` lines that went. A difference is a
-/// mistake in `fmt`, and nothing is written.
-fn check_same(before: &str, after: &str, unused: &[Span]) -> Result<(), Diag> {
+/// mistake in `fmt`, and nothing is written. `closes` are the starts in `before` of each `>` that
+/// closes a type: the tokens of both texts are counted alike, so the place of one among those kept
+/// of `before` is its place among those of `after`.
+fn check_same(before: &str, after: &str, unused: &[Span], closes: &[usize]) -> Result<(), Diag> {
     let mistake = |what: &str, at: Span| Err(Diag::error(at, format!("sg fmt would change {what} here: this is a mistake in sg fmt, and the file is left as it was")).note("please report it, with the file"));
     let whole = Span::new(0, 0);
     let Ok(old) = lex(before, Span::new(0, before.len()), false) else { return mistake("the tokens", whole) };
@@ -869,7 +879,7 @@ fn check_same(before: &str, after: &str, unused: &[Span]) -> Result<(), Diag> {
                 continue;
             }
             // Two `>` with nothing between them are a shift: that they touch is kept too.
-            let touches = at > 0 && token.tok == Tok::Gt && tokens[at - 1].tok == Tok::Gt && tokens[at - 1].span.end == token.span.start;
+            let touches = Some(at > 0 && token.tok == Tok::Gt && tokens[at - 1].tok == Tok::Gt && tokens[at - 1].span.end == token.span.start);
             // A `$"..."` is its texts and the code of its values: a `$"""` that goes over lines
             // has its lines moved with the line it starts on, which changes no text of it.
             let text = match &token.tok {
@@ -895,7 +905,19 @@ fn check_same(before: &str, after: &str, unused: &[Span]) -> Result<(), Diag> {
         }
         out
     };
-    let (old_kept, new_kept) = (uses_in_order(kept(&old, before, true)), uses_in_order(kept(&new, after, false)));
+    // The `>` that closes a type is no half of a shift: `List<List<int> >` and `List<List<int>>`
+    // are one type, so whether it touches is left out on both sides.
+    let mut old_kept = kept(&old, before, true);
+    let mut new_kept = kept(&new, after, false);
+    for (at, ((_, _, touches), span)) in old_kept.iter_mut().enumerate() {
+        if closes.binary_search(&span.start).is_ok() {
+            *touches = None;
+            if let Some(((Tok::Gt, _, touches), _)) = new_kept.get_mut(at) {
+                *touches = None;
+            }
+        }
+    }
+    let (old_kept, new_kept) = (uses_in_order(old_kept), uses_in_order(new_kept));
     if let Some(at) = (0..old_kept.len().max(new_kept.len())).find(|at| old_kept.get(*at).map(|(token, _)| token) != new_kept.get(*at).map(|(token, _)| token)) {
         let span = old_kept.get(at).or(old_kept.last()).map_or(whole, |(_, span)| *span);
         return mistake("the tokens", span);
