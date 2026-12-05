@@ -1,0 +1,5 @@
+error: expected `read T`, found `T`
+  --> error_generic_compare_not_lent.sg:4:22
+ 4 |     return a.compare(b)
+   |                      ^
+  hint: lend it with `read`: `read b`

@@ -1,0 +1,188 @@
+// `a.compare(read b)` and `a.equals(read b)` of values of a type parameter (choice 2842): what `<`
+// and `==` are short for, by name, the other value lent, as every type that has them by name
+// takes them. A copy of the function calls the method of its type: a fractional number is put
+// in its total order, where `NaN` equals itself and comes first; a distinct type has those of
+// its base; a `T?`, a `T*`, a tuple and a collection, which have `==` and no `equals` by name,
+// are compared with `==`.
+
+struct Version : Comparable, Equatable, Copyable, Formattable {
+    int major
+    int minor
+
+    int compare(read this, read Version other) {
+        if this.major != other.major {
+            return this.major.compare(other.major)
+        }
+        return this.minor.compare(other.minor)
+    }
+}
+
+// Not `Copyable`: lent to `equals`, it is still there after the call.
+struct Name : Equatable, Comparable {
+    string text
+
+    int compare(read this, read Name other) {
+        return this.text.compare(other.text)
+    }
+}
+
+enum Level : byte, Comparable, Equatable, Copyable {
+    Low
+    Middle
+    High
+}
+
+union Shape : Equatable {
+    Circle(int radius)
+    Empty
+}
+
+distinct Cents = long
+distinct Ratio = double
+
+int order<T>(read T a, read T b) where T : Comparable {
+    return a.compare(read b)
+}
+
+bool alike<T>(read T a, read T b) where T : Equatable {
+    return a.equals(read b)
+}
+
+// Both by name in one function, in a condition, in a text and as an argument.
+string told<T>(read T a, read T b) where T : Comparable, Equatable {
+    if a.equals(read b) {
+        return $"same {a.compare(read b)}".toString()
+    }
+    var sign = a.compare(read b) < 0 ? "before" : "after"
+    return $"{sign} {order(read b, read a)} {!a.equals(read b)}".toString()
+}
+
+// The places of the items in their order: the items are not moved, so any type may be sorted.
+List<int> sorted<T>(read List<T> items) where T : Comparable {
+    var places = List<int>()
+    for at in 0..(int)items.length() {
+        places.add(at)
+    }
+    var done = 1
+    while done < (int)places.length() {
+        var at = done
+        while at > 0 && items[places[at - 1]].compare(read items[places[at]]) > 0 {
+            var held = places[at]
+            places[at] = places[at - 1]
+            places[at - 1] = held
+            at -= 1
+        }
+        done += 1
+    }
+    return places
+}
+
+// The second type parameter of a function, and a value that is owned.
+int count<K, V>(read List<V> items, V wanted, read K label) where K : Formattable where V : Equatable {
+    var found = 0
+    for item in read items {
+        if wanted.equals(read item) {
+            found += 1
+        }
+    }
+    print($"{label}: {found}")
+    return found
+}
+
+// A generic function that calls another with its own type parameter, and with a list of it.
+bool allAlike<T>(read List<T> left, read List<T> right) where T : Equatable {
+    if !alike(read left, read right) {
+        return false
+    }
+    for at in 0..(int)left.length() {
+        if !left[at].equals(read right[at]) {
+            return false
+        }
+    }
+    return true
+}
+
+void main() {
+    // Numbers, a `char`, texts and a `bool`.
+    print((order(read 1, read 2), order(read 2, read 1), order(read 2, read 2)))
+    print((order(read -9223372036854775807, read 9223372036854775807), order(read (byte)255, read (byte)0)))
+    print((order(read 'a', read 'b'), order(read "b", read "a"), order(read "", read "")))
+    print((alike(read 1, read 1), alike(read "x", read "y"), alike(read true, read true), alike(read true, read false)))
+
+    // Fractional numbers by name are in a total order; the operators are the machine's.
+    double nan = 0.0 / 0.0
+    print((order(read nan, read nan), order(read nan, read -1.0e308), order(read 1.5, read nan)))
+    print((alike(read nan, read nan), nan == nan, alike(read 0.0, read -0.0), order(read 0.0, read -0.0)))
+    print(order(read (float)1.5, read (float)2.5))
+
+    // A struct with a `compare` of its own, an enum in the order of its numbers, a union.
+    var old = Version { major = 1, minor = 9 }
+    var next = Version { major = 2, minor = 0 }
+    print((order(read old, read next), order(read next, read old), alike(read old, read old), alike(read old, read next)))
+    print((told(read old, read next), told(read next, read old), told(read old, read old)))
+    print((order(read Level.Low, read Level.High), order(read Level.High, read Level.Middle), alike(read Level.Middle, read Level.Middle)))
+    print((alike(read Shape.Circle(2), read Shape.Circle(2)), alike(read Shape.Circle(2), read Shape.Empty)))
+
+    // A struct that is not `Copyable` is lent and stays.
+    var ada = Name { text = "Ada" }
+    var bob = Name { text = "Bob" }
+    print((order(read ada, read bob), alike(read ada, read ada), alike(read ada, read bob), told(read bob, read ada)))
+    print((ada.text, bob.text))
+
+    // A distinct type has the `compare` and the `equals` of its base.
+    Cents five = (Cents)5
+    Cents seven = (Cents)7
+    print((order(read five, read seven), order(read seven, read five), alike(read five, read five), told(read five, read seven)))
+    Ratio none = (Ratio)nan
+    Ratio half = (Ratio)0.5
+    print((order(read none, read half), alike(read none, read none), order(read half, read half)))
+
+    // What has `==` and no `equals` by name: a `T?`, a tuple, collections, a `T*`, a `shared` value.
+    int? one = 1
+    int? nothing = null
+    print((alike(read one, read one), alike(read one, read nothing), alike(read nothing, read nothing)))
+    print((alike(read (1, "a"), read (1, "a")), alike(read (1, "a"), read (2, "a"))))
+    print((alike(read List<int> { 1, 2 }, read List<int> { 1, 2 }), alike(read List<int> { 1, 2 }, read List<int> { 1 })))
+    print(alike(read List<Name> { Name { text = "x" } }, read List<Name> { Name { text = "x" } }))
+    var first = new Name { text = "p" }
+    var second = new Name { text = "p" }
+    var third = new Name { text = "q" }
+    print((alike(read first, read second), alike(read first, read third)))
+    var held = new shared Version { major = 3, minor = 1 }
+    var other = new shared Version { major = 3, minor = 1 }
+    print(alike(read held, read other))
+    print((allAlike(read List<string> { "a", "b" }, read List<string> { "a", "b" }), allAlike(read List<Cents> { five }, read List<Cents> { seven })))
+
+    // A sort that moves no item, by `compare` alone.
+    print(sorted(read List<int> { 5, 3, 9, 1, 3, -7 }))
+    print(sorted(read List<string> { "pear", "apple", "fig", "" }))
+    print(sorted(read List<double> { 2.5, nan, -1.0, 0.0 }))
+    print(sorted(read List<Version> { next, old, Version { major = 1, minor = 10 } }))
+    print(sorted(read List<Cents> { seven, five, (Cents)(-1) }))
+    print(sorted(read List<Level> { Level.High, Level.Low, Level.Middle }))
+    var names = List<Name>()
+    names.add(Name { text = "Cy" })
+    names.add(Name { text = "Al" })
+    names.add(Name { text = "Bo" })
+    for place in sorted(read names) {
+        print(names[place].text)
+    }
+    var many = List<long>()
+    long seed = 12345
+    for _ in 0..2000 {
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        many.add(seed % 1000)
+    }
+    var places = sorted(read many)
+    var inOrder = true
+    for at in 1..(int)places.length() {
+        if many[places[at - 1]] > many[places[at]] {
+            inOrder = false
+        }
+    }
+    print((places.length(), inOrder))
+
+    // The second type parameter, and an owned value.
+    print(count(read List<string> { "a", "b", "a" }, "a", read 7))
+    print(count(read List<Cents> { five, seven, five, five }, five, read "fives"))
+}

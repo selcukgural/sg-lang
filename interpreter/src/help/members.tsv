@@ -523,6 +523,9 @@ enum	isEmpty	method	bool isEmpty(this)	For a flags enum: whether the set has no 
 enum	none	static	T T.none()	For a flags enum: the set with no flag	https://sg-lang.org/library/types#union-and-enum
 T?	take	method	T? take(ref this)	Gives the value and leaves null in its place, of a variable or a field	https://sg-lang.org/library/types#t
 T	replace	method	T replace(ref this, T value)	Puts value in the place, of a variable or a field, and gives the old one	https://sg-lang.org/library/types#any-value
+type parameter	clone	method	T clone(read this)	With Clonable or Copyable: a copy of the whole value, made as the copy of a field of its type is	https://sg-lang.org/library/types#a-value-of-a-type-parameter
+type parameter	equals	method	bool equals(read this, read T other)	With Equatable: what == is short for	https://sg-lang.org/library/types#a-value-of-a-type-parameter
+type parameter	compare	method	int compare(read this, read T other)	With Comparable: what < is short for, negative when this one comes first, 0 when they are equal	https://sg-lang.org/library/types#a-value-of-a-type-parameter
 bool	toString	method	string toString(read this)	true or false, as a new string	https://sg-lang.org/library/types#bool
 bool	equals	method	bool equals(read this, bool other)	What == is short for	https://sg-lang.org/library/types#bool
 shared	makeUnique	method	ref T makeUnique(ref this)	For a Clonable value that is only read: the value itself when this is its only owner and nothing looks at it, otherwise a copy this owns alone from then on	https://sg-lang.org/library/types#shared-t

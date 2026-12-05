@@ -1,0 +1,8 @@
+// The call is held to the `where`: a list has `==` and no order.
+int order<T>(read T a, read T b) where T : Comparable {
+    return a.compare(read b)
+}
+
+void main() {
+    print(order(read List<int> { 1 }, read List<int> { 2 }))
+}

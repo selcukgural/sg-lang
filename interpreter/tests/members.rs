@@ -36,6 +36,8 @@ fn values(owner: &str) -> &'static [&'static str] {
         "Result" => &["read Result<int, int>"],
         "T?" => &["ref int?"],
         "T" => &["ref int"],
+        // The head of a generic function, written whole: its `where` asks for what the rows need.
+        "type parameter" => &["<T>(read T v) where T : Clonable, Equatable, Comparable"],
         "shared" => &["ref shared List<int>"],
         "struct" => &["ref ProbeStruct"],
         "enum" => &["ref ProbeEnum", "ref ProbeFlags"],
@@ -123,6 +125,7 @@ fn every_row_is_a_member_the_checker_knows() {
                 .iter()
                 .map(|ty| match ty.strip_prefix("= ") {
                     Some(value) => format!("() {{\n    var v = {value}\n    v.{}()\n}}\n", row.name),
+                    None if ty.starts_with('<') => format!("{ty} {{\n    v.{}()\n}}\n", row.name),
                     None => format!("({ty} v) {{\n    v.{}()\n}}\n", row.name),
                 })
                 .collect(),

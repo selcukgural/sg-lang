@@ -1,0 +1,6 @@
+error: a `T` has no `compare`: it is not asked to be `Comparable`
+  `compare` is what `<` is short for
+  --> error_generic_compare_not_asked.sg:3:14
+ 3 |     return a.compare(read b)
+   |              ^^^^^^^
+  hint: ask for it after the parameters of the function: `where T : Comparable`

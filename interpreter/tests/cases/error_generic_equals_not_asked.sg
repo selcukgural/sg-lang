@@ -1,0 +1,9 @@
+// `Comparable` does not hold `Equatable`: `equals` by name asks for it, and the hint adds it to
+// the `where` the parameter has.
+bool alike<T>(read T a, read T b) where T : Comparable {
+    return a.equals(read b)
+}
+
+void main() {
+    print(alike(read 1, read 2))
+}

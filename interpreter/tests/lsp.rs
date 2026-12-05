@@ -1499,6 +1499,35 @@ fn follows_the_type_parameters_of_a_generic_function() {
     assert_eq!(client.finish(), 0);
 }
 
+/// What a `where` gives a value of a type parameter by name (choices 2820, 2842) is shown with its
+/// row of the library, and offered after the dot when the `where` asks for its interface.
+#[test]
+fn offers_what_a_where_gives_by_name() {
+    let dir = folder("offers_what_a_where_gives");
+    let text = "int order<T>(read T a, read T b) where T : Comparable, Equatable {\n    if a.equals(read b) {\n        return 0\n    }\n    return a.compare(read b)\n}\n\nT copy<T>(read T a) where T : Clonable {\n    return a.clone()\n}\n\nint pass<T>(read T a) {\n    return 1\n}\n\nvoid main() {\n    print(order(read 1, read 2))\n    print(copy(read \"a\"))\n    print(pass(read 1))\n}\n";
+    std::fs::write(dir.join("main.sg"), text).unwrap();
+    let uri = sg::lsp::path_to_uri(&dir.join("main.sg"));
+    let mut client = Client::start();
+    client.open(&uri, text);
+    assert!(client.diagnostics(&uri).is_empty());
+    let mut told = |word: &str| {
+        let found = client.asked_at("textDocument/hover", &uri, place(text, word, 0, 0));
+        found.get("contents").get("value").as_str().unwrap_or_else(|| panic!("nothing is shown for `{word}`")).to_string()
+    };
+    let library = "[`type parameter` in the library](https://sg-lang.org/library/types#a-value-of-a-type-parameter)";
+    assert_eq!(told("compare(read b)"), format!("```sg\nint compare(read this, read T other)\n```\n\nWith Comparable\\: what \\< is short for\\, negative when this one comes first\\, 0 when they are equal\n\n{library}"));
+    assert!(told("equals(read b)").starts_with("```sg\nbool equals(read this, read T other)\n```\n\nWith Equatable"), "{}", told("equals(read b)"));
+    assert!(told("clone()").starts_with("```sg\nT clone(read this)\n```\n\nWith Clonable or Copyable"), "{}", told("clone()"));
+    let by_name = |offered: &[String]| ["clone", "equals", "compare"].map(|name| offered.contains(&name.to_string()));
+    let offered = client.offered_names(&uri, &text.replacen("    return a.compare(read b)", "    return a.|", 1));
+    assert_eq!(by_name(&offered), [false, true, true], "{offered:?}");
+    let offered = client.offered_names(&uri, &text.replacen("    return a.clone()", "    return a.|", 1));
+    assert_eq!(by_name(&offered), [true, false, false], "{offered:?}");
+    let offered = client.offered_names(&uri, &text.replacen("    return 1", "    return a.|", 1));
+    assert_eq!(by_name(&offered), [false, false, false], "{offered:?}");
+    assert_eq!(client.finish(), 0);
+}
+
 /// Whether a text, written as the `main.sg` of a folder of its own beside `dir`, checks with its
 /// tests.
 fn checks_text(dir: &Path, text: &str) -> bool {

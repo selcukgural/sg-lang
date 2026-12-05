@@ -22,13 +22,14 @@ SYNOPSIS
             .clone(): a copy of the whole value
 
      where T : Equatable
-            == and !=; contains and indexOf of a List<T>
+            == and !=, and a.equals(read b); contains and indexOf of a List<T>
 
      where T : Hashable
             a key of a HashMap, an item of a HashSet; it is Equatable too
 
      where T : Comparable
-            <, <=, >, >=; sort and binarySearch of a List<T>
+            <, <=, >, >=, and a.compare(read b); sort and binarySearch of a
+            List<T>
 
      where T : Formattable
             print and $"..." write it

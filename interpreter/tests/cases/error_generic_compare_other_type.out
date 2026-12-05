@@ -1,0 +1,4 @@
+error: expected `read T`, found `read U`
+  --> error_generic_compare_other_type.sg:3:22
+ 3 |     return a.compare(read b)
+   |                      ^^^^^^

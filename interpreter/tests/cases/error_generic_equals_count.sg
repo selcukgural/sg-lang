@@ -1,0 +1,8 @@
+// `equals` takes the one other value.
+bool alike<T>(read T a, read T b) where T : Equatable {
+    return a.equals(read b, read a)
+}
+
+void main() {
+    print(alike(read 1, read 2))
+}

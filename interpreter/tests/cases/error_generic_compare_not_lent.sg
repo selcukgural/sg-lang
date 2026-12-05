@@ -1,0 +1,9 @@
+// The other value is lent, as a struct takes it: a value of a type parameter may be one that is
+// moved.
+int order<T>(T a, T b) where T : Comparable {
+    return a.compare(b)
+}
+
+void main() {
+    print(order(1, 2))
+}

@@ -1,0 +1,4 @@
+error: `equals` takes 1 argument, 2 given
+  --> error_generic_equals_count.sg:3:12
+ 3 |     return a.equals(read b, read a)
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^

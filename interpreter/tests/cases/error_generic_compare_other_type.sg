@@ -1,0 +1,8 @@
+// The two values are of one type parameter.
+int order<T, U>(read T a, read U b) where T : Comparable where U : Comparable {
+    return a.compare(read b)
+}
+
+void main() {
+    print(order(read 1, read 2))
+}
