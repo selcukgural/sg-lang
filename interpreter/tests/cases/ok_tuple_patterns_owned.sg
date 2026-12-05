@@ -1,7 +1,7 @@
 // A `match` on a tuple it owns takes it apart: the names own their items, and what `_` passes
 // over is dropped. On a borrow the names borrow; through `ref` an item is changed in place.
 
-struct Door : Disposable {
+struct Door : IDisposable {
     string name
     void dispose(ref this) {
         print($"closed {this.name}")

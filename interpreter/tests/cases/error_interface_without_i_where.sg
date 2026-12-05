@@ -1,0 +1,8 @@
+// The name an interface had before its `I`, after `where`.
+T larger<T>(T a, T b) where T : Comparable {
+    return a.compare(b) > 0 ? a : b
+}
+
+void main() {
+    print(larger(1, 2))
+}

@@ -1,4 +1,4 @@
-// What goes to another task is `Sendable`: the `where` asks for it (choice 2816).
+// What goes to another task is `ISendable`: the `where` asks for it (choice 2816).
 void send<T>(T value) {
     var items = Channel<T>(1)
     var sender = items.sender()

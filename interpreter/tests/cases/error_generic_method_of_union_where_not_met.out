@@ -1,8 +1,8 @@
-error: `with` asks for a `Formattable` type as `T`, and `Plain` is not `Formattable`
+error: `with` asks for an `IFormattable` type as `T`, and `Plain` is not `IFormattable`
   --> error_generic_method_of_union_where_not_met.sg:20:11
  20 |     print(a.with(read 1))
     |           ^^^^^^^^^^^^^^
   asked for here:
   --> error_generic_method_of_union_where_not_met.sg:6:45
- 6 |     string with<U>(read this, read U other) where T : Formattable where U : Formattable {
-   |                                             ^^^^^^^^^^^^^^^^^^^^^
+ 6 |     string with<U>(read this, read U other) where T : IFormattable where U : IFormattable {
+   |                                             ^^^^^^^^^^^^^^^^^^^^^^

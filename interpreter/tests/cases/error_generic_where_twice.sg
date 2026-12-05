@@ -1,5 +1,5 @@
 // One `where` names every interface of a type parameter (choice 2817).
-T pass<T>(T value) where T : Copyable where T : Equatable {
+T pass<T>(T value) where T : ICopyable where T : IEquatable {
     return value
 }
 

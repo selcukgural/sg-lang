@@ -1,4 +1,4 @@
-struct Price : Formattable {
+struct Price : IFormattable {
     int cents
 
     public async void format(read this, ref Formatter f) {

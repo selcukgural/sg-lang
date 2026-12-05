@@ -1,4 +1,4 @@
-struct Sink : Closable {
+struct Sink : IClosable {
     int handle
 
     Result<void, string> close(ref this) {

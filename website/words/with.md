@@ -22,13 +22,13 @@ learn: ../docs/learn/book/05-structs-and-enums.md#a-copy-with-some-fields-change
 `with` makes a new value of a struct from another one. The fields written in the braces get the values written
 there; every other field is taken as it was. It is C#'s `with` on a record, and Rust's `Point { x: 3, ..p }`.
 
-The value on the left is taken, as `var q = p` takes it. A `Copyable` struct is copied, so `p` is still there
+The value on the left is taken, as `var q = p` takes it. An `ICopyable` struct is copied, so `p` is still there
 after. Any other struct is moved into the new value, and its old name cannot be used again: nothing is copied
 that is not written. To keep the old value, clone it where the copy is made: `p.clone() with { ... }`. A value
-that is only lent, such as a `read` parameter, is taken only when it is `Copyable`.
+that is only lent, such as a `read` parameter, is taken only when it is `ICopyable`.
 
 The left side runs first, then the values in the braces in the order written, and only then are the old values
-of the changed fields dropped; a `Disposable` one is disposed of there. A value in the braces cannot read a
+of the changed fields dropped; an `IDisposable` one is disposed of there. A value in the braces cannot read a
 struct that the left side has moved, so what it needs is read into a variable first.
 
 Compiled, `with` costs what moving the struct costs: its bytes are moved or copied once and the fields written
@@ -49,12 +49,12 @@ where `{` starts the block, it goes in parentheses, as a literal does.
 ### A copy with a field changed
 
 ```sg
-struct Point : Copyable, Formattable {
+struct Point : ICopyable, IFormattable {
     int x
     int y
 }
 
-struct Label : Formattable {
+struct Label : IFormattable {
     string text
     int size
     bool bold = false
@@ -76,13 +76,13 @@ Point { x = 1, y = 2 } Point { x = 5, y = 2 }
 Label { text = "Report", size = 24, bold = true }
 ```
 
-`Point` is `Copyable`, so `p` is copied and still there. `Label` holds a `string` and is not: `title` is moved
+`Point` is `ICopyable`, so `p` is copied and still there. `Label` holds a `string` and is not: `title` is moved
 into `big`, its text with it, and is not used again.
 
 ### Keeping the old value
 
 ```sg
-struct Label : Formattable, Clonable {
+struct Label : IFormattable, IClonable {
     string text
     int size
 }
@@ -107,7 +107,7 @@ its old text is dropped where `"Draft"` takes its place.
 ### In a method
 
 ```sg
-struct Settings : Formattable {
+struct Settings : IFormattable {
     string host
     int port = 80
     bool secure = false
@@ -133,7 +133,7 @@ Settings { host = "example.org", port = 443, secure = true }
 ### A lent value
 
 ```sg
-struct Point : Copyable, Formattable {
+struct Point : ICopyable, IFormattable {
     int x
     int y
 }
@@ -154,18 +154,18 @@ Point { x = 2, y = 2 }
 Point { x = 1, y = 2 }
 ```
 
-`p` is only lent to `shifted`, and `with` copies it, since `Point` is `Copyable`. As the left side is copied,
+`p` is only lent to `shifted`, and `with` copies it, since `Point` is `ICopyable`. As the left side is copied,
 the braces may still read `p`.
 
 ### A field inside a field
 
 ```sg
-struct Point : Copyable, Formattable, Equatable {
+struct Point : ICopyable, IFormattable, IEquatable {
     int x
     int y
 }
 
-struct Box : Copyable, Formattable, Equatable {
+struct Box : ICopyable, IFormattable, IEquatable {
     Point corner
     int width
     int height
@@ -192,7 +192,7 @@ The inner `with` makes the new corner, the outer one the new box. In the last li
 ### The old value of a field is dropped
 
 ```sg
-struct LogFile : Disposable {
+struct LogFile : IDisposable {
     string path
 
     void dispose(ref this) {
@@ -251,7 +251,7 @@ error: `Label` has no field `sise`
 ### A field written twice
 
 ```sg error
-struct Point : Copyable {
+struct Point : ICopyable {
     int x
     int y
 }
@@ -273,7 +273,7 @@ error: field `x` is given twice
 ### Nothing changed
 
 ```sg error
-struct Point : Copyable {
+struct Point : ICopyable {
     int x
     int y
 }
@@ -293,7 +293,7 @@ error: `with { }` changes nothing
   hint: write at least one field: `p with { x = 3 }`
 ```
 
-A copy of a `Copyable` value is `var q = p`; of another one, `p.clone()`.
+A copy of an `ICopyable` value is `var q = p`; of another one, `p.clone()`.
 
 ### A value that is not a struct
 
@@ -323,7 +323,7 @@ A variant is built again instead: `Shape.Rect(5, 4)`.
 ### A `T*` or a `shared` value
 
 ```sg error
-struct Point : Copyable, Formattable {
+struct Point : ICopyable, IFormattable {
     int x
     int y
 }
@@ -375,7 +375,7 @@ error: `title` was moved and can no longer be used
    |               ^^^^^
 ```
 
-`title.clone() with { ... }` keeps `title`, when `Label` is `: Clonable`.
+`title.clone() with { ... }` keeps `title`, when `Label` is `: IClonable`.
 
 ### The moved value read in the braces
 
@@ -403,7 +403,7 @@ error: `with` uses `title` up before the new values are worked out, and the valu
 The left side runs first and moves `title`. `var size = title.size * 2` on the line before, and
 `title with { size = size }`, make the program right.
 
-### A lent value that is not `Copyable`
+### A lent value that is not `ICopyable`
 
 ```sg error
 struct Label {
@@ -422,19 +422,19 @@ void main() {
 ```
 
 ```text
-error: `with` takes the value of `label`, which is lent here, and a `Label` is not `Copyable`
+error: `with` takes the value of `label`, which is lent here, and a `Label` is not `ICopyable`
   --> example.sg:7:12
  7 |     return label with { size = 24 }
    |            ^^^^^
 ```
 
-`with` would move the text out of a label the caller still owns. With `: Clonable` on `Label`,
+`with` would move the text out of a label the caller still owns. With `: IClonable` on `Label`,
 `label.clone() with { ... }` makes a copy first.
 
 ### Without parentheses in an `if`
 
 ```sg error
-struct Point : Copyable, Equatable {
+struct Point : ICopyable, IEquatable {
     int x
     int y
 }

@@ -5,7 +5,7 @@ struct Reading {
     string? note
 }
 
-struct Range : Copyable {
+struct Range : ICopyable {
     int low
     int high
 }

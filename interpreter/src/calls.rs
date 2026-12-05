@@ -11,8 +11,8 @@ use crate::diag::Span;
 use crate::index::{Index, Origin, SymbolKind, Target};
 
 /// What each interface of the language asks a type that says it for: a method the language
-/// calls by its name. `Copyable` asks for none.
-pub const ASKED: &[(&str, &str)] = &[("Formattable", "format"), ("Equatable", "equals"), ("Hashable", "hash"), ("Comparable", "compare"), ("Clonable", "clone"), ("Disposable", "dispose"), ("Closable", "close")];
+/// calls by its name. `ICopyable` asks for none.
+pub const ASKED: &[(&str, &str)] = &[("IFormattable", "format"), ("IEquatable", "equals"), ("IHashable", "hash"), ("IComparable", "compare"), ("IClonable", "clone"), ("IDisposable", "dispose"), ("IClosable", "close")];
 
 /// The interface that asks for a method of this name, if one does.
 pub fn asking(method: &str) -> Option<&'static str> {
@@ -99,7 +99,7 @@ pub fn outgoing(index: &Index, caller: Caller) -> Vec<(usize, Vec<Span>)> {
 /// The places Go to Implementation goes to from a byte of a file, each a file and the span of a
 /// name there (choice 2560). From the name of an interface after `:` in the head of a type: the
 /// structs and enums of the program and its packages that say it. From a method an interface
-/// asks for, of a type that says it, or one the language makes (`equals` of an `Equatable`
+/// asks for, of a type that says it, or one the language makes (`equals` of an `IEquatable`
 /// struct): the methods of that name of those types, or the type when the language makes the
 /// method. From anything else, nothing.
 pub fn implementations(index: &Index, file: usize, at: usize, target: Option<&Target>) -> Vec<(usize, Span)> {

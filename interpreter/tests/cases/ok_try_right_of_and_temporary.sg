@@ -2,7 +2,7 @@
 // let go after the statement (`Noisy.make(...)`, whose `dispose` prints): the value is let go
 // after the right side has run, or on the way out the `try` takes, and is kept over the wait of
 // the `await`, in both back ends (issue 184).
-struct Noisy : Disposable {
+struct Noisy : IDisposable {
     string name
 
     Noisy make(read string name) {

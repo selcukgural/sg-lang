@@ -1,12 +1,12 @@
 // `packed(2)`: each field lies at a multiple of at most 2 bytes and the struct is aligned to 2,
 // the layout of C's `#pragma pack(2)`. Its fields are copied out, as a `packed` struct's are.
-packed(2) struct Record : Copyable, Formattable, Equatable {
+packed(2) struct Record : ICopyable, IFormattable, IEquatable {
     short tag
     int length
     long stamp
 }
 
-packed(4) struct Frame : Copyable {
+packed(4) struct Frame : ICopyable {
     byte kind
     Record record
     double weight

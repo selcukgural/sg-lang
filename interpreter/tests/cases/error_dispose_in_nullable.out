@@ -1,5 +1,5 @@
 error: `text` cannot be changed here: `g` borrows from it and is used again later
-  `g` is `Disposable`: its `dispose` runs at the end of its block and uses it there
+  `g` is `IDisposable`: its `dispose` runs at the end of its block and uses it there
   --> error_dispose_in_nullable.sg:11:5
  11 |     text = "a new long text that lives on the heap two".clone()
     |     ^^^^

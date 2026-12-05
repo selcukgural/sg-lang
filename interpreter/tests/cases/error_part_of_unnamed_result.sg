@@ -1,5 +1,5 @@
 // A field of what a call returns carries what the call's value borrowed (choice 1592).
-struct Word<from source> : Copyable {
+struct Word<from source> : ICopyable {
     read string text
 }
 Word wrap(read string s) from s {

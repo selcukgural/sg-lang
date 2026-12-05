@@ -213,7 +213,7 @@ module.exports = grammar({
 
     type_parameter: $ => field('name', $._type_identifier),
 
-    // `where T : Comparable, Hashable` after the parameters, one for each type parameter that
+    // `where T : IComparable, IHashable` after the parameters, one for each type parameter that
     // is asked for an interface. `where` is a word only there, and a name anywhere else.
     where_clause: $ => seq(
       'where',
@@ -252,7 +252,7 @@ module.exports = grammar({
       optional(seq('.', field('source', $.identifier))),
     ),
 
-    // `struct Stack<T>`, `struct Pair<K, V> : Copyable where K : Hashable`: a struct written for
+    // `struct Stack<T>`, `struct Pair<K, V> : ICopyable where K : IHashable`: a struct written for
     // any types; and `struct Items<from list, T>`, the source of what it borrows first.
     struct_declaration: $ => seq(
       optional('public'),
@@ -270,7 +270,7 @@ module.exports = grammar({
 
     // `union Shape { Circle(int radius)` / `Empty }` holds variants and knows which one it holds;
     // `union Address { uint value` / `byte[4] octets }` holds fields, laid out as C lays them out.
-    // `union Option<T>`, `union Either<L, R> : Copyable where L : Formattable`: a union of
+    // `union Option<T>`, `union Either<L, R> : ICopyable where L : IFormattable`: a union of
     // variants written for any types, as a struct is.
     union_declaration: $ => seq(
       optional('public'),
@@ -296,7 +296,7 @@ module.exports = grammar({
 
     source_parameter: $ => seq('from', field('name', $.identifier)),
 
-    // `: Copyable, unsafe Sendable`, and for an enum the type of its numbers first: `: byte`.
+    // `: ICopyable, unsafe ISendable`, and for an enum the type of its numbers first: `: byte`.
     interface_list: $ => seq(
       ':',
       commaSep1(choice($.primitive_type, seq(optional('unsafe'), $._type_identifier))),

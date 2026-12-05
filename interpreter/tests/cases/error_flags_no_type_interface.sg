@@ -1,5 +1,5 @@
 // What follows `:` is the integer type first: an interface is not one.
-flags enum Access : Copyable {
+flags enum Access : ICopyable {
     Read
 }
 

@@ -1,9 +1,9 @@
-// `: Clonable` field by field needs every field to be cloned: `Point` is neither `Clonable` nor `Copyable`.
+// `: IClonable` field by field needs every field to be cloned: `Point` is neither `IClonable` nor `ICopyable`.
 struct Point {
     int x
 }
 
-struct Shape : Clonable {
+struct Shape : IClonable {
     List<Point> points
 }
 

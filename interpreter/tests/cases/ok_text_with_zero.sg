@@ -1,6 +1,6 @@
 // A text may hold the byte 0: every way of writing it writes all of its bytes, as the
 // interpreter does, where C's `printf` would stop at the 0.
-struct Named : Formattable {
+struct Named : IFormattable {
     string name
     void format(read this, ref Formatter f) {
         f.write($"Named({this.name})")

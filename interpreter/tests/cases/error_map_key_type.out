@@ -1,5 +1,5 @@
-error: `Point` cannot be the key of a `HashMap`: it is not `Equatable` and `Hashable`
+error: `Point` cannot be the key of a `HashMap`: it is not `IEquatable` and `IHashable`
   --> error_map_key_type.sg:6:24
  6 |     var seen = HashMap<Point, int>()
    |                        ^^^^^
-  hint: add them to the definition: `Point : Equatable, Hashable`
+  hint: add them to the definition: `Point : IEquatable, IHashable`

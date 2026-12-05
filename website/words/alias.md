@@ -87,7 +87,7 @@ type. A collection is still built by the name of its type, `HashMap<string, Scor
 ### A struct under a second name
 
 ```sg
-struct Point : Formattable, Equatable {
+struct Point : IFormattable, IEquatable {
     int x
     int y
 
@@ -229,7 +229,7 @@ the line that declares it: the order of the lines does not matter. `last` is a `
 ### A union and a `Result`
 
 ```sg
-union Problem : Formattable {
+union Problem : IFormattable {
     Empty
     NotANumber(string text)
     OutOfRange(int value)
@@ -281,7 +281,7 @@ trip/
 ```
 
 ```sg file title="trip/route/stop.sg"
-public struct Stop : Formattable {
+public struct Stop : IFormattable {
     public string name
     public int minutes
 }

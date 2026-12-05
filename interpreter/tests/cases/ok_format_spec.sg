@@ -1,7 +1,7 @@
 // What may follow a value inside `{ }`, as in C#: a width after `,` (spaces in front, or after
 // it when the width is negative) and a letter after `:` (`x`, `X`, `b`, `D`, `F`) with a number.
 
-struct Item : Formattable {
+struct Item : IFormattable {
     string name
     int count
 
@@ -10,12 +10,12 @@ struct Item : Formattable {
     }
 }
 
-struct Pair : Formattable {               // no body: written field by field
+struct Pair : IFormattable {               // no body: written field by field
     int a
     int b
 }
 
-union Shape : Formattable {
+union Shape : IFormattable {
     Dot
     Circle(double radius)
 }

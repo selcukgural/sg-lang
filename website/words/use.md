@@ -74,7 +74,7 @@ logs/today.txt
 ### A name of your own, and the library's by its full name
 
 ```sg
-struct Path : Formattable {
+struct Path : IFormattable {
     string from
     string to
     int steps
@@ -187,7 +187,7 @@ not bring in `units.wind`. `fahrenheit` and `metersPerSecond` are written bare. 
 ```sg file title="planner/calendar/day.sg"
 use holidays
 
-public struct Day : Copyable {
+public struct Day : ICopyable {
     public int month
     public int date
     public int weekday

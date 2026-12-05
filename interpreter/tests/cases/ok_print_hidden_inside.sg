@@ -2,13 +2,13 @@
 // drives the terminal, by its code (choice 2650): in a list, a struct, an enum, a map and a value
 // that may be missing, the same in compiled code as interpreted. A text printed by itself goes
 // out as it is, which the last line shows with nothing of the kind in it.
-struct Visit : Formattable {
+struct Visit : IFormattable {
     string who
     char mark
     string? note
 }
 
-union Told : Formattable {
+union Told : IFormattable {
     Name(string name)
     Nothing
 }

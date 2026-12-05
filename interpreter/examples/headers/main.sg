@@ -11,7 +11,7 @@ extern "./native.c" {
     uint c_ip_source(raw void header)
 }
 
-packed struct BmpFileHeader : Copyable, Formattable {
+packed struct BmpFileHeader : ICopyable, IFormattable {
     ushort kind
     uint fileSize
     ushort reserved1
@@ -19,7 +19,7 @@ packed struct BmpFileHeader : Copyable, Formattable {
     uint dataOffset
 }
 
-struct BmpInfoHeader : Copyable, Formattable {
+struct BmpInfoHeader : ICopyable, IFormattable {
     uint headerSize
     int width
     int height
@@ -34,14 +34,14 @@ struct BmpInfoHeader : Copyable, Formattable {
 }
 
 // An address of IPv4, as its four bytes or as one number that holds them.
-union Address : Copyable {
+union Address : ICopyable {
     uint value
     byte[4] octets
 }
 
 // The header of an IPv4 packet. On the machines the language runs on the bits of a byte are
 // laid out from the lowest one, so the length of the header comes before the version.
-struct Ipv4 : Copyable {
+struct Ipv4 : ICopyable {
     byte headerLength : 4
     byte version : 4
     byte service

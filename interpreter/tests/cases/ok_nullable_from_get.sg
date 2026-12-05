@@ -1,6 +1,6 @@
 // A `read T?` that `get` gives is copied into a `T?` where one is written, when `T` is copyable
 // (choice 1446): a declared variable, a `return`, an argument, a field. `null` stays `null`.
-struct Point : Copyable {
+struct Point : ICopyable {
     int x
     int y
 }

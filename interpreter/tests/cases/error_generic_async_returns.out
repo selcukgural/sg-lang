@@ -1,4 +1,4 @@
-error: the async function `later` returns a `T`, which cannot come back from a task: what `T` is, each call says, and its `where` does not ask that it may go to another task: `where T : Sendable`
+error: the async function `later` returns a `T`, which cannot come back from a task: what `T` is, each call says, and its `where` does not ask that it may go to another task: `where T : ISendable`
   what goes to another task, comes back from one or is held by a `locked` value owns all it holds: no borrow, no `shared checked` value, no `Task`
   --> error_generic_async_returns.sg:2:7
  2 | async T later<T>(T value) {

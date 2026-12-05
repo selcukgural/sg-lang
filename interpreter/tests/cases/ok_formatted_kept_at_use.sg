@@ -3,7 +3,7 @@
 // method runs at each use. A kept line inside another, with a width, copied to another variable,
 // written into a text and turned into a string.
 
-struct Point : Formattable {
+struct Point : IFormattable {
     int x
     int y
 

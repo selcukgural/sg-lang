@@ -95,7 +95,7 @@ puts it at a multiple of 16. The fields are used as in any struct.
 ### Inside other values
 
 ```sg
-align(32) struct Cell : Copyable, Formattable {
+align(32) struct Cell : ICopyable, IFormattable {
     int value
 }
 
@@ -221,7 +221,7 @@ cache to itself, so tasks on two cores that add to one each do not pass a line b
 ### In raw memory
 
 ```sg
-align(64) struct Slot : Copyable, Formattable {
+align(64) struct Slot : ICopyable, IFormattable {
     long count
 }
 
@@ -265,7 +265,7 @@ extern "./where.c" {
     uint past(read Slot slot, uint n)
 }
 
-align(64) struct Slot : Copyable {
+align(64) struct Slot : ICopyable {
     long count
 }
 

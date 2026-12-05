@@ -355,7 +355,7 @@ fn decoded(literal: &str) -> String {
 /// that was moved out, a `shared` value with two owners; and `measure`, which is lent a text, a
 /// list and a slice.
 #[cfg(not(windows))]
-const VALUES: &str = r#"struct Point : Copyable {
+const VALUES: &str = r#"struct Point : ICopyable {
     int x
     int y
 }
@@ -473,7 +473,7 @@ void main(List<string> args) {
 /// any of its variables has a value, where `dirty` left bytes that mean nothing; `main` holds
 /// a text of 100 MB, and a list and a map of a million entries.
 #[cfg(not(windows))]
-const HARD: &str = r#"struct Point : Copyable {
+const HARD: &str = r#"struct Point : ICopyable {
     int x
     int y
 }
@@ -959,7 +959,7 @@ async void main() {
 
 /// A method with `this`, one without, and two tests.
 #[cfg(not(windows))]
-const TYPED: &str = r#"struct Point : Copyable {
+const TYPED: &str = r#"struct Point : ICopyable {
     int x
     int y
 
@@ -1251,7 +1251,7 @@ fn the_stack_names_functions_as_sg_does() {
 
     // A copy of a generic function, by the name of the function and its types (choice 2829):
     // each copy stops at the line the function writes once.
-    const GENERIC: &str = "struct Point : Comparable {\n    int x\n\n    int compare(read this, read Point other) {\n        return this.x - other.x\n    }\n}\n\nT larger<T>(T a, T b) where T : Comparable {\n    return a < b ? b : a\n}\n\nvoid main() {\n    print(larger(1, 2))\n    print(larger(\"a\", \"b\"))\n    print(larger(List<Point>().length(), 3))\n    var point = larger(Point { x = 1 }, Point { x = 2 })\n    print(point.x)\n}\n";
+    const GENERIC: &str = "struct Point : IComparable {\n    int x\n\n    int compare(read this, read Point other) {\n        return this.x - other.x\n    }\n}\n\nT larger<T>(T a, T b) where T : IComparable {\n    return a < b ? b : a\n}\n\nvoid main() {\n    print(larger(1, 2))\n    print(larger(\"a\", \"b\"))\n    print(larger(List<Point>().length(), 3))\n    var point = larger(Point { x = 1 }, Point { x = 2 })\n    print(point.x)\n}\n";
     let dir = written_as("generic", GENERIC);
     let program = built(&dir, "prog", &[]);
     let stop = [place("main.sg", line_with(GENERIC, "return a < b"))];

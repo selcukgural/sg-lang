@@ -3,7 +3,7 @@
 // when the test runs, lives while the names do, and is dropped once: after the `if`, at the end
 // of each round of a `while`, or on a way out of the block.
 
-struct Ticket : Disposable {
+struct Ticket : IDisposable {
     int number
     string owner
 

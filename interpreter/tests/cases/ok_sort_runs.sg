@@ -2,7 +2,7 @@
 // merges them; it stays stable. Each pattern is checked here to be in order with equal keys in
 // the order they had, and the interpreter, which sorts with Rust's sort, prints the same.
 
-struct Item : Comparable {
+struct Item : IComparable {
     int key
     int at
 

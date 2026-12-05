@@ -1,5 +1,5 @@
-error: `Random` cannot be written as text: it is not `Formattable`
-  `Random` is a built-in type, and it is not `Formattable`
+error: `Random` cannot be written as text: it is not `IFormattable`
+  `Random` is a built-in type, and it is not `IFormattable`
   --> error_random_print.sg:3:11
  3 |     print(r)
    |           ^

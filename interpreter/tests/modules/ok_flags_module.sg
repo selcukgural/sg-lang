@@ -7,7 +7,7 @@ flags enum Mode : byte {
     Other
 }
 
-struct Entry : Formattable {
+struct Entry : IFormattable {
     string name
     perm.Mode mode
 }

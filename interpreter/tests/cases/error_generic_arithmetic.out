@@ -1,5 +1,5 @@
 error: operator `+` is not defined for `T` and `T`
-  a value of `T` has what the `where` of `T` asks for: `==` with `Equatable`, `<` with `Comparable`; no `where` asks for arithmetic
+  a value of `T` has what the `where` of `T` asks for: `==` with `IEquatable`, `<` with `IComparable`; no `where` asks for arithmetic
   --> error_generic_arithmetic.sg:3:12
  3 |     return a + b
    |            ^^^^^

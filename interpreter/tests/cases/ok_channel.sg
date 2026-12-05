@@ -1,6 +1,6 @@
 // Channels: a `Channel<T>` receives, the `Sender<T>`s it makes send, and the channel ends for its
 // receivers once every sender has ended and nothing is left in it.
-struct Note : Disposable {
+struct Note : IDisposable {
     string text
 
     void dispose(ref this) {

@@ -5,7 +5,7 @@
 // the test `a_buffer_of_two_gib_is_moved_in_parts` (tests/cli.rs) builds this and runs them all.
 // The buffers are made of zeros, which the system gives without memory behind them until they
 // are written; the text of `pad` does take its 2 GiB.
-struct Long : Formattable {
+struct Long : IFormattable {
     nint megabytes
 
     void format(read this, ref Formatter f) {

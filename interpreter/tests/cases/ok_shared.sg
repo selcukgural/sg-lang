@@ -1,7 +1,7 @@
 // `shared T`: several owners of one value on the heap. `share` makes one more owner, a move
 // hands one over, and what it points to is only read.
 
-struct Point : Equatable, Formattable {
+struct Point : IEquatable, IFormattable {
     int x
     int y
     string name
@@ -11,7 +11,7 @@ struct Point : Equatable, Formattable {
     }
 }
 
-union Tree : Formattable {
+union Tree : IFormattable {
     Leaf(int value)
     Pair(shared Tree left, shared Tree right)
 }

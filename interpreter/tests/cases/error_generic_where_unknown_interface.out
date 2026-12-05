@@ -2,4 +2,4 @@ error: there is no interface named `Comparible`
   --> error_generic_where_unknown_interface.sg:2:30
  2 | T pass<T>(T value) where T : Comparible {
    |                              ^^^^^^^^^^
-  hint: `Comparable`
+  hint: `IComparable`

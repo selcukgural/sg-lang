@@ -233,9 +233,9 @@ impl Offer<'_> {
                 }
             }
             self.made(owner, false);
-            // A box of a `Copyable` type is cloned into a box of its own.
+            // A box of an `ICopyable` type is cloned into a box of its own.
             let symbol = &index.symbols[owner];
-            if matches!(ty, Ty::Ptr(_)) && !symbol.made.contains(&"clone") && symbol.interfaces.iter().any(|(name, _)| name == "Copyable") {
+            if matches!(ty, Ty::Ptr(_)) && !symbol.made.contains(&"clone") && symbol.interfaces.iter().any(|(name, _)| name == "ICopyable") {
                 let every = if symbol.kind == SymbolKind::Enum { "enum" } else { "struct" };
                 if let Some((signatures, told)) = crate::lsp::language_member(&format!("{every}.clone")) {
                     self.push(Item { label: "clone".to_string(), kind: METHOD, detail: signatures, doc: told, sort: "1clone".to_string() });
@@ -253,7 +253,7 @@ impl Offer<'_> {
         }
         // A value of a type parameter has by name what its `where` asks for (choices 2820, 2842).
         if let Ty::Param(_, bounds) = ty {
-            let asked = [("clone", bounds.has("Clonable") || bounds.has("Copyable")), ("equals", bounds.has("Equatable")), ("compare", bounds.has("Comparable"))];
+            let asked = [("clone", bounds.has("IClonable") || bounds.has("ICopyable")), ("equals", bounds.has("IEquatable")), ("compare", bounds.has("IComparable"))];
             for (name, _) in asked.into_iter().filter(|(_, asked)| *asked) {
                 if let Some((signatures, told)) = crate::lsp::language_member(&format!("type parameter.{name}")) {
                     self.push(Item { label: name.to_string(), kind: METHOD, detail: signatures, doc: told, sort: format!("1{name}") });

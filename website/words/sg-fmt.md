@@ -108,6 +108,9 @@ line and column and the name the rule writes:
 capitals is written as a word, `IoError` and `fromUtf8`, and `NaN` alone keeps its capitals; this one part of
 the rule `sg fmt` does not look at, since names such as `pointXYZ` keep it.
 
+One name is held by the compiler and not by `sg fmt`: only an interface starts with `I` and a capital letter,
+and a type named so is an error (see `interface`).
+
 `sg fmt` never renames: a name is used in other files and other programs, so it says only what the name would
 be. In an editor, `sg lsp` offers a quick fix that renames such a name everywhere the program writes it, or every
 such name of the file or the program, and makes it only when the program still checks with the new names. `sg fmt` alone tells of the names and still lays the files out, and they do not change its exit code;

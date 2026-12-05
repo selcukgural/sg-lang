@@ -1,6 +1,6 @@
 // `sort` and `reverse` through a `ref T[]`, on a range and on an array: the items change
 // places where they are, in the list or the array.
-struct Entry : Copyable, Formattable, Comparable {
+struct Entry : ICopyable, IFormattable, IComparable {
     int key
     int order
 

@@ -15,7 +15,7 @@ It is not in Zed's registry yet. It is installed from this folder, as a dev exte
   comment, and a step in is four spaces, which `sg fmt` starts from.
 - **The mistakes of the program as you type**, from `sg lsp`: each error with its notes and its
   hint, a hint whose code is certain as a fix (`(int)x`, `.clone()`, `_ = `, a missing `use`,
-  `count += 1` for `count++`, `read names` where a borrow goes, `Point : Equatable` in the
+  `count += 1` for `count++`, `read names` where a borrow goes, `Point : IEquatable` in the
   definition), the nearest name to one that is not known as a guess, a
   `use` that brings no name shown as not needed, and a name written against the naming rule as a
   warning. What else the server answers (the type under the cursor with the comment above its

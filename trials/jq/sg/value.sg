@@ -5,7 +5,7 @@
 
 // An object: its names in the order they came, and a table of their places once there are more
 // than `ObjectIndexAfter`.
-struct JvObject : Clonable {
+struct JvObject : IClonable {
     List<string> keys
     List<Jv> values
     HashMap<string, nint> places
@@ -13,7 +13,7 @@ struct JvObject : Clonable {
 
 const nint ObjectIndexAfter = 16
 
-union Jv : Clonable, Comparable {
+union Jv : IClonable, IComparable {
     Null
     False
     True
@@ -556,7 +556,7 @@ bool equalAt(read Jv a, read Jv b, int depth) {
 }
 
 // An item with the key it is sorted by: `sort_by`, `group_by` and their kin sort these.
-struct Keyed : Comparable {
+struct Keyed : IComparable {
     Jv key
     Jv value
 
@@ -566,7 +566,7 @@ struct Keyed : Comparable {
 }
 
 // A value sorted by jq's order.
-struct Sorted : Comparable {
+struct Sorted : IComparable {
     Jv value
 
     int compare(read this, read Sorted other) {

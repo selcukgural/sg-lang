@@ -1,4 +1,4 @@
-struct Price : Equatable, Hashable {
+struct Price : IEquatable, IHashable {
     double amount
 }
 

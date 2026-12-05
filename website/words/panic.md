@@ -41,7 +41,7 @@ line after it is a compile error, since it never runs.
 ### A case that cannot happen
 
 ```sg panic
-enum Suit : Formattable {
+enum Suit : IFormattable {
     Hearts
     Spades
 }

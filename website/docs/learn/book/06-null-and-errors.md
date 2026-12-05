@@ -146,7 +146,7 @@ London
 works for fields and for methods (`a?.m()`), and is often followed by `??`:
 
 ```sg
-struct Address : Formattable {
+struct Address : IFormattable {
     string city
 }
 
@@ -242,7 +242,7 @@ more about it. `try x` gives the value of `x`, or returns its error from the fun
 error is of another type, `try` puts it in the variant whose only value is of that type:
 
 ```sg
-union ConfigError : Formattable {
+union ConfigError : IFormattable {
     Missing(string key)
     BadNumber(NumberError cause)
     OutOfRange(int value)
@@ -322,11 +322,11 @@ error: `try` returns the error to the caller, but `twice` returns `int`
 ## `Result<void, E> main()`
 
 `main` can return a `Result` too, so a program can use `try` from the top. If it ends with an error, the error is
-printed after `error: ` and the program exits with code 1; the error type must be `Formattable`, and here it
+printed after `error: ` and the program exits with code 1; the error type must be `IFormattable`, and here it
 writes its own text. The second `check` fails:
 
 ```sg panic
-union CopyError : Formattable {
+union CopyError : IFormattable {
     TooLarge(long size, long limit)
     Empty
 

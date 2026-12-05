@@ -527,7 +527,7 @@ up
 ```
 
 ```sg
-struct Point : Formattable {
+struct Point : IFormattable {
     int x
     int y
 }
@@ -1009,7 +1009,7 @@ checked for `/`, `\`, `.` or a zero byte stays checked.
 
 ## `IoError`
 
-A built-in enum, `Equatable` and `Formattable`. It is not `Copyable`: it owns the path of the call that failed.
+A built-in enum, `IEquatable` and `IFormattable`. It is not `ICopyable`: it owns the path of the call that failed.
 
 | Variant | When |
 |---|---|

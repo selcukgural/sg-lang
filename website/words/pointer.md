@@ -48,7 +48,7 @@ link back.
 ### A value, and a value behind a pointer
 
 ```sg
-struct Point : Formattable {
+struct Point : IFormattable {
     int x
     int y
 }
@@ -75,7 +75,7 @@ written the same way.
 ### The pointer moves, the value stays
 
 ```sg
-struct Image : Disposable {
+struct Image : IDisposable {
     string name
     byte[65536] pixels
 

@@ -1,7 +1,7 @@
 // The integer types besides `byte`, `int`, `long` and `nint`: unsigned ones and the small
 // signed ones.
 
-struct Pixel : Formattable, Equatable, Hashable {
+struct Pixel : IFormattable, IEquatable, IHashable {
     ushort x
     ushort y
     sbyte depth

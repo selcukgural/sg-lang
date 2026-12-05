@@ -1,6 +1,6 @@
 // The values of a line are computed first, from left to right, and written after that: a
 // `format` method runs when every value of the line is there, wherever its value stands.
-struct Loud : Formattable {
+struct Loud : IFormattable {
     int n
 
     void format(read this, ref Formatter f) {
@@ -9,7 +9,7 @@ struct Loud : Formattable {
     }
 }
 
-struct Pair : Formattable {
+struct Pair : IFormattable {
     Loud left
     Loud right
 

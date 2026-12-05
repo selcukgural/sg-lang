@@ -1,5 +1,5 @@
 // The `where` of a union names one of its type parameters.
-union Option<T> where U : Copyable {
+union Option<T> where U : ICopyable {
     Some(T value)
     None
 }

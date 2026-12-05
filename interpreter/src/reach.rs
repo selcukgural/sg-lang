@@ -17,7 +17,7 @@ use crate::ast::*;
 use crate::waits::{walk_block, walk_here};
 
 /// The methods compiled code calls without a call written in the program: those the runtime
-/// calls, and `clone`, which a copy of a `Clonable` value made by the language calls for a field
+/// calls, and `clone`, which a copy of an `IClonable` value made by the language calls for a field
 /// whose type has its own.
 fn called_by_runtime(name: &str) -> bool {
     crate::emit_c::RUNTIME_METHODS.contains(&name) || name == "clone"

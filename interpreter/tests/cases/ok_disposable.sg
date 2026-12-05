@@ -1,6 +1,6 @@
-// `Disposable`: `dispose` runs once, where the last owner of a value ends, before what the
+// `IDisposable`: `dispose` runs once, where the last owner of a value ends, before what the
 // value holds ends; in the same order in the interpreter and in compiled code.
-struct Res : Disposable {
+struct Res : IDisposable {
     string name
 
     void dispose(ref this) {
@@ -8,7 +8,7 @@ struct Res : Disposable {
     }
 }
 
-struct Outer : Disposable {
+struct Outer : IDisposable {
     string name
     Res first
     Res second
@@ -18,7 +18,7 @@ struct Outer : Disposable {
     }
 }
 
-// Not `Disposable` itself: what it holds ends with it.
+// Not `IDisposable` itself: what it holds ends with it.
 struct Holder {
     Res res
     int count

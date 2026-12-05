@@ -1,7 +1,7 @@
 // A place in raw memory lent inside `unsafe`: to a function, to a method, to a local
 // borrow, a field or an item of an array in it, two items of one pointer at once, and what
 // is written through the borrow is in the memory, for raw memory read again and for C.
-struct Node : Copyable, Formattable {
+struct Node : ICopyable, IFormattable {
     int count
     int[3] marks
 

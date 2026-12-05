@@ -1,7 +1,7 @@
 // Atomic values in raw memory, made there or read so through a cast of memory C would share;
 // `volatile` reads and writes of places in raw memory, a field of a struct of registers among
 // them; and a struct that keeps raw memory, promised to be safe for several tasks with
-// `: unsafe Sendable`, goes to another task.
+// `: unsafe ISendable`, goes to another task.
 struct Registers {
     uint status
     uint control
@@ -14,7 +14,7 @@ union Mode {
 }
 
 // A block of counters that tasks add to, each counter reached at its address.
-struct Tally : unsafe Sendable, Disposable {
+struct Tally : unsafe ISendable, IDisposable {
     raw atomic long counts
     nint length
 

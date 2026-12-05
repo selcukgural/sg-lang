@@ -11,7 +11,7 @@ source text; variable names are borrowed from the input.
 ### Lexer
 
 ```
-public union Token<from source> : Copyable {
+public union Token<from source> : ICopyable {
     Number(int value)
     Name(read string text)           // part of the input, not a copy
     Plus
@@ -23,7 +23,7 @@ public union Token<from source> : Copyable {
     End
 }
 
-public union SyntaxError : Formattable {
+public union SyntaxError : IFormattable {
     BadCharacter(int position)
     NumberTooLarge(int position)
     Unexpected(int position)
@@ -102,7 +102,7 @@ public struct Lexer<from source> {
 ### Parser
 
 ```
-public enum Operator : Copyable {
+public enum Operator : ICopyable {
     Add
     Subtract
     Multiply
@@ -160,7 +160,7 @@ public struct Parser<from source> {
     }
 
     Result<Expr*, SyntaxError> factor(ref this) from source {
-        var token = this.current             // Token is Copyable, it is copied
+        var token = this.current             // Token is ICopyable, it is copied
         int position = this.lexer.pos
         try this.advance()
 
@@ -194,7 +194,7 @@ public Result<Expr*, SyntaxError> parse(read string input) from input {
 ### Evaluator
 
 ```
-public union EvalError : Formattable {
+public union EvalError : IFormattable {
     UnknownName(string name)             // owned: so the error can outlive the input
     DivideByZero
     Overflow
@@ -227,7 +227,7 @@ public Result<int, EvalError> eval(read Expr e, read HashMap<string, int> vars) 
 ### Program
 
 ```
-public union AppError : Formattable {
+public union AppError : IFormattable {
     Syntax(SyntaxError cause)
     Eval(EvalError cause)
     Io(IoError cause)
@@ -319,7 +319,7 @@ public interface Iterator<T> {
     T? next(ref this)
 }
 
-public struct List<T> : Disposable {
+public struct List<T> : IDisposable {
     raw T items
     nint count
     nint capacity
@@ -426,12 +426,12 @@ Reads the file `app.log` line by line and writes the line count and total durati
 An input line: `ERROR 350 could not connect to the database`.
 
 ```
-union LogError : Formattable {
+union LogError : IFormattable {
     Io(IoError cause)
     BadLine(long number, string text)    // owned: the error outlives the line
 }
 
-struct Stats : Copyable {
+struct Stats : ICopyable {
     int count
     long totalMs
 }
@@ -450,7 +450,7 @@ Entry? parseLine(read string line) from line {
 }
 
 Result<HashMap<string, Stats>, LogError> summarize(read string path) {
-    var reader = try File.open(path) // StreamReader : Disposable
+    var reader = try File.open(path) // StreamReader : IDisposable
     var stats = HashMap<string, Stats>()
     string line = ""                     // capacity 0, grows on the first read
     long number = 0
@@ -466,7 +466,7 @@ Result<HashMap<string, Stats>, LogError> summarize(read string path) {
 }                                        // reader is closed on every exit, including an exit through try
 
 Result<void, IoError> writeReport(read HashMap<string, Stats> stats, read string path) {
-    var writer = try File.create(path)   // StreamWriter : Closable
+    var writer = try File.create(path)   // StreamWriter : IClosable
     for item in stats {
         try writer.writeLine($"{item.key}: {item.value.count} lines, {item.value.totalMs} ms")
     }
@@ -520,7 +520,7 @@ var r = int.parse(text)                  // error: r is never used, a Result can
 
 | Error | Hint |
 |---|---|
-| A `Closable` local variable ends without being closed | `try writer.close()`, or `_ = writer.close()` to discard it on purpose |
+| An `IClosable` local variable ends without being closed | `try writer.close()`, or `_ = writer.close()` to discard it on purpose |
 | A borrow outlives the `readLine` iteration | `string last`, `last = entry.level.clone()` |
 | `$"..."` cannot be used as a `string` | `$"...".toString()` |
 
@@ -611,7 +611,7 @@ public struct TopList {
     }
 }
 
-struct Ranked : Comparable, Formattable {
+struct Ranked : IComparable, IFormattable {
     long bytes
     string path
 
@@ -790,7 +790,7 @@ void main() {
 | `orders.forEach(o => { total += o.amount })` | `for o in read orders { total += o.amount }` | Nothing; the run-time check on `total` is gone |
 | `new o => o.amount >= limit` kept in a list | `OrderRule.MinAmount(limit)` | A variant and an arm; no heap, and the owner of `limit` is the value |
 | `new o => { seen += 1 ... }`, a rule with a state of its own | The state is a field of the struct that owns the rules | The state is visible where it lives |
-| `orders.sortBy(o => read o.customer)` | `: Comparable` on the type and `orders.sort()` | One order per type; another order needs a wrapper type |
+| `orders.sortBy(o => read o.customer)` | `: IComparable` on the type and `orders.sort()` | One order per type; another order needs a wrapper type |
 
 ### Decisions this example led to
 
@@ -952,12 +952,12 @@ leak: the program ended with 4 `shared` values still alive, which hold each othe
 Errors seen at compile time:
 
 ```
-if cur == goal { }                           // error: City is not Equatable. Hint: same(read cur, goal)
+if cur == goal { }                           // error: City is not IEquatable. Hint: same(read cur, goal)
 
 map.remove(konya)
 show(read izmir, read konya)                 // error: konya was moved at line 61
 
-var seen = HashSet<CityRef>()                    // error: CityRef is not Hashable. Hint: HashSet<int>, city.id
+var seen = HashSet<CityRef>()                    // error: CityRef is not IHashable. Hint: HashSet<int>, city.id
 ```
 
 ### Decisions this example led to
@@ -1001,7 +1001,7 @@ public struct Product {
     }
 }
 
-public union StockError : Formattable, Equatable {   // the variants are visible together with the union
+public union StockError : IFormattable, IEquatable {   // the variants are visible together with the union
     UnknownProduct(string code)
     NotEnough(string code, int wanted, int available)
 }
@@ -1203,7 +1203,7 @@ A byte slice is written `read byte[]`: a window onto someone else's bytes, a poi
 for text, `read byte[]` is for raw data.
 
 ```
-public union HttpError : Formattable {
+public union HttpError : IFormattable {
     Incomplete                               // the data has not ended, reading must continue
     BadRequestLine
     BadHeader(int line)
@@ -1417,7 +1417,7 @@ buf[i] = 1                                   // i depends on data: panic if out 
 var xs = int[3] { 1, 2 }                     // error: int[3] needs 3 elements, 2 were written
 byte[4] small = buf                          // error: byte[16] cannot be used as byte[4]
 toHex(id, ref text)                          // error: byte[4] cannot be used as read byte[]. Hint: read id
-var names = string[2]("ada")                 // error: string is not Copyable, it cannot be repeated.
+var names = string[2]("ada")                 // error: string is not ICopyable, it cannot be repeated.
                                              // Hint: string[2] { "ada", "grace" }
 var empty = string[2]                        // error: string has no zero value. Same hint
 
@@ -1439,8 +1439,8 @@ performance is not met; the feature adds no new keyword.
 | Decision | Rust | C# | Cost |
 |---|---|---|---|
 | The type is `T[N]`, `N` an integer constant. It is a value, no heap. `length()` is known at compile time. `xs[i]` is bounds-checked, a known out-of-bounds index is a compile error | `[T; N]`, the same behaviour | No natural counterpart: `stackalloc` only for locals, `fixed` inside a struct only in `unsafe` | `T[]` (a slice, needs `read`/`ref`) and `T[N]` (a value) look alike |
-| Construction: `int[3] { 1, 2, 3 }` writes the elements one by one, `byte[16](255)` puts the same value in every element (`T` must be `Copyable`), `byte[16]` on its own fills with zeros. There is no uninitialised memory | `[1, 2, 3]`, `[255; 16]`; no short form for zero | `new int[] { 1, 2, 3 }`, `new byte[16]` is always zero | The cost of zeroing a large buffer. A zero value is defined only for numbers, `bool` (`false`) and `T?` (`null`) |
-| If `T` is `Copyable`, `T[N]` is `Copyable` too: assignment and parameter passing copy all the elements. Otherwise it is moved | The same | An array is a reference, it is not copied | If `byte[4096]` is passed by value, 4 KB is copied silently; the right thing is to pass a slice |
+| Construction: `int[3] { 1, 2, 3 }` writes the elements one by one, `byte[16](255)` puts the same value in every element (`T` must be `ICopyable`), `byte[16]` on its own fills with zeros. There is no uninitialised memory | `[1, 2, 3]`, `[255; 16]`; no short form for zero | `new int[] { 1, 2, 3 }`, `new byte[16]` is always zero | The cost of zeroing a large buffer. A zero value is defined only for numbers, `bool` (`false`) and `T?` (`null`) |
+| If `T` is `ICopyable`, `T[N]` is `ICopyable` too: assignment and parameter passing copy all the elements. Otherwise it is moved | The same | An array is a reference, it is not copied | If `byte[4096]` is passed by value, 4 KB is copied silently; the right thing is to pass a slice |
 | Conversion to a slice: `read xs` and `ref xs` give a slice where a slice is expected. For `List<T>` and `T[N]`, the same rule as `string` → `read string`. `xs[..]` stays valid as range notation | `&buf` becomes a slice where a slice is expected, the same | Converts to `Span` without writing `read` | One conversion rule, an extension of the one for `string` |
 
 The slice conversion rule replaced the `buffer[..]` decision of the HTTP example: a separate notation had to be memorised
@@ -1503,7 +1503,7 @@ test "nothing ships when stock is short" {
 }
 ```
 
-To be able to write `e == ...`, `StockError` is now `Equatable`: `public union StockError : Formattable, Equatable`. The
+To be able to write `e == ...`, `StockError` is now `IEquatable`: `public union StockError : IFormattable, IEquatable`. The
 compiler generates the body. This was the only change the test required in the code under test.
 
 The `billing/tests` file is in another module. It sees `stock` as a real user would, only through its `public` names:
@@ -1579,8 +1579,8 @@ chosen: one keyword, one function. The block notation is from Zig.
 |---|---|---|---|
 | `test "name" { }`: a block written at the top level of a file. Only the test command compiles and runs it | `#[test] fn name()`; its usual place is `#[cfg(test)] mod tests { use super::*; }` | A separate project, `[Fact] public void Name()`, a library (xUnit) | One keyword. It is a keyword only at the top level and when followed by a string, so parameters and variables named `test` (the examples have them) stay valid |
 | A test belongs to the module of the folder it is written in: it sees every name of the module, and other modules through `use` and only by their `public` names | The same result, with `use super::*` | A test project sees only `public`, `InternalsVisibleTo` for the inside | No new rule, it follows from the module rule |
-| `assert(condition)`: panics if false. The message prints the text of the expression and, for a comparison, the values of both sides (if they are `Formattable`). Also valid outside tests, and enabled in release too | `assert!`, `assert_eq!` (a separate macro that prints the values), `debug_assert!` (removed in release) | `Assert.Equal(expected, actual)` in a library; `Debug.Assert` is removed in release | Since there are no macros, the compiler knows `assert`, like `$"..."`. In return there is a single form, `assertEqual` is not needed |
-| In a `test` block `try` works with every error type; the error fails the test and is printed (it must be `Formattable`, as in `main`) | A test can return `Result`; most code writes `.unwrap()` | Exception | The only place where `try` works without a target error type being written |
+| `assert(condition)`: panics if false. The message prints the text of the expression and, for a comparison, the values of both sides (if they are `IFormattable`). Also valid outside tests, and enabled in release too | `assert!`, `assert_eq!` (a separate macro that prints the values), `debug_assert!` (removed in release) | `Assert.Equal(expected, actual)` in a library; `Debug.Assert` is removed in release | Since there are no macros, the compiler knows `assert`, like `$"..."`. In return there is a single form, `assertEqual` is not needed |
+| In a `test` block `try` works with every error type; the error fails the test and is printed (it must be `IFormattable`, as in `main`) | A test can return `Result`; most code writes `.unwrap()` | Exception | The only place where `try` works without a target error type being written |
 | A failed test is a panic. The test command runs each test in a separate process | A panic is caught per thread (unwinding) | The exception is caught | Process start-up time per test. Not a language rule, a tool decision |
 
 The smaller option that was rejected: adding no keyword and looking at names as Go does (functions starting with `Test`
@@ -1704,14 +1704,14 @@ A panic follows the same rule: it prints `index 5, length 3` and shows the safe 
 
 All the decisions are in the [decisions by topic](rules/README.md): naming the source at the type level,
 integer overflow, implicit conversions, character and slice notation, `new`, constructor, collection initialisation,
-field order, types that carry a borrow, `Copyable` and enum, `take`, `for` and ownership, string literal, `for` pattern,
+field order, types that carry a borrow, `ICopyable` and enum, `take`, `for` and ownership, string literal, `for` pattern,
 index, `length`, `raw T` operations, number types, text formatting, the `string` guarantee, file API, the duration and
 conflict of a `checked` borrow, `this` with a type, type alias, the form of `where`, equality, `weak T?`, copying
 `shared T`, function value, `char`, panic and buffer, narrowing conversion, `print`
 error, `NaN`, identity and equality, `shared` cycle, collection names, module, visibility, `use`, slice type, fixed-size
 array, test, `assert`.
 
-On 11 November the language was made smaller: automatic `Ok`, the heavy version of `Closable` (only the check that looks
+On 11 November the language was made smaller: automatic `Ok`, the heavy version of `IClosable` (only the check that looks
 at local variables remained), `ThreadFunc`, a block that produces a value on its own, and the flow check for moving a
 field through `ref` were removed. The examples were updated accordingly: success is written with `return Ok(value)`.
 

@@ -2,7 +2,7 @@
 
 alias NodeRef = shared Node
 
-struct Node : Formattable {
+struct Node : IFormattable {
     int value
     NodeRef? next
 

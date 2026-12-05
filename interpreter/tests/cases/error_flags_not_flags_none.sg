@@ -1,5 +1,5 @@
 // `none` is given to a `flags enum` only.
-enum Color : byte, Copyable {
+enum Color : byte, ICopyable {
     Red
 }
 

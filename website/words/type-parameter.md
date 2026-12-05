@@ -16,16 +16,16 @@ learn: ../docs/learn/book/04-functions.md#functions-for-any-type
 | `larger(1, 2)` | a call: the types are found from the arguments |
 | `larger<long>(1, 2)`, `none<string>()` | a call with its types written, all of them |
 | `shapes.larger<int>(1, 2)` | one of a module, by its full name |
-| `T larger<T>(T a, T b) where T : Comparable` | what the function asks of the type: see `where` |
-| `a.compare(read b)`, `a.equals(read b)`, `a.clone()` | what a `where` gives by name: with `Comparable`, `Equatable`, `Clonable` |
-| `public async T later<T>(T value) where T : Sendable` | `public` and `async` as on any function |
+| `T larger<T>(T a, T b) where T : IComparable` | what the function asks of the type: see `where` |
+| `a.compare(read b)`, `a.equals(read b)`, `a.clone()` | what a `where` gives by name: with `IComparable`, `IEquatable`, `IClonable` |
+| `public async T later<T>(T value) where T : ISendable` | `public` and `async` as on any function |
 | `struct Stack<T> { List<T> items }` | a struct with a type parameter, written after its name |
-| `struct Pair<K, V> : Copyable where K : Hashable` | several, with what the struct says of itself and asks of them |
+| `struct Pair<K, V> : ICopyable where K : IHashable` | several, with what the struct says of itself and asks of them |
 | `struct Window<from items, T>` | after the source of what the struct borrows |
 | `Stack<int>`, `Pair<int, string>`, `List<Stack<int>>` | the struct with its types, where a type is written |
 | `Stack<int> { items = List<int>() }`, `Stack<int>.create()` | a value built and a function of the struct called, the types written |
 | `Pair { first = 1, second = "a" }`, `Pair.of(1, "a")` | the same with the types found, from the fields and from the arguments |
-| `bool has(read this, read T item) where T : Equatable` | a method that asks more of a type than its struct does |
+| `bool has(read this, read T item) where T : IEquatable` | a method that asks more of a type than its struct does |
 | `union Option<T> { Some(T value)` / `None }` | a union of variants with a type parameter |
 | `Option.Some(3)`, `Option<int>.None` | a variant built: the types found from what it carries, or written |
 | `U convert<U>(read this, Func<T, U> change)` | a method with a type parameter of its own, beside those of its type |
@@ -36,7 +36,8 @@ learn: ../docs/learn/book/04-functions.md#functions-for-any-type
 A function with type parameters is written once and works for any types: `T larger<T>(T a, T b)` takes two
 values of one type, whatever it is, and gives one back. `T` is a name the function chooses, written in
 PascalCase as the name of a type is; it is seen in the signature and the body of that function, and cannot be
-the name of a type the function sees.
+the name of a type the function sees. Nor does it start with `I` and a capital letter, which is how an
+interface is named: `TItem`, not `IItem`.
 
 Each call says what the type parameters are. The types are found from the arguments, in the order these are
 written: the first argument that names a type parameter says what it is, and the arguments after it are held
@@ -83,17 +84,17 @@ with the types written, `Stack<int>.create()`, or with them found from its argum
 
 The fields and the methods of the struct see its type parameters as types. A method is checked where it is
 written, against the `where` of the struct, and may ask more with a `where` of its own, after its parameters:
-`bool has(read this, read T item) where T : Equatable`. Such a method is a method of the structs whose types
+`bool has(read this, read T item) where T : IEquatable`. Such a method is a method of the structs whose types
 have what it asks; a call of it on another one is an error at the call. A method is compiled for the types it
 is called with, so one that nothing calls costs nothing.
 
-An interface the struct is written with holds for the types that have it: `struct Pair<K, V> : Copyable` is
-copied when `K` and `V` are, so a `Pair<int, int>` is copied and a `Pair<string, int>` moved; `Clonable`,
-`Equatable`, `Hashable`, `Comparable` and `Formattable` likewise. A `compare`, an `equals`, a `format` or a
+An interface the struct is written with holds for the types that have it: `struct Pair<K, V> : ICopyable` is
+copied when `K` and `V` are, so a `Pair<int, int>` is copied and a `Pair<string, int>` moved; `IClonable`,
+`IEquatable`, `IHashable`, `IComparable` and `IFormattable` likewise. A `compare`, an `equals`, a `format` or a
 `clone` the struct writes for an interface sees its type parameters with that interface. An interface no type
-could give the struct, as `Copyable` with a `T*` field, is an error where the struct is written. A generic
-struct can be `Disposable`: its `dispose` runs where a value of it ends, whatever it holds. The text made for
-a `Formattable` one names the struct without its types: `Pair { first = 1, second = 2 }`.
+could give the struct, as `ICopyable` with a `T*` field, is an error where the struct is written. A generic
+struct can be `IDisposable`: its `dispose` runs where a value of it ends, whatever it holds. The text made for
+an `IFormattable` one names the struct without its types: `Pair { first = 1, second = 2 }`.
 
 A union of variants has type parameters as a struct has: `union Option<T>` is written once, and an
 `Option<int>` and an `Option<string>` are two unions of the program. What is said of a struct holds for it:
@@ -128,7 +129,7 @@ parameter (`Buffer<N>`), and the name of a generic function or method as a `Func
 ### One function, several types
 
 ```sg
-struct Version : Comparable, Formattable {
+struct Version : IComparable, IFormattable {
     int major
     int minor
 
@@ -140,7 +141,7 @@ struct Version : Comparable, Formattable {
     }
 }
 
-T larger<T>(T a, T b) where T : Comparable {
+T larger<T>(T a, T b) where T : IComparable {
     return a < b ? b : a
 }
 
@@ -189,7 +190,7 @@ grace
 ### The types written in the call
 
 ```sg
-T larger<T>(T a, T b) where T : Comparable {
+T larger<T>(T a, T b) where T : IComparable {
     return a < b ? b : a
 }
 
@@ -284,7 +285,7 @@ ada
 ### An interface for the types that have it, and a method that asks more
 
 ```sg
-struct Pair<K, V> : Copyable, Equatable, Formattable {
+struct Pair<K, V> : ICopyable, IEquatable, IFormattable {
     K first
     V second
 
@@ -292,7 +293,7 @@ struct Pair<K, V> : Copyable, Equatable, Formattable {
         return Pair<K, V> { first = first, second = second }
     }
 
-    bool sameFirst(read this, read Pair<K, V> other) where K : Equatable {
+    bool sameFirst(read this, read Pair<K, V> other) where K : IEquatable {
         return this.first == other.first
     }
 }
@@ -319,7 +320,7 @@ true
 ### A union for any type
 
 ```sg
-union Option<T> : Formattable {
+union Option<T> : IFormattable {
     Some(T value)
     None
 
@@ -415,7 +416,7 @@ two
 ### A value let go of where the function ends
 
 ```sg
-struct Guard : Disposable {
+struct Guard : IDisposable {
     string name
 
     void dispose(ref this) {
@@ -455,7 +456,7 @@ void main() {
 
 ```text
 error: operator `+` is not defined for `T` and `T`
-  a value of `T` has what the `where` of `T` asks for: `==` with `Equatable`, `<` with `Comparable`; no `where` asks for arithmetic
+  a value of `T` has what the `where` of `T` asks for: `==` with `IEquatable`, `<` with `IComparable`; no `where` asks for arithmetic
   --> example.sg:2:12
  2 |     return a + b
    |            ^^^^^
@@ -512,7 +513,7 @@ error: what `T` is in this call of `none` cannot be told from its arguments
 ### An argument of another type than the first one said
 
 ```sg error
-T larger<T>(T a, T b) where T : Comparable {
+T larger<T>(T a, T b) where T : IComparable {
     return a < b ? b : a
 }
 
@@ -673,7 +674,7 @@ error: `pass` is written once for any `T`, so its name alone is not the address 
 ### A type that lacks what the struct asks
 
 ```sg error
-struct Box<T> where T : Copyable {
+struct Box<T> where T : ICopyable {
     T value
 }
 
@@ -683,13 +684,13 @@ void main() {
 ```
 
 ```text
-error: `Box` asks for a `Copyable` type as `T`, and `string` is not `Copyable`
+error: `Box` asks for an `ICopyable` type as `T`, and `string` is not `ICopyable`
   --> example.sg:6:19
  6 |     var box = Box<string> { value = "a" }
    |                   ^^^^^^
   asked for here:
   --> example.sg:1:15
- 1 | struct Box<T> where T : Copyable {
+ 1 | struct Box<T> where T : ICopyable {
    |               ^^^^^^^^^^^^^^^^^^
 ```
 
@@ -699,7 +700,7 @@ error: `Box` asks for a `Copyable` type as `T`, and `string` is not `Copyable`
 struct Box<T> {
     T value
 
-    bool same(read this, read Box<T> other) where T : Equatable {
+    bool same(read this, read Box<T> other) where T : IEquatable {
         return this.value == other.value
     }
 }
@@ -716,13 +717,13 @@ void main() {
 ```
 
 ```text
-error: `same` asks for an `Equatable` type as `T`, and `Handle` is not `Equatable`
+error: `same` asks for an `IEquatable` type as `T`, and `Handle` is not `IEquatable`
   --> example.sg:16:11
  16 |     print(a.same(read b))
     |           ^^^^^^^^^^^^^^
   asked for here:
   --> example.sg:4:45
- 4 |     bool same(read this, read Box<T> other) where T : Equatable {
+ 4 |     bool same(read this, read Box<T> other) where T : IEquatable {
    |                                             ^^^^^^^^^^^^^^^^^^^
 ```
 

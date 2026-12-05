@@ -1,4 +1,4 @@
-struct Tag : Equatable {
+struct Tag : IEquatable {
     string text
 
     bool equals(read this, read string other) {

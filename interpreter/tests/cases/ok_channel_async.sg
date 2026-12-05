@@ -1,7 +1,7 @@
 // Channels in async code: `await sender.sendAsync(x)` and `await channel.receiveAsync()` wait
 // with the task, and its thread runs other tasks meanwhile. A sender on a thread of its own
 // wakes them, and a token gives up on a wait.
-struct Note : Disposable {
+struct Note : IDisposable {
     string text
 
     void dispose(ref this) {

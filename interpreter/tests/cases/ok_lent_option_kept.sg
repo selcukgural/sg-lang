@@ -6,7 +6,7 @@ struct Account {
     string? note
 }
 
-struct Look<from source> : Formattable {
+struct Look<from source> : IFormattable {
     read string? note
     read int? limit
 }

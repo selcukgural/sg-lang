@@ -1,0 +1,11 @@
+struct Box {
+    int value
+
+    IOther convert<IOther>(read this, IOther other) {
+        return other
+    }
+}
+
+void main() {
+    print(Box { value = 1 }.convert("a"))
+}

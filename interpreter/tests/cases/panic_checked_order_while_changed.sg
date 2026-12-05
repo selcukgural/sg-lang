@@ -1,7 +1,7 @@
 // `<` on two `shared checked` values compares what they hold, as `==` does: while another owner
 // lends one of them to be changed, reading it stops the program (choice 1380). Only `==` and `!=`
 // looked through the check, so `a < b` read `a` while it was being changed.
-struct Counter : Comparable {
+struct Counter : IComparable {
     long count
 
     int compare(read this, read Counter other) {

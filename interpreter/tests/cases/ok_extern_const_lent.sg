@@ -3,7 +3,7 @@ extern {
     int memcmp(read Pair a, read Pair b, nuint count)
 }
 
-struct Pair : Copyable {
+struct Pair : ICopyable {
     long a
     long b
 }

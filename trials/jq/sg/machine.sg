@@ -56,7 +56,7 @@ const int KModifyGot = 35
 const int KRangeArg = 36
 const int KAssignValue = 37
 
-struct Cont : Clonable {
+struct Cont : IClonable {
     int kind
     nint node
     nint index
@@ -112,7 +112,7 @@ struct Fork {
 }
 
 // What the program was asked to do with each output.
-struct Settings : Copyable {
+struct Settings : ICopyable {
     bool rawOutput
     bool exitStatus
 }

@@ -38,7 +38,7 @@ the iterator function for each `for` that goes over it, with the body of that lo
 The body of the loop is the body of any `for`. `break`, `continue`, `return` and `try` do what they do in every
 loop, a loop around it can be left by its name, and the variables of the function around it are read, written
 and moved as usual. When the body leaves the loop, the iterator function ends where it gave the item, as at a
-`return`: what it holds is let go there, a `Disposable` value is disposed of, and the lines after the `yield`
+`return`: what it holds is let go there, an `IDisposable` value is disposed of, and the lines after the `yield`
 do not run.
 
 What is given is written as a returned value is. `yield T` gives a value the round owns. `yield read T` lends
@@ -98,7 +98,7 @@ void main() {
 ### Where the loop is left, the function ends
 
 ```sg
-struct Trace : Disposable {
+struct Trace : IDisposable {
     string name
 
     void dispose(ref this) {

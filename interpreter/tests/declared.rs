@@ -128,7 +128,7 @@ fn a_wrong_declaration_leaves_the_others_known() {
             // a field of its own, left out alone.
             let inside = |at: usize| matches!(symbol.kind, SymbolKind::Function | SymbolKind::Method) && symbol.range.start <= at && at < symbol.range.end;
             // A method the language calls by its name goes with what its type says it is (a
-            // `format` with `Formattable`): a field or a variant that holds that type in another
+            // `format` with `IFormattable`): a field or a variant that holds that type in another
             // type that says the same goes too.
             let owner = symbol.full.split('.').next().unwrap_or("");
             let holds = |kind: &str, range: &sg::diag::Span| symbol.kind == SymbolKind::Method && ["Field", "Variant"].contains(&kind) && line_around(&text, *range).split(|c: char| !c.is_alphanumeric()).any(|word| word == owner);

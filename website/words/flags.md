@@ -60,8 +60,8 @@ bit of `n` is no flag. 0 is the set with no flag. The bits that are no flag are 
 every flag: `Access.fromValue(n & (uint)~Access.none()) ?? Access.none()`. `(Access)n` is an error whose hint is `fromValue`, since not
 every number is a set.
 
-The language gives a `flags enum` what a set needs: it is `Copyable`, `Equatable`, `Hashable` and
-`Formattable` with nothing written, so a set is the key of a `HashMap` and an item of a `HashSet`, and it takes
+The language gives a `flags enum` what a set needs: it is `ICopyable`, `IEquatable`, `IHashable` and
+`IFormattable` with nothing written, so a set is the key of a `HashMap` and an item of a `HashSet`, and it takes
 no interface after its integer type. It may have methods of its own after its flags, as any enum; `has`,
 `isEmpty`, `none` and `fromValue` are the language's and are not written again.
 
@@ -281,7 +281,7 @@ flags enum Access : byte {
     }
 }
 
-struct File : Formattable {
+struct File : IFormattable {
     string name
     Access access
 }
@@ -519,7 +519,7 @@ The flags are the bits of an unsigned integer. A `flags enum` with no type after
 ### An interface
 
 ```sg error
-flags enum Access : uint, Comparable {
+flags enum Access : uint, IComparable {
     Read
     Write
 }
@@ -529,10 +529,10 @@ void main() {
 ```
 
 ```text
-error: a `flags enum` takes no interface, and `Comparable` is written
-  it is `Copyable`, `Equatable`, `Hashable` and `Formattable` as the language gives it, and a set has no order
+error: a `flags enum` takes no interface, and `IComparable` is written
+  it is `ICopyable`, `IEquatable`, `IHashable` and `IFormattable` as the language gives it, and a set has no order
   --> example.sg:1:27
- 1 | flags enum Access : uint, Comparable {
+ 1 | flags enum Access : uint, IComparable {
    |                           ^^^^^^^^^^
 ```
 

@@ -1,5 +1,5 @@
 // And a union without type parameters has no `where`.
-union Shape where T : Copyable {
+union Shape where T : ICopyable {
     Circle(int radius)
     Empty
 }

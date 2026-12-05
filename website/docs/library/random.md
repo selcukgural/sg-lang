@@ -89,7 +89,7 @@ false
 
 ### Not copied, not printed
 
-A `Random` is not `Copyable`: a copy would give the same numbers again, which is rarely what was meant. It is
+A `Random` is not `ICopyable`: a copy would give the same numbers again, which is rarely what was meant. It is
 lent with `ref`, or moved:
 
 ```sg error
@@ -103,7 +103,7 @@ void main() {
 
 ```text
 error: `r` was moved and can no longer be used
-  a `Random` is not `Copyable`: a copy would give the same numbers again
+  a `Random` is not `ICopyable`: a copy would give the same numbers again
   --> example.sg:4:11
  4 |     print(r.nextInt(0, 10))
    |           ^

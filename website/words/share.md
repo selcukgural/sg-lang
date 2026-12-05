@@ -65,7 +65,7 @@ Three owners point to one `Theme`. `same` tells that two of them point to the sa
 ### Let go with the last owner
 
 ```sg
-struct Connection : Disposable {
+struct Connection : IDisposable {
     string host
 
     void dispose(ref this) {

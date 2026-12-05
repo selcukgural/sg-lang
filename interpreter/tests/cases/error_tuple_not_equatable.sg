@@ -1,4 +1,4 @@
-// A tuple is `Equatable` only when each of its items is.
+// A tuple is `IEquatable` only when each of its items is.
 struct P {
     int x
 }

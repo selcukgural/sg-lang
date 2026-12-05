@@ -1,0 +1,5 @@
+error: `IOther` is named as an interface is: only the name of an interface starts with `I` and a capital letter
+  --> error_interface_name_method_parameter.sg:4:20
+ 4 |     IOther convert<IOther>(read this, IOther other) {
+   |                    ^^^^^^
+  hint: another name, as `T` or `TOther`

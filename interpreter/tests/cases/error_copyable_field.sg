@@ -1,4 +1,4 @@
-struct User : Copyable {
+struct User : ICopyable {
     int id
     string name
 }

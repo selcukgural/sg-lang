@@ -1,10 +1,10 @@
-// A `Copyable` struct is copied: the write goes to the copy, and the rectangle stays as it was.
-struct Point : Copyable {
+// An `ICopyable` struct is copied: the write goes to the copy, and the rectangle stays as it was.
+struct Point : ICopyable {
     int x
     int y
 }
 
-struct Rect : Copyable {
+struct Rect : ICopyable {
     Point corner
     int width
 }

@@ -1,5 +1,5 @@
-// It is `Copyable` as the language gives it, so the word is not written.
-flags enum Access : uint, Copyable {
+// It is `ICopyable` as the language gives it, so the word is not written.
+flags enum Access : uint, ICopyable {
     Read
 }
 

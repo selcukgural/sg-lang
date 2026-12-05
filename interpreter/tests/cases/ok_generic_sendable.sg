@@ -1,5 +1,5 @@
 // What goes to another task owns all it holds: a value of a type parameter goes where the
-// `where` of the parameter asks for `Sendable` (choice 2816).
+// `where` of the parameter asks for `ISendable` (choice 2816).
 
 struct Job {
     int id
@@ -7,7 +7,7 @@ struct Job {
 }
 
 // Through a channel, to a task and back.
-List<T> relayed<T>(List<T> items) where T : Sendable {
+List<T> relayed<T>(List<T> items) where T : ISendable {
     var channel = Channel<T>(4)
     var sender = channel.sender()
     var count = items.length()
@@ -25,11 +25,11 @@ List<T> relayed<T>(List<T> items) where T : Sendable {
 }
 
 // Held where several tasks reach it.
-shared locked T guarded<T>(T value) where T : Sendable {
+shared locked T guarded<T>(T value) where T : ISendable {
     return new shared locked value
 }
 
-async T later<T>(T value) where T : Sendable {
+async T later<T>(T value) where T : ISendable {
     await Task.delay(1)
     return value
 }

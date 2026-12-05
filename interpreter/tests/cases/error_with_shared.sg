@@ -1,5 +1,5 @@
 // `with` takes a struct, not a `shared` one its other owners look at (choice 2212).
-struct Point : Formattable, Copyable {
+struct Point : IFormattable, ICopyable {
     int x
     int y
 }

@@ -49,8 +49,8 @@ takes every value and names each item; a pattern that may not match, `var (0, y)
 
 A tuple owns its items as a struct owns its fields. An item can be moved out on its own, and the tuple is used
 whole again after that item is given a value again; `read` and `ref` lend it. A tuple is copied when every item
-is copyable, compared with `==` when every item is `Equatable`, a key of a `HashMap` when every item is also
-`Hashable`, cloned with `.clone()` when every item can be, and written as `(1, "one")`, the names left out. It has
+is copyable, compared with `==` when every item is `IEquatable`, a key of a `HashMap` when every item is also
+`IHashable`, cloned with `.clone()` when every item can be, and written as `(1, "one")`, the names left out. It has
 no order: `<` is not defined on it. In compiled code a tuple is a plain struct of C, made once for each set of
 item types; the names cost nothing.
 
@@ -130,7 +130,7 @@ false
 1
 ```
 
-A tuple of numbers and texts is `Equatable` and `Hashable`, so it is a key and an item of a set with nothing more
+A tuple of numbers and texts is `IEquatable` and `IHashable`, so it is a key and an item of a set with nothing more
 written.
 
 ### A list of pairs

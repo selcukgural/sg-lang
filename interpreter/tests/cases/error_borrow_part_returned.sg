@@ -1,6 +1,6 @@
 // A field of a local that carries a borrow of another local cannot be returned: what it borrowed
 // is gone when the function returns.
-struct Word<from source> : Copyable {
+struct Word<from source> : ICopyable {
     read string text
 }
 

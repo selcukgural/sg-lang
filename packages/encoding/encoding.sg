@@ -86,7 +86,7 @@ const byte[256] Base64UrlValues = {
 }
 
 // Why a text could not be read back into bytes.
-public union DecodeError : Copyable, Equatable, Hashable, Formattable {
+public union DecodeError : ICopyable, IEquatable, IHashable, IFormattable {
     // A byte that is not of the alphabet, or padding where it cannot be: its place, counted in bytes
     // from the start of the text.
     InvalidCharacter(long position)

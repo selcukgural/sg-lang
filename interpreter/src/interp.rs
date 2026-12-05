@@ -1594,14 +1594,14 @@ fn ending() {
     ENDING.with(|ending| ending.set(true));
 }
 
-/// The fields of a struct value, in declaration order. Those of a `Disposable` type name it,
+/// The fields of a struct value, in declaration order. Those of an `IDisposable` type name it,
 /// and are handed to `PENDING` when the last place that holds them lets them go: the
 /// interpreter then runs `dispose` on them (see `Interp::disposals`), as compiled code does
 /// where it drops the value.
 #[derive(Debug)]
 pub struct Fields {
     cells: Vec<Cell>,
-    /// The `Disposable` type the value is of, until it is disposed of.
+    /// The `IDisposable` type the value is of, until it is disposed of.
     disposed_as: Option<Rc<str>>,
 }
 
@@ -1631,7 +1631,7 @@ impl Drop for Fields {
 }
 
 thread_local! {
-    /// The values of `Disposable` types that their last owner let go, in the order it did,
+    /// The values of `IDisposable` types that their last owner let go, in the order it did,
     /// waiting for their `dispose`.
     static PENDING: RefCell<Vec<(Rc<str>, Vec<Cell>)>> = const { RefCell::new(Vec::new()) };
 }
@@ -2552,7 +2552,7 @@ fn open_parts(value: &Value, parts: &mut Vec<Key>, left: &mut Vec<Option<Cell>>)
 
 /// The key of a value that is not made of parts.
 fn part_key(value: &Value) -> Key {
-    leaf_key(value).unwrap_or_else(|| unreachable!("the checker only lets `Hashable` values be keys"))
+    leaf_key(value).unwrap_or_else(|| unreachable!("the checker only lets `IHashable` values be keys"))
 }
 
 /// `map.add(key, value)`: a key that is already there is a mistake, not a silent overwrite.
@@ -3128,12 +3128,12 @@ fn owned(mut value: Value) -> Value {
 }
 
 /// A value read out of a variable or a field gets cells of its own, so that a copy of a
-/// `Copyable` struct can be changed without changing the original. What a `T*` owns stays
+/// `ICopyable` struct can be changed without changing the original. What a `T*` owns stays
 /// where it is: a pointer is only ever moved.
 fn fresh(value: &Value) -> Value {
     let cells = |fields: &Rc<Vec<Cell>>| Rc::new(fields.iter().map(|field| cell(fresh(&field.borrow()))).collect());
     match value {
-        // There is one value of a `Disposable` type, however often it is read: it is disposed
+        // There is one value of an `IDisposable` type, however often it is read: it is disposed
         // of once, when the last place that holds it lets it go.
         Value::Struct(_, fields) if fields.disposed_as.is_some() => value.clone(),
         Value::Struct(name, fields) => Value::Struct(name.clone(), Fields::plain(fields.iter().map(|field| cell(fresh(&field.borrow()))).collect())),
@@ -3630,7 +3630,7 @@ fn let_go_cell(slot: Cell) {
 /// without running out of stack (choice 1820): the parts only it holds are taken apart, and
 /// each is let go in the order the recursion would (the first field first, each with all it
 /// holds), so a `Writer` inside writes its buffer where it did. A part another place holds
-/// too, a `Disposable` struct (its fields wait for `dispose`) and what holds nothing are let
+/// too, an `IDisposable` struct (its fields wait for `dispose`) and what holds nothing are let
 /// go as they are.
 fn let_go(value: Value) {
     if !takes_apart(&value) {
@@ -5980,7 +5980,7 @@ impl<'a, 'e> Interp<'a, 'e> {
     }
 
     /// The values with no name made since `mark` end here, newest first, and what they hold
-    /// of `Disposable` types is disposed of now: after the test of an `if` or a `while`, the
+    /// of `IDisposable` types is disposed of now: after the test of an `if` or a `while`, the
     /// collection of a `for`, and a part that runs only sometimes (choice 2349).
     fn settle(&mut self, frame: &mut Frame, mark: usize) -> Res<()> {
         if frame.temps.len() == mark {
@@ -5990,7 +5990,7 @@ impl<'a, 'e> Interp<'a, 'e> {
         self.disposals()
     }
 
-    /// Runs `dispose` on the values of `Disposable` types that their last owner let go, in
+    /// Runs `dispose` on the values of `IDisposable` types that their last owner let go, in
     /// the order it did. What one of them holds ends after its `dispose`, before the next
     /// value: the order of compiled code, which drops a value field by field.
     fn disposals(&mut self) -> Res<()> {
@@ -7294,9 +7294,9 @@ impl<'a, 'e> Interp<'a, 'e> {
             cells[init.index] = Some(cell(value));
         }
         let cells = cells.into_iter().map(|field| field.expect("the checker requires every field")).collect();
-        // One of a `Disposable` type is disposed of when its last owner lets it go. (A const
+        // One of an `IDisposable` type is disposed of when its last owner lets it go. (A const
         // is given its value before the structs made of generic ones are there: no such value
-        // is of a `Disposable` type.)
+        // is of an `IDisposable` type.)
         let disposed_as = self.structs.get(name.as_str()).is_some_and(|decl| decl.disposable()).then(|| name.as_str().into());
         Ok(Value::Struct(name.as_str().into(), Rc::new(Fields { cells, disposed_as })))
     }
@@ -12077,7 +12077,7 @@ fn collection_method(recv: Value, name: &str, mut args: Vec<Value>) -> Value {
             items.push(args.remove(0));
             Value::Void
         }
-        // The items are `Copyable`: each gets a cell of its own.
+        // The items are `ICopyable`: each gets a cell of its own.
         (Value::List(items), "addAll") => {
             items.extend(&cells_of(&args[0]));
             Value::Void

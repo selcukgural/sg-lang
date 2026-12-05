@@ -210,7 +210,7 @@ EXAMPLES
 
          public const int MaxPercent = 5
 
-         public union Plan : Formattable {
+         public union Plan : IFormattable {
              Easy
              Fixed(int years)
 

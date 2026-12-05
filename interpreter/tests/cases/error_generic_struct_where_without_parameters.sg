@@ -1,5 +1,5 @@
 // A `where` after a struct that has no type parameters.
-struct Box where T : Copyable {
+struct Box where T : ICopyable {
     int value
 }
 

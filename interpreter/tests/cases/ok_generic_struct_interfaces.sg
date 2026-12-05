@@ -3,12 +3,12 @@
 // a `format` or a `clone` the struct writes for an interface sees its type parameters with that
 // interface, and is a method only of the structs whose types have it.
 
-struct Box<T> : Clonable, Equatable, Hashable, Formattable {
+struct Box<T> : IClonable, IEquatable, IHashable, IFormattable {
     T inner
 }
 
 // Written by hand: each sees `T` with the interface it is written for.
-struct Version<T> : Comparable, Equatable, Formattable, Clonable {
+struct Version<T> : IComparable, IEquatable, IFormattable, IClonable {
     T major
     T minor
 
@@ -46,7 +46,7 @@ struct Bag<T> {
         return true
     }
 
-    bool has(read this, read T item) where T : Equatable {
+    bool has(read this, read T item) where T : IEquatable {
         for at in 0..(int)this.items.length() {
             if this.items[at] == item {
                 return true
@@ -55,7 +55,7 @@ struct Bag<T> {
         return false
     }
 
-    T largest(read this) where T : Comparable, Copyable {
+    T largest(read this) where T : IComparable, ICopyable {
         var found = this.items[0]
         for at in 1..(int)this.items.length() {
             if this.items[at] > found {
@@ -65,13 +65,13 @@ struct Bag<T> {
         return found
     }
 
-    string shown(read this) where T : Formattable {
+    string shown(read this) where T : IFormattable {
         return $"{this.items}".toString()
     }
 }
 
 // Let go of once, whatever it holds.
-struct Guard<T> : Disposable {
+struct Guard<T> : IDisposable {
     T kept
     string name
 
@@ -92,7 +92,7 @@ distinct Cents = long
 
 alias Names = Bag<string>
 
-read T larger<T>(read T a, read T b) from a, b where T : Comparable {
+read T larger<T>(read T a, read T b) from a, b where T : IComparable {
     if a.compare(read b) < 0 {
         return b
     }

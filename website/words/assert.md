@@ -101,7 +101,7 @@ message it writes in a program; see [`test`](test.md).
 ### Comparing structs
 
 ```sg
-struct Money : Copyable, Equatable, Formattable {
+struct Money : ICopyable, IEquatable, IFormattable {
     long cents
     char currency
 }
@@ -127,7 +127,7 @@ void main() {
 Money { cents = 1650, currency = 'E' }
 ```
 
-`==` on a struct needs `Equatable`. The first `assert` keeps `total` from adding cents of two currencies; it
+`==` on a struct needs `IEquatable`. The first `assert` keeps `total` from adding cents of two currencies; it
 checks each price as the loop reaches it.
 
 ### An `is` in the condition
@@ -176,12 +176,12 @@ The size of `Header` is known before the program runs, so the check costs nothin
 ### A comparison of two structs
 
 ```sg panic
-struct Money : Copyable, Equatable {
+struct Money : ICopyable, IEquatable {
     long cents
     char currency
 }
 
-struct Line : Equatable {
+struct Line : IEquatable {
     string item
     int count
     Money price

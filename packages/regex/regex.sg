@@ -76,7 +76,7 @@ const int RegexLastFolded = 0x1E943
 const int RegexNotText = 0x110000
 
 // Why a pattern is not a regular expression.
-public union RegexErrorKind : Equatable, Formattable {
+public union RegexErrorKind : IEquatable, IFormattable {
     // A `(` that is never closed.
     MissingParenthesis
     // A `)` with no `(` before it.
@@ -134,7 +134,7 @@ public union RegexErrorKind : Equatable, Formattable {
 
 // Where a pattern stops being a regular expression, and why: `column 3: missing closing )`. The
 // column counts characters from 1.
-public struct RegexError : Equatable, Formattable {
+public struct RegexError : IEquatable, IFormattable {
     public readonly nint column
     public readonly RegexErrorKind kind
 
@@ -144,7 +144,7 @@ public struct RegexError : Equatable, Formattable {
 }
 
 // Where a pattern matched: the bytes from `start` up to `end`.
-public struct Match : Copyable, Equatable, Formattable {
+public struct Match : ICopyable, IEquatable, IFormattable {
     public readonly nint start
     public readonly nint end
 
@@ -201,7 +201,7 @@ public struct Captures {
 
 // A node of the tree of a pattern. A concatenation or an alternation has `count` children whose
 // numbers are in the list of children from `first`; a repetition or a group has one, `first`.
-struct RegexNode : Copyable {
+struct RegexNode : ICopyable {
     int kind
     int a
     int b
@@ -233,7 +233,7 @@ struct RegexClass {
 }
 
 // A step of the program.
-struct RegexInst : Copyable {
+struct RegexInst : ICopyable {
     int op
     nint a
     nint b
@@ -246,13 +246,13 @@ struct RegexParser {
     List<string> names
 }
 
-struct RegexCount : Copyable {
+struct RegexCount : ICopyable {
     int min
     int max
 }
 
 // A frame of the machine's own stack: a step to follow, or a slot to give back its value.
-struct RegexFrame : Copyable {
+struct RegexFrame : ICopyable {
     nint pc
     nint slot
     nint value
@@ -278,7 +278,7 @@ struct RegexMachine {
     List<nint> found
 }
 
-public struct Regex : Formattable {
+public struct Regex : IFormattable {
     string source
     List<RegexInst> code
     List<RegexClass> classes

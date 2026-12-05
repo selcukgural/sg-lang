@@ -6,7 +6,7 @@
 //! variable, one of its fields or one of its items is not reading it, unless the write goes
 //! through a borrow, a `shared` value or raw memory to a place that lives on after the
 //! variable. Every other use reads it: a method called on it, `ref x` given to a call, `try
-//! x.close()`. A parameter is not looked at, nor a variable of a `Disposable` type, whose use
+//! x.close()`. A parameter is not looked at, nor a variable of an `IDisposable` type, whose use
 //! is its end.
 
 use std::collections::HashMap;

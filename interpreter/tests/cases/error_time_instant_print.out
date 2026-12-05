@@ -1,4 +1,4 @@
-error: `Instant` cannot be written as text: it is not `Formattable`
+error: `Instant` cannot be written as text: it is not `IFormattable`
   an `Instant` means something only next to another one
   --> error_time_instant_print.sg:3:11
  3 |     print(start)

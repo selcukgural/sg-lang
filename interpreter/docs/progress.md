@@ -31,7 +31,7 @@ of `getline` and `fprintf` in C. A writer appends with `File.openAppend`, and by
 written piece by piece (`readBytes`, `writeBytes`); copying the log as bytes takes 0.94 times the time of
 `fread` and `fwrite` in C. A value in `$"..."` takes a width and a letter, as in C# (`{n,5}`, `{b:X2}`,
 `{mask:b8}`, `{n:D3}`, `{x:F2}`), and `parseHex` reads hex; printing two million lines with them takes
-0.89 times the time of `printf` in C. `list.addAll(slice)` copies a slice of `Copyable` items to the end of
+0.89 times the time of `printf` in C. `list.addAll(slice)` copies a slice of `ICopyable` items to the end of
 a list, and gathering a gigabyte of bytes in pieces of up to 255 with it takes the time of `memcpy` in C;
 `sort` and `reverse` work on an array and through a `ref T[]`, and on a range in front of them. A pattern
 stands inside a pattern (`Add(Number(0), right)`), a `match` looks at text, and an enum has methods; a
@@ -121,8 +121,8 @@ with Dragonbox, in a third of the time of `printf("%.17g")` in C. Raw memory is 
 ring buffer over it takes the time of C. C is called through `extern` blocks, linked with the libraries
 they name, with C text (`CString`) and the items of a buffer (`buffer.pointer()`), and zlib wrapped in a
 module of its own needs no `unsafe` where it is used; sixteen gigabytes through zlib's `crc32` take the time
-of the same calls in C. A type of your own is `Disposable` (its `dispose` runs where its last owner ends)
-and `Closable` (a local of it is closed), a type of C is only pointed at, and a struct of plain data goes
+of the same calls in C. A type of your own is `IDisposable` (its `dispose` runs where its last owner ends)
+and `IClosable` (a local of it is closed), a type of C is only pointed at, and a struct of plain data goes
 to C by value; zlib's stream, wrapped in a `Deflater`, compresses a gigabyte in 1.04 times the time of the
 same calls in C. The clock is there: `Instant` for measuring, `Duration` for a span of time and `DateTime`
 for the calendar in UTC, written in SG in the language's own module; ten million readings of the clock
@@ -264,7 +264,7 @@ hundred-and-seventeenth and the next fix the rules of borrowing: what a part of 
 call runs, with no exception (1340, 1347); an item a loop lends borrows the collection, borrows join where
 ways join and are held into the next round of a loop, writing through a `ref` variable uses it, and
 what `lock` and `read ... as` open is lent for their block only, a `ref` reached through `read` only
-reads, what a collection keeps it keeps all of, a `Disposable` value uses its borrow where its block ends, and
+reads, what a collection keeps it keeps all of, an `IDisposable` value uses its borrow where its block ends, and
 what a `shared checked` value holds, looked at, is lent for its line (1340); compiled code finds the
 receiver of a built-in method before it computes the arguments (1348);
 and then the front end was fuzzed, its rules of safety tried with mutants and its programs fuzzed against
@@ -435,7 +435,7 @@ The hundred-and-sixty-sixth writes a `jq` of JSON in SG, Rust and Zig, held byte
 case and of Rust in all but five, and behind Zig by 20 to 30% where records are read (1 GB written back:
 SG 10.8 s and 6.1 GB, Zig 8.4 s and 5.8 GB, Rust 21.4 s and 10.3 GB, jq 33.7 s and 11.9 GB). What the trial
 asked of the language was built in the slice: `JsonReader`, the tokens of JSON one after another (1814);
-`: Clonable`, decided long before and never built (1818); `makeUnique`, a `shared` value changed in
+`: IClonable`, decided long before and never built (1818); `makeUnique`, a `shared` value changed in
 place when it has one owner (1813), without which adding to an array a million times did not end; a
 stack of 1 GB for `main` and each task, and a stack that overflows told as a panic on every system (1815,
 1821); `try` in an argument of compiled code where only reads come before it (1817); `(?x)` in `Regex`
@@ -444,7 +444,7 @@ stack of 1 GB for `main` and each task, and a stack that overflows told as a pan
 After it, the interpreter's bound on nested calls follows its stack of 1 GB, as compiled code's does, in
 place of the 5,000 calls it had (1823): a call took it 36 KB of stack, and with the rare arms of the walk
 put apart and its errors boxed it takes about 2.5 KB, so about 380,000 calls fit, and `jq`'s comparison
-10,001 deep runs in the interpreter too. A `JsonToken` is `Formattable` (1826). And the first part of
+10,001 deep runs in the interpreter too. A `JsonToken` is `IFormattable` (1826). And the first part of
 1820: the interpreter lets go of a value with a list of its own, where Rust's recursive drop ended it
 without a word at ten million levels.
 

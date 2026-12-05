@@ -1,6 +1,6 @@
 // A borrow added through a `ref` field is held by what the field borrows, which outlives the
 // carrier (choice 1592).
-struct Word<from source> : Copyable {
+struct Word<from source> : ICopyable {
     read string text
 }
 struct W<from source> {

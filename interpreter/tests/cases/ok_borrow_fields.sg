@@ -1,11 +1,11 @@
 // Types that carry a borrow, as compiled code sees them: a field that borrows is a pointer
 // into what someone else owns, and is never freed with the value that holds it.
-struct Config : Formattable, Equatable {
+struct Config : IFormattable, IEquatable {
     string name
     int size
 }
 
-struct View<from source> : Formattable {
+struct View<from source> : IFormattable {
     read Config config
     int extra
 
@@ -14,7 +14,7 @@ struct View<from source> : Formattable {
     }
 }
 
-union Token<from source> : Formattable, Equatable {
+union Token<from source> : IFormattable, IEquatable {
     Name(read string text)
     Number(int value)
     End

@@ -3,7 +3,7 @@
 // lists take their memory from the program's `allocate`.
 
 // What one reading says against the limits of the sensor.
-public union Level : Formattable {
+public union Level : IFormattable {
     Normal
     High(int by)
     Low(int by)
@@ -17,7 +17,7 @@ public union Level : Formattable {
     }
 }
 
-public struct Log : Formattable {
+public struct Log : IFormattable {
     List<int> ring
     int capacity
     int next

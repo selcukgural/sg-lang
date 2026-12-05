@@ -1,0 +1,8 @@
+struct IStack<T> {
+    List<T> items
+}
+
+void main() {
+    var stack = IStack<int> { items = List<int>() }
+    print(stack.items.length())
+}

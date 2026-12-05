@@ -1,4 +1,4 @@
-struct Pool : unsafe Copyable {
+struct Pool : unsafe ICopyable {
     raw byte bytes
 }
 

@@ -19,7 +19,7 @@ Removed on 11 November to make the language smaller. All of them can be added ba
 
 | Removed | Instead | Cost |
 |---|---|---|
-| The heavy version of `Closable`: tracking the value everywhere, spreading to structs, the ban on generics and `shared`, `IgnoreClose`, the deferred `try using var` | The version that looks only at local variables, ["Close error"](rules/input-output.md#close-error) | If a value moved into a field or a collection is dropped without being closed, the compiler does not see it |
+| The heavy version of `IClosable`: tracking the value everywhere, spreading to structs, the ban on generics and `shared`, `IgnoreClose`, the deferred `try using var` | The version that looks only at local variables, ["Close error"](rules/input-output.md#close-error) | If a value moved into a field or a collection is dropped without being closed, the compiler does not see it |
 | Automatic `Ok` | `return Ok(value)`, `return Ok()` | A few characters on every success return |
 | The "assign back on every exit" check when moving a field through a `ref` | Always `take` or `replace` | Negligible, Rust is the same |
 | A block that produces a value on its own, `var x = { ... }` | The variable is declared and assigned inside `if/else`. The block in a `match` arm stays | A few lines |
@@ -31,4 +31,4 @@ Removed on 12 November. The measure, in the author's words: performance and simp
 | Removed | Instead | Cost |
 |---|---|---|
 | Lambda notation (`o => ...`) and capture: borrowing without `new`, moving with `new`, the hidden `checked` on what a lambda writes to, `Func<...>*` as an owner, the rules for writing after a copy and for moving out of a lambda | A function value is the address of a named function (["Function value"](rules/types.md#function-value)). Data a rule needs is passed as a parameter or carried in an `enum` variant | A few more lines where a one-line lambda stood; in exchange no run-time check, no heap, and about ten rules fewer |
-| The list methods that take a lambda: `filter`, `map`, `any`, `forEach`, `removeAll`, `sortBy` | A `for` loop; `sort` with `Comparable` | The loop is written out. The machine code is the same or better |
+| The list methods that take a lambda: `filter`, `map`, `any`, `forEach`, `removeAll`, `sortBy` | A `for` loop; `sort` with `IComparable` | The loop is written out. The machine code is the same or better |

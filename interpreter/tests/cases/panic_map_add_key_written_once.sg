@@ -1,6 +1,6 @@
 // A key is written into the text of a panic only when there is one: `add` does not call the
 // key's `format` to have its text ready, in the interpreter as in compiled code.
-struct Id : Copyable, Equatable, Hashable, Formattable {
+struct Id : ICopyable, IEquatable, IHashable, IFormattable {
     int value
 
     void format(read this, ref Formatter f) {

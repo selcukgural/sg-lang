@@ -1,6 +1,6 @@
 // A key that writes itself on two lines, named in a panic: the line of the key after the first
 // stands in, and the note of the run time's own after it stands where a note stands.
-struct Name : Hashable, Equatable, Formattable {
+struct Name : IHashable, IEquatable, IFormattable {
     string text
 
     public void format(read this, ref Formatter f) {

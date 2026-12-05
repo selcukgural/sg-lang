@@ -45,7 +45,7 @@ Integer overflow stops a debug build and the interpreter, and wraps in a release
 ## Structs, enums and `match`
 
 ```sg
-struct Point : Copyable, Formattable {
+struct Point : ICopyable, IFormattable {
     int x
     int y
 
@@ -59,7 +59,7 @@ struct Point : Copyable, Formattable {
     }
 }
 
-union Shape : Formattable {
+union Shape : IFormattable {
     Circle(int radius)
     Rect(int width, int height)
     Empty
@@ -90,7 +90,7 @@ Point { x = 4, y = 5 } 41
 
 A method says how it uses the value it is called on: `read this` looks at it, `ref this` may change it. A
 union's variants carry values, and `match` must cover every variant: the compiler says which one is missing.
-`Copyable` copies a value where another would be moved, and `Formattable` lets `print` write it.
+`ICopyable` copies a value where another would be moved, and `IFormattable` lets `print` write it.
 
 ## `null` and errors
 

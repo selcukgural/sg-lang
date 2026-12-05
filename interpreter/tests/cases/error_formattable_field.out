@@ -1,5 +1,5 @@
-error: `Line` cannot be written as text field by field: `from` is a `Point`, which is not `Formattable`
+error: `Line` cannot be written as text field by field: `from` is a `Point`, which is not `IFormattable`
   --> error_formattable_field.sg:6:5
  6 |     Point from
    |     ^^^^^
-  hint: make `Point` `Formattable` too, or write `format` yourself
+  hint: make `Point` `IFormattable` too, or write `format` yourself

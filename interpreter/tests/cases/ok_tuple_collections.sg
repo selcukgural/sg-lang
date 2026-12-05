@@ -36,7 +36,7 @@ void main() {
     for pair in read pairs {
         print(pair.0)
     }
-    // A tuple is `Hashable` when each of its items is.
+    // A tuple is `IHashable` when each of its items is.
     var grid = HashMap<(int, int), string>()
     grid.add((0, 0), "origin")
     grid.add((1, 2), "there")

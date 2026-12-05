@@ -6,7 +6,7 @@ struct List {
     int count
 }
 
-enum IoError : Formattable {
+enum IoError : IFormattable {
     NotFound
     Late
 }
@@ -27,7 +27,7 @@ struct TextError {
     int code
 }
 
-enum NumberError : Formattable {
+enum NumberError : IFormattable {
     Mine
 }
 

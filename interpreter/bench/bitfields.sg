@@ -1,13 +1,13 @@
 // Bit fields. Four million pixels of 16 bits (5 bits of red, 6 of green, 5 of blue) in a
 // list, each made brighter field by field, five hundred times; then the headers of four thousand
 // packets read out of their bytes with `fromBytes`, twenty thousand times, their fields added up.
-struct Pixel : Copyable {
+struct Pixel : ICopyable {
     ushort red : 5
     ushort green : 6
     ushort blue : 5
 }
 
-struct Ipv4 : Copyable {
+struct Ipv4 : ICopyable {
     byte headerLength : 4
     byte version : 4
     byte service

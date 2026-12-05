@@ -1,7 +1,7 @@
 // An array of arrays handed to C (choice 2396): a plain struct with an `int[2][3]` field, read
 // and changed by C as its `int32_t cells[2][3]`, and the rows of an `int[4][3]` as C's
 // `int32_t (*rows)[3]`. The bytes are C's in the interpreter as in compiled code.
-struct Grid : Copyable {
+struct Grid : ICopyable {
     int tag
     int[2][3] cells
 }

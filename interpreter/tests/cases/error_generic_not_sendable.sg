@@ -1,9 +1,9 @@
-// A type that may not go to another task is not `Sendable`: told at the call.
+// A type that may not go to another task is not `ISendable`: told at the call.
 struct Counter {
     int count
 }
 
-async T later<T>(T value) where T : Sendable {
+async T later<T>(T value) where T : ISendable {
     return value
 }
 

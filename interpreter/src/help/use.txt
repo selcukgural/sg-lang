@@ -80,7 +80,7 @@ EXAMPLES
      in sg.project and use json.
 
    A name of your own, and the library's by its full name
-         struct Path : Formattable {
+         struct Path : IFormattable {
              string from
              string to
              int steps
@@ -182,7 +182,7 @@ EXAMPLES
 
          use holidays
 
-         public struct Day : Copyable {
+         public struct Day : ICopyable {
              public int month
              public int date
              public int weekday

@@ -1,6 +1,6 @@
 // A public const of a type the module keeps to itself.
 
-struct Secret : Copyable {
+struct Secret : ICopyable {
     int code
 }
 

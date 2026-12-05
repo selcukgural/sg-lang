@@ -1,0 +1,9 @@
+// A name whose first word starts with `I` and goes on with a capital is read as that of an interface too; the
+// naming rule writes a short form as a word, `Ipv4`, and both names are shown.
+struct IPv4 {
+    uint address
+}
+
+void main() {
+    print(1)
+}

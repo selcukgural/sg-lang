@@ -203,7 +203,7 @@ its count of nanoseconds to itself: it is made by its functions and read through
 ```sg file title="savings/rates/plan.sg"
 public const int MaxPercent = 5
 
-public union Plan : Formattable {
+public union Plan : IFormattable {
     Easy
     Fixed(int years)
 

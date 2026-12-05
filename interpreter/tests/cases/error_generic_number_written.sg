@@ -1,5 +1,5 @@
 // A number written is an `int`, and a fractional one a `double` (choice 2824).
-T larger<T>(T a, T b) where T : Comparable {
+T larger<T>(T a, T b) where T : IComparable {
     return a < b ? b : a
 }
 

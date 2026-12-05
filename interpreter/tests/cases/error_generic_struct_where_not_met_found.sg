@@ -1,5 +1,5 @@
 // A type found from the value of a field has what the `where` asks for too: told at the value.
-struct Box<T> where T : Copyable {
+struct Box<T> where T : ICopyable {
     T value
 }
 

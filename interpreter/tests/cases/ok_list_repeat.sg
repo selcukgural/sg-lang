@@ -1,6 +1,6 @@
-// `List<T>.repeat(item, count)`: `count` copies of a `Copyable` item in one block, the list then
+// `List<T>.repeat(item, count)`: `count` copies of an `ICopyable` item in one block, the list then
 // as any other (choice 1648). Zero items give fresh zeroed memory; others are copied in.
-struct Point : Copyable {
+struct Point : ICopyable {
     int x
     int y
 }

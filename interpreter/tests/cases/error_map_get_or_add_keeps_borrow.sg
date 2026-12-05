@@ -1,5 +1,5 @@
 // `getOrAdd` keeps the value it adds, and what that value borrows.
-struct Word<from source> : Copyable {
+struct Word<from source> : ICopyable {
     read string text
 }
 void main() {

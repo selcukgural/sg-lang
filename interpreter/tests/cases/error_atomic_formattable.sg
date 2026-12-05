@@ -1,4 +1,4 @@
-struct Meter : Formattable {
+struct Meter : IFormattable {
     atomic long total
 }
 

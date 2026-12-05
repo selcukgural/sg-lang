@@ -1,5 +1,5 @@
 // What a list keeps outlives the line, and a borrow of a `shared checked` value ends with it.
-struct Word<from source> : Copyable {
+struct Word<from source> : ICopyable {
     read string text
 }
 struct Counter {

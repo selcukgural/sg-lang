@@ -1,5 +1,5 @@
 // top comment
-struct Point : Formattable {
+struct Point : IFormattable {
     int x  // the x
     int y  // the y
 }

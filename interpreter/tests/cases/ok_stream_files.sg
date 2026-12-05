@@ -1,7 +1,7 @@
 // Files read and written piece by piece: `File.create` gives a `StreamWriter`, and
 // `File.open` a `StreamReader`. The folder is the first word of the command line.
 
-struct Point : Formattable {
+struct Point : IFormattable {
     int x
     int y
 }

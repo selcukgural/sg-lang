@@ -144,7 +144,7 @@ EXAMPLES
      on with the outer loop's next round.
 
    As long as a pattern fits
-         union Shape : Formattable {
+         union Shape : IFormattable {
              Circle(int radius)
              Square(int side)
          }
@@ -198,7 +198,7 @@ WHAT THE COMPILER REFUSES
            hint: a number is not a condition; compare it: `n != 0`
 
    A struct built in the condition
-         struct Point : Equatable {
+         struct Point : IEquatable {
              int x
              int y
          }

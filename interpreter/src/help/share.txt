@@ -69,7 +69,7 @@ EXAMPLES
      same value.
 
    Let go with the last owner
-         struct Connection : Disposable {
+         struct Connection : IDisposable {
              string host
 
              void dispose(ref this) {

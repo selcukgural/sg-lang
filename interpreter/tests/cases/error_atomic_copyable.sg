@@ -1,4 +1,4 @@
-struct Slot : Copyable {
+struct Slot : ICopyable {
     atomic int value
 }
 

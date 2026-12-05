@@ -1,0 +1,61 @@
+// Names that start with `I` and are not those of an interface: a small letter or a digit after it, the letter
+// alone, and a type of C in an `extern` block, which keeps the name C gave it.
+extern {
+    struct IUnknown
+}
+
+struct Io {
+    int handle
+}
+
+struct Id {
+    long value
+}
+
+struct I2c {
+    int bus
+}
+
+union Input {
+    Key(char pressed)
+    End
+}
+
+enum Importance : IFormattable {
+    Low
+    High
+}
+
+alias Ids = List<Id>
+
+distinct Inches = double
+
+I echo<I>(I value) {
+    return value
+}
+
+Item pick<Item>(Item a, Item b, bool first) {
+    return first ? a : b
+}
+
+void show(raw IUnknown thing) {
+    print(thing == null)
+}
+
+void main() {
+    print(Io { handle = 3 }.handle)
+    Ids ids = List<Id> { Id { value = 7 } }
+    print(ids[0].value)
+    print(I2c { bus = 1 }.bus)
+    Input input = Input.Key('a')
+    if input is Key(pressed) {
+        print(pressed)
+    }
+    print(Importance.High)
+    Inches length = (Inches)2.5
+    print((double)length)
+    print(echo(4))
+    print(pick("a", "b", false))
+    raw IUnknown nothing = null
+    show(nothing)
+}

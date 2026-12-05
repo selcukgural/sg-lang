@@ -5,7 +5,7 @@
 // its base; a `T?`, a `T*`, a tuple and a collection, which have `==` and no `equals` by name,
 // are compared with `==`.
 
-struct Version : Comparable, Equatable, Copyable, Formattable {
+struct Version : IComparable, IEquatable, ICopyable, IFormattable {
     int major
     int minor
 
@@ -17,8 +17,8 @@ struct Version : Comparable, Equatable, Copyable, Formattable {
     }
 }
 
-// Not `Copyable`: lent to `equals`, it is still there after the call.
-struct Name : Equatable, Comparable {
+// Not `ICopyable`: lent to `equals`, it is still there after the call.
+struct Name : IEquatable, IComparable {
     string text
 
     int compare(read this, read Name other) {
@@ -26,13 +26,13 @@ struct Name : Equatable, Comparable {
     }
 }
 
-enum Level : byte, Comparable, Equatable, Copyable {
+enum Level : byte, IComparable, IEquatable, ICopyable {
     Low
     Middle
     High
 }
 
-union Shape : Equatable {
+union Shape : IEquatable {
     Circle(int radius)
     Empty
 }
@@ -40,16 +40,16 @@ union Shape : Equatable {
 distinct Cents = long
 distinct Ratio = double
 
-int order<T>(read T a, read T b) where T : Comparable {
+int order<T>(read T a, read T b) where T : IComparable {
     return a.compare(read b)
 }
 
-bool alike<T>(read T a, read T b) where T : Equatable {
+bool alike<T>(read T a, read T b) where T : IEquatable {
     return a.equals(read b)
 }
 
 // Both by name in one function, in a condition, in a text and as an argument.
-string told<T>(read T a, read T b) where T : Comparable, Equatable {
+string told<T>(read T a, read T b) where T : IComparable, IEquatable {
     if a.equals(read b) {
         return $"same {a.compare(read b)}".toString()
     }
@@ -58,7 +58,7 @@ string told<T>(read T a, read T b) where T : Comparable, Equatable {
 }
 
 // The places of the items in their order: the items are not moved, so any type may be sorted.
-List<int> sorted<T>(read List<T> items) where T : Comparable {
+List<int> sorted<T>(read List<T> items) where T : IComparable {
     var places = List<int>()
     for at in 0..(int)items.length() {
         places.add(at)
@@ -78,7 +78,7 @@ List<int> sorted<T>(read List<T> items) where T : Comparable {
 }
 
 // The second type parameter of a function, and a value that is owned.
-int count<K, V>(read List<V> items, V wanted, read K label) where K : Formattable where V : Equatable {
+int count<K, V>(read List<V> items, V wanted, read K label) where K : IFormattable where V : IEquatable {
     var found = 0
     for item in read items {
         if wanted.equals(read item) {
@@ -90,7 +90,7 @@ int count<K, V>(read List<V> items, V wanted, read K label) where K : Formattabl
 }
 
 // A generic function that calls another with its own type parameter, and with a list of it.
-bool allAlike<T>(read List<T> left, read List<T> right) where T : Equatable {
+bool allAlike<T>(read List<T> left, read List<T> right) where T : IEquatable {
     if !alike(read left, read right) {
         return false
     }
@@ -123,7 +123,7 @@ void main() {
     print((order(read Level.Low, read Level.High), order(read Level.High, read Level.Middle), alike(read Level.Middle, read Level.Middle)))
     print((alike(read Shape.Circle(2), read Shape.Circle(2)), alike(read Shape.Circle(2), read Shape.Empty)))
 
-    // A struct that is not `Copyable` is lent and stays.
+    // A struct that is not `ICopyable` is lent and stays.
     var ada = Name { text = "Ada" }
     var bob = Name { text = "Bob" }
     print((order(read ada, read bob), alike(read ada, read ada), alike(read ada, read bob), told(read bob, read ada)))

@@ -3,7 +3,7 @@
 // parameter of its own is called from another module with its types written and found.
 use options
 
-struct Point : Copyable, Equatable, Formattable {
+struct Point : ICopyable, IEquatable, IFormattable {
     int x
     int y
 }

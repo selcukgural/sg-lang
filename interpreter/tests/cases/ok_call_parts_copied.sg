@@ -1,6 +1,6 @@
 // What a part of a call gives as a copy, or as a new value, does not lend: a later part may
 // change the variable it came from, and the call sees the value from before the change.
-struct Point : Copyable {
+struct Point : ICopyable {
     int x
     int y
 }

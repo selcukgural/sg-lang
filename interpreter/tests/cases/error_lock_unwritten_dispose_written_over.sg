@@ -1,7 +1,7 @@
 // The value written over ends, and its `dispose` takes a lock.
 static locked int Count = 0
 
-struct Guard : Disposable {
+struct Guard : IDisposable {
     int n
 
     void dispose(ref this) {

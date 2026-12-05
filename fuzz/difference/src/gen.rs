@@ -203,7 +203,7 @@ pub struct Gen {
     /// A const is being written: only what the checker can find when the program is compiled
     /// and that cannot overflow there.
     in_const: bool,
-    /// The structs: name, and each field's name and type. All `Copyable`, so no value moves.
+    /// The structs: name, and each field's name and type. All `ICopyable`, so no value moves.
     structs: Vec<(String, Vec<(String, usize)>)>,
     /// The enums: name, and each variant's name and the types it carries.
     enums: Vec<(String, Variants)>,
@@ -1009,7 +1009,7 @@ impl Gen {
 }
 
 /// Stage 2 (choice 1365): structs, enums and `match` on them, an integer that may be `null`,
-/// lists, text, and functions that give a `Result`. Every struct and enum is `Copyable`, and a
+/// lists, text, and functions that give a `Result`. Every struct and enum is `ICopyable`, and a
 /// list or a text is never given away whole, so no value is moved: borrows are stage 3
 /// (`borrow.rs`).
 impl Gen {
@@ -1018,7 +1018,7 @@ impl Gen {
         let fields: Vec<(String, usize)> = (0..1 + self.rng.below(3)).map(|_| (self.name("x"), self.int_ty())).collect();
         let lines = fields.iter().map(|(field, ty)| Node::line(format!("{} {field}", INTS[*ty].name))).collect();
         self.structs.push((name.clone(), fields));
-        Node::block(format!("struct {name} : Copyable, Formattable, Equatable {{"), lines)
+        Node::block(format!("struct {name} : ICopyable, IFormattable, IEquatable {{"), lines)
     }
 
     fn enum_decl(&mut self) -> Node {
@@ -1041,7 +1041,7 @@ impl Gen {
         // A variant that carries data makes it a union; a list of names is an enum (choice 2732).
         let word = if variants.iter().any(|(_, carried)| !carried.is_empty()) { "union" } else { "enum" };
         self.enums.push((name.clone(), variants));
-        Node::block(format!("{word} {name} : Copyable, Formattable, Equatable {{"), lines)
+        Node::block(format!("{word} {name} : ICopyable, IFormattable, IEquatable {{"), lines)
     }
 
     /// `Result<T, int> g(...)`: an error under a condition, and a value otherwise.

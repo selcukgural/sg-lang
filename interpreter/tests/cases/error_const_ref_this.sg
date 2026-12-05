@@ -1,5 +1,5 @@
 // A method that takes `ref this` is not called on a const (2264); one that takes `read this` is.
-struct Point : Copyable {
+struct Point : ICopyable {
     int x
 
     void bump(ref this) {

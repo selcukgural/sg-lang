@@ -54,7 +54,7 @@ DESCRIPTION
 
 EXAMPLES
    Where null goes
-         struct User : Formattable {
+         struct User : IFormattable {
              string name
              string? nickname = null
              int? age
@@ -136,7 +136,7 @@ EXAMPLES
      and is written with no fallback.
 
    Written as text
-         struct Reading : Formattable {
+         struct Reading : IFormattable {
              string place
              double? celsius
          }

@@ -9,7 +9,7 @@ const int InterpretOk = 0
 const int InterpretCompileError = 1
 const int InterpretRuntimeError = 2
 
-struct Frame : Copyable {
+struct Frame : ICopyable {
     nint closure
     // The function of the closure, and where its constants start.
     nint function

@@ -30,8 +30,8 @@ SYNOPSIS
 DESCRIPTION
      A const is a value the compiler finds before the program runs. Its type
      is always written. It holds a number, a bool, a char or a text, or an
-     array, a Copyable struct, union or enum of them. A List, an owned string,
-     a pointer and a shared value cannot be one.
+     array, an ICopyable struct, union or enum of them. A List, an owned
+     string, a pointer and a shared value cannot be one.
 
      Its value is made of numbers, texts, other consts, operators and casts,
      MinValue, MaxValue, Pi and their kin, arrays, structs and variants,
@@ -135,12 +135,12 @@ EXAMPLES
      as it was.
 
    A struct and an enum
-         struct Size : Copyable {
+         struct Size : ICopyable {
              int width
              int height
          }
 
-         enum Shade : Copyable, Formattable {
+         enum Shade : ICopyable, IFormattable {
              Light
              Dark
          }
@@ -157,7 +157,7 @@ EXAMPLES
          210 x 297 = 62370
          Dark
 
-     The struct and the enum must be Copyable: a const is a value that can be
+     The struct and the enum must be ICopyable: a const is a value that can be
      copied with no cost. A field of a const struct can be used in another
      const.
 

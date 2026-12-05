@@ -17,7 +17,7 @@ struct CalcStats {
 
 // A calculator, which C holds by its address and frees with `calc_free`. Its `dispose` runs
 // when it ends, and tells the hook C gave, if any.
-struct Calculator : Disposable {
+struct Calculator : IDisposable {
     Scope scope
     string lastError
     long evaluations

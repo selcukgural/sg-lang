@@ -1,5 +1,5 @@
 // A generic function that calls another asks for what the other asks for.
-T larger<T>(T a, T b) where T : Comparable {
+T larger<T>(T a, T b) where T : IComparable {
     return a < b ? b : a
 }
 

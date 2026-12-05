@@ -105,7 +105,7 @@ EXAMPLES
      then gives null.
 
    Changed by copying first
-         struct Config : Clonable {
+         struct Config : IClonable {
              string host
              int port
          }
@@ -260,7 +260,7 @@ WHAT THE COMPILER REFUSES
              _ = seen.add(new shared City { id = 1 })
          }
 
-         error: `shared City` cannot be an item of a `HashSet`: it is not `Hashable`
+         error: `shared City` cannot be an item of a `HashSet`: it is not `IHashable`
            --> example.sg:6:24
           6 |     var seen = HashSet<shared City>()
             |                        ^^^^^^^^^^^

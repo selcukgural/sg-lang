@@ -39,7 +39,7 @@
   *Settled for every reader on 15 November 2026, before the sixty-sixth slice:* `reader.readSome(ref buffer)` ("A read that
   gives what is there").
 - A variable given values that are never read: `var p = rect.corner` followed by `p.x = 0` and nothing more writes to a copy
-  (a `Copyable` struct is copied), which may well be a mistake: the writer meant the corner of the rectangle. gcc warns on
+  (an `ICopyable` struct is copied), which may well be a mistake: the writer meant the corner of the rectangle. gcc warns on
   it in the C; SG allows it for now, and compiled code tells the C compiler the variable is used. Whether it becomes a
   compile error with a hint (`ref` to change the original, `_ = ` to show it is meant), as Go makes an unused variable
   one, is to be decided in a slice of its own. Noted on 15 November 2026, in the seventy-fifth slice. *Decided on 15 November

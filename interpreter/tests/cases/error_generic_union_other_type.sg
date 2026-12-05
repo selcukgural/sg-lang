@@ -1,5 +1,5 @@
 // The types found from a variant are the types of the value: a number written is an `int`.
-union Option<T> : Copyable {
+union Option<T> : ICopyable {
     Some(T value)
     None
 }

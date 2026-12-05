@@ -1,6 +1,6 @@
 // `align(64)`: a value of the type lies at a multiple of 64 bytes wherever it is kept, on the
 // stack, behind `new`, in a list, in a `shared` value, in raw memory and in a task.
-align(64) struct Slot : Copyable {
+align(64) struct Slot : ICopyable {
     long count
 }
 

@@ -56,7 +56,7 @@ public struct Terminal {
 }
 
 // How large a terminal is: `Terminal.size`.
-public struct TerminalSize : Copyable, Equatable, Formattable {
+public struct TerminalSize : ICopyable, IEquatable, IFormattable {
     // Lines.
     public readonly int rows
     // Characters on a line.
@@ -64,7 +64,7 @@ public struct TerminalSize : Copyable, Equatable, Formattable {
 }
 
 // A terminal made raw (`Terminal.rawMode`), put back as it was by `restore`, or where it ends.
-public struct RawMode : Disposable {
+public struct RawMode : IDisposable {
     // The settings of the terminal before, as the system keeps them.
     long[16] saved
     // Put back already.

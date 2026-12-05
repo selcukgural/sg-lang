@@ -1,6 +1,6 @@
-error: `==` compares the values, and `Pair<Raw>` is not `Equatable`
-  a `Pair` is `Equatable` when its types are, and `Raw` is not
+error: `==` compares the values, and `Pair<Raw>` is not `IEquatable`
+  a `Pair` is `IEquatable` when its types are, and `Raw` is not
   --> error_generic_struct_interface_not_met.sg:15:11
  15 |     print(p == q)
     |           ^^^^^^
-  hint: add it to the definition: `Raw : Equatable`
+  hint: add it to the definition: `Raw : IEquatable`

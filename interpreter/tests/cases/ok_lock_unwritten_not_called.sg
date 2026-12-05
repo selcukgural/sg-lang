@@ -3,7 +3,7 @@
 // `lock` block, calls none of them.
 static locked int Count = 0
 
-struct Key : Equatable, Formattable, Disposable {
+struct Key : IEquatable, IFormattable, IDisposable {
     int n
 
     bool equals(read this, read Key other) {

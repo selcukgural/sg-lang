@@ -1,4 +1,4 @@
-union Handle : Disposable {
+union Handle : IDisposable {
     Open(int number)
     Closed
 }

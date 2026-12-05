@@ -356,6 +356,34 @@ pub fn nearest<'a>(name: &str, candidates: impl Iterator<Item = &'a str>) -> Opt
         .map(|(_, c)| c)
 }
 
+/// The closest interface, for "did you mean": names are compared without the `I` every
+/// interface starts with, so `Copyable`, written as it was before the `I`, and `Copyabel` both
+/// find `ICopyable`.
+pub fn nearest_interface<'a>(name: &str, candidates: impl Iterator<Item = &'a str>) -> Option<&'a str> {
+    let wanted = without_interface_i(name);
+    let limit = (wanted.chars().count() / 3).max(1);
+    candidates
+        .map(|c| (distance(wanted, without_interface_i(c)), c))
+        .filter(|(d, _)| *d <= limit)
+        .min()
+        .map(|(_, c)| c)
+}
+
+/// A name without the `I` an interface starts with: `IComparable` is `Comparable`, `IoError` is
+/// itself.
+pub fn without_interface_i(name: &str) -> &str {
+    let mut chars = name.chars();
+    match (chars.next(), chars.next()) {
+        (Some('I'), Some(second)) if second.is_ascii_uppercase() => &name[1..],
+        _ => name,
+    }
+}
+
+/// Whether `name` is written as the name of an interface is: `I` and a capital letter.
+pub fn named_as_interface(name: &str) -> bool {
+    without_interface_i(name).len() != name.len()
+}
+
 /// The one candidate that starts with the name, for a name cut short, else `nearest`:
 /// `wrappingMul` is `wrappingMultiply`, which `nearest` finds too far, and `wrappingAbs` near
 /// (choice 2239). Three letters at least, and only when one candidate starts so.

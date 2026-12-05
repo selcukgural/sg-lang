@@ -187,7 +187,7 @@ and `body` owns its text.
 ### In an `is`, and inside the parentheses
 
 ```sg
-union Token : Formattable {
+union Token : IFormattable {
     Number(int value)
     Word(string text)
     Plus

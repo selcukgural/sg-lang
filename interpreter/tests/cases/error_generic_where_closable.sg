@@ -1,5 +1,5 @@
-// Nor `Closable`.
-T pass<T>(T value) where T : Closable {
+// Nor `IClosable`.
+T pass<T>(T value) where T : IClosable {
     return value
 }
 

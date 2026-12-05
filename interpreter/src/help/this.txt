@@ -11,8 +11,8 @@ SYNOPSIS
             = ...
 
      T m(this)
-            a method that takes the value: the caller's variable is used up, a
-            Copyable one copied
+            a method that takes the value: the caller's variable is used up,
+            an ICopyable one copied
 
      this.field, this.m()
             a field of the value, and another method called on it
@@ -47,10 +47,10 @@ DESCRIPTION
 
      A method that takes this owns the value: it may change it, move its
      fields out, and give it back with return this. The caller's variable is
-     used up, unless the type is Copyable; then the method gets a copy. A read
-     this or ref this method only borrows the value, so it moves no field out
-     of it: the caller still owns it whole. take() and replace give a field's
-     value and leave another in its place.
+     used up, unless the type is ICopyable; then the method gets a copy. A
+     read this or ref this method only borrows the value, so it moves no field
+     out of it: the caller still owns it whole. take() and replace give a
+     field's value and leave another in its place.
 
      A method is called through a T* as on the value itself; one that takes
      this uses the pointer up. Methods of a union or an enum take this the
@@ -97,8 +97,8 @@ EXAMPLES
      where a read this is asked for. finish takes the counter, so hits cannot
      be used after that line.
 
-   A Copyable value, and a method of an interface
-         struct Money : Copyable, Formattable {
+   An ICopyable value, and a method of an interface
+         struct Money : ICopyable, IFormattable {
              long cents
 
              Money plus(this, Money other) {
@@ -118,12 +118,12 @@ EXAMPLES
 
          12.50 EUR + 1.99 = 14.49 EUR
 
-     plus takes this, but Money is Copyable, so it gets a copy and price is
-     still there. format is the method Formattable asks for; print and
+     plus takes this, but Money is ICopyable, so it gets a copy and price is
+     still there. format is the method IFormattable asks for; print and
      $"{price}" call it.
 
    An enum
-         enum Light : Formattable {
+         enum Light : IFormattable {
              Red
              Yellow
              Green
@@ -158,7 +158,7 @@ EXAMPLES
      ref this method gives the caller's variable a new value.
 
    Giving this back
-         struct Request : Formattable {
+         struct Request : IFormattable {
              string url
              List<string> headers
              int timeout = 30
@@ -255,7 +255,7 @@ EXAMPLES
      returns. The outbox is never left with a hole.
 
    Behind a pointer, with dispose
-         struct Connection : Disposable {
+         struct Connection : IDisposable {
              string host
              int sent
 
@@ -279,7 +279,7 @@ EXAMPLES
          close db after 8 bytes
 
      link is a Connection*, and its methods are called as on the value.
-     dispose is the method Disposable asks for: the program never calls it,
+     dispose is the method IDisposable asks for: the program never calls it,
      and it runs once where the last owner ends, with this the value that
      ends.
 

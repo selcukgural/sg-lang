@@ -2,7 +2,7 @@
 // item of a `short[3]` one byte past an even address): each item is reached through the field,
 // read, written and added to, and what is only looked at (printed, compared, gone over) is looked
 // at in a copy. Under the sanitizers no access is misaligned, at one level and at two.
-packed struct Header : Copyable, Formattable {
+packed struct Header : ICopyable, IFormattable {
     byte kind
     short[3] counts
     short[2][2] pairs

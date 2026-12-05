@@ -1,9 +1,9 @@
-error: `show` asks for an `Equatable` type as `T`, and `Point` is not `Equatable`
+error: `show` asks for an `IEquatable` type as `T`, and `Point` is not `IEquatable`
   --> error_generic_where_not_met_written.sg:11:10
  11 |     show<Point>(read Point { x = 1 })
     |          ^^^^^
   asked for here:
   --> error_generic_where_not_met_written.sg:6:28
- 6 | void show<T>(read T value) where T : Formattable, Equatable {
-   |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  hint: add it to the definition: `Point : Formattable, Equatable`
+ 6 | void show<T>(read T value) where T : IFormattable, IEquatable {
+   |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  hint: add it to the definition: `Point : IFormattable, IEquatable`

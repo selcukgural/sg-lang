@@ -13,7 +13,7 @@ public struct Product {
     }
 }
 
-public union StockError : Formattable, Equatable {  // the variants are visible together with the union
+public union StockError : IFormattable, IEquatable {  // the variants are visible together with the union
     UnknownProduct(string code)
     NotEnough(string code, int wanted, int available)
 }

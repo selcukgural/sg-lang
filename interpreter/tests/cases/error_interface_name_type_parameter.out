@@ -1,0 +1,5 @@
+error: `IItem` is named as an interface is: only the name of an interface starts with `I` and a capital letter
+  --> error_interface_name_type_parameter.sg:1:13
+ 1 | IItem first<IItem>(read List<IItem> items) where IItem : ICopyable {
+   |             ^^^^^
+  hint: another name, as `T` or `TItem`

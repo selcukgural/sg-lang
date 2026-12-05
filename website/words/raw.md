@@ -197,7 +197,7 @@ length, in compiled code too, and the methods of a slice work on it.
 ### A struct that holds one
 
 ```sg
-struct Canvas : Disposable {
+struct Canvas : IDisposable {
     raw byte cells
     nint width
     nint height
@@ -256,7 +256,7 @@ pointer.
 ### Items lent where they lie
 
 ```sg
-struct Node : Copyable {
+struct Node : ICopyable {
     int count
     int[3] marks
 
@@ -307,7 +307,7 @@ node, used with no `unsafe`; the loop reads copies.
 ### A buffer that grows
 
 ```sg
-struct Numbers : Disposable {
+struct Numbers : IDisposable {
     raw int items
     nint count
     nint capacity

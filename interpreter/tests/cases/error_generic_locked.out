@@ -1,4 +1,4 @@
-error: a `locked` value cannot hold a `T`: what `T` is, each call says, and its `where` does not ask that it may go to another task: `where T : Sendable`
+error: a `locked` value cannot hold a `T`: what `T` is, each call says, and its `where` does not ask that it may go to another task: `where T : ISendable`
   what goes to another task, comes back from one or is held by a `locked` value owns all it holds: no borrow, no `shared checked` value, no `Task`
   --> error_generic_locked.sg:3:34
  3 |     var held = new shared locked value

@@ -1,21 +1,21 @@
-struct Point : Copyable, Equatable, Hashable, Formattable {
+struct Point : ICopyable, IEquatable, IHashable, IFormattable {
     int x
     int y
 }
 
-struct User : Equatable {
+struct User : IEquatable {
     string name
     Point? home
 }
 
-union StockError : Equatable, Formattable {
+union StockError : IEquatable, IFormattable {
     NotFound(string code)
     Insufficient(int available)
     Closed
 }
 
 // Its own `equals`: the case of the letters does not count.
-struct Tag : Equatable {
+struct Tag : IEquatable {
     string text
 
     bool equals(read this, read Tag other) {

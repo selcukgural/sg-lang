@@ -1,0 +1,5 @@
+distinct ID = long
+
+void main() {
+    print(1)
+}

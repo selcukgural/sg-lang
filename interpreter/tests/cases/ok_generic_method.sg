@@ -16,12 +16,12 @@ struct Box {
     }
 
     // Its `where` asks of its own type parameter.
-    string show<T>(read this, read T with) where T : Formattable {
+    string show<T>(read this, read T with) where T : IFormattable {
         return $"{this.value} with {with}".toString()
     }
 
     // A function of the type, without `this`.
-    List<T> twice<T>(T item) where T : Copyable {
+    List<T> twice<T>(T item) where T : ICopyable {
         return List<T> { item, item }
     }
 
@@ -36,14 +36,14 @@ struct Box {
     }
 
     // It calls another one, and itself, with types of its own.
-    string twiceShown<T>(read this, read T with, int depth = 1) where T : Formattable {
+    string twiceShown<T>(read this, read T with, int depth = 1) where T : IFormattable {
         if depth == 0 {
             return this.show(read with)
         }
         return $"{this.twiceShown<T>(read with, depth - 1)}!".toString()
     }
 
-    async T later<T>(read this, T item) where T : Sendable {
+    async T later<T>(read this, T item) where T : ISendable {
         return item
     }
 }
@@ -90,7 +90,7 @@ struct Stack<T> {
     }
 
     // The `where` of a method asks of the type parameter of its type and of its own.
-    bool holds<U>(read this, read T item, read U other) where T : Equatable where U : Formattable {
+    bool holds<U>(read this, read T item, read U other) where T : IEquatable where U : IFormattable {
         for held in read this.items {
             if held.equals(read item) {
                 return $"{other}".toString().length() > 0
@@ -144,7 +144,7 @@ string text(int number) {
 }
 
 // A generic function calls a method with its own type parameter as the type.
-string shown<T>(read Box box, read T with) where T : Formattable {
+string shown<T>(read Box box, read T with) where T : IFormattable {
     return box.show(read with)
 }
 

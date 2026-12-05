@@ -1,4 +1,4 @@
-// `with` moves a value that is not `Copyable`.
+// `with` moves a value that is not `ICopyable`.
 struct Line {
     string text
     int number

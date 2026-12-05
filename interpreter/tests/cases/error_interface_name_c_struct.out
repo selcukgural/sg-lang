@@ -1,0 +1,5 @@
+error: `IHeader` is named as an interface is: only the name of an interface starts with `I` and a capital letter
+  --> error_interface_name_c_struct.sg:2:15
+ 2 | packed struct IHeader {
+   |               ^^^^^^^
+  hint: `Header`

@@ -1,7 +1,7 @@
 // A generic union of a module, and methods with type parameters of their own: `public` ones are
 // used by any file that names the module, and each union made of one, each copy of a method, is
 // made once for the whole program (choice 2827).
-public union Option<T> : Copyable, Equatable, Formattable {
+public union Option<T> : ICopyable, IEquatable, IFormattable {
     Some(T value)
     None
 

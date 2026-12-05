@@ -1,4 +1,4 @@
-struct Named : Disposable {
+struct Named : IDisposable {
     string name
 
     void dispose(ref this) {

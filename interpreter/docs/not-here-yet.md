@@ -272,8 +272,8 @@
   for how it starts (choices 243, 248), a constant as an end of a range (`int.MaxValue`), a range open at
   one end (`5..=`), `..=` outside a pattern (254, 255). A pattern of an `or` inside the parentheses that the
   ones before it already take is not caught (256).
-- Interfaces of your own (`interface`); a `where` asks for the built-in ones. `Disposable` and
-  `Closable` on an enum. A `Disposable` value that holds a `raw T` going to another task. `.toString()` on a `Formattable` struct or enum.
+- Interfaces of your own (`interface`), which come before the preview ([the direction](../../design/directions/interfaces.md)); a `where` asks for the built-in ones. `IDisposable` and
+  `IClosable` on an enum. An `IDisposable` value that holds a `raw T` going to another task. `.toString()` on an `IFormattable` struct or enum.
 - **Of generics** (choices 2812 to 2864): a function, a method, a struct and a union of variants have type
   parameters. A generic struct or union written with types is not taken or given by a function of C or an
   `export` function, nor named in a `CFunc` (choice 2845). The types of a union are not found from where its
@@ -314,7 +314,7 @@
 - A collection changed inside its own `for` through another `ref` to it is not caught (it is part of the
   borrow check); the direct forms are. Here a list is gone over by position and a map or a set as it was when
   the loop started.
-- `reserve`, `clone`; a `Hashable`
+- `reserve`, `clone`; an `IHashable`
   type with its own `equals` or `hash`.
 - What Unicode has beyond the tables of 635 and the normal forms (1599): grapheme clusters, sorting by a language, the width
   of a character, the title case, the Turkish and Azeri case mappings (640), and names in Unicode in the
@@ -339,7 +339,7 @@
   to an integer (`round()` and then a conversion do it), `fdim`, `fenv` and the rounding modes (1225-1236).
   `saturatingDivide`, `saturatingNegate`, `saturatingAbs` and a saturating shift.
 - An array as a key, looking for a run of items in a slice. `addAll` of
-  items that are not `Copyable`, moving every item of one list into another, adding a range of a list to
+  items that are not `ICopyable`, moving every item of one list into another, adding a range of a list to
   the same list (`extend_from_within`), a sort that does not allocate (choices 235, 236, 239). A sort or
   a search in order with a function that compares, or by a key (`sortBy`, `binarySearchBy`; 1254).
 - A panic of a shift names no way out: there is no `tryShiftLeft` yet.

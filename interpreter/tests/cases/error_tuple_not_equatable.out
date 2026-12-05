@@ -1,5 +1,5 @@
-error: `==` compares the items of the tuples, and a `(P, int)` is not `Equatable`
+error: `==` compares the items of the tuples, and a `(P, int)` is not `IEquatable`
   --> error_tuple_not_equatable.sg:6:11
  6 |     print((P { x = 1 }, 1) == (P { x = 1 }, 1))
    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  hint: add it to the definition: `P : Equatable`
+  hint: add it to the definition: `P : IEquatable`

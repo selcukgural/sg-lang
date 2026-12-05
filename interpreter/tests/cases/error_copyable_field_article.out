@@ -1,5 +1,5 @@
-error: `Outer` cannot be `Copyable`: its field `inner` is an `Inner`, and an `Inner` is not `Copyable`
+error: `Outer` cannot be `ICopyable`: its field `inner` is an `Inner`, and an `Inner` is not `ICopyable`
   --> error_copyable_field_article.sg:7:5
  7 |     Inner inner
    |     ^^^^^
-  hint: make `Inner` `Copyable` too, or take `Copyable` off `Outer`
+  hint: make `Inner` `ICopyable` too, or take `ICopyable` off `Outer`

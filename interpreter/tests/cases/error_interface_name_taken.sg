@@ -1,0 +1,8 @@
+// The name without its `I` is a type already, so no name is offered.
+struct IList {
+    int count
+}
+
+void main() {
+    print(1)
+}

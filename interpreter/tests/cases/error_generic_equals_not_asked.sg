@@ -1,6 +1,6 @@
-// `Comparable` does not hold `Equatable`: `equals` by name asks for it, and the hint adds it to
+// `IComparable` does not hold `IEquatable`: `equals` by name asks for it, and the hint adds it to
 // the `where` the parameter has.
-bool alike<T>(read T a, read T b) where T : Comparable {
+bool alike<T>(read T a, read T b) where T : IComparable {
     return a.equals(read b)
 }
 

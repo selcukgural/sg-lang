@@ -1,0 +1,5 @@
+error: `IMeters` is named as an interface is: only the name of an interface starts with `I` and a capital letter
+  --> error_interface_name_distinct.sg:1:10
+ 1 | distinct IMeters = double
+   |          ^^^^^^^
+  hint: `Meters`

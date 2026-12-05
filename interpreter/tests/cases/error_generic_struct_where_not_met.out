@@ -1,8 +1,8 @@
-error: `Box` asks for a `Copyable` type as `T`, and `string` is not `Copyable`
+error: `Box` asks for an `ICopyable` type as `T`, and `string` is not `ICopyable`
   --> error_generic_struct_where_not_met.sg:8:19
  8 |     var box = Box<string> { value = "a" }
    |                   ^^^^^^
   asked for here:
   --> error_generic_struct_where_not_met.sg:3:15
- 3 | struct Box<T> where T : Copyable {
-   |               ^^^^^^^^^^^^^^^^^^
+ 3 | struct Box<T> where T : ICopyable {
+   |               ^^^^^^^^^^^^^^^^^^^

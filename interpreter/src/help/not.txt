@@ -158,7 +158,7 @@ EXAMPLES
      Rect fit.
 
    An or that names, and ref
-         union Shape : Formattable {
+         union Shape : IFormattable {
              Circle(int radius)
              Square(int side)
              Empty
@@ -188,7 +188,7 @@ EXAMPLES
      it changes the shape in the list.
 
    The names after a while
-         union Token : Formattable {
+         union Token : IFormattable {
              Number(int value)
              Word(string text)
          }

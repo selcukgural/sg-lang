@@ -1,0 +1,8 @@
+flags enum IAccess : uint {
+    Read
+    Write
+}
+
+void main() {
+    print(1)
+}

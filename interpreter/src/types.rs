@@ -343,18 +343,18 @@ impl std::ops::Deref for Labels {
 }
 
 /// What the `where` of a type parameter asks of the type that takes its place (choice 2816):
-/// the interfaces, each a bit. `Hashable` holds `Equatable`, as every key is compared.
+/// the interfaces, each a bit. `IHashable` holds `IEquatable`, as every key is compared.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Bounds(u8);
 
 impl Bounds {
     /// The interfaces a `where` names, in the order they are told.
-    pub const NAMES: [&'static str; 7] = ["Copyable", "Clonable", "Equatable", "Hashable", "Comparable", "Formattable", "Sendable"];
+    pub const NAMES: [&'static str; 7] = ["ICopyable", "IClonable", "IEquatable", "IHashable", "IComparable", "IFormattable", "ISendable"];
 
     /// With the interface of this name; `None` when a `where` does not take the name.
     pub fn with(self, name: &str) -> Option<Bounds> {
         let place = Bounds::NAMES.iter().position(|known| *known == name)?;
-        let equatable = if name == "Hashable" { 1 << 2 } else { 0 };
+        let equatable = if name == "IHashable" { 1 << 2 } else { 0 };
         Some(Bounds(self.0 | 1 << place | equatable))
     }
 
@@ -620,7 +620,7 @@ pub fn base_name(name: &str) -> &str {
 pub enum Ty {
     Int(IntTy),
     Float(FloatTy),
-    /// `T` inside `T larger<T>(T a, T b) where T : Comparable`: a type each call chooses, by
+    /// `T` inside `T larger<T>(T a, T b) where T : IComparable`: a type each call chooses, by
     /// its name, with what its `where` asks of it (choices 2812-2821). Only the checker sees
     /// it, as it reads the function the one time it is written: what runs a program is given
     /// the copies of the function, where each `T` is the type it stands for.
@@ -682,7 +682,7 @@ pub enum Ty {
     /// lent where a `StreamReader` is lent.
     Reader(bool),
     /// `StreamWriter`: a file or an output, written piece by piece through a buffer. A local
-    /// one must be closed (`Closable`): `close` gives the error that writing the buffer met.
+    /// one must be closed (`IClosable`): `close` gives the error that writing the buffer met.
     Writer,
     /// `shared T`: one of several owners of a value on the heap. With `checked` (the `bool`),
     /// `shared checked T`: what it points to can be changed, and each access is checked at run
@@ -948,7 +948,7 @@ impl Ty {
     }
 
     /// Whether using a value of this type leaves the original usable. Everything else moves.
-    /// `declared` holds the structs and enums written with `: Copyable`. `ref` counts as
+    /// `declared` holds the structs and enums written with `: ICopyable`. `ref` counts as
     /// copyable until there is a borrow checker.
     pub(crate) fn is_copyable(&self, declared: &crate::check::Said) -> bool {
         match self {
@@ -959,7 +959,7 @@ impl Ty {
             Ty::Tuple(items, _) => items.iter().all(|item| item.is_copyable(declared)),
             Ty::Struct(name) | Ty::Enum(name) => declared.contains(name),
             // A type parameter is copied only where its `where` says so (choice 2821).
-            Ty::Param(_, bounds) => bounds.has("Copyable"),
+            Ty::Param(_, bounds) => bounds.has("ICopyable"),
             Ty::Str | Ty::Ptr(_) | Ty::Shared(..) | Ty::Weak(..) | Ty::Formatter | Ty::List(_) | Ty::Map(..) | Ty::Set(_) | Ty::Entry(..) | Ty::Slice(_) | Ty::TextIter(_) | Ty::Reader(_) | Ty::Writer | Ty::Locked(_) | Ty::Atomic(_) | Ty::Task(_) | Ty::Group | Ty::Channel(_) | Ty::Sender(_) | Ty::Source | Ty::Token | Ty::Listener(_) | Ty::Socket(_) | Ty::CString => false,
         }
     }

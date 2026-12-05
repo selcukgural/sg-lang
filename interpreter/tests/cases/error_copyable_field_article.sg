@@ -3,7 +3,7 @@ struct Inner {
     string name
 }
 
-struct Outer : Copyable {
+struct Outer : ICopyable {
     Inner inner
 }
 

@@ -1,5 +1,5 @@
 // What the `where` of the union asks for is asked of each type it is written with.
-union Sorted<T> where T : Comparable {
+union Sorted<T> where T : IComparable {
     One(T value)
     Empty
 }

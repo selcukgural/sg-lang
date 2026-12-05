@@ -1,5 +1,5 @@
 // A set keeps the items added to it, and what they borrow.
-struct Word<from source> : Copyable, Equatable, Hashable {
+struct Word<from source> : ICopyable, IEquatable, IHashable {
     read string text
 }
 

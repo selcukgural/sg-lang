@@ -1,7 +1,7 @@
 // `contains` compares the items with `equals`, which takes a lock.
 static locked int Count = 0
 
-struct Key : Equatable {
+struct Key : IEquatable {
     int n
 
     bool equals(read this, read Key other) {

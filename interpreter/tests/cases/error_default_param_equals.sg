@@ -1,5 +1,5 @@
 // `equals` is called by `==`, which gives it every argument.
-struct Point : Equatable {
+struct Point : IEquatable {
     int x
 
     bool equals(read this, read Point other = Point { x = 0 }) {

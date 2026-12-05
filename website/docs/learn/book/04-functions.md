@@ -389,7 +389,7 @@ A function can be written once for values of any type. The types it leaves open 
 after its name, and are written in its signature and its body as any type is:
 
 ```sg
-T larger<T>(T a, T b) where T : Comparable {
+T larger<T>(T a, T b) where T : IComparable {
     return a < b ? b : a
 }
 
@@ -432,19 +432,19 @@ error. Each interface in a `where` gives one thing more:
 
 | `where T :` | What a value of `T` can do |
 |---|---|
-| `Copyable` | be used again after it was given away: it is copied |
-| `Clonable` | `.clone()`, a copy of the whole value |
-| `Equatable` | `==` and `!=`, `a.equals(read b)`, and `contains` and `indexOf` of a `List<T>` |
-| `Hashable` | be the key of a `HashMap` or an item of a `HashSet`; it is `Equatable` too |
-| `Comparable` | `<`, `<=`, `>`, `>=`, `a.compare(read b)`, and `sort` of a `List<T>` |
-| `Formattable` | be written by `print` and inside `$"..."` |
-| `Sendable` | go to another task: through a `Channel<T>`, out of an `async` function, into a `shared locked T` |
+| `ICopyable` | be used again after it was given away: it is copied |
+| `IClonable` | `.clone()`, a copy of the whole value |
+| `IEquatable` | `==` and `!=`, `a.equals(read b)`, and `contains` and `indexOf` of a `List<T>` |
+| `IHashable` | be the key of a `HashMap` or an item of a `HashSet`; it is `IEquatable` too |
+| `IComparable` | `<`, `<=`, `>`, `>=`, `a.compare(read b)`, and `sort` of a `List<T>` |
+| `IFormattable` | be written by `print` and inside `$"..."` |
+| `ISendable` | go to another task: through a `Channel<T>`, out of an `async` function, into a `shared locked T` |
 
 A function with several type parameters has a `where` for each one that needs it, and a `where` may start a
 line of its own:
 
 ```sg
-int countOf<T>(read List<T> items, read T wanted) where T : Equatable {
+int countOf<T>(read List<T> items, read T wanted) where T : IEquatable {
     var count = 0
     for item in read items {
         if item == wanted {
@@ -455,7 +455,7 @@ int countOf<T>(read List<T> items, read T wanted) where T : Equatable {
 }
 
 HashMap<K, int> tally<K>(read List<K> keys)
-    where K : Hashable, Clonable {
+    where K : IHashable, IClonable {
     var counts = HashMap<K, int>()
     for key in read keys {
         var before = counts.remove(key) ?? 0
@@ -479,7 +479,7 @@ void main() {
 ```
 
 What the body does with a `T` is checked where the function is written, against its `where`, and not at each
-call. A body that compares two values of a `T` no `where` asks to be `Comparable` is an error in the function
+call. A body that compares two values of a `T` no `where` asks to be `IComparable` is an error in the function
 itself, called or not:
 
 ```sg error
@@ -493,11 +493,11 @@ void main() {
 ```
 
 ```text
-error: `<` puts the values in order, and `T` is not asked to be `Comparable`
+error: `<` puts the values in order, and `T` is not asked to be `IComparable`
   --> example.sg:2:12
  2 |     return a < b ? b : a
    |            ^^^^^
-  hint: ask for it after the parameters of the function: `where T : Comparable`
+  hint: ask for it after the parameters of the function: `where T : IComparable`
 ```
 
 A call is then held to the `where`, and the error is at the call:
@@ -507,7 +507,7 @@ struct Point {
     int x
 }
 
-T larger<T>(T a, T b) where T : Comparable {
+T larger<T>(T a, T b) where T : IComparable {
     return a < b ? b : a
 }
 
@@ -518,15 +518,15 @@ void main() {
 ```
 
 ```text
-error: `larger` asks for a `Comparable` type as `T`, and `Point` is not `Comparable`
+error: `larger` asks for an `IComparable` type as `T`, and `Point` is not `IComparable`
   --> example.sg:10:24
  10 |     var point = larger(Point { x = 1 }, Point { x = 2 })
     |                        ^^^^^^^^^^^^^^^
   asked for here:
   --> example.sg:5:23
- 5 | T larger<T>(T a, T b) where T : Comparable {
-   |                       ^^^^^^^^^^^^^^^^^^^^
-  hint: add `: Comparable` to the definition and write `int compare(read this, read Point other)`
+ 5 | T larger<T>(T a, T b) where T : IComparable {
+   |                       ^^^^^^^^^^^^^^^^^^^^^
+  hint: add `: IComparable` to the definition and write `int compare(read this, read Point other)`
 ```
 
 The types of a call are found from its arguments, in the order they are written: the first argument that
@@ -535,7 +535,7 @@ program is an `int`, and one with a fraction a `double`. Where the arguments do 
 else than is meant, the types are written between `<` and `>` in the call, all of them:
 
 ```sg
-T larger<T>(T a, T b) where T : Comparable {
+T larger<T>(T a, T b) where T : IComparable {
     return a < b ? b : a
 }
 

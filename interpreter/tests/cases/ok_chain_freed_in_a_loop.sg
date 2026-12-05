@@ -18,7 +18,7 @@ struct Held {
     shared locked Held? next
 }
 
-struct Box : Disposable {
+struct Box : IDisposable {
     int value
     Box*? next
 
@@ -27,7 +27,7 @@ struct Box : Disposable {
     }
 }
 
-struct Cell : Disposable {
+struct Cell : IDisposable {
     int value
     string name
     shared Cell? next

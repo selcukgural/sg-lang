@@ -1,15 +1,15 @@
 // What the rule of values that are never read lets through.
-struct Point : Copyable {
+struct Point : ICopyable {
     int x
     int y
 }
 
-struct Rect : Copyable {
+struct Rect : ICopyable {
     Point corner
     int width
 }
 
-struct Lease : Disposable {
+struct Lease : IDisposable {
     string name
 
     void dispose(ref this) {
@@ -60,7 +60,7 @@ void main() {
     var log = List<string>()
     log.add("started")
 
-    // A `Disposable` is kept for its end, and so is a struct that holds one.
+    // An `IDisposable` is kept for its end, and so is a struct that holds one.
     var lease = Lease { name = "desk" }
     var room = Room { lease = Lease { name = "room" }, size = 12 }
     print("working")

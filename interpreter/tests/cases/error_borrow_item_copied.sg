@@ -1,5 +1,5 @@
 // A copy of an item that carries a borrow carries that borrow.
-struct Word<from source> : Copyable {
+struct Word<from source> : ICopyable {
     read string text
 }
 

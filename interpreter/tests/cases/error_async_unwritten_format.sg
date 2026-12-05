@@ -3,7 +3,7 @@ int slow(int n) {
     return n + 1
 }
 
-struct Point : Formattable {
+struct Point : IFormattable {
     int x
 
     void format(read this, ref Formatter f) {

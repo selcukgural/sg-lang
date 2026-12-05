@@ -22,7 +22,7 @@ learn: ../docs/learn/book/02-values.md#consts
 ## What it means
 
 A `const` is a value the compiler finds before the program runs. Its type is always written. It holds a number,
-a `bool`, a `char` or a text, or an array, a `Copyable` struct, union or enum of them. A `List`, an owned
+a `bool`, a `char` or a text, or an array, an `ICopyable` struct, union or enum of them. A `List`, an owned
 `string`, a pointer and a `shared` value cannot be one.
 
 Its value is made of numbers, texts, other consts, operators and casts, `MinValue`, `MaxValue`, `Pi` and their
@@ -143,12 +143,12 @@ of its own, and changing it leaves `Primes` as it was.
 ### A struct and an enum
 
 ```sg
-struct Size : Copyable {
+struct Size : ICopyable {
     int width
     int height
 }
 
-enum Shade : Copyable, Formattable {
+enum Shade : ICopyable, IFormattable {
     Light
     Dark
 }
@@ -168,7 +168,7 @@ void main() {
 Dark
 ```
 
-The struct and the enum must be `Copyable`: a const is a value that can be copied with no cost. A field of a
+The struct and the enum must be `ICopyable`: a const is a value that can be copied with no cost. A field of a
 const struct can be used in another const.
 
 ### In a `match`

@@ -65,7 +65,7 @@
     },
     "format method": {
         "prefix": "format",
-        "description": "How a `Formattable` type writes itself, for `print` and `$\"{value}\"`",
+        "description": "How an `IFormattable` type writes itself, for `print` and `$\"{value}\"`",
         "body": [
             "void format(read this, ref Formatter f) {",
             "\tf.write(\\$\"$0\")",
@@ -74,7 +74,7 @@
     },
     "compare method": {
         "prefix": "compare",
-        "description": "The order of a `Comparable` type: negative when this comes first, 0 when equal",
+        "description": "The order of an `IComparable` type: negative when this comes first, 0 when equal",
         "body": [
             "int compare(read this, read ${1:Name} other) {",
             "\treturn this.${2:value}.compare(other.$2)",
@@ -104,7 +104,7 @@
         "prefix": "union",
         "description": "A type that is one of several variants, which carry values, as the errors of a program do",
         "body": [
-            "union ${1:Name} : Formattable {",
+            "union ${1:Name} : IFormattable {",
             "\t${2:NotFound}(${3:string name})",
             "\t${4:Empty}",
             "}"
@@ -114,7 +114,7 @@
         "prefix": ["enum", "enumnumbers"],
         "description": "An enum that stands for numbers: the integer type first, a number for each variant",
         "body": [
-            "enum ${1:Name} : ${2|byte,int,ushort,uint,long|}, Copyable {",
+            "enum ${1:Name} : ${2|byte,int,ushort,uint,long|}, ICopyable {",
             "\t${3:First} = ${4:1}",
             "\t${5:Second} = ${6:2}",
             "}"

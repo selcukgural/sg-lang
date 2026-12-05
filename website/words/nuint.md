@@ -115,7 +115,7 @@ extern {
     void qsort(raw void base, nuint count, nuint size, CFunc<raw void, raw void, int> compare)
 }
 
-struct Point : Formattable {
+struct Point : IFormattable {
     int x
     int y
 }

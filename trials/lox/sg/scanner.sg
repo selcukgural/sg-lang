@@ -1,7 +1,7 @@
 // The scanner of clox: one token at a time, as the compiler asks for it. The source is bytes, as
 // clox reads it; it ends at its first NUL byte, where clox's text ends.
 
-enum TokenType : byte, Copyable, Equatable {
+enum TokenType : byte, ICopyable, IEquatable {
     LeftParen
     RightParen
     LeftBrace
@@ -45,7 +45,7 @@ enum TokenType : byte, Copyable, Equatable {
 }
 
 // A token is a window of the source. An error token has its message in place of its text.
-struct Token : Copyable {
+struct Token : ICopyable {
     TokenType type
     nint start
     nint length

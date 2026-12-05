@@ -1,6 +1,6 @@
 // A list is a key when what it holds is (choice 1853): it is looked up by a slice of what it
 // holds, a part of a buffer or all of a list, without a copy; `getOrAdd` keeps a list of its own.
-struct Route : Equatable, Hashable, Formattable {
+struct Route : IEquatable, IHashable, IFormattable {
     List<byte> steps
     int cost
 }
@@ -57,7 +57,7 @@ void main() {
     print(nested.add(inner.clone()))
     print(nested.length())
 
-    // A struct with a list in it is `Hashable` field by field.
+    // A struct with a list in it is `IHashable` field by field.
     var routes = HashSet<Route>()
     print(routes.add(Route { steps = ab.clone(), cost = 1 }))
     print(routes.contains(read Route { steps = ab.clone(), cost = 1 }))

@@ -1,6 +1,6 @@
 // An item of a list in a `shared checked` value, looked at in a formatted line, is lent until the
 // line ends: a call that empties the list through another owner stops the program.
-struct Item : Formattable {
+struct Item : IFormattable {
     string label
     int n
 }

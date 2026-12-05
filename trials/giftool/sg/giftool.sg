@@ -64,7 +64,7 @@ struct Out {
 }
 
 // What the options ask for.
-struct Options : Copyable {
+struct Options : ICopyable {
     bool unoptimize
     int optimize
     bool crop
@@ -591,7 +591,7 @@ void writeFrame(ref List<byte> out, read Out f, read byte[] pixels, nint globalB
 
 // ---- frames kept as indices: cut to the screen and the crop, flipped, turned ----
 
-struct View : Copyable {
+struct View : ICopyable {
     // The crop on the screen, and the size of what is written.
     nint x
     nint y
@@ -603,7 +603,7 @@ struct View : Copyable {
 
 // A frame of `w` by `h` at `left`, `top` of the cropped screen, flipped and turned: its new place and
 // size; and where each of its new pixels comes from, when `pixels` is given.
-struct Placed : Copyable {
+struct Placed : ICopyable {
     nint left
     nint top
     nint width
@@ -632,7 +632,7 @@ Placed place(View view, Options o, nint left, nint top, nint w, nint h) {
 
 // Where the pixels of a part of a picture come from once flipped and turned: the pixel at (x, y) of
 // the result is at `base + x * stepX + y * stepY` of the picture.
-struct Walk : Copyable {
+struct Walk : ICopyable {
     nint base
     nint stepX
     nint stepY
@@ -911,7 +911,7 @@ Result<void, string> paletteOf(read uint[] colors, read HashMap<uint, nint> glob
     return Ok()
 }
 
-struct Rect : Copyable {
+struct Rect : ICopyable {
     nint x0
     nint y0
     nint x1

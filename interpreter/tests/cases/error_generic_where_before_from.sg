@@ -1,5 +1,5 @@
 // What a returned borrow comes from is said before the `where`.
-read T pick<T>(read T a, read T b) where T : Comparable from a, b {
+read T pick<T>(read T a, read T b) where T : IComparable from a, b {
     return a < b ? b : a
 }
 

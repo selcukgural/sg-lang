@@ -13,7 +13,7 @@ struct Bin {
     int n
 }
 
-struct Noisy : Disposable {
+struct Noisy : IDisposable {
     int id
     void dispose(ref this) {
         if this.id % 250000 == 0 {

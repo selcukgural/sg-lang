@@ -1,5 +1,5 @@
-// A union that is `Formattable` writes its own `format`.
-union Bits : Formattable {
+// A union that is `IFormattable` writes its own `format`.
+union Bits : IFormattable {
     uint word
     float number
 }

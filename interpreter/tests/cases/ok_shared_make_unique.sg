@@ -1,6 +1,6 @@
 // `x.makeUnique()` (choice 1813): the value itself, as `ref`, when `x` is its only owner and
 // nothing looks at it; otherwise a copy, which `x` owns alone from then on.
-struct Box : Clonable {
+struct Box : IClonable {
     List<int> items
     string name
 }

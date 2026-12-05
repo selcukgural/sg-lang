@@ -2,7 +2,7 @@
 // that value and how many of it: it reads, prints, compares and is changed behind a lock as an
 // array written item by item does, in rows too, and a const read by another const is the same.
 // Zeros inside a struct, in rows behind a lock and written out one by one are zeros as well.
-struct Grid : Copyable {
+struct Grid : ICopyable {
     int id
     int[2][3] cells
     byte[4] marks

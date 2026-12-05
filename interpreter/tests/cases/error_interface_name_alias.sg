@@ -1,0 +1,6 @@
+alias INumbers = List<int>
+
+void main() {
+    INumbers numbers = List<int>()
+    print(numbers.length())
+}

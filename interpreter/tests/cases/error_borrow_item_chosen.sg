@@ -1,6 +1,6 @@
 // An item that carries a borrow, chosen by `?:`, carries that borrow into the variable it is
 // given to.
-struct Word<from source> : Copyable {
+struct Word<from source> : ICopyable {
     read string text
 }
 

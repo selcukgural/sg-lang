@@ -1,17 +1,17 @@
 // A union holds one of its fields at a time, in the same bytes: built with one field, written
 // whole, read inside `unsafe` as whichever field is asked for.
-union Bits : Copyable {
+union Bits : ICopyable {
     uint word
     float number
     byte[4] bytes
 }
 
-struct Pair : Copyable {
+struct Pair : ICopyable {
     short low
     short high
 }
 
-union Word : Copyable {
+union Word : ICopyable {
     int whole
     Pair halves
 }

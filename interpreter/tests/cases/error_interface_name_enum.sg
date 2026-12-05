@@ -1,0 +1,8 @@
+enum IColor {
+    Red
+    Green
+}
+
+void main() {
+    print(1)
+}

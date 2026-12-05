@@ -152,7 +152,7 @@ It prints:
 leaves a block of no items, which is still given back with `Memory.free`.
 
 A raw pointer does not go to another task, since the checker cannot tell whether two tasks would reach what it
-points at. A struct that keeps that safe itself says so with `: unsafe Sendable`, a promise of its writer.
+points at. A struct that keeps that safe itself says so with `: unsafe ISendable`, a promise of its writer.
 
 ## What is checked, and where
 
@@ -210,7 +210,7 @@ From there the safe tools of slices take over: `for`, indexing with bounds check
 
 ```sg
 // A fixed block of numbers behind a safe interface: `unsafe` stays inside the struct.
-struct Block : Disposable {
+struct Block : IDisposable {
     raw long items
     nint count
 
@@ -313,7 +313,7 @@ from a number, `unsafe (raw Device)0x1000_0000`, and the kernel described in
 ## Keeping unsafe code small
 
 - Put raw memory and calls of C inside one module, and give the rest of the program SG's types: slices,
-  `Result`, `Disposable` owners. A function of the module that is not `public` cannot be called from outside.
+  `Result`, `IDisposable` owners. A function of the module that is not `public` cannot be called from outside.
 - Write the check in front of the `unsafe` line, as `set` does above, so the line itself is plainly correct.
 - `Memory.zeroSecurely(ref key)` writes zeros over a secret in a way the C compiler keeps, with no `unsafe`.
 - Run the tests in the interpreter, which checks raw memory, and the compiled build under the sanitizers.

@@ -1,5 +1,5 @@
-error: `Outer` cannot be `Equatable` field by field: `inner` is an `Inner`, which is not `Equatable`
+error: `Outer` cannot be `IEquatable` field by field: `inner` is an `Inner`, which is not `IEquatable`
   --> error_equatable_field.sg:6:5
  6 |     Inner inner
    |     ^^^^^
-  hint: make `Inner` `Equatable` too
+  hint: make `Inner` `IEquatable` too

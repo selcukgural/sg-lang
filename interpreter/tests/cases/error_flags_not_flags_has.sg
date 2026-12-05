@@ -1,5 +1,5 @@
 // So is `has`.
-enum Color : byte, Copyable {
+enum Color : byte, ICopyable {
     Red
 }
 

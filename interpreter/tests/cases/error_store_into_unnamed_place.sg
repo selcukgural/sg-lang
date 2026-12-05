@@ -1,5 +1,5 @@
 // A borrow added to the list `getOrAdd` gives is held by the map (choice 1592).
-struct Word<from source> : Copyable {
+struct Word<from source> : ICopyable {
     read string text
 }
 void main() {

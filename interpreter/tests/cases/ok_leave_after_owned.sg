@@ -6,13 +6,13 @@ union Shape {
     Empty
 }
 
-struct Pair : Formattable {
+struct Pair : IFormattable {
     string name
     string other
     int size
 }
 
-union Wrapped : Formattable {
+union Wrapped : IFormattable {
     Both(string a, int n, string b)
 }
 

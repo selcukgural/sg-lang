@@ -14,7 +14,7 @@ public yield long squares(long limit) {
     }
 }
 
-public yield T each<T>(read List<T> items) where T : Copyable {
+public yield T each<T>(read List<T> items) where T : ICopyable {
     for item in read items {
         yield item
     }

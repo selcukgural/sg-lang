@@ -2,7 +2,7 @@
 // compiled code keeps the two sides behind pointers it does not change, and hands them to
 // `compare`, which only reads them.
 
-struct Version : Comparable, Equatable, Formattable {
+struct Version : IComparable, IEquatable, IFormattable {
     int major
     int minor
 

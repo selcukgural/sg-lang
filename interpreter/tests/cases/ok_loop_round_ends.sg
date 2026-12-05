@@ -2,7 +2,7 @@
 // of its block, by `continue`, by `break`, by a `break` to a loop around it, by `return`,
 // by `try`, and when the body moved it away. The interpreter keeps the cell of the name from
 // round to round (choice 2690); what ends, and when, is as in compiled code.
-struct Res : Disposable {
+struct Res : IDisposable {
     string name
 
     void dispose(ref this) {

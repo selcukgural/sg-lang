@@ -1,5 +1,5 @@
 // A `flags enum` takes no interface: it has no order.
-flags enum Access : uint, Comparable {
+flags enum Access : uint, IComparable {
     Read
 }
 

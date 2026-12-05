@@ -1,5 +1,5 @@
 // Nor that of an interface.
-Comparable pass<Comparable>(Comparable value) {
+IComparable pass<IComparable>(IComparable value) {
     return value
 }
 

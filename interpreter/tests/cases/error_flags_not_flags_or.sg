@@ -1,5 +1,5 @@
 // And `|` joins the sets of a `flags enum`, not the variants of an enum with numbers.
-enum Color : byte, Copyable {
+enum Color : byte, ICopyable {
     Red
     Blue
 }

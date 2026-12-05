@@ -1,5 +1,5 @@
 // `with` changes at least one field.
-struct Point : Copyable {
+struct Point : ICopyable {
     int x
     int y
 }

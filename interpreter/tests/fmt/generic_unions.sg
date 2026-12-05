@@ -1,8 +1,8 @@
-union   Option< T >:Copyable,Equatable   where T:Clonable {
+union   Option< T >:ICopyable,IEquatable   where T:IClonable {
     Some( T value )
     None
-    Option<U> then <U> (this,Func<T,U> change)   where U:Clonable
-    where T : Formattable {
+    Option<U> then <U> (this,Func<T,U> change)   where U:IClonable
+    where T : IFormattable {
         match this {
             Some(value)=>{ return Option<U>.Some(change(value)) }
             None=>{ return Option < U >.None }
@@ -11,7 +11,7 @@ union   Option< T >:Copyable,Equatable   where T:Clonable {
 }
 
 public union Either<L,R>
-    where L : Formattable {
+    where L : IFormattable {
     Left(L value)
     Right(R value)
 }

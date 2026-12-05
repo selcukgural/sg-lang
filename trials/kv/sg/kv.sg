@@ -46,7 +46,7 @@ struct Store {
 }
 
 // A key and its value, taken out of the map to be written in order of the key's bytes.
-struct Entry : Comparable {
+struct Entry : IComparable {
     List<byte> key
     List<byte> value
 

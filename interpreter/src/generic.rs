@@ -1,6 +1,6 @@
 //! A copy of a generic function, struct or union for one list of types.
 //!
-//! `T larger<T>(T a, T b) where T : Comparable` is written once and compiled once for each list
+//! `T larger<T>(T a, T b) where T : IComparable` is written once and compiled once for each list
 //! of types it is called with (choices 2812, 2827). The checker reads the function as written
 //! one time, with `T` a type of which only its `where` is known; then, for each list of types a
 //! call names or its arguments give, it makes a copy of the function as the parser left it and

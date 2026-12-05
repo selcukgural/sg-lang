@@ -4,7 +4,7 @@
 alias Block = vector byte[16]
 alias Quad = vector float[4]
 
-struct Particle : Copyable {
+struct Particle : ICopyable {
     byte kind
     Quad place
     vector double[8] weights

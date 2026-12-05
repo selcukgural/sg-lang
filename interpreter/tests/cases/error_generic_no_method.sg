@@ -1,5 +1,5 @@
 // A value of a type parameter has no method but what its `where` gives by name.
-long key<T>(read T a) where T : Hashable {
+long key<T>(read T a) where T : IHashable {
     return a.hash()
 }
 

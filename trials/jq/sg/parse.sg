@@ -2,7 +2,7 @@
 // found while the filter is read: a variable or a filter argument by how many bindings up it is (the
 // evaluator walks as many links of its chain of bindings), a function by its definition.
 
-enum Op : byte, Copyable, Equatable {
+enum Op : byte, ICopyable, IEquatable {
     Identity
     Const
     // `.name` of what `a` gives (`a` is -1 for `.` itself); `x` is the name's place in `texts`.
@@ -69,7 +69,7 @@ const int FormatBase64 = 4
 const int FormatBase64Decode = 5
 const int FormatUri = 6
 
-struct Node : Copyable {
+struct Node : ICopyable {
     Op op
     nint a
     nint b

@@ -1,5 +1,5 @@
 // Structs of numbers, `read`, `ref` and methods: all of it is compiled through C as well.
-struct Point : Copyable {
+struct Point : ICopyable {
     int x
     int y
 }
@@ -62,7 +62,7 @@ void main() {
     var other = Rect(1, 1)
     print(total(read rect, read other))
 
-    var p = rect.corner                  // Copyable: a copy
+    var p = rect.corner                  // ICopyable: a copy
     p.x = 0
     print(rect.corner.x)
     print(p.x)

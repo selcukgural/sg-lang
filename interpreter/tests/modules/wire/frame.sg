@@ -1,5 +1,5 @@
 // A module that works on bytes: the built-in `TextError` is seen here with nothing written.
-public union FrameError : Formattable {
+public union FrameError : IFormattable {
     TooShort
     NotText(TextError cause)
 }

@@ -1,0 +1,8 @@
+// Two capitals after the `I`: the `I` is the first letter of a short form, written as a word.
+struct IPAddress {
+    uint address
+}
+
+void main() {
+    print(1)
+}

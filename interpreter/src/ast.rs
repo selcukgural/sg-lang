@@ -541,7 +541,7 @@ pub struct StructDecl {
     pub name_span: Span,
     /// The names in `struct Token<from source>`: where the borrows it carries come from.
     pub sources: Vec<(String, Span)>,
-    /// `<T>` in `struct Stack<T>`, `<K, V>` in `struct Pair<K, V> where K : Hashable`: the struct
+    /// `<T>` in `struct Stack<T>`, `<K, V>` in `struct Pair<K, V> where K : IHashable`: the struct
     /// is written once for any types, and laid out and compiled once for each list of types it
     /// is written with (choices 2812-2826). Empty in such a copy.
     pub generics: Vec<TypeParam>,
@@ -549,7 +549,7 @@ pub struct StructDecl {
     /// types in the place of its parameters. Its own name is `Stack<int>`, and each type
     /// parameter written in it is `#g` and its place in `Program::type_args`.
     pub made_of: Option<(String, Vec<Ty>)>,
-    /// The names after `:` in `struct Version : Copyable, Formattable`.
+    /// The names after `:` in `struct Version : ICopyable, IFormattable`.
     pub interfaces: Vec<(String, Span)>,
     pub fields: Vec<FieldDecl>,
     /// Functions written in the struct body, with or without `this`.
@@ -592,9 +592,9 @@ pub struct Gap {
 }
 
 impl StructDecl {
-    /// Written with `: Disposable`: its `dispose` runs when its last owner ends.
+    /// Written with `: IDisposable`: its `dispose` runs when its last owner ends.
     pub fn disposable(&self) -> bool {
-        self.interfaces.iter().any(|(name, _)| name == "Disposable")
+        self.interfaces.iter().any(|(name, _)| name == "IDisposable")
     }
 }
 
@@ -717,7 +717,7 @@ pub struct Func {
     pub made_of: Option<(String, Vec<Ty>)>,
 }
 
-/// `T` in `T larger<T>(T a, T b) where T : Comparable`: a type the caller chooses.
+/// `T` in `T larger<T>(T a, T b) where T : IComparable`: a type the caller chooses.
 #[derive(Clone)]
 pub struct TypeParam {
     pub name: String,
@@ -799,7 +799,7 @@ pub enum Callee {
     /// being built, and the checker, which knows the names of the functions, makes the call
     /// of it before it reads the body (choice 2823). No call has it once its body is checked.
     Typed(Vec<TypeExpr>),
-    /// `.clone()` made by the language, of a `Clonable` type or a collection: a copy of the
+    /// `.clone()` made by the language, of an `IClonable` type or a collection: a copy of the
     /// value of this type, field by field and item by item (choice 1818).
     Clone(Ty),
     /// A function of a struct that has no `this`: `Stack.create()`, `Stack()`.
@@ -813,7 +813,7 @@ pub enum Callee {
     FromUtf8,
     /// `string.withCapacity(n)`
     WithCapacity,
-    /// `List<T>.repeat(item, count)`: `count` copies of a `Copyable` item, in one block (1648).
+    /// `List<T>.repeat(item, count)`: `count` copies of an `ICopyable` item, in one block (1648).
     ListRepeat,
     /// `List<T>.withCapacity(n)`: an empty list with room for `n` items, taken at once (1652).
     ListWithCapacity,

@@ -144,7 +144,7 @@ check("definition, declaration and type definition", async () => {
 
 check("implementation of a built-in interface", async () => {
     const document = await open(sums);
-    const found = await until("an implementation", () => vscode.commands.executeCommand("vscode.executeImplementationProvider", document.uri, at(document, "Copyable", 1)), (all) => all?.length > 0);
+    const found = await until("an implementation", () => vscode.commands.executeCommand("vscode.executeImplementationProvider", document.uri, at(document, "ICopyable", 1)), (all) => all?.length > 0);
     assert.equal(line(found[0]), 0);
     return `${found.length} place(s)`;
 });

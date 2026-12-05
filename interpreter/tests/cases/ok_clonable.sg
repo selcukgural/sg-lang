@@ -1,12 +1,12 @@
-// `Clonable` (choice 1818): `.clone()` copies field by field, item by item, through a `T*`;
+// `IClonable` (choice 1818): `.clone()` copies field by field, item by item, through a `T*`;
 // a `shared` value is one more owner, a type's own `clone` is called for its fields too,
-// and a `Copyable` type is cloned as it is copied.
-struct Point : Copyable {
+// and an `ICopyable` type is cloned as it is copied.
+struct Point : ICopyable {
     int x
     int y
 }
 
-struct Node : Clonable {
+struct Node : IClonable {
     string name
     List<string> tags
     HashMap<string, int> counts
@@ -20,14 +20,14 @@ struct Node : Clonable {
     Shape shape
 }
 
-union Shape : Clonable {
+union Shape : IClonable {
     Circle(string name, List<int> radii)
     Square(int side)
     Empty
 }
 
-// A type with a `clone` of its own: `Clonable` uses it.
-struct Counter : Clonable {
+// A type with a `clone` of its own: `IClonable` uses it.
+struct Counter : IClonable {
     int n
 
     Counter clone(read this) {
@@ -35,7 +35,7 @@ struct Counter : Clonable {
     }
 }
 
-struct Holder : Clonable {
+struct Holder : IClonable {
     Counter c
     List<Counter> cs
 }

@@ -1,5 +1,5 @@
-error: `Level` is `Comparable`, so it needs a `compare` method
+error: `Level` is `IComparable`, so it needs a `compare` method
   --> error_comparable_enum.sg:1:6
- 1 | enum Level : Comparable {
+ 1 | enum Level : IComparable {
    |      ^^^^^
   hint: `int compare(read this, read Level other)`: negative if this one comes first, 0 if they are equal

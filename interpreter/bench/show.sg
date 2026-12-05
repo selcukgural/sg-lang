@@ -1,6 +1,6 @@
 // Writing values: two million points and a list of numbers are printed, each on a line of
 // its own. What is measured is the cost of turning a struct into text.
-struct Point : Formattable {
+struct Point : IFormattable {
     int x
     int y
 }

@@ -155,7 +155,7 @@ leaves both. `continue search` would go on with the outer loop's next round.
 ### As long as a pattern fits
 
 ```sg
-union Shape : Formattable {
+union Shape : IFormattable {
     Circle(int radius)
     Square(int side)
 }
@@ -224,7 +224,7 @@ error: expected `bool`, found `int`
 ### A struct built in the condition
 
 ```sg error
-struct Point : Equatable {
+struct Point : IEquatable {
     int x
     int y
 }

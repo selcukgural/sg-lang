@@ -52,10 +52,10 @@ an error, since the second round would use a `line` the first round gave away.
 
 ## Values that are copied
 
-Numbers, `bool` and `char` are copied, not moved. A struct is copied too when it says `: Copyable`:
+Numbers, `bool` and `char` are copied, not moved. A struct is copied too when it says `: ICopyable`:
 
 ```sg
-struct Point : Copyable, Formattable {
+struct Point : ICopyable, IFormattable {
     int x
     int y
 }
@@ -74,11 +74,11 @@ It prints:
 Point { x = 1, y = 2 } Point { x = 10, y = 2 }
 ```
 
-Only a struct whose fields are all copied can be `Copyable`. A copy of a `string` would need memory of its own,
+Only a struct whose fields are all copied can be `ICopyable`. A copy of a `string` would need memory of its own,
 and two values pointing to the same text would both free it, so the compiler refuses:
 
 ```sg error
-struct Label : Copyable {
+struct Label : ICopyable {
     string text
 }
 
@@ -89,7 +89,7 @@ void main() {
 ```
 
 ```text
-error: `Label` cannot be `Copyable`: its field `text` is a `string`, and a `string` is not `Copyable`
+error: `Label` cannot be `ICopyable`: its field `text` is a `string`, and a `string` is not `ICopyable`
   a `string` owns memory on the heap; a copy would have to allocate, and that is written `.clone()`
   --> example.sg:2:5
  2 |     string text
@@ -308,7 +308,7 @@ It is never done behind your back, so every allocation is visible in the code. A
 writing one:
 
 ```sg
-struct Label : Formattable {
+struct Label : IFormattable {
     string text
     int size
 
@@ -337,12 +337,12 @@ Pasha / Pasha the cat
 Label { text = "Ownership", size = 24 } Label { text = "Ownership", size = 12 }
 ```
 
-A struct or an enum that says `: Clonable` gets that `clone` without writing it: a copy field by field, each
+A struct or an enum that says `: IClonable` gets that `clone` without writing it: a copy field by field, each
 field cloned as its type clones (a `string` copied, a `List` item by item, a `shared` field one more owner).
 A type that writes its own `clone` keeps it. Lists, maps and sets clone item by item.
 
 ```sg
-struct Label : Clonable, Formattable {
+struct Label : IClonable, IFormattable {
     string text
     int size
 }
@@ -368,7 +368,7 @@ Label { text = "Ownership", size = 24 } Label { text = "Ownership, short", size 
 ["one", "two"] ["one", "two", "three"]
 ```
 
-A field that cannot be copied, such as a `raw T` or a `Disposable` value, makes `: Clonable` an error that
+A field that cannot be copied, such as a `raw T` or an `IDisposable` value, makes `: IClonable` an error that
 names it.
 
 ## Pointers: `T*` and `new`
@@ -489,11 +489,11 @@ error: this field is reached through a `shared` value, which is only read and ca
 
 To change one all the same, `x.makeUnique()` gives a `ref T`. When `x` is the only owner and no `weak` looks at
 the value, it is the value itself, changed where it lies; otherwise `x` first gets a copy of its own (its type
-must be `Clonable`), and the other owners keep what they had. Copy on write, as Rust's `Rc::make_mut`: a value
+must be `IClonable`), and the other owners keep what they had. Copy on write, as Rust's `Rc::make_mut`: a value
 built up step by step through one owner is never copied.
 
 ```sg
-struct Config : Clonable {
+struct Config : IClonable {
     string host
     int port
 }
@@ -594,14 +594,14 @@ other alive for ever; make the side that does not own `weak`, as a child's link 
 the tests and a debug build report such a cycle when the program ends, with the field that holds it (see
 [Testing](./13-testing.md)).
 
-## `Disposable`: code that runs at the end
+## `IDisposable`: code that runs at the end
 
 A struct that holds something outside memory (a connection, a handle of C) says what to do when it ends with
-`: Disposable` and a `void dispose(ref this)`. It runs once, where the last owner ends, before the fields are
+`: IDisposable` and a `void dispose(ref this)`. It runs once, where the last owner ends, before the fields are
 freed:
 
 ```sg
-struct Connection : Disposable {
+struct Connection : IDisposable {
     string name
 
     void dispose(ref this) {
@@ -638,7 +638,7 @@ close d
 close a
 ```
 
-Values that end together end in the reverse order of their names. A `Disposable` value is kept for its end, so
+Values that end together end in the reverse order of their names. An `IDisposable` value is kept for its end, so
 `a` needs no use.
 
 A value with no name, made for one use, ends at the end of its statement, newest first: in
@@ -650,7 +650,7 @@ first. One handed over by value, as
 `c` above, ends where the function that took it does. The program never calls `dispose` itself, so it cannot run twice:
 
 ```sg error
-struct Connection : Disposable {
+struct Connection : IDisposable {
     string name
 
     void dispose(ref this) {
@@ -672,5 +672,5 @@ error: `dispose` is not called by the program: it runs by itself, once, when the
   hint: to end it sooner, hand it to a function or a method that takes it by value; it ends where that one does
 ```
 
-A `Disposable` value is not `Copyable` (each copy would be disposed of), and no field is moved out of one. A
+An `IDisposable` value is not `ICopyable` (each copy would be disposed of), and no field is moved out of one. A
 panic and `exit` end the program without running `dispose`.

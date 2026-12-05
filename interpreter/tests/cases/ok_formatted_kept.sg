@@ -1,4 +1,4 @@
-struct Point : Formattable {
+struct Point : IFormattable {
     int x
     int y
 }

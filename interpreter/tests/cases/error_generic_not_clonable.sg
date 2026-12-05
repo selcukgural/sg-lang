@@ -1,4 +1,4 @@
-// `.clone()` needs `Clonable`, or `Copyable`.
+// `.clone()` needs `IClonable`, or `ICopyable`.
 T copy<T>(read T value) {
     return value.clone()
 }

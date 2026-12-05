@@ -3,7 +3,7 @@
 struct Box {
     int value
 
-    string show<T>(read this, read T with) where T : Formattable {
+    string show<T>(read this, read T with) where T : IFormattable {
         return $"{with}".toString()
     }
 }

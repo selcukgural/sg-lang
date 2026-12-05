@@ -1,5 +1,5 @@
-// A `clone` of the type's own must be the one `Clonable` asks for.
-struct Counter : Clonable {
+// A `clone` of the type's own must be the one `IClonable` asks for.
+struct Counter : IClonable {
     int n
 
     Counter clone(read this, int extra) {

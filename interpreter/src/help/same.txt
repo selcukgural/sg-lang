@@ -8,7 +8,7 @@ SYNOPSIS
             point to two
 
      a == b whether the two values are equal, the same object or not; needs
-            Equatable
+            IEquatable
 
 DESCRIPTION
      Two shared owners may point to one value, made once with new shared and
@@ -23,7 +23,7 @@ DESCRIPTION
      owner with share w, which may be null.
 
      same costs a comparison of two addresses. It works on a type that is not
-     Equatable too, such as a node of a graph whose roads point back to it,
+     IEquatable too, such as a node of a graph whose roads point back to it,
      for which the compiler cannot make ==.
 
      same is a function of the language: a function, a static or a const of
@@ -31,7 +31,7 @@ DESCRIPTION
 
 EXAMPLES
    One value, or two equal ones
-         struct City : Equatable {
+         struct City : IEquatable {
              string name
          }
 
@@ -72,7 +72,7 @@ EXAMPLES
          true
          false
 
-     Node is not Equatable, so == is refused on it; same needs nothing of the
+     Node is not IEquatable, so == is refused on it; same needs nothing of the
      type.
 
 WHAT THE COMPILER REFUSES
@@ -106,7 +106,7 @@ WHAT THE COMPILER REFUSES
             |                   ^
            hint: `share w` gives a `shared` one, or `null` if it is gone
 
-   == on a type that is not Equatable
+   == on a type that is not IEquatable
          struct Node {
              int v
          }
@@ -117,12 +117,12 @@ WHAT THE COMPILER REFUSES
              print(a == b)
          }
 
-         error: `==` compares the values, and `Node` is not `Equatable`
+         error: `==` compares the values, and `Node` is not `IEquatable`
            `==` looks at what two `shared` values point to; `same` tells whether they point to one object
            --> example.sg:8:11
           8 |     print(a == b)
             |           ^^^^^^
-           hint: `same(a, b)`, or add `Equatable` to the definition: `Node : Equatable`
+           hint: `same(a, b)`, or add `IEquatable` to the definition: `Node : IEquatable`
 
 SEE ALSO
      sg help shared, sg help share, sg help weak, sg help new

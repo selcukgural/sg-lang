@@ -1,5 +1,5 @@
-error: a `T` cannot be written as text: it is not asked to be `Formattable`
+error: a `T` cannot be written as text: it is not asked to be `IFormattable`
   --> error_generic_not_formattable.sg:3:11
  3 |     print(value)
    |           ^^^^^
-  hint: ask for it after the parameters of the function: `where T : Formattable`
+  hint: ask for it after the parameters of the function: `where T : IFormattable`

@@ -1,5 +1,5 @@
-error: `==` compares the values, and `T` is not asked to be `Equatable`
+error: `==` compares the values, and `T` is not asked to be `IEquatable`
   --> error_generic_struct_not_asked.sg:7:16
  7 |         return this.value == other.value
    |                ^^^^^^^^^^^^^^^^^^^^^^^^^
-  hint: ask for it after the parameters of the function: `where T : Equatable`
+  hint: ask for it after the parameters of the function: `where T : IEquatable`

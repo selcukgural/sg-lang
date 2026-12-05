@@ -1,4 +1,4 @@
-// A `Copyable` `T?` field is copied to a variable, which is tested (choice 1401).
+// An `ICopyable` `T?` field is copied to a variable, which is tested (choice 1401).
 struct Box {
     int? n
 }

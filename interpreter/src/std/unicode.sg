@@ -6,7 +6,7 @@
 // What Unicode says a character is. The names are Unicode's long names (`Uppercase_Letter`)
 // written as SG writes a name; `abbreviation()` gives the short one (`Lu`), which `\p{Lu}` of a
 // `Regex` takes. Surrogates have no variant: no `char` is one.
-public enum UnicodeCategory : Copyable, Equatable, Hashable, Formattable {
+public enum UnicodeCategory : ICopyable, IEquatable, IHashable, IFormattable {
     // Lu: `A`, `Ä`, `Σ`.
     UppercaseLetter
     // Ll: `a`, `ä`, `σ`.

@@ -1,5 +1,5 @@
 // The `dispose` of a value with a `ref` field may change what the field borrows (choice 1592).
-struct Guard<from source> : Disposable {
+struct Guard<from source> : IDisposable {
     ref List<string> items
     void dispose(ref this) {
         this.items.clear()

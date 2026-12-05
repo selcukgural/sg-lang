@@ -1,7 +1,7 @@
 // The n-body simulation: the sun and the four giant planets, moved in small steps of time.
 // Every step looks at each pair of bodies, with a square root for their distance. Twenty
 // million steps, all in `double`, kept in an array of structs on the stack.
-struct Body : Copyable {
+struct Body : ICopyable {
     double x
     double y
     double z

@@ -62,7 +62,7 @@ Result<void, IoError> main(List<string> args) {
         Error(cause) => print($"write: {cause}")
     }
 
-    // `IoError` is `Equatable`, and a `match` reads what it carries.
+    // `IoError` is `IEquatable`, and a `match` reads what it carries.
     var missing = File.readBytes(read $"{dir}/missing.txt".toString())
     if missing is Error(cause) {
         print(cause == IoError.NotFound)

@@ -1,6 +1,6 @@
 // A static whose value compares structs with an `equals` of their own is found where it is first
 // used, as the program runs: its `equals` runs then, not while the program is built.
-struct Key : Equatable {
+struct Key : IEquatable {
     int n
 
     bool equals(read this, read Key other) {

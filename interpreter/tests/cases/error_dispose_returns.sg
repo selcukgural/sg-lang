@@ -1,4 +1,4 @@
-struct Handle : Disposable {
+struct Handle : IDisposable {
     int handle
 
     Result<void, string> dispose(ref this) {

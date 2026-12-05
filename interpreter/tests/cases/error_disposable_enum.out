@@ -1,5 +1,5 @@
-error: a union cannot be `Disposable` for now: a struct can
+error: a union cannot be `IDisposable` for now: a struct can
   a struct that holds the union can be, and its `dispose` sees the union whole
   --> error_disposable_enum.sg:1:16
- 1 | union Handle : Disposable {
-   |                ^^^^^^^^^^
+ 1 | union Handle : IDisposable {
+   |                ^^^^^^^^^^^

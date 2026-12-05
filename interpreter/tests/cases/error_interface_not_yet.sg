@@ -1,4 +1,4 @@
-struct Point : Copyable, Iterator {
+struct Point : ICopyable, Iterator {
     int x
 }
 

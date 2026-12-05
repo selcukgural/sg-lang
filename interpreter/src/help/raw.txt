@@ -214,7 +214,7 @@ EXAMPLES
      methods of a slice work on it.
 
    A struct that holds one
-         struct Canvas : Disposable {
+         struct Canvas : IDisposable {
              raw byte cells
              nint width
              nint height
@@ -268,7 +268,7 @@ EXAMPLES
      through a view, so a row is a plain slice of bytes. main sees no pointer.
 
    Items lent where they lie
-         struct Node : Copyable {
+         struct Node : ICopyable {
              int count
              int[3] marks
 
@@ -315,7 +315,7 @@ EXAMPLES
      used with no unsafe; the loop reads copies.
 
    A buffer that grows
-         struct Numbers : Disposable {
+         struct Numbers : IDisposable {
              raw int items
              nint count
              nint capacity

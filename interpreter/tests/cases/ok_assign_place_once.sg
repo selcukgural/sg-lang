@@ -16,7 +16,7 @@ struct Bag {
     }
 }
 
-struct Word<from source> : Copyable {
+struct Word<from source> : ICopyable {
     read string text
 }
 

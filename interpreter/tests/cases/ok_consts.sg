@@ -12,12 +12,12 @@ const char Comma = ','
 const byte Tab = 9
 const bool Loud = !false
 
-struct Point : Copyable {
+struct Point : ICopyable {
     int x
     int y
 }
 
-union Shape : Copyable {
+union Shape : ICopyable {
     Circle(int radius)
     Square(int side)
     Empty

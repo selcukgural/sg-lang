@@ -1,5 +1,5 @@
 // What the language calls where no call is written is given no types.
-struct Resource : Disposable {
+struct Resource : IDisposable {
     int value
 
     void dispose<T>(ref this) {

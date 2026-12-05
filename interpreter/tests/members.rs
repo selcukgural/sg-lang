@@ -37,7 +37,7 @@ fn values(owner: &str) -> &'static [&'static str] {
         "T?" => &["ref int?"],
         "T" => &["ref int"],
         // The head of a generic function, written whole: its `where` asks for what the rows need.
-        "type parameter" => &["<T>(read T v) where T : Clonable, Equatable, Comparable"],
+        "type parameter" => &["<T>(read T v) where T : IClonable, IEquatable, IComparable"],
         "shared" => &["ref shared List<int>"],
         "struct" => &["ref ProbeStruct"],
         "enum" => &["ref ProbeEnum", "ref ProbeFlags"],
@@ -51,7 +51,7 @@ fn values(owner: &str) -> &'static [&'static str] {
 
 /// A struct, an enum and a `flags enum` of the program, for what the language makes for every
 /// one (choice 2543).
-const PROBE_TYPES: &str = "struct ProbeStruct : Clonable, Equatable {\n    int x\n}\n\nenum ProbeEnum : int, Clonable, Equatable, Comparable {\n    A = 1\n}\n\nflags enum ProbeFlags : uint {\n    A\n}\n";
+const PROBE_TYPES: &str = "struct ProbeStruct : IClonable, IEquatable {\n    int x\n}\n\nenum ProbeEnum : int, IClonable, IEquatable, IComparable {\n    A = 1\n}\n\nflags enum ProbeFlags : uint {\n    A\n}\n";
 
 /// How the type is written in front of the dot of a call on the type.
 fn written(owner: &str) -> &'static [&'static str] {
@@ -195,7 +195,7 @@ fn a_call_of_the_language_is_shown_with_its_row() {
 /// of the language are each known under the row their page writes (choices 2537, 2543, 2544).
 #[test]
 fn what_the_language_does_or_makes_is_shown_with_its_row() {
-    let text = "struct Label : Clonable, Equatable {\n    int size\n}\n\nenum Level : int, Copyable, Comparable {\n    Low = 1\n}\n\nflags enum Access : byte {\n    Read\n}\n\nResult<int, int> half(int n) {\n    return Ok(n / 2)\n}\n\nvoid main() {\n    print(File.exists(\"a.txt\"))\n    var c = 'x'\n    _ = c.category()\n    var label = Label { size = 1 }\n    var copy = label.clone()\n    print(copy.equals(read label))\n    print(Level.fromValue(1) is null)\n    var access = Access.none()\n    print(access.has(Access.Read) || access.isEmpty())\n    int? kept = 3\n    var taken = kept.take()\n    var number = 1\n    var old = number.replace(2)\n    var counter = new shared atomic 0\n    _ = counter.fetchAdd(1)\n    match half(4) {\n        Ok(value) => print(value)\n        Error(cause) => panic($\"{cause}\")\n    }\n    print($\"{taken ?? 0} {old}\")\n}\n";
+    let text = "struct Label : IClonable, IEquatable {\n    int size\n}\n\nenum Level : int, ICopyable, IComparable {\n    Low = 1\n}\n\nflags enum Access : byte {\n    Read\n}\n\nResult<int, int> half(int n) {\n    return Ok(n / 2)\n}\n\nvoid main() {\n    print(File.exists(\"a.txt\"))\n    var c = 'x'\n    _ = c.category()\n    var label = Label { size = 1 }\n    var copy = label.clone()\n    print(copy.equals(read label))\n    print(Level.fromValue(1) is null)\n    var access = Access.none()\n    print(access.has(Access.Read) || access.isEmpty())\n    int? kept = 3\n    var taken = kept.take()\n    var number = 1\n    var old = number.replace(2)\n    var counter = new shared atomic 0\n    _ = counter.fetchAdd(1)\n    match half(4) {\n        Ok(value) => print(value)\n        Error(cause) => panic($\"{cause}\")\n    }\n    print($\"{taken ?? 0} {old}\")\n}\n";
     let dir = folder("made");
     std::fs::write(dir.join("main.sg"), text).unwrap();
     let sources = sg::load_over(&dir.join("main.sg"), true, &HashMap::new()).unwrap();

@@ -1,6 +1,6 @@
 // A `compare` that does not put its values in one order: the sort ends, keeps every item, and
 // leaves them in the same places in the interpreter and in compiled code.
-struct Odd : Comparable {
+struct Odd : IComparable {
     long value
 
     int compare(read this, read Odd other) {
@@ -16,7 +16,7 @@ struct Odd : Comparable {
 }
 
 // One that always says "greater".
-struct Greater : Comparable {
+struct Greater : IComparable {
     int value
 
     int compare(read this, read Greater other) {

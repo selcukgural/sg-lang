@@ -1,14 +1,14 @@
 // `shared checked T`: several owners, and what they point to is changed through any of them.
 // Each access is checked against the borrows of the value in progress while the program runs.
 
-enum State : Copyable, Equatable {
+enum State : ICopyable, IEquatable {
     Idle
     Busy
 }
 
 alias CounterRef = shared checked Counter
 
-struct Counter : Formattable, Equatable {
+struct Counter : IFormattable, IEquatable {
     string name
     nint count
     State state

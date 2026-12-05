@@ -4,7 +4,7 @@ union Option<T> {
     Some(T value)
     None
 
-    bool has(read this, read T other) where T : Equatable {
+    bool has(read this, read T other) where T : IEquatable {
         match this {
             Some(value) => { return value.equals(read other) }
             None => { return false }

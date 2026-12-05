@@ -22,7 +22,7 @@ const snippets = JSON.parse(readFileSync(join(here, '..', 'snippets', 'sg.json')
 // `tail` after it, `typed` at its tab stops that have no default, `files` beside the program, and
 // `prints` what the program writes when the snippet is a whole program, which is then run.
 const inMain = (before, tail = '') => ({ head: `void main() {\n${before.map((line) => `    ${line}\n`).join('')}    `, tail: `\n${tail}}\n` });
-const inStruct = { head: 'struct Name : Formattable, Comparable {\n    int value\n\n    ', tail: '\n}\n' };
+const inStruct = { head: 'struct Name : IFormattable, IComparable {\n    int value\n\n    ', tail: '\n}\n' };
 const cases = {
   'Main program': { typed: { 0: 'print("Hello, world")' }, prints: 'Hello, world\n' },
   'Main program with its words': { typed: { 0: 'print(args.length())' }, prints: '0\n' },
@@ -31,7 +31,7 @@ const cases = {
   'Function that can fail': { typed: { 0: 'value' } },
   'Method': { head: 'struct Name {\n    int value\n\n    ', tail: '\n}\n', typed: { 0: 'this.value' } },
   'Constructor': { head: 'struct Name {\n    int value\n\n    ', tail: '\n}\n\nvoid main() {\n    print(Name(3).value)\n}\n', prints: '3\n' },
-  'format method': { head: 'struct Name : Formattable {\n    int value\n\n    ', tail: '\n}\n\nvoid main() {\n    print(Name { value = 3 })\n}\n', typed: { 0: 'Name of {this.value}' }, prints: 'Name of 3\n' },
+  'format method': { head: 'struct Name : IFormattable {\n    int value\n\n    ', tail: '\n}\n\nvoid main() {\n    print(Name { value = 3 })\n}\n', typed: { 0: 'Name of {this.value}' }, prints: 'Name of 3\n' },
   'compare method': { ...inStruct, tail: '\n}\n\nvoid main() {\n    print(Name { value = 1 } < Name { value = 2 })\n}\n', prints: 'true\n' },
   'Struct': { tail: '\n\nvoid main() {\n    print(Name { value = 3 }.value)\n}\n', prints: '3\n' },
   'Enum': { tail: '\n\nvoid main() {\n    if Name.First is not Second {\n        print("first")\n    }\n}\n', prints: 'first\n' },

@@ -1,7 +1,7 @@
 // `<`, `<=`, `>` and `>=` on two `shared` values put what they point to in order, by the
 // `compare` of its type, as `==` compares what they point to: plain and `checked` values, a
 // struct and an enum, an owner and a `read` of one, and through another owner of the same value.
-struct Counter : Comparable {
+struct Counter : IComparable {
     long count
 
     int compare(read this, read Counter other) {
@@ -9,7 +9,7 @@ struct Counter : Comparable {
     }
 }
 
-union Size : Comparable {
+union Size : IComparable {
     Small
     Wide(int width)
 

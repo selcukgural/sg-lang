@@ -1,0 +1,4 @@
+error: `IList` is named as an interface is: only the name of an interface starts with `I` and a capital letter
+  --> error_interface_name_taken.sg:2:8
+ 2 | struct IList {
+   |        ^^^^^

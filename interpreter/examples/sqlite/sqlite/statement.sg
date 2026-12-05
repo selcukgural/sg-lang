@@ -20,7 +20,7 @@ extern "sqlite3" {
     int sqlite3_column_bytes(raw sqlite3_stmt stmt, int column)
 }
 
-public struct Statement : Disposable {
+public struct Statement : IDisposable {
     raw sqlite3_stmt handle
     raw sqlite3 db
 

@@ -1,4 +1,4 @@
-struct Route : Copyable {
+struct Route : ICopyable {
     List<int> steps
 }
 

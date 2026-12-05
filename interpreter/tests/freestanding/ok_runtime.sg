@@ -8,7 +8,7 @@ extern {
     nuint board_memory_size()
 }
 
-struct Point : Formattable {
+struct Point : IFormattable {
     int x
     int y
 

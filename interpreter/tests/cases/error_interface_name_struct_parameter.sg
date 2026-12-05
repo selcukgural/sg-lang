@@ -1,0 +1,8 @@
+struct Pair<IKey, TValue> {
+    IKey key
+    TValue value
+}
+
+void main() {
+    print(1)
+}

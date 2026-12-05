@@ -2,7 +2,7 @@ struct Inner {
     int x
 }
 
-struct Outer : Equatable {
+struct Outer : IEquatable {
     Inner inner
 }
 

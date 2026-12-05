@@ -1,5 +1,5 @@
 // The two values are of one type parameter.
-int order<T, U>(read T a, read U b) where T : Comparable where U : Comparable {
+int order<T, U>(read T a, read U b) where T : IComparable where U : IComparable {
     return a.compare(read b)
 }
 

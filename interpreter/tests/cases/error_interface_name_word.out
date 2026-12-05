@@ -1,0 +1,5 @@
+error: `IPv4` is named as an interface is: only the name of an interface starts with `I` and a capital letter
+  --> error_interface_name_word.sg:3:8
+ 3 | struct IPv4 {
+   |        ^^^^
+  hint: `Pv4`, or `Ipv4` where the `I` starts a word

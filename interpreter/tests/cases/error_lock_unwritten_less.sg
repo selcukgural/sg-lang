@@ -3,7 +3,7 @@ int slow(int n) {
     return n
 }
 
-struct Rank : Comparable {
+struct Rank : IComparable {
     int n
 
     int compare(read this, read Rank other) {

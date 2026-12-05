@@ -1,5 +1,5 @@
 // `equals` takes the one other value.
-bool alike<T>(read T a, read T b) where T : Equatable {
+bool alike<T>(read T a, read T b) where T : IEquatable {
     return a.equals(read b, read a)
 }
 

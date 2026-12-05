@@ -36,7 +36,7 @@ quick fix (the light bulb, or Ctrl+. / Cmd+.): a conversion `(int)x`, `.clone()`
 only borrowed, `_ = ` before a value dropped on purpose, a missing `use` line, and the hints of the
 syntax and of the checker that name what to write (`count += 1` for `count++`, `&&` for `and`,
 `read names` where a borrow goes, `count != 0` for a number as a condition), and of the code that
-goes in another place (`Point : Equatable` in the definition, `ref` for the `read` of a parameter
+goes in another place (`Point : IEquatable` in the definition, `ref` for the `read` of a parameter
 through which a value is changed). A name that is not known
 comes with the nearest one as a quick fix that is not the preferred one: `sg: did you mean `total`?`.
 While a declaration is wrong, what is shown of the names comes from the program checked without it.
@@ -111,7 +111,7 @@ wrong, so they do not drop while a line is half written. `editor.codeLens` turns
 its declaration or where it is called, lists who calls it, each under the function, the method
 or the test the call is in, and turns to list what it calls; a name taken as a `Func` counts as a
 call. **Go to Implementations** (Ctrl+F12, Cmd+F12 on a Mac) on an interface of the language after
-`:` (`struct Point : Equatable`) lists the structs and enums of the program and its packages that
+`:` (`struct Point : IEquatable`) lists the structs and enums of the program and its packages that
 say it; on a method an interface asks for (`format`, `equals`, `hash`, `compare`, `clone`,
 `dispose`, `close`), the methods of that name of those types, or the type where the language makes
 the method. As for the rest, the extension has no code for these.
@@ -216,7 +216,7 @@ the word in brackets picks that form alone.
 | `struct` | a struct with a field |
 | `method` | inside a struct or an enum, a method that takes `read this`, `ref this` or `this` |
 | `create` | the constructor of a struct, `Name create(...)` |
-| `format`, `compare` | the methods a `Formattable` and a `Comparable` type write themselves |
+| `format`, `compare` | the methods an `IFormattable` and an `IComparable` type write themselves |
 | `enum` | an enum, a list of names; with numbers (`enumnumbers`) |
 | `union` | a union, whose variants carry values |
 | `match` | a `match` with an arm for `_`; on a `Result`, with `Ok` and `Error` (`matchresult`) |

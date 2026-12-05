@@ -8,7 +8,7 @@ sidebar_position: 5
 
 A `Duration` is a span of time. An `Instant` is a reading of the monotonic clock, which never goes back, for
 measuring how long something took. A `DateTime` is a moment of the calendar in UTC, and a `DateTimeOffset` the
-same moment as the clocks of a place show it. All four are `Copyable`, `Equatable`, `Hashable` and `Comparable`,
+same moment as the clocks of a place show it. All four are `ICopyable`, `IEquatable`, `IHashable` and `IComparable`,
 and all but `Instant` are printed. They are written in SG, in the language's own module `std`, which a program
 gets by naming one of them.
 
@@ -79,7 +79,7 @@ void main() {
 ```
 
 ```text
-error: `Instant` cannot be written as text: it is not `Formattable`
+error: `Instant` cannot be written as text: it is not `IFormattable`
   an `Instant` means something only next to another one
   --> example.sg:3:11
  3 |     print(start)

@@ -58,7 +58,7 @@ a missing `use`; and the hints of the syntax that name what to write, such as `c
 for `and`, `5.0` for `5.` and `}}` for a `}` alone in a text with `{ }`; and the hints of the checker that name the
 code for the place of the mistake, such as `read names` for a list given where a borrow goes, `count != 0` for a
 number written as a condition, `x.isNaN()` for `x == double.NaN`, `await` before a call that is awaited where it
-is written, and `readText` for `readAll`; and the hints whose code goes in another place: `Point : Equatable` in
+is written, and `readText` for `readAll`; and the hints whose code goes in another place: `Point : IEquatable` in
 the definition of a type that lacks it, `ref` for the `read` of a parameter through which a value is changed, the
 `from` a function that returns a borrow leaves out, and the async version of a call that holds the thread, `await
 File.readTextAsync(read path)`. A hint that is an example, or that names two ways, stays a hint. A name that is not known, with one near
@@ -126,7 +126,7 @@ program, its packages, and the folders beside it that hold code. Nothing is offe
 number, right after the `.` of a number (`1.`, a fraction being written), nor where a name is being declared. Each
 item is only the name, written over the part of the word before the cursor, with what it is (`int row`, `Seat
 seat`) and the comment above its declaration or its line of the library. What the language makes for a struct, a
-union or an enum of the program is offered by what it says it is (`clone` of a `Clonable` one, `fromValue` of an
+union or an enum of the program is offered by what it says it is (`clone` of an `IClonable` one, `fromValue` of an
 enum with numbers), with the line of the library of every struct, union or enum; and `take` of a `T?`, `replace`,
 and `makeUnique` of a `shared T`. A name in the value of a `const` is not offered.
 
@@ -198,7 +198,7 @@ as `print`, is left out. An item is found again by the place of its name, and th
 the editor has now.
 
 The editor can ask where the name under the cursor is made real (`textDocument/implementation`). From an interface
-of the language after `:` in the head of a type (`struct Point : Equatable`), the server goes to the structs,
+of the language after `:` in the head of a type (`struct Point : IEquatable`), the server goes to the structs,
 unions and enums of the program and its packages that say it. From a method an interface asks for (`format`,
 `equals`, `hash`, `compare`, `clone`, `dispose`, `close`), of a type that says that interface, or one the language
 makes for it, it goes to the methods of that name of those types, or to the type where the language makes the

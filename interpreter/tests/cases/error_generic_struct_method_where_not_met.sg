@@ -3,7 +3,7 @@
 struct Box<T> {
     T value
 
-    bool same(read this, read Box<T> other) where T : Equatable {
+    bool same(read this, read Box<T> other) where T : IEquatable {
         return this.value == other.value
     }
 }

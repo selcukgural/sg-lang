@@ -2,7 +2,7 @@
 // one of those ready together; an arm whose channel has ended is never chosen, and `ended`
 // runs once all have. What is printed does not depend on the choice: sums, counts, and arms
 // that are the only ones ready.
-struct Note : Disposable {
+struct Note : IDisposable {
     string text
 
     void dispose(ref this) {

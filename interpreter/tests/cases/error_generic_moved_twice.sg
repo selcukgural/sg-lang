@@ -1,4 +1,4 @@
-// A value of a type parameter is moved unless its `where` asks for `Copyable` (choice 2821).
+// A value of a type parameter is moved unless its `where` asks for `ICopyable` (choice 2821).
 T twice<T>(T value) {
     var first = value
     var second = value

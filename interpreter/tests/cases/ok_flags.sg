@@ -12,7 +12,7 @@ flags enum Access : uint {
     Next
 }
 
-struct File : Formattable {
+struct File : IFormattable {
     string name
     Access access
 }

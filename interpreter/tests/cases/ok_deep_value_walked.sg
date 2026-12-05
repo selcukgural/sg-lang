@@ -1,7 +1,7 @@
 // The interpreter walks a value with a list of its own, not by recursion (choice 1820): a chain
 // of a million links is written, compared, copied and let go, as compiled code does on its stack
 // of 1 GB (1821). The interpreter stopped writing it with a panic before.
-struct Node : Formattable, Equatable, Clonable {
+struct Node : IFormattable, IEquatable, IClonable {
     int value
     Node*? next
 }

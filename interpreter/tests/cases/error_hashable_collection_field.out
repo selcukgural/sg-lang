@@ -1,4 +1,4 @@
-error: `Route` cannot be `Hashable` field by field: `steps` is a `HashSet<int>`, which is not `Hashable`
+error: `Route` cannot be `IHashable` field by field: `steps` is a `HashSet<int>`, which is not `IHashable`
   a set or a map can be compared with `==`, but it is not a key; a `List` is
   --> error_hashable_collection_field.sg:3:5
  3 |     HashSet<int> steps

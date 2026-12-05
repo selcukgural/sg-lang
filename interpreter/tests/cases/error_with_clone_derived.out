@@ -1,4 +1,4 @@
-error: `with` takes the value of `label`, which is lent here, and a `Label` is not `Copyable`
+error: `with` takes the value of `label`, which is lent here, and a `Label` is not `ICopyable`
   --> error_with_clone_derived.sg:8:12
  8 |     return label with { size = label.size * 2 }
    |            ^^^^^

@@ -36,7 +36,7 @@ struct Product {
     long price
 }
 
-union StockError : Formattable {
+union StockError : IFormattable {
     Unknown(string code)
 }
 

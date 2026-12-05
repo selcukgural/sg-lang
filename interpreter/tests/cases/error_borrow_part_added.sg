@@ -1,5 +1,5 @@
 // A field of a local that carries a borrow of a local cannot be added to a list the caller keeps.
-struct Word<from source> : Copyable {
+struct Word<from source> : ICopyable {
     read string text
 }
 

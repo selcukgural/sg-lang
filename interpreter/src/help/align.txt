@@ -101,7 +101,7 @@ EXAMPLES
      it at a multiple of 16. The fields are used as in any struct.
 
    Inside other values
-         align(32) struct Cell : Copyable, Formattable {
+         align(32) struct Cell : ICopyable, IFormattable {
              int value
          }
 
@@ -217,7 +217,7 @@ EXAMPLES
      line between them.
 
    In raw memory
-         align(64) struct Slot : Copyable, Formattable {
+         align(64) struct Slot : ICopyable, IFormattable {
              long count
          }
 
@@ -259,7 +259,7 @@ EXAMPLES
              uint past(read Slot slot, uint n)
          }
 
-         align(64) struct Slot : Copyable {
+         align(64) struct Slot : ICopyable {
              long count
          }
 

@@ -1,5 +1,5 @@
-// A struct is `Hashable` field by field: a set in it is not, a list would be (choice 1853).
-struct Route : Equatable, Hashable {
+// A struct is `IHashable` field by field: a set in it is not, a list would be (choice 1853).
+struct Route : IEquatable, IHashable {
     HashSet<int> steps
 }
 

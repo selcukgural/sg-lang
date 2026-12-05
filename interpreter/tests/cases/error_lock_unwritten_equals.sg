@@ -1,7 +1,7 @@
 // `==` calls `equals`, which takes a lock: inside a `lock` block that is a lock in a lock.
 static locked int Count = 0
 
-struct Key : Equatable {
+struct Key : IEquatable {
     int n
 
     bool equals(read this, read Key other) {

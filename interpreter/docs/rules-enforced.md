@@ -69,7 +69,7 @@ behind them is in [`design/decisions/`](../../design/decisions/README.md).
   `ref string`) and not in a `readonly` field. Writing a text into itself, or anything that looks at it
   (`s.write(s[..3])`, `s.write(s.trim())`), is an error whose hint is `.clone()`; a number computed from
   it is fine (`s.write($"{s.length()}")`). `text += "x"` is an error whose hint is `write`.
-- `addAll` copies, so the items must be `Copyable` (for text the hint is `add(item.clone())`), and a list
+- `addAll` copies, so the items must be `ICopyable` (for text the hint is `add(item.clone())`), and a list
   is not added to itself (`xs.addAll(xs[1..])`; the hint is `xs.add(xs[i])`). `sort` and `reverse` change
   the order of the items and not their number, so an array and a `ref T[]` have them and a `read T[]` does
   not; a range in front of them (`xs[2..5].sort()`) is lent as `ref`, with what `ref xs[2..5]` needs.
@@ -117,7 +117,7 @@ behind them is in [`design/decisions/`](../../design/decisions/README.md).
 - A local variable whose value nothing reads is an error: one never used, and one only written (`x = 1`,
   `x += 1`, a write to a field or an item). A write through a borrow, a `shared` value or raw memory is a use,
   and so is every other use, a method called on it and `ref x` among them. A parameter is not looked at, nor a
-  variable of a `Disposable` type or of a struct that holds one. The name of a `for`, of a pattern and of an
+  variable of an `IDisposable` type or of a struct that holds one. The name of a `for`, of a pattern and of an
   `as` or `lock` block is held to it too; `_` stands for one that is not needed. A write to a copy of a struct
   has the borrow as its hint (`var p = ref rect.corner`). A `const` or `static` of a block that no line after
   it in the block names is an error too.
@@ -143,21 +143,21 @@ behind them is in [`design/decisions/`](../../design/decisions/README.md).
   separator that is empty at run time panics.
 - A conversion whose value is known and does not fit is an error, not a panic: `(byte)300`.
 - A `match` on a number needs `_` or `var name` for the values it does not list.
-- `: Copyable` holds only if every field can be copied; the error names the field that cannot (`string`, `T*`,
-  a struct that is not `Copyable`).
-- `: Formattable` without a `format` method needs every field to be `Formattable`; with one, the method must be
+- `: ICopyable` holds only if every field can be copied; the error names the field that cannot (`string`, `T*`,
+  a struct that is not `ICopyable`).
+- `: IFormattable` without a `format` method needs every field to be `IFormattable`; with one, the method must be
   `void format(read this, ref Formatter f)`.
-- `print(x)` of a struct or an enum that is not `Formattable` is an error whose hint is the two words to add.
-- The error type of `Result<void, E> main()` must be `Formattable` (or a `string`), because it is printed.
-- `==` on a struct or an enum that is not `Equatable` is an error whose hint is the word to add; so are `<` on
-  one that is not `Comparable`, `sort` and `indexOf` on such items, and a key that is not `Hashable`.
-- `: Equatable` without an `equals` needs every field to be `Equatable`; `: Hashable` needs `Equatable` and
-  every field `Hashable`; `: Comparable` needs a `compare` method. A method with the wrong signature is an
+- `print(x)` of a struct or an enum that is not `IFormattable` is an error whose hint is the two words to add.
+- The error type of `Result<void, E> main()` must be `IFormattable` (or a `string`), because it is printed.
+- `==` on a struct or an enum that is not `IEquatable` is an error whose hint is the word to add; so are `<` on
+  one that is not `IComparable`, `sort` and `indexOf` on such items, and a key that is not `IHashable`.
+- `: IEquatable` without an `equals` needs every field to be `IEquatable`; `: IHashable` needs `IEquatable` and
+  every field `IHashable`; `: IComparable` needs a `compare` method. A method with the wrong signature is an
   error that shows the right one.
 - A failed `assert(a == b)` writes both sides, also when they are structs, enums or collections.
 - `xs < ys` on two collections is an error, and so is a collection as a key.
 - A test that fails (a false `assert`, a panic, an error passed on by `try`) does not stop the others. Two
-  tests with the same name are an error; so is an error type passed on by `try` that is not `Formattable`.
+  tests with the same name are an error; so is an error type passed on by `try` that is not `IFormattable`.
 - An index outside a `List` panics with the index and the length; a key that is not in a `HashMap` panics with
   the key. The message names `get`, which gives `null` instead.
 - An item is never moved out of a collection through an index: `consume(names[0])` is an error whose hint is

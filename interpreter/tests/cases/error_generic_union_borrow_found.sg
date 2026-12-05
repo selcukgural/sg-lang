@@ -1,5 +1,5 @@
 // Nor one found from what a variant carries.
-union Option<T> : Copyable {
+union Option<T> : ICopyable {
     Some(T value)
     None
 }

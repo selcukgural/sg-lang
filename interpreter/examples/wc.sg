@@ -4,7 +4,7 @@
 // text, so one that is not UTF-8 is an error that says where (`InvalidText(position)`).
 // `wc.args` names three files, one of which is not there.
 
-struct Counts : Copyable {
+struct Counts : ICopyable {
     long lines
     long words
     long bytes

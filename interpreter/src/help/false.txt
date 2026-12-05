@@ -44,7 +44,7 @@ DESCRIPTION
 
 EXAMPLES
    A default
-         struct Job : Formattable {
+         struct Job : IFormattable {
              string title
              bool done = false
          }

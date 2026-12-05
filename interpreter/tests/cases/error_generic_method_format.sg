@@ -1,5 +1,5 @@
-// `format` of a `Formattable` type is one of those.
-struct Version : Formattable {
+// `format` of an `IFormattable` type is one of those.
+struct Version : IFormattable {
     int major
 
     void format<T>(read this, ref Formatter out) {

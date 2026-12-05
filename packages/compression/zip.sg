@@ -15,7 +15,7 @@
 use unicode
 
 // Why an archive could not be read or written.
-public union ZipError : Equatable, Formattable {
+public union ZipError : IEquatable, IFormattable {
     // No end of a central directory: the bytes are not a zip archive.
     NotZip
     // The archive is not what the format says, at this byte of it (counted from 0).
@@ -65,13 +65,13 @@ public union ZipError : Equatable, Formattable {
 }
 
 // How `ZipWriter` keeps an entry's bytes: as they are, or compressed by DEFLATE at level 6.
-public enum ZipMethod : Copyable, Equatable, Formattable {
+public enum ZipMethod : ICopyable, IEquatable, IFormattable {
     Stored
     Deflated
 }
 
 // One entry of an archive, as its central directory describes it: `reader.entries()`.
-public struct ZipEntry : Formattable {
+public struct ZipEntry : IFormattable {
     // The path in the archive, with `/` between folders; a folder's ends in `/`.
     public readonly string name
     // How many bytes the entry opens into.
@@ -907,7 +907,7 @@ read string withoutSlash(read string name) {
 // Writes a zip archive into a `StreamWriter`: `ZipWriter.create(target)`, `add` for each entry,
 // then `close`, which writes the central directory. A local one is closed. It refuses what a
 // reader refuses (1510), so what it writes can be read.
-public struct ZipWriter : Closable {
+public struct ZipWriter : IClosable {
     StreamWriter target
     // How many bytes are written: the place of the next entry.
     long at

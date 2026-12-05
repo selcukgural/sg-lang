@@ -1,12 +1,12 @@
 // What the rules of borrowing made stricter by choice 1592 still allow: a `ref` given on with no
 // borrow of it left, given to a `read` parameter, a borrow kept through `break` of an owner that
-// outlives the loop, a name of a `shared` value used in its statement, a `Disposable` in a list,
+// outlives the loop, a name of a `shared` value used in its statement, an `IDisposable` in a list,
 // a `ref` field read through a `read` borrow, and a view given to a call that only reads.
 struct Holder<from source> {
     ref List<string> items
 }
 
-struct Guard<from source> : Disposable {
+struct Guard<from source> : IDisposable {
     read string text
     void dispose(ref this) {
         print($"done {this.text}")

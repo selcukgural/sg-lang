@@ -1,5 +1,5 @@
 // A variant that carries nothing does not say what the types are: they are written.
-union Option<T> : Copyable {
+union Option<T> : ICopyable {
     Some(T value)
     None
 }

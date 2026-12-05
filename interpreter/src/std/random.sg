@@ -7,7 +7,7 @@
 // SplitMix64, as C#'s `System.Random` does. The same seed gives the same numbers in the
 // interpreter, in compiled code and on every system. Whoever can see some of them can work out
 // the rest, so it is not for a password, a key or a token: that is what `SecureRandom` is for.
-// It is not `Copyable`, because a copy would give the same numbers again; it is lent with `ref`.
+// It is not `ICopyable`, because a copy would give the same numbers again; it is lent with `ref`.
 public struct Random {
     ulong s0
     ulong s1

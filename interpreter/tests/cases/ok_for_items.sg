@@ -87,7 +87,7 @@ union Option<T> {
 }
 
 // In a generic function, the type that is gone over is known where the function is written.
-void show<T>(read Stack<T> stack) where T : Formattable {
+void show<T>(read Stack<T> stack) where T : IFormattable {
     for item in stack {
         print(item)
     }

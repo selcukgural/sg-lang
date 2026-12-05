@@ -4,7 +4,7 @@
 // cannot be opened or read is told on the standard error, the others are still counted, and the
 // program ends with exit code 1.
 
-struct Counts : Copyable {
+struct Counts : ICopyable {
     long lines
     long words
     long bytes

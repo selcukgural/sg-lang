@@ -1,4 +1,4 @@
-struct Point : Copyable, Formattable {
+struct Point : ICopyable, IFormattable {
     int x
     int y
 }
@@ -79,7 +79,7 @@ void main() {
     points.add(Point { x = 1, y = 2 })
     points.add(Point { x = 3, y = 4 })
     points[0].x = 10
-    var p = points[1]                    // Copyable: a copy
+    var p = points[1]                    // ICopyable: a copy
     p.y = 99
     print(points[0])
     print(points[1])

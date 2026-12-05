@@ -4,7 +4,7 @@
 // compiled for the types it is called with, and no other (choice 2852); a union that carries a
 // borrow names its source before its type parameters (choice 2814).
 
-union Option<T> : Copyable, Formattable {
+union Option<T> : ICopyable, IFormattable {
     Some(T value)
     None
 
@@ -21,14 +21,14 @@ union Option<T> : Copyable, Formattable {
     }
 
     // Asks for what the types of this program's values lack, and is never called on them.
-    bool before(read this, read T other) where T : Comparable {
+    bool before(read this, read T other) where T : IComparable {
         match this {
             Some(value) => { return value.compare(read other) < 0 }
             None => { return true }
         }
     }
 
-    async T later(this, T otherwise) where T : Sendable {
+    async T later(this, T otherwise) where T : ISendable {
         match this {
             Some(value) => { return value }
             None => { return otherwise }
@@ -67,7 +67,7 @@ View<T> rest<T>(read List<T> items, int start) from items {
 
 static atomic int Disposed = atomic 0
 
-struct Resource : Disposable {
+struct Resource : IDisposable {
     int id
 
     void dispose(ref this) {
@@ -79,13 +79,13 @@ struct Opaque {
     int handle
 }
 
-struct Holder : Formattable {
+struct Holder : IFormattable {
     Option<int> count
     Option<string> name
     List<Option<int>> all
 }
 
-union Shape : Formattable {
+union Shape : IFormattable {
     Maybe(Option<int> value)
     Both(Option<int> first, Option<string> second)
     Empty

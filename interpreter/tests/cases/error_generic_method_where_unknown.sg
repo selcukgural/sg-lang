@@ -2,7 +2,7 @@
 struct Box {
     int value
 
-    void take<T>(read this, T item) where U : Copyable {
+    void take<T>(read this, T item) where U : ICopyable {
     }
 }
 

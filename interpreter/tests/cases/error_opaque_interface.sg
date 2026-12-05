@@ -1,5 +1,5 @@
 extern {
-    struct FILE : Disposable
+    struct FILE : IDisposable
 }
 
 void main() {

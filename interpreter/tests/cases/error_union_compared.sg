@@ -1,4 +1,4 @@
-// Two unions are not compared: the hint is the field it holds, not `Equatable` (#42).
+// Two unions are not compared: the hint is the field it holds, not `IEquatable` (#42).
 union Bits {
     uint word
     float number

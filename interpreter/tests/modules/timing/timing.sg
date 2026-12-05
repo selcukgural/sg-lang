@@ -1,7 +1,7 @@
 // A module that shows the types of the clock in what it makes public: they are seen here and in
 // the module that uses this one, with no `use` for them.
 
-public struct Deadline : Copyable {
+public struct Deadline : ICopyable {
     public DateTime at
     public Duration grace
 }

@@ -6,7 +6,7 @@
 // may drop a deep value of its own; a task of a `TaskGroup`, in a program that unwinds a panic,
 // drops one too. The interpreter lets go with a list of its own (choice 1820): the same lines.
 
-struct Noisy : Disposable {
+struct Noisy : IDisposable {
     int id
     void dispose(ref this) {
         if this.id % 500 == 0 {

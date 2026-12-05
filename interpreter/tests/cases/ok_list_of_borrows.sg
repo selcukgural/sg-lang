@@ -2,7 +2,7 @@
 // is followed on its own, a `clear()` lets go of all of them (1733), and what `removeLast` takes
 // out borrows the sources, not the list. In C the items are pointers, and a `read string` or a
 // window is the pair of a start and a length.
-struct Point : Formattable, Equatable, Comparable {
+struct Point : IFormattable, IEquatable, IComparable {
     int x
     public int compare(read this, read Point other) {
         return this.x - other.x

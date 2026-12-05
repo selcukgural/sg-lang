@@ -1,4 +1,4 @@
-error: a `string` field cannot be moved out of a `Named`: it is `Disposable`, and its `dispose` sees it whole
+error: a `string` field cannot be moved out of a `Named`: it is `IDisposable`, and its `dispose` sees it whole
   --> error_disposable_field_moved_nested.sg:16:16
  16 |     var name = pair.first.name
     |                ^^^^^^^^^^^^^^^

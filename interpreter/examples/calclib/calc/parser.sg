@@ -1,7 +1,7 @@
 // An expression as a tree. The tree owns its parts (`Expr*`) and owns its names too, so it
 // outlives the text it was read from: C keeps a compiled expression and runs it again later.
 
-public enum Operator : Copyable, Formattable {
+public enum Operator : ICopyable, IFormattable {
     Add
     Subtract
     Multiply

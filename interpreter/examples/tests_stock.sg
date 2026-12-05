@@ -7,7 +7,7 @@ struct Product {
     int quantity
 }
 
-union StockError : Formattable, Equatable {
+union StockError : IFormattable, IEquatable {
     NotFound(string code)
     Insufficient(string code, int available)
 }

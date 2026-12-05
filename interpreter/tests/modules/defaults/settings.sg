@@ -3,18 +3,18 @@
 
 const int BasePort = 8000
 
-public struct Item : Copyable, Formattable {
+public struct Item : ICopyable, IFormattable {
     public int count = 1
 }
 
-public struct Settings : Formattable {
+public struct Settings : IFormattable {
     public string host = "localhost"
     public int port = BasePort + 80
     public List<Item> items = List<Item>()
 }
 
 // A field that is not public keeps the literal, and `with`, inside this module, default or not.
-public struct Account : Formattable {
+public struct Account : IFormattable {
     public string owner
     long balance = 0
 

@@ -2,7 +2,7 @@
 // line, `-S` with the names of every object sorted. What is written gathers in a block of 64 KB of the
 // program's own, given to the standard output when it is full.
 
-struct Layout : Copyable {
+struct Layout : ICopyable {
     // Spaces a level; -1 writes one line with no spaces (`-c`).
     int indent
     bool tab

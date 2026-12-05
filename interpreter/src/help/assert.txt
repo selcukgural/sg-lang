@@ -95,7 +95,7 @@ EXAMPLES
      test.
 
    Comparing structs
-         struct Money : Copyable, Equatable, Formattable {
+         struct Money : ICopyable, IEquatable, IFormattable {
              long cents
              char currency
          }
@@ -118,7 +118,7 @@ EXAMPLES
 
          Money { cents = 1650, currency = 'E' }
 
-     == on a struct needs Equatable. The first assert keeps total from adding
+     == on a struct needs IEquatable. The first assert keeps total from adding
      cents of two currencies; it checks each price as the loop reaches it.
 
    An is in the condition
@@ -156,12 +156,12 @@ EXAMPLES
 
 WHAT STOPS THE PROGRAM
    A comparison of two structs
-         struct Money : Copyable, Equatable {
+         struct Money : ICopyable, IEquatable {
              long cents
              char currency
          }
 
-         struct Line : Equatable {
+         struct Line : IEquatable {
              string item
              int count
              Money price

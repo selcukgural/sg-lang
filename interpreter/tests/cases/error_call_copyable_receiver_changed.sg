@@ -1,6 +1,6 @@
-// A method is called on a `Copyable` struct: it is still looked at where it is, not copied,
+// A method is called on an `ICopyable` struct: it is still looked at where it is, not copied,
 // so an argument that changes it is refused, as for any other receiver.
-struct Counter : Copyable {
+struct Counter : ICopyable {
     int value
 
     int next(ref this) {

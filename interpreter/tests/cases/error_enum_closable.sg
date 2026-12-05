@@ -1,5 +1,5 @@
-// An enum cannot be `Closable`: the note names `close`.
-enum Light : Closable {
+// An enum cannot be `IClosable`: the note names `close`.
+enum Light : IClosable {
     Off
     On
 }

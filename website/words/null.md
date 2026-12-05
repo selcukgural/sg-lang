@@ -44,7 +44,7 @@ gives `null` once the value it looked at is gone.
 ### Where `null` goes
 
 ```sg
-struct User : Formattable {
+struct User : IFormattable {
     string name
     string? nickname = null
     int? age
@@ -134,7 +134,7 @@ below `Go(null)`, so it is a `read string` too, and is written with no fallback.
 ### Written as text
 
 ```sg
-struct Reading : Formattable {
+struct Reading : IFormattable {
     string place
     double? celsius
 }

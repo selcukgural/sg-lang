@@ -1,8 +1,8 @@
 // What the type asks of its type parameter is not asked again by a method with its own.
-struct Stack<T> where T : Copyable {
+struct Stack<T> where T : ICopyable {
     List<T> items
 
-    U pass<U>(read this, U item) where T : Copyable {
+    U pass<U>(read this, U item) where T : ICopyable {
         return item
     }
 }

@@ -32,7 +32,7 @@
 //! (see `RAW_RUNTIME`), and the functions of C an `extern` block declares, called directly through an
 //! inline adapter, with `CString` and `buffer.pointer()` (see `FFI_RUNTIME` and `foreign_func`), and
 //! structs of plain data by value, and types of C declared and never defined, only pointed at. A
-//! `Disposable` struct has a byte that a move sets, and its drop calls its `dispose` first when the
+//! `IDisposable` struct has a byte that a move sets, and its drop calls its `dispose` first when the
 //! byte is not set (see `struct_decl`). The clock is the language's own module, written in SG and
 //! compiled as a module of the program is; only its two readings are C (see `CLOCK_RUNTIME`). So are
 //! random numbers; only the random bytes of the system are C (`sg_entropy`, which the key of a hash
@@ -96,7 +96,7 @@
 //! A `Result<T, E>` is such an enum with the variants `Ok(T value)` and `Error(E cause)`; `try`
 //! is one test on the tag and, on an error, a `return`. A `List<T>` is a pointer to its items,
 //! a length and a capacity; `xs[i]` is the item where it is, behind a check of the index, and
-//! `addAll` is one test for room and a `memcpy` (the items are `Copyable`). In a checked build an
+//! `addAll` is one test for room and a `memcpy` (the items are `ICopyable`). In a checked build an
 //! index or an end of a range written `a + c` is tested for overflow with the place: the sum wraps,
 //! and an overflow is told only where the check of the place fails (`index_sum`, `sg_sum`).
 //! A sum kept in a loop (`sum += b`) runs without its overflow test for as many rounds as it
@@ -5516,7 +5516,7 @@ impl<'a> Emitter<'a> {
                 );
                 self.sigs.insert(helper.clone(), Vec::new());
             }
-            // The items are `Copyable`, so a copy of their bytes is a copy of them; the two
+            // The items are `ICopyable`, so a copy of their bytes is a copy of them; the two
             // windows may look at one place (choice 1609), so the bytes are moved as `memmove`
             // moves them.
             "copyFrom" => {
@@ -5869,7 +5869,7 @@ impl<'a> Emitter<'a> {
                 );
                 self.sigs.insert(helper.clone(), Vec::new());
             }
-            // The items are `Copyable`, so a copy of their bytes is a copy of them; the checker
+            // The items are `ICopyable`, so a copy of their bytes is a copy of them; the checker
             // has seen that they do not lie in the list itself.
             // `<= 0`, though a window is never shorter: GCC then knows the length of the copy is
             // not negative (it refused `Memory.view`'s, checked when the program runs).
@@ -6195,7 +6195,7 @@ impl<'a> Emitter<'a> {
                 let _ = writeln!(forgets, "    (void){};", self.move_of(&ty, &place));
             }
         }
-        // A `Disposable` value knows whether it was moved out of its place, which then holds
+        // An `IDisposable` value knows whether it was moved out of its place, which then holds
         // nothing to dispose of: a value is made with the byte at 0, so every way of making one
         // gives a live value.
         if decl.disposable() {
@@ -9649,7 +9649,7 @@ impl<'a> Emitter<'a> {
                 format!("({{ {ctype}* {temp} = {}; {ctype} {temp}v = *{temp}; sg_free_as({temp}, {ctype}); {temp}v; }})", self.move_of(&held, &place))
             }
             (This::Value, Ty::Ptr(_)) => format!("(*{})", self.lvalue(recv)?),
-            // A `Copyable` value a `shared` (or `shared checked`) value holds: copied out of its box
+            // An `ICopyable` value a `shared` (or `shared checked`) value holds: copied out of its box
             // (choice 1391).
             (This::Value, Ty::Shared(..)) => format!("(*{})", self.lvalue(recv)?),
             (This::Value, _) if recv.moved && self.droppable(&held) => {

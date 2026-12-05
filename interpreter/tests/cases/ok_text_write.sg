@@ -1,6 +1,6 @@
 // A text grows at its end with `write` and is emptied with `clear`.
 
-struct Point : Formattable {
+struct Point : IFormattable {
     int x
     int y
 }
@@ -58,12 +58,12 @@ struct Node {
     Node*? next
 }
 
-union Shape : Formattable {
+union Shape : IFormattable {
     Circle(int r)
     Empty
 }
 
-struct Pair : Formattable {
+struct Pair : IFormattable {
     string a
     int b
 

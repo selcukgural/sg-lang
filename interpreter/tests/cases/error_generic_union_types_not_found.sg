@@ -1,5 +1,5 @@
 // `null` says nothing of the type either.
-union Option<T> : Copyable {
+union Option<T> : ICopyable {
     Some(T value)
     None
 }

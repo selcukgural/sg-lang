@@ -193,7 +193,7 @@
           "match": "\\bdistinct(?=[ \\t]+[A-Za-z_]\\w*[ \\t]*=)"
         },
         {
-          "comment": "`where` is a word only in front of a type parameter and its interfaces: `where T : Comparable`",
+          "comment": "`where` is a word only in front of a type parameter and its interfaces: `where T : IComparable`",
           "name": "storage.modifier.sg",
           "match": "\\bwhere(?=[ \\t]+[A-Za-z_]\\w*[ \\t]*:)"
         },
