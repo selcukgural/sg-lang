@@ -21,9 +21,9 @@ SYNOPSIS
             the number it stands for, written out
 
 DESCRIPTION
-     true is one of the two values of a [bool](bool.md); [false](false.md) is
-     the other. It is what a comparison gives when it holds, and what a test
-     such as contains gives when the answer is yes. !true is false.
+     true is one of the two values of a bool; false is the other. It is what a
+     comparison gives when it holds, and what a test such as contains gives
+     when the answer is yes. !true is false.
 
      || stops at true: when its left side is true, so is the whole, and the
      right side is not run. && with a true on the left gives its right side.

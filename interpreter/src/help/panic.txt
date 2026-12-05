@@ -32,8 +32,7 @@ DESCRIPTION
      A panic does not unwind: no dispose runs, and what a writer still holds
      in its buffer is lost. A panic in a task stops the process too, naming
      the task; only a task under a TaskGroup is ended alone, unwound, while
-     the program goes on (see
-     [TaskGroup](../docs/library/tasks.md#taskgroup)).
+     the program goes on (see TaskGroup).
 
      The message is a string. panic gives no value, so it may stand where a
      value of any type is needed, and a line after it is a compile error,

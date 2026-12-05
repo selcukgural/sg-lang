@@ -25,10 +25,9 @@ SYNOPSIS
             the same in an async function; writeLineAsync and flushAsync too
 
 DESCRIPTION
-     Stdout is the standard output of the program, the place [print](print.md)
-     writes to, as a StreamWriter: the type File.create(path) gives. Every
-     function and every test has it, as if the program had lent it as a ref
-     parameter.
+     Stdout is the standard output of the program, the place print writes to,
+     as a StreamWriter: the type File.create(path) gives. Every function and
+     every test has it, as if the program had lent it as a ref parameter.
 
      It is there for two things print does not do. Each write gives a
      Result<void, IoError>, so a program can see that its output failed, a

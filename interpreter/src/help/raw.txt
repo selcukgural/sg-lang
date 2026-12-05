@@ -81,10 +81,9 @@ DESCRIPTION
      Making room, keeping a pointer, copying it, comparing two (p == null, p <
      q) and counting the items between them (q - p) need no unsafe. What
      touches the memory does: an item, p + n, a cast, Memory.free,
-     Memory.reallocate, Memory.view. The page of [unsafe](unsafe.md) lists
-     them all. A raw pointer has no fields of its own (p[0].x, not p.x), no
-     +=, and is not printed, since an address differs from one run to the
-     next.
+     Memory.reallocate, Memory.view. The page of unsafe lists them all. A raw
+     pointer has no fields of its own (p[0].x, not p.x), no +=, and is not
+     printed, since an address differs from one run to the next.
 
      Reading an item copies it out. To change an item where it lies, or hand
      it to a function that takes read T or ref T, it is lent: unsafe f(ref

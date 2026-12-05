@@ -67,10 +67,13 @@ function slugger() {
   };
 }
 
+// A link keeps its text alone, `[`packed`](packed.md)` being `packed` in code, and the text may hold brackets in
+// code (`[`xs[^1]`](index-from-end.md)`). A span of code is passed over as it is, so `xs[0](5)` inside one stays.
+const unlink = (md) => md.replace(/(`+)[\s\S]*?[^`]\1(?!`)|!?\[((?:`[^`]*`|[^\]`])*)\]\([^)\s]*\)/g, (whole, ticks, text) => (ticks ? whole : text));
+
 // The text of inline Markdown, with no marks: `read` and [the book](x.md) become read and the book.
 const plainText = (md) =>
-  md
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+  unlink(md)
     .replace(/`([^`]*)`/g, '$1')
     .replace(/(\*\*|__)(.*?)\1/g, '$2')
     .replace(/(\*|_)(.*?)\1/g, '$2');
@@ -577,6 +580,8 @@ const roffArg = (text) => `"${roffText(text).replaceAll('"', '""')}"`;
 // The parts of a line of Markdown, each `{ code, text }`. A code span is a run of backticks, the code, and a
 // run of as many, so ``a `b` c`` holds backticks of its own; one space inside each end is taken off.
 function inlineParts(md) {
+  // Links first: cut at its spans of code, `[`packed`](packed.md)` would leave `[` and `](packed.md)` around them.
+  md = unlink(md);
   const parts = [];
   const span = /(`+)([\s\S]*?[^`])\1(?!`)/g;
   let last = 0;

@@ -37,10 +37,9 @@ DESCRIPTION
      A double is a floating-point number of 64 bits, as IEEE 754 sets it out:
      about 16 digits, up to about 1.8e308 (double.MaxValue). A number written
      with a point or an exponent takes the type it is used as, and is a double
-     in a var; float small = 0.1 makes a
-     [float](../docs/learn/book/02-values.md#float-and-double), the type of 32
-     bits. Digits stand on both sides of the point, and there is no suffix:
-     1.5f is refused.
+     in a var; float small = 0.1 makes a float, the type of 32 bits. Digits
+     stand on both sides of the point, and there is no suffix: 1.5f is
+     refused.
 
      An integer becomes a double on its own only where the double holds every
      value of it exactly: int, uint and the smaller ones do. A long, a ulong,

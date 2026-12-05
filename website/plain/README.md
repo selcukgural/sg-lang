@@ -56,7 +56,7 @@ What it makes, and from what:
   in `code` in the text, and a command written alone (`sg build`) is a link to its page.
 - **Manual pages.** Each word's file also becomes its manual page, `build/man/man7/sg-read.7`, and the text `man`
   shows for it, on the site under Manual. A command's file (`sg-build.md`, `kind: command`) becomes a page of
-  section 1, `build/man/man1/sg-build.1` (choice 2087). `npm run check` reads them with mandoc's lint, and compares the text the site
+  section 1, `build/man/man1/sg-build.1` (choice 2087). A link keeps only its text there, as in `sg help`: ``[`packed`](packed.md)`` is `packed`, while code that looks like a link, `int[5](7)`, stays as written. `npm run check` reads them with mandoc's lint, and compares the text the site
   shows (and `sg help` prints) with the text mandoc lays out, line for line.
 - **`sg help`** (choice 2082). The same text, without man's top and foot lines, and with the pages under SEE
   ALSO named `sg help ref` (`sg help sg-build` for a command) and wrapped again to 78 columns, is what

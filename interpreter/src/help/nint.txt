@@ -68,8 +68,7 @@ DESCRIPTION
 
      In raw memory, q - p counts the items of one type between two pointers as
      an nint, and Memory.sizeOf<T>() gives the bytes of a type as one. (nint)p
-     is an address as a number with a sign; [nuint](nuint.md) is the usual
-     one.
+     is an address as a number with a sign; nuint is the usual one.
 
 EXAMPLES
    Lengths and places

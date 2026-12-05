@@ -37,8 +37,8 @@ DESCRIPTION
      A test with is tells the compiler more than true or false. After if x is
      not null, x is a T in the block; after if x is null { return }, it is a T
      for the rest of the function. The names of x is Circle(r) are seen in the
-     block. [is](is.md) has the whole of it; null is tested with is, never
-     with == or !=.
+     block. is has the whole of it; null is tested with is, never with == or
+     !=.
 
      if is a statement, never a value. A value picked by a condition is
      written c ? a : b: only the arm chosen runs, both arms have one type, and
@@ -73,8 +73,7 @@ EXAMPLES
 
          closed
 
-     Exactly one of the two blocks runs. [else](else.md) has more on the
-     second one.
+     Exactly one of the two blocks runs. else has more on the second one.
 
    A chain of else if
          string sizeOf(int bytes) {
@@ -181,7 +180,7 @@ EXAMPLES
          stay
 
      n is seen on the right of && and in the first block; way in the second. A
-     test of every variant at once is a [match](match.md).
+     test of every variant at once is a match.
 
    A value picked by a condition
          int sign(int n) {

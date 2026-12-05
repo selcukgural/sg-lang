@@ -6,7 +6,8 @@ SYNOPSIS
      int[4] { 2, 3, 5, 7 }
             an array of its items, every one written
 
-     int5   one value in every item
+     int[5](7)
+            one value in every item
 
      byte[16]
             every item zero: 0, false or null
