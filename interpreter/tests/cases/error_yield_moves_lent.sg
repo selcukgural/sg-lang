@@ -1,0 +1,20 @@
+// What an iterator function is lent is not moved while the loop runs (choice 2872).
+yield long multiples(read List<long> xs) {
+    for x in read xs {
+        if x % 3 == 0 {
+            yield x
+        }
+    }
+}
+
+void take(List<long> xs) {
+    print(xs.length())
+}
+
+void main() {
+    var xs = List<long> { 3, 4, 9 }
+    for x in multiples(read xs) {
+        take(xs)
+        break
+    }
+}

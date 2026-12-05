@@ -1,0 +1,5 @@
+error: `yield` is not written in a `lock` block: the body of the loop runs here, and a `lock` block does not wait
+  --> error_yield_in_lock.sg:4:9
+ 4 |         yield t
+   |         ^^^^^^^
+  hint: copy what the loop needs inside the block, and `yield` it after the block

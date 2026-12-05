@@ -1,0 +1,9 @@
+// `yield` is not written in a `lock` block: the body of the loop may wait (choice 2876).
+yield long held(shared locked long total) {
+    lock total as t {
+        yield t
+    }
+}
+
+void main() {
+}

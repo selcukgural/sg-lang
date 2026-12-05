@@ -1,0 +1,6 @@
+error: `yield` is written in an iterator function
+  `main` returns what its type says; an iterator function has `yield` in front of the type of what it gives
+  --> error_yield_not_iterator.sg:3:5
+ 3 |     yield 3
+   |     ^^^^^^^
+  hint: `yield long main(...) { ... }`, gone over with `for x in main(...)`

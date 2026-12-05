@@ -1,0 +1,5 @@
+error: `main` is not an iterator function: the program starts at it, and no `for` goes over it
+  --> error_yield_main.sg:2:12
+ 2 | yield long main() {
+   |            ^^^^
+  hint: `void main() { ... }`, and the iterator function beside it

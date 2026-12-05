@@ -1,0 +1,4 @@
+// `yield` is written in an iterator function (choice 2865).
+void main() {
+    yield 3
+}

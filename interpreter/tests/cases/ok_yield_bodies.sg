@@ -1,0 +1,146 @@
+// The body of a `for` over an iterator function is the body of any `for` (choice 2874): it
+// reaches what the function around it holds, moves it, leaves the loop and the function, and
+// holds loops of its own. Where the loop is left, the iterator function ends at its `yield`
+// and lets go of what it holds there (2875).
+
+struct Probe : Disposable {
+    string name
+
+    void dispose(ref this) {
+        print($"dispose {this.name}")
+    }
+}
+
+union Shape {
+    Circle(long radius)
+    Box(long width, long height)
+}
+
+struct Counter {
+    long seen
+    List<string> names
+
+    yield read string all(read this) {
+        for name in read this.names {
+            yield name
+        }
+    }
+
+    // The body of the loop reaches `this` and a parameter.
+    long longer(ref this, long than) {
+        long found = 0
+        for name in this.all() {
+            if (long)name.length() > than {
+                found += 1
+            }
+        }
+        this.seen += found
+        return found
+    }
+}
+
+yield long upTo(long n) {
+    var probe = Probe { name = "upTo" }
+    for i in 0..n {
+        yield i
+    }
+    print("upTo ended")
+}
+
+yield long shifted(long n, long by) {
+    for i in upTo(n) {
+        yield i + by
+    }
+}
+
+yield string drained(List<string> items) {
+    for item in items {
+        yield item
+    }
+}
+
+yield long none() {
+    if false {
+        yield 1
+    }
+}
+
+Result<long, string> firstNegative(read List<long> xs) {
+    for i in upTo((long)xs.length()) {
+        if xs[(nint)i] < 0 {
+            return Ok(i)
+        }
+        var value = try positive(xs[(nint)i])
+        _ = value
+    }
+    return Error("none")
+}
+
+Result<long, string> positive(long x) {
+    if x > 100 {
+        return Error($"too large: {x}".toString())
+    }
+    return Ok(x)
+}
+
+void show(Result<long, string> found) {
+    match found {
+        Ok(at) => print($"at {at}")
+        Error(why) => print($"error: {why}")
+    }
+}
+
+void main() {
+    // The function ends where the loop is left: what it holds is let go there.
+    for i in upTo(5) {
+        if i == 2 {
+            break
+        }
+        print(i)
+    }
+    print("after break")
+    for i in upTo(2) {
+        print(i)
+    }
+    // An iterator function over another, and a loop in the body of a loop.
+    for i in shifted(2, 10) {
+        for j in shifted(2, 100) {
+            print(i + j)
+        }
+    }
+    // What the body moves, takes apart and reaches through a pattern.
+    var shapes = List<Shape> { Shape.Circle(2), Shape.Box(3, 4) }
+    long area = 0
+    for shape in read shapes {
+        match shape {
+            Circle(radius) => {
+                for i in upTo(2) {
+                    area += radius * (i + 1)
+                }
+            }
+            Box(width, height) => {
+                for i in upTo(1) {
+                    area += width * height + i
+                }
+            }
+        }
+    }
+    print(area)
+    var kept = List<string>()
+    string last = "none"
+    for item in drained(List<string> { "a", "b", "c" }) {
+        last = item.clone()
+        kept.add(item)
+    }
+    print(kept)
+    print(last)
+    for x in none() {
+        print(x)
+    }
+    var counter = Counter { seen = 0, names = List<string> { "ada", "grace", "al" } }
+    print(counter.longer(2))
+    print(counter.seen)
+    show(firstNegative(read List<long> { 1, 2, -3 }))
+    show(firstNegative(read List<long> { 1, 200, -3 }))
+    show(firstNegative(read List<long> { 1, 2 }))
+}

@@ -1,0 +1,6 @@
+error: this gives a borrow of `made`, which the function itself holds: an item is lent out of what the function was lent
+  an item lent out of the function itself, for its round alone, is not in the language yet
+  --> error_yield_local_lent.sg:4:11
+ 4 |     yield read made
+   |           ^^^^^^^^^
+  hint: give the value itself: `yield` the type without `read` or `ref`, and a copy of the value

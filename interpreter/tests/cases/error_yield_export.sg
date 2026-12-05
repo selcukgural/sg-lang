@@ -1,0 +1,7 @@
+// A function that C calls is not an iterator function (choice 2867).
+export yield int numbers() {
+    yield 1
+}
+
+void main() {
+}

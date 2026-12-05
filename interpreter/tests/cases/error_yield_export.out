@@ -1,0 +1,5 @@
+error: a function that C calls is not an iterator function: C has no `for` that goes over it
+  --> error_yield_export.sg:2:1
+ 2 | export yield int numbers() {
+   | ^^^^^^
+  hint: export a function that fills what C gives it

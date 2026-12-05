@@ -1,0 +1,7 @@
+// `yield` gives a value (choice 2865).
+yield long one() {
+    yield
+}
+
+void main() {
+}

@@ -1,0 +1,7 @@
+// An iterator function is not async (choice 2877).
+async yield long ticks() {
+    yield 1
+}
+
+void main() {
+}

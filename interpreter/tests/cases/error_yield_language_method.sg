@@ -1,0 +1,11 @@
+// A method the language calls is not an iterator function (choice 2867).
+struct Point : Formattable {
+    int x
+
+    yield int format(read this) {
+        yield 1
+    }
+}
+
+void main() {
+}

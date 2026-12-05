@@ -9513,14 +9513,17 @@ impl<'a> Checker<'a> {
     /// borrowed parameter. A borrow of something that lives only in the function would dangle.
     fn returned_borrow(&mut self, value: &Expr) -> Res<()> {
         let loans = self.loans_of(value, matches!(self.ret, Ty::Ref(_)));
-        self.kept_unnamed(&loans, value, "the caller")?;
+        // In an iterator function the borrow is given to a round of the loop (`yielded`).
+        let gives = self.gives.is_some();
+        let returns = if gives { "gives" } else { "returns" };
+        self.kept_unnamed(&loans, value, if gives { "the loop" } else { "the caller" })?;
         for loan in loans {
             let Some(var) = self.scopes.iter().flat_map(|scope| &scope.vars).find(|var| var.id == loan.root) else { continue };
             let name = &var.name;
             if var.opened {
-                return Err(Diag::error(value.span, format!("this returns a borrow of what `{name}` opened, and `{name}` is closed at the end of its block"))
+                return Err(Diag::error(value.span, format!("this {returns} a borrow of what `{name}` opened, and `{name}` is closed at the end of its block"))
                     .note(format!("what `{name}` opens is lent for the block only: after it another task, or another owner, may change it"))
-                    .hint("return a copy: `.clone()`"));
+                    .hint(if gives { "give a copy: `.clone()`" } else { "return a copy: `.clone()`" }));
             }
             let written = |source: &Source| match (source.held, source.param.as_str()) {
                 (true, "this") => self.owner.and_then(|owner| self.names.carriers.get(base_name(owner))).cloned().unwrap_or_else(|| "this".to_string()),
@@ -9545,9 +9548,9 @@ impl<'a> Checker<'a> {
                 let said: Vec<String> = self.sources.iter().map(|source| format!("`{}`", written(source))).collect();
                 let all: Vec<String> = self.sources.iter().filter(|source| source.param != *name).map(&written).chain([wanted.clone()]).collect();
                 let diag = match said.is_empty() {
-                    true => Diag::error(value.span, format!("this returns a borrow that comes from `{wanted}`, and the function does not say so")),
-                    false if self.from_this_by_default => Diag::error(value.span, format!("this returns a borrow that comes from `{wanted}`, and a method that borrows `this` with no `from` gives a borrow of `this`")),
-                    false => Diag::error(value.span, format!("this returns a borrow that comes from `{wanted}`, and `from` names only {}", said.join(", "))),
+                    true => Diag::error(value.span, format!("this {returns} a borrow that comes from `{wanted}`, and the function does not say so")),
+                    false if self.from_this_by_default => Diag::error(value.span, format!("this {returns} a borrow that comes from `{wanted}`, and a method that borrows `this` with no `from` gives a borrow of `this`")),
+                    false => Diag::error(value.span, format!("this {returns} a borrow that comes from `{wanted}`, and `from` names only {}", said.join(", "))),
                 };
                 let code = format!("from {}", all.join(", "));
                 return Err(match self.from_place {
@@ -9559,6 +9562,15 @@ impl<'a> Checker<'a> {
             if var.declared.is_borrow() {
                 // A local that holds a borrow: what it borrowed is in the list too.
                 continue;
+            }
+            // An item lent out of the iterator function itself is for later (choice 2873).
+            if gives {
+                return Err(Diag::error(value.span, format!("this gives a borrow of `{name}`, which the function itself holds: an item is lent out of what the function was lent"))
+                    .note("an item lent out of the function itself, for its round alone, is not in the language yet")
+                    .hint(match var.param {
+                        true => format!("take `{name}` as `read`, so that the caller keeps it, or give the value itself"),
+                        false => "give the value itself: `yield` the type without `read` or `ref`, and a copy of the value".to_string(),
+                    }));
             }
             let diag = Diag::error(value.span, format!("this returns a borrow of `{name}`, and `{name}` is gone when the function returns"));
             let diag = match loan.span == value.span {

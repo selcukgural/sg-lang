@@ -1,0 +1,14 @@
+// What an iterator function is lent to change, the body of the loop does not touch (choice 2872).
+yield ref long each(ref List<long> xs) {
+    for x in ref xs {
+        yield ref x
+    }
+}
+
+void main() {
+    var xs = List<long> { 3, 4, 9 }
+    for x in each(ref xs) {
+        print(xs.length())
+        x += 1
+    }
+}

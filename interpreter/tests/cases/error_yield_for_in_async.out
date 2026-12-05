@@ -1,0 +1,6 @@
+error: a `for` over an iterator function is not written in an async function yet
+  the body of the loop runs inside the iterator function, which cannot wait as an async function does
+  --> error_yield_for_in_async.sg:12:14
+ 12 |     for x in multiples(read xs) {
+    |              ^^^^^^^^^^^^^^^^^^
+  hint: go over it in a function that is not async, and call that one

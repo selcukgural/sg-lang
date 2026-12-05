@@ -1,0 +1,13 @@
+// An iterator function is called at the head of a `for`, and nowhere else (choice 2866).
+yield long multiples(read List<long> xs) {
+    for x in read xs {
+        if x % 3 == 0 {
+            yield x
+        }
+    }
+}
+
+void main() {
+    var xs = List<long> { 3, 4, 9 }
+    var found = multiples(read xs)
+}

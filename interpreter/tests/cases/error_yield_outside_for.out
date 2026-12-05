@@ -1,0 +1,6 @@
+error: `multiples` is an iterator function, called at the head of a `for`
+  it gives each item to the body of the loop that goes over it, and returns nothing: there is no value to keep or to give on
+  --> error_yield_outside_for.sg:12:17
+ 12 |     var found = multiples(read xs)
+    |                 ^^^^^^^^^^^^^^^^^^
+  hint: `for item in multiples(read xs) { ... }`

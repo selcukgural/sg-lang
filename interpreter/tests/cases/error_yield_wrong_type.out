@@ -1,0 +1,4 @@
+error: expected `long`, found `string`
+  --> error_yield_wrong_type.sg:3:11
+ 3 |     yield "one"
+   |           ^^^^^

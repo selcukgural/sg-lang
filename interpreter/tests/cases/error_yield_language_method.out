@@ -1,0 +1,5 @@
+error: `format` is not an iterator function: the language calls it where no call is written, and no `for` goes over it
+  `dispose`, `close`, `format`, `equals`, `compare`, `hash` and `clone` are the methods the language calls for a type
+  --> error_yield_language_method.sg:5:15
+ 5 |     yield int format(read this) {
+   |               ^^^^^^
