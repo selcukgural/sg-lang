@@ -1,0 +1,5 @@
+error: `Option<int>` is a union, and a value of it is one of its variants
+  --> error_generic_union_built_with_braces.sg:8:13
+ 8 |     var a = Option<int> {}
+   |             ^^^^^^^^^^^^^^
+  hint: `Option<int>.Some`, with what the variant carries in parentheses

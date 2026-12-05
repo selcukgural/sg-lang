@@ -1,0 +1,11 @@
+// A type parameter of a method's own has another name than those of its type.
+struct Stack<T> {
+    List<T> items
+
+    T same<T>(T item) {
+        return item
+    }
+}
+
+void main() {
+}

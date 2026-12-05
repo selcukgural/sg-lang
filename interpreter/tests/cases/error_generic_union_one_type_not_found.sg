@@ -1,0 +1,9 @@
+// A variant that carries a value of one type parameter does not say what the other is.
+union Either<L, R> {
+    Left(L value)
+    Right(R value)
+}
+
+void main() {
+    var a = Either.Left(1)
+}

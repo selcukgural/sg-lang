@@ -1,7 +1,7 @@
 ---
 name: where
 kind: keyword
-summary: Asks an interface of a type parameter of a function or a struct: what a value of the type can do there.
+summary: Asks an interface of a type parameter of a function, a method, a struct or a union: what a value of the type can do there.
 see: f<T>, interface, struct, List, HashMap, async, read
 learn: ../docs/learn/book/04-functions.md#functions-for-any-type
 ---
@@ -14,8 +14,9 @@ learn: ../docs/learn/book/04-functions.md#functions-for-any-type
 | `where T : Hashable, Clonable` | several interfaces of one type parameter, apart by commas |
 | `where K : Hashable where V : Clonable` | a `where` for each type parameter that is asked something |
 | `read T pick<T>(read T a, read T b) from a, b where T : Comparable` | after `from`, when the function has one |
-| `struct Tree<T> where T : Comparable {` | after the name of a struct and its interfaces: asked of every `Tree<...>` |
+| `struct Tree<T> where T : Comparable {` | after the name of a struct or a union and its interfaces: asked of every `Tree<...>` |
 | `bool has(read this, read T item) where T : Equatable {` | after the parameters of a method: asked of the structs it is called on |
+| `U pass<U>(read this, U item) where T : Equatable where U : Clonable {` | of a type parameter of the method's own too |
 | `where T : Copyable` | a value of `T` is copied, and used again after it was given away |
 | `where T : Clonable` | `.clone()`: a copy of the whole value |
 | `where T : Equatable` | `==` and `!=`, and `a.equals(read b)`; `contains` and `indexOf` of a `List<T>` |
@@ -41,7 +42,9 @@ A struct with type parameters writes its `where` after its name and the interfac
 parameter must have it, wherever the struct is written with types. A method of such a struct may ask more of
 a type parameter of the struct in a `where` of its own, after its parameters: the method is one of the structs
 whose types have it, and a call on another one is an error at the call. What the struct asks already is not
-asked again by a method.
+asked again by a method. A union with type parameters writes its `where` in the same place and by the same
+rules. A method with type parameters of its own asks of them, and of those of its type, in the one `where`
+list after its parameters.
 
 The interfaces are the ones a type names after its colon: `Copyable`, `Clonable`, `Equatable`, `Hashable`,
 `Comparable` and `Formattable`, and `Sendable`, which a struct writes as `unsafe Sendable` and every type

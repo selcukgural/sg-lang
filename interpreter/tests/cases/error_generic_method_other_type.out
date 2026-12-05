@@ -1,0 +1,6 @@
+error: expected `int`, found `string`
+  in this call `T` is `int`, as the arguments before this one say
+  --> error_generic_method_other_type.sg:16:23
+ 16 |     print(box.pick(1, "a"))
+    |                       ^^^
+  hint: to have `T` be `string`, write the types of the call: `pick<string>(1, "a")`

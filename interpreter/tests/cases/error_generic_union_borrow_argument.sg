@@ -1,0 +1,10 @@
+// A borrow is no type in the place of a type parameter (choice 2822).
+union Option<T> : Copyable {
+    Some(T value)
+    None
+}
+
+void main() {
+    var n = 1
+    var a = Option<read int>.Some(read n)
+}

@@ -1,0 +1,8 @@
+error: `T` is `Copyable` in every method: the type asks for it
+  --> error_generic_method_where_again.sg:5:44
+ 5 |     U pass<U>(read this, U item) where T : Copyable {
+   |                                            ^^^^^^^^
+  asked for here:
+  --> error_generic_method_where_again.sg:2:27
+ 2 | struct Stack<T> where T : Copyable {
+   |                           ^^^^^^^^

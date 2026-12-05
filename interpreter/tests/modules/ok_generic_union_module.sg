@@ -1,0 +1,36 @@
+// A generic union of a module is written with a type of the program, a type of the language and
+// a type of the module, with its types written and with them found; a method with a type
+// parameter of its own is called from another module with its types written and found.
+use options
+
+struct Point : Copyable, Equatable, Formattable {
+    int x
+    int y
+}
+
+string shown(Point point) {
+    return $"{point.x},{point.y}".toString()
+}
+
+int sum(Point point) {
+    return point.x + point.y
+}
+
+void main() {
+    var point = options.Option.Some(Point { x = 1, y = 2 })
+    print(point)
+    var none = options.Option<Point>.None
+    print(none == point)
+    print(none.orElse(Point { x = 0, y = 0 }))
+    print(point.then(shown))
+    print(point.then<int>(sum))
+    options.Option<string> typed = options.some("s")
+    print(typed)
+    var nested = options.Option.Some(options.Option<int>.None)
+    print(nested)
+    var picker = options.Picker { first = false }
+    print(picker.pick(1, 2))
+    print(picker.pick<string>("one", "two"))
+    print(picker.through())
+    print(options.inside())
+}

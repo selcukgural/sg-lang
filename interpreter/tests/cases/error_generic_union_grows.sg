@@ -1,0 +1,8 @@
+// A union that holds itself written with a larger type each time has no last copy.
+union Grow<T> {
+    More(Grow<List<T>>* next)
+    End
+}
+
+void main() {
+}

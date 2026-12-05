@@ -1157,3 +1157,147 @@ struct Window<from items, T> {
             (type_arguments
               (type_identifier))))
         (field_identifier)))))
+
+================================================================================
+Unions with type parameters, and methods with type parameters of their own
+================================================================================
+
+union Option<T> : Copyable where T : Formattable {
+    Some(T value)
+    None
+
+    Option<U> then<U>(this, Func<T, U> change) where U : Formattable {
+        return Option<U>.None
+    }
+}
+
+public union Either<L, R> {
+    Left(L value)
+    Right(R value)
+}
+
+struct Box {
+    int value
+
+    T pick<T>(read this, T first, T second) {
+        var made = Option<int>.None
+        var other = this.pick<long>(1, 2)
+        return first
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (union_declaration
+    (type_identifier)
+    (type_parameter_list
+      (type_parameter
+        (type_identifier)))
+    (interface_list
+      (type_identifier))
+    (where_clause
+      (type_identifier)
+      (type_identifier))
+    (enum_variant_list
+      (enum_variant
+        (identifier)
+        (variant_field_list
+          (variant_field
+            (type_identifier)
+            (field_identifier))))
+      (enum_variant
+        (identifier))
+      (function_declaration
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (type_identifier)))
+        (identifier)
+        (type_parameter_list
+          (type_parameter
+            (type_identifier)))
+        (parameter_list
+          (self_parameter
+            (this))
+          (parameter
+            (generic_type
+              (type_identifier)
+              (type_arguments
+                (type_identifier)
+                (type_identifier)))
+            (identifier)))
+        (where_clause
+          (type_identifier)
+          (type_identifier))
+        (block
+          (return_statement
+            (member_expression
+              (generic_type
+                (type_identifier)
+                (type_arguments
+                  (type_identifier)))
+              (field_identifier)))))))
+  (union_declaration
+    (type_identifier)
+    (type_parameter_list
+      (type_parameter
+        (type_identifier))
+      (type_parameter
+        (type_identifier)))
+    (enum_variant_list
+      (enum_variant
+        (identifier)
+        (variant_field_list
+          (variant_field
+            (type_identifier)
+            (field_identifier))))
+      (enum_variant
+        (identifier)
+        (variant_field_list
+          (variant_field
+            (type_identifier)
+            (field_identifier))))))
+  (struct_declaration
+    (type_identifier)
+    (field_declaration_list
+      (field_declaration
+        (primitive_type)
+        (field_identifier))
+      (function_declaration
+        (type_identifier)
+        (identifier)
+        (type_parameter_list
+          (type_parameter
+            (type_identifier)))
+        (parameter_list
+          (self_parameter
+            (this))
+          (parameter
+            (type_identifier)
+            (identifier))
+          (parameter
+            (type_identifier)
+            (identifier)))
+        (block
+          (variable_declaration
+            (identifier)
+            (member_expression
+              (generic_type
+                (type_identifier)
+                (type_arguments
+                  (primitive_type)))
+              (field_identifier)))
+          (variable_declaration
+            (identifier)
+            (call_expression
+              (member_expression
+                (this)
+                (field_identifier))
+              (type_arguments
+                (primitive_type))
+              (argument_list
+                (integer_literal)
+                (integer_literal))))
+          (return_statement
+            (identifier)))))))

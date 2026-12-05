@@ -1,0 +1,6 @@
+error: `Grow` holds itself written with a larger type each time, so its copies have no end
+  a generic union is laid out once for each list of types it is written with: a `Grow<T>` holds a `Grow<List<T>>`, which holds one with `T` deeper still, and so on
+  --> error_generic_union_grows.sg:3:10
+ 3 |     More(Grow<List<T>>* next)
+   |          ^^^^^^^^^^^^^^
+  hint: hold the union with its own type parameters: `Grow<T>`

@@ -1,0 +1,6 @@
+// Nor built with its types found.
+use options
+
+void main() {
+    var kept = options.Kept.Held(1)
+}

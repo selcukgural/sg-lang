@@ -1,0 +1,5 @@
+error: the C function `puts` cannot take an `Option<int>`
+  C takes integers, `float`, `double`, `bool`, `raw T`, plain structs, vectors, `ref T` and `read T` of plain data, and `read CString`
+  --> error_generic_union_to_c.sg:8:14
+ 8 |     int puts(Option<int> value)
+   |              ^^^^^^^^^^^

@@ -1,0 +1,8 @@
+error: `none` cannot be called with `T` as `int?`: `??` is not a type: a value is either there or `null`
+  --> error_generic_method_copy.sg:12:16
+ 12 |     var made = box.none<int?>()
+    |                ^^^^^^^^^^^^^^^^
+  in `none`, here:
+  --> error_generic_method_copy.sg:5:5
+ 5 |     T? none<T>(read this) {
+   |     ^^

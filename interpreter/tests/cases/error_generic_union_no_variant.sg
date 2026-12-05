@@ -1,0 +1,9 @@
+// A variant the union does not have.
+union Option<T> : Copyable {
+    Some(T value)
+    None
+}
+
+void main() {
+    var a = Option<int>.Missing
+}

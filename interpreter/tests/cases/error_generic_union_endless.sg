@@ -1,0 +1,16 @@
+// Copies that ask for one another without end, through a method that is called.
+union Wrap<T> {
+    One(T value)
+    None
+
+    int deep(read this, int n) {
+        if n == 0 {
+            return 0
+        }
+        return Wrap<List<T>>.None.deep(n - 1)
+    }
+}
+
+void main() {
+    print(Wrap<int>.None.deep(3))
+}

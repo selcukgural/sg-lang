@@ -1,0 +1,5 @@
+error: `dispose` has no type parameters of its own: the language calls it where no call is written, and gives it no types
+  `dispose`, `close`, `format`, `equals`, `compare`, `hash` and `clone` are the methods the language calls for a type
+  --> error_generic_method_called_by_language.sg:5:18
+ 5 |     void dispose<T>(ref this) {
+   |                  ^

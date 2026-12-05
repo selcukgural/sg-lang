@@ -1,0 +1,4 @@
+error: `of` has no type parameters of its own, so no types are written between `<` and `>`
+  --> error_generic_method_static_no_types_taken.sg:12:23
+ 12 |     var made = Pair.of<int>(1, 2)
+    |                       ^^^^^

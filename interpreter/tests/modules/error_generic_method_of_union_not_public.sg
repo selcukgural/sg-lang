@@ -1,0 +1,7 @@
+// The same for one of a generic union, with its types found.
+use options
+
+void main() {
+    var some = options.Option.Some(1)
+    print(some.hidden("h"))
+}

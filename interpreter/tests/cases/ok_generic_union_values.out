@@ -1,0 +1,20 @@
+None
+Some(3)
+1
+7
+true
+false
+Holder { count = Some(3), name = Some("n"), all = [Some(1), None] }
+Maybe(Some(2))
+Both(None, Some("s"))
+Empty
+Some(1)
+Some("one")
+3
+2
+0
+1
+true
+3
+42
+otherwise

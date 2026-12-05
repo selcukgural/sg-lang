@@ -206,7 +206,7 @@ module.exports = grammar({
       field('body', $.block),
     ),
 
-    // `<T, U>` after the name of a function: the types each call chooses.
+    // `<T, U>` after the name of a function or of a method: the types each call chooses.
     type_parameter_list: $ => seq('<', commaSep1($.type_parameter), '>'),
 
     type_parameter: $ => field('name', $._type_identifier),
@@ -268,13 +268,19 @@ module.exports = grammar({
 
     // `union Shape { Circle(int radius)` / `Empty }` holds variants and knows which one it holds;
     // `union Address { uint value` / `byte[4] octets }` holds fields, laid out as C lays them out.
+    // `union Option<T>`, `union Either<L, R> : Copyable where L : Formattable`: a union of
+    // variants written for any types, as a struct is.
     union_declaration: $ => seq(
       optional('public'),
       repeat(choice($.packed_modifier, $.align_modifier)),
       'union',
       field('name', $._type_identifier),
-      optional(field('sources', $.source_parameters)),
+      optional(choice(
+        field('sources', $.source_parameters),
+        field('type_parameters', $.type_parameter_list),
+      )),
       optional(field('interfaces', $.interface_list)),
+      repeat(field('where', $.where_clause)),
       field('body', choice($.field_declaration_list, $.enum_variant_list)),
     ),
 

@@ -1,0 +1,11 @@
+// `format` of a `Formattable` type is one of those.
+struct Version : Formattable {
+    int major
+
+    void format<T>(read this, ref Formatter out) {
+        out.write($"{this.major}")
+    }
+}
+
+void main() {
+}

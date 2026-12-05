@@ -1,0 +1,15 @@
+// What no `where` asks for is not there in a method of the union.
+union Option<T> {
+    Some(T value)
+    None
+
+    bool has(read this, read T other) {
+        match this {
+            Some(value) => { return value == other }
+            None => { return false }
+        }
+    }
+}
+
+void main() {
+}

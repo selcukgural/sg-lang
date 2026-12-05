@@ -1,0 +1,8 @@
+error: `Inner` exists in the `options` module but is not public
+  --> error_generic_union_type_not_public.sg:5:31
+ 5 |     var held = options.Option<options.Inner>.None
+   |                               ^^^^^^^^^^^^^
+  it is defined here, without `public`:
+  --> options/options.sg:33:8
+ 33 | struct Inner {
+    |        ^^^^^

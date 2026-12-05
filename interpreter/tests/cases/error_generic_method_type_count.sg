@@ -1,0 +1,17 @@
+// The types of a call of a method are written all, or none of them.
+struct Box {
+    int value
+
+    T pick<T>(read this, T first, T second) {
+        return first
+    }
+
+    int plain(read this) {
+        return this.value
+    }
+}
+
+void main() {
+    var box = Box { value = 1 }
+    print(box.pick<int, long>(1, 2))
+}

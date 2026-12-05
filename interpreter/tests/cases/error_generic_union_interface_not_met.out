@@ -1,0 +1,8 @@
+error: `a` was moved and can no longer be used
+  --> error_generic_union_interface_not_met.sg:13:11
+ 13 |     print(a is None)
+    |           ^
+  it was moved here:
+  --> error_generic_union_interface_not_met.sg:12:13
+ 12 |     var b = a
+    |             ^

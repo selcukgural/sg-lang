@@ -1,0 +1,17 @@
+// A method the type does not have, called with types.
+struct Box {
+    int value
+
+    T pick<T>(read this, T first, T second) {
+        return first
+    }
+
+    int plain(read this) {
+        return this.value
+    }
+}
+
+void main() {
+    var box = Box { value = 1 }
+    print(box.choose<int>(1, 2))
+}

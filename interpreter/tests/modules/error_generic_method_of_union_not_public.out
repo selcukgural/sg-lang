@@ -1,0 +1,4 @@
+error: `hidden` is not public: it stays inside the `options` module
+  --> error_generic_method_of_union_not_public.sg:6:16
+ 6 |     print(some.hidden("h"))
+   |                ^^^^^^

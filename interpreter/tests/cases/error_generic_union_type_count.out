@@ -1,0 +1,8 @@
+error: `Option<T>` takes 1 type, and 2 are written
+  --> error_generic_union_type_count.sg:8:13
+ 8 |     var a = Option<int, string>.None
+   |             ^^^^^^^^^^^^^^^^^^^
+  its type parameters:
+  --> error_generic_union_type_count.sg:2:7
+ 2 | union Option<T> : Copyable {
+   |       ^^^^^^

@@ -1,4 +1,4 @@
-error: `U` is not a type parameter of the type `copy` is written in
+error: `U` is not a type parameter of `copy` or of the type it is written in
   --> error_generic_struct_method_where_unknown.sg:5:29
  5 |     T copy(read this) where U : Copyable {
    |                             ^

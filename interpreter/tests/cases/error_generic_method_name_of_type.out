@@ -1,0 +1,9 @@
+error: `Box` is the name of a type already, so a type parameter cannot have it
+  --> error_generic_method_name_of_type.sg:5:14
+ 5 |     Box pick<Box>(read this, Box first) {
+   |              ^^^
+  the type of that name:
+  --> error_generic_method_name_of_type.sg:2:8
+ 2 | struct Box {
+   |        ^^^
+  hint: another name, as `T` or `TBox`

@@ -1,0 +1,9 @@
+error: `box.value` cannot be changed here: `held` borrows from it and is used again later
+  --> error_generic_method_borrow_of_this.sg:13:5
+ 13 |     box.value = 2
+    |     ^^^^^^^^^
+  `held` borrowed it here:
+  --> error_generic_method_borrow_of_this.sg:12:16
+ 12 |     var held = box.own("other")
+    |                ^^^
+  hint: finish with `held` before this line: a borrow ends at its last use

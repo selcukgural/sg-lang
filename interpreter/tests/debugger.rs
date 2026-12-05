@@ -1263,6 +1263,37 @@ fn the_stack_names_functions_as_sg_does() {
     frame_named(between(&said, "second", "third"), "larger<nint>");
     frame_named(between(&said, "third", "fourth"), "larger<Point>");
 
+    // A method of a copy of a generic struct or union, and a copy of a method with a type
+    // parameter of its own: by the type with its types, then the method with its own.
+    const GENERIC_TYPES: &str = "struct Stack<T> {\n    List<T> items\n\n    void push(ref this, T item) {\n        this.items.add(item)\n    }\n\n    U pass<U>(read this, U item) {\n        var kept = item\n        return kept\n    }\n\n    Stack<T> create() {\n        return Stack<T> { items = List<T>() }\n    }\n}\n\nunion Option<T> {\n    Some(T value)\n    None\n\n    bool there(read this) {\n        return this is Some(_)\n    }\n}\n\nstruct Box {\n    int value\n\n    T pick<T>(read this, T first, T second) {\n        return first\n    }\n\n    T made<T>(T item) {\n        var made = item\n        return made\n    }\n}\n\nvoid main() {\n    var stack = Stack<int>.create()\n    stack.push(1)\n    print(stack.pass(\"text\"))\n    print(Option.Some(2.5).there())\n    var box = Box { value = 1 }\n    print(box.pick(1, 2))\n    print(Box.made<long>(3))\n}\n";
+    let dir = written_as("generic_types", GENERIC_TYPES);
+    let program = built(&dir, "prog", &[]);
+    let stop = [
+        place("main.sg", line_with(GENERIC_TYPES, "return Stack<T> { items")),
+        place("main.sg", line_with(GENERIC_TYPES, "this.items.add(item)")),
+        place("main.sg", line_with(GENERIC_TYPES, "var kept = item")),
+        place("main.sg", line_with(GENERIC_TYPES, "return this is Some(_)")),
+        place("main.sg", line_with(GENERIC_TYPES, "return first")),
+        place("main.sg", line_with(GENERIC_TYPES, "var made = item")),
+    ];
+    let marks: Vec<String> = ["first", "second", "third", "fourth", "fifth", "sixth"].iter().map(|word| mark(word)).collect();
+    let mut commands: Vec<&str> = Vec::new();
+    for (at, each) in marks.iter().enumerate() {
+        if at > 0 {
+            commands.push("continue");
+        }
+        commands.push(stack());
+        commands.push(each);
+    }
+    let said = session(&program, true, true, &stop, &commands);
+    none_failed(&said);
+    frame_named(&said[..said.find("\nfirst\n").unwrap_or_else(|| panic!("the stop was not met:\n{said}"))], "Stack<int>.create");
+    frame_named(between(&said, "first", "second"), "Stack<int>.push");
+    frame_named(between(&said, "second", "third"), "Stack<int>.pass<string>");
+    frame_named(between(&said, "third", "fourth"), "Option<double>.there");
+    frame_named(between(&said, "fourth", "fifth"), "Box.pick<int>");
+    frame_named(between(&said, "fifth", "sixth"), "Box.made<long>");
+
     // The name of a test is the program's: it is shown in quotes as a text is (what is not seen
     // by its code, choice 2649: no name of a test of SG has such a character, choice 2651, and
     // what another program holds there may), and at most 512 bytes of it are read.

@@ -1,0 +1,11 @@
+Some(Point { x = 1, y = 2 })
+false
+Point { x = 0, y = 0 }
+Some("1,2")
+Some(3)
+Some("s")
+Some(None)
+2
+two
+6
+4

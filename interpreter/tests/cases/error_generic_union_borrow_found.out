@@ -1,0 +1,5 @@
+error: `T` of `Option` cannot be `string[]`: it is a borrow
+  the type in the place of a type parameter is one a value has for itself: it may be kept, returned or let go of
+  --> error_generic_union_borrow_found.sg:9:25
+ 9 |     var a = Option.Some(names[..])
+   |                         ^^^^^^^^^

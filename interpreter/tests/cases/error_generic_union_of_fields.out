@@ -1,0 +1,9 @@
+error: a type laid out as C lays it out has no type parameters, and `Bits` is written with a union of fields
+  its size and the places of its fields are those of one type, which C sees
+  --> error_generic_union_of_fields.sg:2:12
+ 2 | union Bits<T> {
+   |            ^
+  written here:
+  --> error_generic_union_of_fields.sg:2:7
+ 2 | union Bits<T> {
+   |       ^^^^

@@ -1,0 +1,12 @@
+// The same for a function of a type.
+struct Box {
+    int value
+
+    List<T> none<T>() {
+        return List<T>()
+    }
+}
+
+void main() {
+    var made = Box.none()
+}

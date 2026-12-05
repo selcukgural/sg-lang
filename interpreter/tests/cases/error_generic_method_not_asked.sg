@@ -1,0 +1,11 @@
+// What the body needs of the type parameter is asked for in the `where` of the method.
+struct Box {
+    int value
+
+    bool same<T>(read this, T a, T b) {
+        return a == b
+    }
+}
+
+void main() {
+}

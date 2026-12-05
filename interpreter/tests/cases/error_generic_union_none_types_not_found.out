@@ -1,0 +1,6 @@
+error: what `T` is in this `Option` cannot be told: `None` carries nothing
+  the types of a union are found from the values its variant carries, not from where the union goes
+  --> error_generic_union_none_types_not_found.sg:8:13
+ 8 |     var a = Option.None
+   |             ^^^^^^^^^^^
+  hint: write them: `Option<T>.None`, with a type in the place of each name

@@ -1,0 +1,5 @@
+error: union `Chain` contains itself, so it has no finite size
+  --> error_generic_union_contains_itself.sg:3:19
+ 3 |     Link(T value, Chain<T> rest)
+   |                   ^^^^^^^^
+  hint: put it behind a pointer: `Chain<T>* rest`

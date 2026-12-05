@@ -1,0 +1,5 @@
+error: `T` of `pick` cannot be `read int`: it is a borrow
+  the type in the place of a type parameter is one a value has for itself: the function may keep the value, return it or let go of it
+  --> error_generic_method_borrow_as_type.sg:17:20
+ 17 |     print(box.pick<read int>(read n, read n))
+    |                    ^^^^^^^^

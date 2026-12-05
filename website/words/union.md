@@ -2,7 +2,7 @@
 name: union
 kind: keyword
 summary: Declares a type whose value is one of its variants, each with values of its own; with fields instead, C's union.
-see: match, is, enum, struct, new, unsafe, packed
+see: match, is, enum, struct, new, unsafe, packed, f<T>
 learn: ../docs/learn/book/05-structs-and-enums.md#unions
 ---
 
@@ -15,6 +15,7 @@ learn: ../docs/learn/book/05-structs-and-enums.md#unions
 | `union Name : Copyable, Formattable` | a union that takes built-in interfaces |
 | `T m(read this)`, `ref this`, `this` | a method, written after or between the variants |
 | `new Name.Node(...)`, `Name* field` | a variant on the heap, for a union that holds itself |
+| `union Option<T> { Some(T value)` / `None }`, `Option<int>` | a union written for any type, and written with a type: see `f<T>` |
 | `Result<T, E>` | the union the language gives for a value or an error: `Ok(T value)`, `Error(E cause)` |
 | `union Bits { uint word` / `float number }` | a union of fields, as C lays it out: one field to a line, as a struct is written |
 | `Bits { number = 1.5 }` | a value, built with one field; the bytes it does not cover are zero |
@@ -49,6 +50,11 @@ keeps them all small.
 A union has one owner and is moved like a struct, unless it is marked `Copyable`. It is printed only when it is
 `Formattable`, and compared with `==` only when it is `Equatable`. It may have methods, as a struct does, but no
 fields beside its variants: a value every variant needs is written in each variant.
+
+A union with type parameters after its name, `union Option<T>`, is written once for any type and laid out once
+for each list of types it is written with: `Option<int>` and `Option<string>` are two types. A variant that
+carries values says what the types are, `Option.Some(3)`; one that carries nothing is written with them,
+`Option<int>.None`. The page of `f<T>` has the forms, the rules and the errors.
 
 ### A union of fields
 

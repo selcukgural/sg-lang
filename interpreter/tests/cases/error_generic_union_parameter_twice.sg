@@ -1,0 +1,8 @@
+// One name is one type parameter.
+union Either<T, T> {
+    Left(T value)
+    Right(T other)
+}
+
+void main() {
+}

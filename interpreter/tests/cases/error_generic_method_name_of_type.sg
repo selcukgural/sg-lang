@@ -1,0 +1,11 @@
+// A type parameter does not take the name of a type.
+struct Box {
+    int value
+
+    Box pick<Box>(read this, Box first) {
+        return first
+    }
+}
+
+void main() {
+}

@@ -764,12 +764,25 @@
           "type": "CHOICE",
           "members": [
             {
-              "type": "FIELD",
-              "name": "sources",
-              "content": {
-                "type": "SYMBOL",
-                "name": "source_parameters"
-              }
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "FIELD",
+                  "name": "sources",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "source_parameters"
+                  }
+                },
+                {
+                  "type": "FIELD",
+                  "name": "type_parameters",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "type_parameter_list"
+                  }
+                }
+              ]
             },
             {
               "type": "BLANK"
@@ -791,6 +804,17 @@
               "type": "BLANK"
             }
           ]
+        },
+        {
+          "type": "REPEAT",
+          "content": {
+            "type": "FIELD",
+            "name": "where",
+            "content": {
+              "type": "SYMBOL",
+              "name": "where_clause"
+            }
+          }
         },
         {
           "type": "FIELD",

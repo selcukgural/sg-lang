@@ -1,0 +1,5 @@
+error: the copies of `Wrap` ask for one another without end
+  a generic union is laid out and compiled once for each list of types it is written with, and here each copy writes the union with a larger type, 64 deep so far: `Wrap<List<List<List<List<List<List<List<List<List<List<List<...`
+  --> error_generic_union_endless.sg:2:7
+ 2 | union Wrap<T> {
+   |       ^^^^

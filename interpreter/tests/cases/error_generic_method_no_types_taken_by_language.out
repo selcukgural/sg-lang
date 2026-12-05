@@ -1,0 +1,4 @@
+error: `add` has no type parameters of its own, so no types are written between `<` and `>`
+  --> error_generic_method_no_types_taken_by_language.sg:4:13
+ 4 |     list.add<int>(1)
+   |             ^^^^^

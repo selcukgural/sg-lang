@@ -1,0 +1,12 @@
+// Nor out of an `export` function.
+union Option<T> : Copyable {
+    Some(T value)
+    None
+}
+
+export int give(Option<int> value) {
+    return 1
+}
+
+void main() {
+}

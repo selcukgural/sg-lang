@@ -328,6 +328,18 @@ impl Offer<'_> {
 /// The type of the language's own written at the end of `text` with what it holds, `List` of
 /// `List<List<int>>`, as its page names it.
 fn generic_owner(text: &str) -> Option<&str> {
+    let before = &text[..types_start(text)?];
+    let start = before.char_indices().rev().take_while(|(_, c)| is_word(*c)).last().map(|(start, _)| start)?;
+    let name = &before[start..];
+    match name {
+        "List" | "HashMap" | "HashSet" | "Channel" | "Atomic" | "Task" => Some(name),
+        _ => None,
+    }
+}
+
+/// Where the `<` is that opens the types `text` ends with, `Stack<List<int>>`: where the name
+/// they are written after ends.
+fn types_start(text: &str) -> Option<usize> {
     let mut depth = 0;
     for (at, c) in text.char_indices().rev() {
         match c {
@@ -336,13 +348,7 @@ fn generic_owner(text: &str) -> Option<&str> {
             _ => {}
         }
         if depth == 0 {
-            let before = &text[..at];
-            let start = before.char_indices().rev().take_while(|(_, c)| is_word(*c)).last().map(|(start, _)| start)?;
-            let name = &before[start..];
-            return match name {
-                "List" | "HashMap" | "HashSet" | "Channel" | "Atomic" | "Task" => Some(name),
-                _ => None,
-            };
+            return Some(at);
         }
     }
     None
@@ -889,14 +895,33 @@ fn type_params_around(text: &str, at: usize) -> Vec<&str> {
         }
         line_start = text[..line_start - 1].rfind('\n').map_or(0, |found| found + 1);
     };
-    // A generic struct: its type parameters are seen in its fields and in its methods. They
-    // come after the sources of what it borrows: `struct Items<from list, T>`.
-    if let Some(after) = head.find("struct ").filter(|at| head[..*at].split_whitespace().all(|word| word == "public")).map(|at| &head[at + "struct ".len()..]) {
+    // A generic struct or union: its type parameters are seen in its fields and in its methods.
+    // They come after the sources of what it borrows: `struct Items<from list, T>`.
+    let of_type = ["struct ", "union "].iter().find_map(|word| head.find(word).filter(|at| head[..*at].split_whitespace().all(|word| word == "public")).map(|at| &head[at + word.len()..]));
+    if let Some(after) = of_type {
         let name = after.find(|c: char| !is_word(c)).unwrap_or(after.len());
-        let Some(inside) = after[name..].strip_prefix('<').and_then(|rest| rest.split('>').next()) else { return Vec::new() };
-        return inside.split(',').map(str::trim).filter(|name| !name.is_empty() && name.chars().all(is_word) && !name.contains(HOLE)).collect();
+        let inside = after[name..].strip_prefix('<').and_then(|rest| rest.split('>').next()).unwrap_or("");
+        let mut found: Vec<&str> = inside.split(',').map(str::trim).filter(|name| !name.is_empty() && name.chars().all(is_word) && !name.contains(HOLE)).collect();
+        // And those of the method the cursor is in, `U convert<U>(...)`: its head is the last
+        // line at or above the cursor that is written as far right as the first line of the
+        // body of the type.
+        let body = line_start + head.len();
+        let indent = |line: &str| line.len() - line.trim_start().len();
+        let member = text[body..].lines().skip(1).find(|line| !line.trim().is_empty()).map(indent);
+        let cursor_start = text[..at].rfind('\n').map_or(0, |found| found + 1);
+        let cursor_line = text[cursor_start..].lines().next().unwrap_or("");
+        let mut lines = text[body..cursor_start.max(body)].lines().chain(std::iter::once(cursor_line)).rev();
+        if let Some(method) = lines.find(|line| !line.trim().is_empty() && Some(indent(line)) == member) {
+            found.extend(own_type_params(method));
+        }
+        return found;
     }
-    // The name of the function, its type parameters, and the `(` right after them.
+    own_type_params(head)
+}
+
+/// The type parameters a function or a method writes after its name, with the `(` right after
+/// them: `T larger<T>(`.
+fn own_type_params(head: &str) -> Vec<&str> {
     for (open, _) in head.match_indices('<') {
         if !head[..open].ends_with(is_word) {
             continue;
@@ -1026,6 +1051,16 @@ fn member(offer: &mut Offer, file: usize, end: usize, text: &str) {
     if text[..end].ends_with('>') {
         if let Some(owner) = generic_owner(&text[..end]) {
             return offer.language(owner, true);
+        }
+        // `Stack<int>.`, `Option<T>.`: a generic struct or union of the program written with
+        // its types, whose functions and variants are offered, as after its name alone.
+        if let Some(name_end) = types_start(&text[..end]) {
+            let next = known.refs.partition_point(|each| each.span.start < name_end);
+            if let Some(Target::Symbol(id)) = known.refs[..next].last().filter(|each| each.span.end == name_end).map(|each| &each.target) {
+                if matches!(index.symbols[*id].kind, SymbolKind::Struct | SymbolKind::Enum) {
+                    return offer.of_type(*id);
+                }
+            }
         }
     }
     // A name in front: a type, a module, or something with a type.

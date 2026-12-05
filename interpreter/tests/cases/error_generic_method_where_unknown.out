@@ -1,0 +1,5 @@
+error: `U` is not a type parameter of `take` or of the type it is written in
+  --> error_generic_method_where_unknown.sg:5:43
+ 5 |     void take<T>(read this, T item) where U : Copyable {
+   |                                           ^
+  hint: its type parameters: `T`

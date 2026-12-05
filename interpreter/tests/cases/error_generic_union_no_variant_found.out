@@ -1,0 +1,4 @@
+error: `Option` has no variant `Sum`
+  --> error_generic_union_no_variant_found.sg:8:20
+ 8 |     var a = Option.Sum(1)
+   |                    ^^^

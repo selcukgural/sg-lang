@@ -1,0 +1,16 @@
+// What a copy of a method lends is borrowed as the method says where it is written.
+struct Box {
+    int value
+
+    read T first<T>(read this, read List<T> items) from items {
+        return items[0]
+    }
+}
+
+void main() {
+    var box = Box { value = 1 }
+    var names = List<string> { "a".clone() }
+    var one = box.first(read names)
+    names.clear()
+    print(one)
+}

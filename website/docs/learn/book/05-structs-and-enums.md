@@ -390,8 +390,11 @@ because an `int` and a `double` are, and a `Pair<int, string>` is moved, as a `s
 `Clonable`, `Equatable`, `Hashable`, `Comparable` and `Formattable`.
 
 A method is compiled for the types it is called with, so a struct with twenty methods costs a program only
-the ones it calls. A union and an enum have no type parameters, and a method has those of its struct and
-none of its own. The reference page of `f<T>` lists every form and every error.
+the ones it calls. A union of variants takes type parameters in the same way, `union Option<T>`: a variant
+says the types by what it carries, `Option.Some(3)`, and one that carries nothing is written with them,
+`Option<int>.None`. A method may have type parameters of its own after its name,
+`List<U> map<U>(read this, Func<read T, U> change)`, called as a generic function is. An enum has none. The
+reference page of `f<T>` lists every form and every error.
 
 ## Tuples
 

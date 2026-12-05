@@ -1,0 +1,4 @@
+error: expected `Option<long>`, found `Option<int>`
+  --> error_generic_union_number_written.sg:8:22
+ 8 |     Option<long> b = Option.Some(1)
+   |                      ^^^^^^^^^^^^^^

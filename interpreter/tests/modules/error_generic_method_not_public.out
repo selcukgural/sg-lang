@@ -1,0 +1,4 @@
+error: `inner` is not public: it stays inside the `options` module
+  --> error_generic_method_not_public.sg:6:18
+ 6 |     print(picker.inner<int>(1))
+   |                  ^^^^^

@@ -1,0 +1,162 @@
+// A generic union written with types is a type as any other: held by a struct, a union and a
+// tuple, the type of a const and of a static, taken by a function value and an `async` method,
+// used in a test. What it carries is let go of once, whatever variant it is. A method is
+// compiled for the types it is called with, and no other (choice 2852); a union that carries a
+// borrow names its source before its type parameters (choice 2814).
+
+union Option<T> : Copyable, Formattable {
+    Some(T value)
+    None
+
+    // Not compiled for a type nothing wraps: `Option<List<List<int>>>` has no `wrap` here.
+    Option<List<T>> wrap(this) {
+        match this {
+            Some(value) => {
+                var inner = List<T>()
+                inner.add(value)
+                return Option<List<T>>.Some(inner)
+            }
+            None => { return Option<List<T>>.None }
+        }
+    }
+
+    // Asks for what the types of this program's values lack, and is never called on them.
+    bool before(read this, read T other) where T : Comparable {
+        match this {
+            Some(value) => { return value.compare(read other) < 0 }
+            None => { return true }
+        }
+    }
+
+    async T later(this, T otherwise) where T : Sendable {
+        match this {
+            Some(value) => { return value }
+            None => { return otherwise }
+        }
+    }
+
+    bool passes(read this, Func<read T, bool> test) {
+        match this {
+            Some(value) => { return test(value) }
+            None => { return false }
+        }
+    }
+}
+
+// What it borrows comes from a source, written first.
+union View<from items, T> {
+    All(read List<T> all)
+    From(read List<T> all, int start)
+    Empty
+
+    int count(read this) {
+        match this {
+            All(all) => { return (int)all.length() }
+            From(all, start) => { return (int)all.length() - start }
+            Empty => { return 0 }
+        }
+    }
+}
+
+View<T> rest<T>(read List<T> items, int start) from items {
+    if start == 0 {
+        return View<T>.All(items)
+    }
+    return View<T>.From(items, start)
+}
+
+static atomic int Disposed = atomic 0
+
+struct Resource : Disposable {
+    int id
+
+    void dispose(ref this) {
+        _ = Disposed.fetchAdd(1)
+    }
+}
+
+struct Opaque {
+    int handle
+}
+
+struct Holder : Formattable {
+    Option<int> count
+    Option<string> name
+    List<Option<int>> all
+}
+
+union Shape : Formattable {
+    Maybe(Option<int> value)
+    Both(Option<int> first, Option<string> second)
+    Empty
+}
+
+const Option<int> Nothing = Option<int>.None
+const Option<int> Three = Option<int>.Some(3)
+
+bool positive(read int n) {
+    return n > 0
+}
+
+async void run() {
+    print(await Option.Some(41).later(0) + 1)
+    print(await Option<string>.None.later("otherwise".clone()))
+}
+
+void spend() {
+    var kept = Option.Some(Resource { id = 1 })
+    var none = Option<Resource>.None
+    var list = List<Option<Resource>>()
+    list.add(Option.Some(Resource { id = 2 }))
+    list.add(Option<Resource>.None)
+    list.add(Option.Some(Resource { id = 3 }))
+    var moved = kept
+    match moved {
+        Some(resource) => print(resource.id)
+        None => print("none")
+    }
+    print(none is None)
+}
+
+test "an option of a number" {
+    var some = Option.Some(2)
+    assert(some is Some(2))
+    assert(Nothing is None)
+}
+
+void main() {
+    print(Nothing)
+    print(Three)
+    var twice = Option.Some(1).wrap().wrap()
+    match twice {
+        Some(lists) => print(lists[0][0])
+        None => print("none")
+    }
+    var hidden = Option.Some(Opaque { handle = 7 })
+    if hidden is Some(opaque) {
+        print(opaque.handle)
+    }
+    print(Three.passes(positive))
+    print(Option.Some(-3).passes(positive))
+
+    var holder = Holder { count = Three, name = Option.Some("n".clone()), all = List<Option<int>>() }
+    holder.all.add(Option.Some(1))
+    holder.all.add(Nothing)
+    print(holder)
+    var shapes = List<Shape> { Shape.Maybe(Option.Some(2)), Shape.Both(Option<int>.None, Option.Some("s".clone())), Shape.Empty }
+    for shape in shapes {
+        print(shape)
+    }
+    var both = (Option.Some(1), Option.Some("one"))
+    print(both.0)
+    print(both.1)
+
+    var names = List<string> { "a", "b", "c" }
+    print(rest(read names, 0).count())
+    print(rest(read names, 1).count())
+    print(View<int>.Empty.count())
+
+    spend()
+    print(Disposed.load())
+    run().wait()
+}

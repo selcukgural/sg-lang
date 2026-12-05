@@ -1,0 +1,5 @@
+error: `==` compares the values, and `T` is not asked to be `Equatable`
+  --> error_generic_union_not_asked.sg:8:37
+ 8 |             Some(value) => { return value == other }
+   |                                     ^^^^^^^^^^^^^^
+  hint: ask for it after the parameters of the function: `where T : Equatable`

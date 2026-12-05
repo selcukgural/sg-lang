@@ -1,0 +1,10 @@
+// Nor one found from what a variant carries.
+union Option<T> : Copyable {
+    Some(T value)
+    None
+}
+
+void main() {
+    var names = List<string> { "a" }
+    var a = Option.Some(names[..])
+}

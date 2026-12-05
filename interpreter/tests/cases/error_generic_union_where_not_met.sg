@@ -1,0 +1,9 @@
+// What the `where` of the union asks for is asked of each type it is written with.
+union Sorted<T> where T : Comparable {
+    One(T value)
+    Empty
+}
+
+void main() {
+    var a = Sorted<List<int>>.Empty
+}

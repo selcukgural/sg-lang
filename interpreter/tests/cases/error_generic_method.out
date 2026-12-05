@@ -1,5 +1,0 @@
-error: a method with type parameters of its own is not here yet: `pass<...>`
-  --> error_generic_method.sg:5:11
- 5 |     T pass<T>(read this, T other) {
-   |           ^
-  hint: a function has them, and takes the value as a parameter: `pass<T>(read value, ...)` outside the type

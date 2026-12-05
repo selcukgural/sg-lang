@@ -1,0 +1,18 @@
+// A borrow is no type in the place of a type parameter (choice 2822).
+struct Box {
+    int value
+
+    T pick<T>(read this, T first, T second) {
+        return first
+    }
+
+    int plain(read this) {
+        return this.value
+    }
+}
+
+void main() {
+    var box = Box { value = 1 }
+    var n = 2
+    print(box.pick<read int>(read n, read n))
+}

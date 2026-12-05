@@ -1,0 +1,9 @@
+// A variant that carries nothing does not say what the types are: they are written.
+union Option<T> : Copyable {
+    Some(T value)
+    None
+}
+
+void main() {
+    var a = Option.None
+}

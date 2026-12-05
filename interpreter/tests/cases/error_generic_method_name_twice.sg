@@ -1,0 +1,11 @@
+// One name is one type parameter.
+struct Box {
+    int value
+
+    T pick<T, T>(read this, T first) {
+        return first
+    }
+}
+
+void main() {
+}

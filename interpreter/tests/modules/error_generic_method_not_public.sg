@@ -1,0 +1,7 @@
+// A method with a type parameter of its own that is not `public` stays inside its module.
+use options
+
+void main() {
+    var picker = options.Picker { first = true }
+    print(picker.inner<int>(1))
+}

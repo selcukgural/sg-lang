@@ -1,0 +1,10 @@
+// What the language calls where no call is written is given no types.
+struct Resource : Disposable {
+    int value
+
+    void dispose<T>(ref this) {
+    }
+}
+
+void main() {
+}

@@ -1,0 +1,8 @@
+// A union of fields is laid out as C lays it out, and has no type parameters.
+union Bits<T> {
+    T first
+    int second
+}
+
+void main() {
+}
