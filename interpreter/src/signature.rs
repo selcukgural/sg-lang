@@ -65,7 +65,26 @@ pub fn open_call(text: &str, at: usize) -> Option<(Span, usize)> {
     // A text not closed before the cursor is one being written as an argument: the lexer passes
     // over the rest of its line, and what is open is what is open before it.
     let (paren, commas) = *open.last()?;
-    let name = tokens.get(paren.checked_sub(1)?)?;
+    let before = paren.checked_sub(1)?;
+    // `larger<int>(`: the types of a call of a generic function stand between its name and
+    // the `(`, which touch them (choice 2823).
+    if tokens[before].tok == Tok::Gt && tokens[before].span.end == tokens[paren].span.start {
+        let mut depth = 0usize;
+        let opened = (0..=before).rev().find(|at| {
+            match tokens[*at].tok {
+                Tok::Gt => depth += 1,
+                Tok::Lt => depth -= 1,
+                _ => {}
+            }
+            depth == 0
+        })?;
+        let name = tokens.get(opened.checked_sub(1)?)?;
+        return match &name.tok {
+            Tok::Ident(_) if tokens[paren].tok == Tok::LParen && name.span.end == tokens[opened].span.start => Some((name.span, commas)),
+            _ => None,
+        };
+    }
+    let name = tokens.get(before)?;
     match &name.tok {
         Tok::Ident(_) if tokens[paren].tok == Tok::LParen && name.span.end == tokens[paren].span.start => Some((name.span, commas)),
         _ => None,
@@ -77,7 +96,12 @@ pub fn open_call(text: &str, at: usize) -> Option<(Span, usize)> {
 /// with a `this` left out. `None` when the label has no `(` after the name.
 fn parameters(label: &str, name: &str) -> Option<Vec<(usize, usize)>> {
     let is_word = |c: char| c.is_alphanumeric() || c == '_';
-    let open = label.match_indices(&format!("{name}(")).map(|(at, _)| at).find(|at| !label[..*at].ends_with(is_word)).map(|at| at + name.len())?;
+    // The name, then the type parameters of a generic function (`larger<T>(`), then the `(`.
+    let after_types = |at: usize| match label[at..].strip_prefix('<') {
+        Some(rest) => rest.find('>').filter(|end| rest[..*end].chars().all(|c| is_word(c) || c == ',' || c == ' ')).map(|end| at + end + 2),
+        None => Some(at),
+    };
+    let open = label.match_indices(name).map(|(at, _)| at).filter(|at| !label[..*at].ends_with(is_word)).filter_map(|at| after_types(at + name.len())).find(|at| label[*at..].starts_with('('))?;
     let mut found = Vec::new();
     let mut depth = 0;
     let mut from = open + 1;

@@ -1,0 +1,9 @@
+error: `inner` cannot be called with `T` as `int?`: `??` is not a type: a value is either there or `null`
+  the call is made by `outer<int?>`
+  --> error_generic_through_copies.sg:16:5
+ 16 |     outer(missing)
+    |     ^^^^^^^^^^^^^^
+  in `inner`, here:
+  --> error_generic_through_copies.sg:6:1
+ 6 | T? inner<T>(T value) {
+   | ^^

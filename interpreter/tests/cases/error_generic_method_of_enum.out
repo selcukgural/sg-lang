@@ -1,0 +1,5 @@
+error: a method with type parameters of its own is not here yet: `pass<...>`
+  --> error_generic_method_of_enum.sg:6:11
+ 6 |     T pass<T>(read this, T other) {
+   |           ^
+  hint: a function has them, and takes the value as a parameter: `pass<T>(read value, ...)` outside the type

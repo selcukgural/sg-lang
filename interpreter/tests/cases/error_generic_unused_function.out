@@ -1,0 +1,5 @@
+error: `<` puts the values in order, and `T` is not asked to be `Comparable`
+  --> error_generic_unused_function.sg:3:12
+ 3 |     return a < b ? b : a
+   |            ^^^^^
+  hint: ask for it after the parameters of the function: `where T : Comparable`

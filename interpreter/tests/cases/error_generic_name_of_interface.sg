@@ -1,0 +1,8 @@
+// Nor that of an interface.
+Comparable pass<Comparable>(Comparable value) {
+    return value
+}
+
+void main() {
+    print(pass(1))
+}

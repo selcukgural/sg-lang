@@ -1,0 +1,4 @@
+error: `T` is a type parameter, which takes no types between `<` and `>`
+  --> error_generic_types_of_parameter.sg:2:14
+ 2 | void show<T>(T<int> value) {
+   |              ^^^^^^

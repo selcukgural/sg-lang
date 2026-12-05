@@ -1,0 +1,12 @@
+// `T?` of a type that may be `null` already is no type: told at the call.
+T? kept<T>(T value, bool keep) {
+    if keep {
+        return value
+    }
+    return null
+}
+
+void main() {
+    int? missing = null
+    var twice = kept(missing, true)
+}

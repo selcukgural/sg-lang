@@ -1,5 +1,5 @@
 error: expected a type name, found `interface`
-  an `interface` of your own is not in the language yet: it was put off with generics; the built-in ones are written after the name of a struct, an enum or a union: `struct Label : Formattable`
+  an `interface` of your own is not in the language yet; the built-in ones are written after the name of a struct, an enum or a union, `struct Label : Formattable`, and asked of a type parameter with `where`
   --> error_not_yet.sg:1:1
  1 | interface Shape {
    | ^^^^^^^^^

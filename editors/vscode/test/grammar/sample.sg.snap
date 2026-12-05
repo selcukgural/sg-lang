@@ -190,6 +190,76 @@
 #                      ^ constant.numeric.integer.sg
 >}
 >
+>T larger<T>(T a, T b) where T : Comparable {
+#^ entity.name.type.sg
+#  ^^^^^^ entity.name.function.sg
+#        ^ keyword.operator.comparison.sg
+#         ^ entity.name.type.sg
+#          ^ keyword.operator.comparison.sg
+#            ^ entity.name.type.sg
+#                 ^ entity.name.type.sg
+#                      ^^^^^ storage.modifier.sg
+#                            ^ entity.name.type.sg
+#                              ^ keyword.operator.ternary.sg
+#                                ^^^^^^^^^^ entity.name.type.sg
+>    return a < b ? b : a
+#    ^^^^^^ keyword.control.sg
+#             ^ keyword.operator.comparison.sg
+#                 ^ keyword.operator.ternary.sg
+#                     ^ keyword.operator.ternary.sg
+>}
+>
+>List<TItem> paired<TItem, TOther>(TItem a, TItem b, read TOther other)
+#^^^^ entity.name.type.sg
+#    ^ keyword.operator.comparison.sg
+#     ^^^^^ entity.name.type.sg
+#          ^ keyword.operator.comparison.sg
+#            ^^^^^^ entity.name.function.sg
+#                  ^ keyword.operator.comparison.sg
+#                   ^^^^^ entity.name.type.sg
+#                          ^^^^^^ entity.name.type.sg
+#                                ^ keyword.operator.comparison.sg
+#                                  ^^^^^ entity.name.type.sg
+#                                           ^^^^^ entity.name.type.sg
+#                                                    ^^^^ storage.modifier.sg
+#                                                         ^^^^^^ entity.name.type.sg
+>    where TItem : Clonable
+#    ^^^^^ storage.modifier.sg
+#          ^^^^^ entity.name.type.sg
+#                ^ keyword.operator.ternary.sg
+#                  ^^^^^^^^ entity.name.type.sg
+>    where TOther : Equatable, Formattable {
+#    ^^^^^ storage.modifier.sg
+#          ^^^^^^ entity.name.type.sg
+#                 ^ keyword.operator.ternary.sg
+#                   ^^^^^^^^^ entity.name.type.sg
+#                              ^^^^^^^^^^^ entity.name.type.sg
+>    var both = List<TItem> { a.clone() }
+#    ^^^ storage.type.sg
+#             ^ keyword.operator.assignment.sg
+#               ^^^^ entity.name.type.sg
+#                   ^ keyword.operator.comparison.sg
+#                    ^^^^^ entity.name.type.sg
+#                         ^ keyword.operator.comparison.sg
+#                               ^^^^^ entity.name.function.sg
+>    both.add(larger<int>(1, 2) < 2 || other == other ? a : b)
+#         ^^^ entity.name.function.sg
+#             ^^^^^^ entity.name.function.sg
+#                   ^ keyword.operator.comparison.sg
+#                    ^^^ storage.type.primitive.sg
+#                       ^ keyword.operator.comparison.sg
+#                         ^ constant.numeric.integer.sg
+#                            ^ constant.numeric.integer.sg
+#                               ^ keyword.operator.comparison.sg
+#                                 ^ constant.numeric.integer.sg
+#                                   ^^ keyword.operator.logical.sg
+#                                            ^^ keyword.operator.comparison.sg
+#                                                     ^ keyword.operator.ternary.sg
+#                                                         ^ keyword.operator.ternary.sg
+>    return both
+#    ^^^^^^ keyword.control.sg
+>}
+>
 >int? first(read List<int> items) {
 #^^^ storage.type.primitive.sg
 #     ^^^^^ entity.name.function.sg
@@ -554,6 +624,33 @@
 #    ^^^^^ entity.name.function.sg
 #              ^ keyword.operator.sg
 #                         ^ keyword.operator.sg
+>    var where = paired<string, List<int>>("left", "right", read List<int>())
+#    ^^^ storage.type.sg
+#              ^ keyword.operator.assignment.sg
+#                ^^^^^^ entity.name.function.sg
+#                      ^ keyword.operator.comparison.sg
+#                       ^^^^^^ storage.type.primitive.sg
+#                               ^^^^ entity.name.type.sg
+#                                   ^ keyword.operator.comparison.sg
+#                                    ^^^ storage.type.primitive.sg
+#                                       ^^ keyword.operator.sg
+#                                          ^ string.quoted.double.sg
+#                                           ^^^^ string.quoted.double.sg
+#                                               ^ string.quoted.double.sg
+#                                                  ^ string.quoted.double.sg
+#                                                   ^^^^^ string.quoted.double.sg
+#                                                        ^ string.quoted.double.sg
+#                                                           ^^^^ storage.modifier.sg
+#                                                                ^^^^ entity.name.type.sg
+#                                                                    ^ keyword.operator.comparison.sg
+#                                                                     ^^^ storage.type.primitive.sg
+#                                                                        ^ keyword.operator.comparison.sg
+>    print(where.length() + larger(low, 2))
+#    ^^^^^ entity.name.function.sg
+#                ^^^^^^ entity.name.function.sg
+#                         ^ keyword.operator.sg
+#                           ^^^^^^ entity.name.function.sg
+#                                       ^ constant.numeric.integer.sg
 >    match twice("x") {
 #    ^^^^^ keyword.control.sg
 #          ^^^^^ entity.name.function.sg

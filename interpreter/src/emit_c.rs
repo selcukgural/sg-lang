@@ -622,6 +622,7 @@ pub fn emit(prog: &mut Program, sources: &Sources, checked: bool, tests: bool) -
         files: &prog.files,
         structs,
         tuple_structs: &prog.tuple_structs,
+        type_args: &prog.type_args,
         enums,
         aliases: prog.aliases.iter().map(|alias| (alias.name.as_str(), alias)).collect(),
         checked,
@@ -2195,6 +2196,21 @@ fn copied(decl: &StructDecl, field: &FieldDecl) -> bool {
 /// of the root starts with a digit, so the two never meet, and the lengths keep two modules
 /// apart whatever their names are.
 fn cname(full: &str) -> String {
+    // A copy of a generic function, `shop.larger<shop.Point>`: `0`, which starts no other name,
+    // the name of the function, and its types with every sign written as `_` and its code in
+    // hex, the `_` of a name too, so that two copies never have one name.
+    if let Some(types) = full.find('<') {
+        let mut out = format!("0{}", cname(&full[..types]));
+        for sign in full[types..].chars() {
+            match sign.is_ascii_alphanumeric() {
+                true => out.push(sign),
+                false => {
+                    let _ = write!(out, "_{:02x}", sign as u32);
+                }
+            }
+        }
+        return out;
+    }
     let mut parts: Vec<&str> = full.split('.').collect();
     let name = parts.pop().unwrap_or(full);
     let mut out = String::new();
@@ -2605,6 +2621,9 @@ struct Emitter<'a> {
     structs: HashMap<&'a str, &'a StructDecl>,
     /// The struct made of each tuple type, by the types of its items (see `tuples`).
     tuple_structs: &'a [(Vec<Ty>, String)],
+    /// The types the copies of generic functions were made with: a type written `#g3` in a copy
+    /// is the fourth of them.
+    type_args: &'a [Ty],
     enums: HashMap<&'a str, &'a EnumDecl>,
     /// `alias P = Point`: each alias by full name.
     aliases: HashMap<&'a str, &'a AliasDecl>,
@@ -4143,7 +4162,10 @@ impl<'a> Emitter<'a> {
         if let Some(field) = crate::tuples::field(&ty.name, self.tuple_structs) {
             return Ok(field.clone());
         }
+        // A type parameter in a copy of a generic function: the type in its place.
+        let placed = type_arg(&ty.name).and_then(|place| self.type_args.get(place));
         let mut found = match (Ty::from_name(&ty.name).filter(|_| !own), ty.args.as_slice()) {
+            (_, _) if placed.is_some() => placed.expect("tested").clone(),
             (None, items) if is_tuple(&ty.name) => {
                 let items = items.iter().map(|item| self.written(item)).collect::<Res<Vec<Ty>>>()?;
                 crate::tuples::named(&items, self.tuple_structs).ok_or_else(unknown)?
@@ -14701,10 +14723,15 @@ impl<'a> Emitter<'a> {
                     _ => Err(not_yet(expr.span, &format!("the method `{name}`"))),
                 },
                 // `.clone()` made by the language: a copy of the value, through a `T*` of the `T`.
+                // Where the value itself is a `T*` that is copied whole (a value of a type
+                // parameter, in a copy of a generic function), nothing is looked through.
                 Callee::Clone(ty) => {
+                    if *ty == Ty::Str {
+                        return Ok(format!("sg_clone({})", self.view(recv)?));
+                    }
                     let mut place = self.pointer(recv)?;
                     let mut at = recv.ty.strip_borrow();
-                    while let Ty::Ptr(inner) = at {
+                    while let (Ty::Ptr(inner), true) = (at, at != ty) {
                         place = format!("(*{place})");
                         at = inner;
                     }

@@ -1,0 +1,5 @@
+error: a function names where a borrow comes from after its parameters, not among its type parameters
+  --> error_generic_from_among_types.sg:2:18
+ 2 | read string pick<from text>(read string text) {
+   |                  ^^^^
+  hint: `pick(...) from text`

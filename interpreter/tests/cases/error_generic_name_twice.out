@@ -1,0 +1,8 @@
+error: `T` is written twice among the type parameters of `pass`
+  --> error_generic_name_twice.sg:2:11
+ 2 | T pass<T, T>(T value) {
+   |           ^
+  the other one:
+  --> error_generic_name_twice.sg:2:8
+ 2 | T pass<T, T>(T value) {
+   |        ^

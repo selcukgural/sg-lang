@@ -51,6 +51,18 @@ Result<int, NumberError> twice(read string text) {
     return Ok(value * 2)
 }
 
+T larger<T>(T a, T b) where T : Comparable {
+    return a < b ? b : a
+}
+
+List<TItem> paired<TItem, TOther>(TItem a, TItem b, read TOther other)
+    where TItem : Clonable
+    where TOther : Equatable, Formattable {
+    var both = List<TItem> { a.clone() }
+    both.add(larger<int>(1, 2) < 2 || other == other ? a : b)
+    return both
+}
+
 int? first(read List<int> items) {
     return items.length() > 0 ? items[0] : null
 }
@@ -119,6 +131,8 @@ void main() {
     var pair = (1, (2, 0.5))
     var (low, _) = (parts.quotient, pair.1.1 * 2.5)
     print(low + pair.1.0 + parts.remainder)
+    var where = paired<string, List<int>>("left", "right", read List<int>())
+    print(where.length() + larger(low, 2))
     match twice("x") {
         Ok(value) => print(value)
         Error(error) => printError(error)

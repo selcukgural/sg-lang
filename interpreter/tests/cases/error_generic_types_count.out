@@ -1,0 +1,5 @@
+error: `first<T, U>` takes 2 types, and 1 is written
+  the types of a call are written all, or none of them: then they are found from the arguments
+  --> error_generic_types_count.sg:7:11
+ 7 |     print(first<int>(1, "b"))
+   |           ^^^^^

@@ -1,0 +1,8 @@
+// A value of a type parameter is written as text only with `Formattable`.
+void show<T>(read T value) {
+    print(value)
+}
+
+void main() {
+    show(read 1)
+}

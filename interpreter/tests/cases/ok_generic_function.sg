@@ -1,0 +1,68 @@
+// A function with type parameters is written once and compiled once for each list of types it
+// is called with (choices 2812-2814, 2822-2824, 2827). The types are found from the arguments
+// of a call, or written between `<` and `>`, all of them.
+
+struct Version : Comparable, Equatable, Copyable, Formattable {
+    int major
+    int minor
+
+    int compare(read this, read Version other) {
+        if this.major != other.major {
+            return this.major - other.major
+        }
+        return this.minor - other.minor
+    }
+}
+
+T larger<T>(T a, T b) where T : Comparable {
+    return a < b ? b : a
+}
+
+// A value of a type parameter is moved, as a value of any type that is not `Copyable` is.
+T passed<T>(T value) {
+    var kept = value
+    return kept
+}
+
+// Several type parameters, each with a `where` of its own, a `where` on a line of its own.
+bool agree<A, B>(read A first, read A second, read B third, read B fourth)
+    where A : Equatable
+    where B : Equatable, Formattable {
+    return first == second && third == fourth
+}
+
+// A type parameter no parameter names is written in the call.
+List<T> none<T>() {
+    return List<T>()
+}
+
+// The types written are those of the call, whatever the arguments would say.
+T first<T, U>(T a, U b) {
+    return a
+}
+
+void main() {
+    print(larger(1, 2))
+    print(larger(2.5, 1.5))
+    print(larger("pear", "apple"))
+    print(larger('a', 'b'))
+    print(larger(Version { major = 1, minor = 4 }, Version { major = 1, minor = 10 }))
+    // A number written takes the type the arguments before it gave.
+    long big = 5_000_000_000
+    print(larger(big, 1))
+    print(larger<long>(1, 2))
+    print(larger<double>(1, 2.5))
+    byte small = 200
+    print(larger<byte>(small, 7))
+    print(passed("moved in and out"))
+    print(passed(List<int> { 1, 2, 3 }))
+    print(passed(new 7))
+    print(agree(read 1, read 1, read "a", read "b"))
+    print(agree<string, Version>(read "x", read "x", read Version { major = 1, minor = 0 }, read Version { major = 1, minor = 0 }))
+    var empty = none<string>()
+    empty.add("one")
+    print(empty)
+    print(none<List<int>>().length())
+    print(first(1, "ignored"))
+    print(first<string, int>("kept", 2))
+}

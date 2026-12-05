@@ -1,0 +1,8 @@
+// What a returned borrow comes from is said before the `where`.
+read T pick<T>(read T a, read T b) where T : Comparable from a, b {
+    return a < b ? b : a
+}
+
+void main() {
+    print(pick(read 1, read 2))
+}

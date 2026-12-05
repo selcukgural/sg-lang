@@ -1,0 +1,8 @@
+// Each once.
+T pass<T>(T value) where T : Copyable, Copyable {
+    return value
+}
+
+void main() {
+    print(pass(1))
+}

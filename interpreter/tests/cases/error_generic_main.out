@@ -1,0 +1,5 @@
+error: `main` has no type parameters: nothing calls it with a type
+  the program starts at `main`, which is one function
+  --> error_generic_main.sg:2:11
+ 2 | void main<T>() {
+   |           ^

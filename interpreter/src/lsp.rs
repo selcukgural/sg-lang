@@ -1391,7 +1391,7 @@ fn symbol_kind(kind: SymbolKind) -> f64 {
         SymbolKind::Const => 14.0,
         SymbolKind::Variant => 22.0,
         SymbolKind::Struct => 23.0,
-        SymbolKind::Alias => 26.0,
+        SymbolKind::Alias | SymbolKind::TypeParameter => 26.0,
     }
 }
 
@@ -1576,7 +1576,7 @@ fn workspace_symbols(state: &Arc<Mutex<State>>, params: &Json) -> Json {
     for (which, analysis) in analyses.iter().enumerate() {
         let (Some(index), Some(sources)) = (analysis.index.as_ref(), analysis.sources.as_ref()) else { continue };
         for (id, symbol) in index.symbols.iter().enumerate() {
-            if matches!(symbol.kind, SymbolKind::Parameter | SymbolKind::Local) {
+            if matches!(symbol.kind, SymbolKind::Parameter | SymbolKind::Local | SymbolKind::TypeParameter) {
                 continue;
             }
             if asked.is_empty() && matches!(symbol.origin, Origin::Std | Origin::CachedPackage) {

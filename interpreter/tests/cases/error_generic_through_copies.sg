@@ -1,0 +1,17 @@
+// A call that a copy makes is told at the call written outside every generic function.
+T? kept<T>(T value) {
+    return value
+}
+
+T? inner<T>(T value) {
+    return kept(value)
+}
+
+void outer<T>(T value) {
+    _ = inner(value)
+}
+
+void main() {
+    int? missing = null
+    outer(missing)
+}

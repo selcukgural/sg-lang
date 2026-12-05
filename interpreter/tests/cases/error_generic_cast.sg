@@ -1,0 +1,8 @@
+// A cast goes to a number type or to `char`.
+T narrowed<T>(long value) {
+    return (T)value
+}
+
+void main() {
+    print(narrowed<int>(1))
+}

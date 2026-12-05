@@ -22,8 +22,8 @@ Three principles decide most questions:
 2. **What can be caught when compiling is not left to run time**, and an error whose fix is known comes with
    the fix.
 3. **Small and fast come first.** A feature has to pay for itself twice: in what it costs when the program
-   runs, and in what it costs to learn. Lambdas, your own generics and your own interfaces were taken out or
-   put off for that reason.
+   runs, and in what it costs to learn. Lambdas and your own interfaces were taken out or put off for that
+   reason, and generics came in their smallest form: a function with type parameters.
 
 No single language is the model. The ownership rules are Rust's, the notation is close to C#'s, modules work
 as in Go, tests are written as in Zig.

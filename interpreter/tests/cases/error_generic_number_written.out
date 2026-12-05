@@ -1,0 +1,6 @@
+error: expected `int`, found `double`
+  in this call `T` is `int`, as the arguments before this one say
+  --> error_generic_number_written.sg:7:21
+ 7 |     print(larger(1, 2.5))
+   |                     ^^^
+  hint: to have `T` be `double`, write the types of the call: `larger<double>(1, 2.5)`

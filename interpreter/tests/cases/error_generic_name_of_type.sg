@@ -1,0 +1,8 @@
+// A type parameter does not take the name of a type seen where it is written (choice 2815).
+int pass<int>(int value) {
+    return value
+}
+
+void main() {
+    print(pass(1))
+}

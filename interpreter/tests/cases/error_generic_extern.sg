@@ -1,0 +1,7 @@
+extern {
+    // A function of C is one function.
+    T abs<T>(T value)
+}
+
+void main() {
+}

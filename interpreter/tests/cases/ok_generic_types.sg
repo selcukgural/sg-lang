@@ -1,0 +1,118 @@
+// The type in the place of a type parameter is any type a value has for itself (choice 2822):
+// a number, a text, a struct, a union, an enum, a tuple, an array, a collection, a `T*`, a
+// `T?`, a `shared T`, a distinct type, and a type made of these.
+
+distinct UserId = long
+
+struct Point : Copyable, Equatable, Formattable {
+    int x
+    int y
+}
+
+union Shape : Formattable {
+    Circle(int radius)
+    Square(int side)
+    Empty
+}
+
+enum Level : int, Copyable, Equatable, Formattable {
+    Low
+    High
+}
+
+flags enum Access : uint {
+    Read
+    Write
+}
+
+struct Tree : Formattable {
+    int value
+    List<Tree> children
+}
+
+T passed<T>(T value) {
+    return value
+}
+
+List<T> pair<T>(T first, T second) {
+    var out = List<T>()
+    out.add(first)
+    out.add(second)
+    return out
+}
+
+(A, B) zipped<A, B>(A first, B second) {
+    return (first, second)
+}
+
+A firstOf<A, B>((A, B) both) {
+    var (first, _) = both
+    return first
+}
+
+T? found<T>(List<T> items, int at) {
+    var place = 0
+    for item in items {
+        if place == at {
+            return item
+        }
+        place += 1
+    }
+    return null
+}
+
+// A borrow of a value of a type parameter is returned as any borrow is.
+read T chosen<T>(read T first, read T second, bool takeFirst) from first, second {
+    return takeFirst ? first : second
+}
+
+read T itemAt<T>(read List<T> items, int at) {
+    return read items[at]
+}
+
+void main() {
+    print(passed(1))
+    print(passed(2.5))
+    print(passed(true))
+    print(passed('c'))
+    print(passed("text"))
+    byte small = 9
+    print(passed(small))
+    UserId id = 42
+    print(passed(id))
+    print(passed(Point { x = 1, y = 2 }))
+    print(passed(Shape.Circle(3)))
+    print(passed(Level.High))
+    print(passed(Access.Read | Access.Write))
+    print(passed((1, "two", 3.0)))
+    print(passed(int[3] { 1, 2, 3 }))
+    print(passed(List<Point> { Point { x = 0, y = 0 } }))
+    var map = passed(HashMap<string, List<int>> { {"a", List<int> { 1 }} })
+    print(map.contains("a"))
+    print(passed(HashSet<int> { 5 }))
+    print(passed(new Point { x = 3, y = 4 }))
+    int? missing = null
+    print(passed(missing) ?? -1)
+    Result<int, string> failed = Error("no")
+    print(passed(failed) ?? 0)
+    var owner = passed(new shared Point { x = 5, y = 6 })
+    print(owner.x)
+    print(passed(Tree { value = 1, children = List<Tree> { Tree { value = 2, children = List<Tree>() } } }))
+    print(pair(Shape.Square(2), Shape.Empty))
+    print(pair(List<int> { 1 }, List<int>()))
+    print(zipped(1, "one"))
+    print(zipped(Point { x = 1, y = 1 }, zipped('a', true)))
+    print(firstOf(zipped("first", 2)))
+    // The names of the items of a tuple come back with it.
+    (int quotient, int remainder) divided = (7, 1)
+    var back = passed(divided)
+    print(back.quotient + back.remainder)
+    print(found(List<string> { "a", "b" }, 1) ?? "none")
+    print(found(List<Point> { Point { x = 9, y = 9 } }, 3) is null)
+    var left = "left"
+    var right = "right"
+    print(chosen(read left, read right, false))
+    var points = List<Point> { Point { x = 1, y = 2 }, Point { x = 3, y = 4 } }
+    print(itemAt(read points, 1).y)
+    print(itemAt(read List<List<string>> { List<string> { "deep" } }, 0))
+}

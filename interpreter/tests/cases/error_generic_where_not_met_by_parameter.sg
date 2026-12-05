@@ -1,0 +1,12 @@
+// A generic function that calls another asks for what the other asks for.
+T larger<T>(T a, T b) where T : Comparable {
+    return a < b ? b : a
+}
+
+T largest<T>(T a, T b, T c) {
+    return larger(larger(a, b), c)
+}
+
+void main() {
+    print(largest(1, 2, 3))
+}

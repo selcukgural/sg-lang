@@ -379,6 +379,30 @@ The row ["Waiting on several channels"](rules/concurrency.md#waiting-on-several-
 > (`Result<T, E>`, `T?`, `List<T>`, `HashMap<K, V>`, `HashSet<T>`), the built-in interfaces written after `:`
 > (`Copyable`, `Formattable`, `Equatable`, `Hashable`, `Comparable`), methods in the body of a struct, a union or an enum, and the rule that
 > `==` is `equals` and `<` is `compare`. A container of your own is written for the type it holds.
+>
+> **5 December 2026 (choices 2812 to 2835).** Generics of your own came back in their smallest form, in two
+> steps: a function with type parameters, which is in the language, and a struct, a union and a method with
+> them, which are next. Your own `interface` stays deferred. What is in the language:
+>
+> ```
+> T larger<T>(T a, T b) where T : Comparable {
+>     return a < b ? b : a
+> }
+>
+> HashMap<K, int> tally<K>(read List<K> keys)
+>     where K : Hashable, Clonable {
+>     ...
+> }
+>
+> larger(1, 2)            // the types are found from the arguments, in their order
+> larger<long>(1, 2)      // or written, all of them
+> ```
+>
+> A `where` asks for an interface of the language (`Copyable`, `Clonable`, `Equatable`, `Hashable`,
+> `Comparable`, `Formattable`, `Sendable`), one `where` for each type parameter, after the parameters and the
+> `from`. The body is checked once against it, and a copy is made for each list of types the function is
+> called with. The rows ["Generics"](rules/types.md#generics) and ["Form of `where`"](rules/types.md#form-of-where)
+> have the rules.
 
 Generic code is compiled separately for each type (monomorphization): as fast as C, at the cost of a larger binary.
 

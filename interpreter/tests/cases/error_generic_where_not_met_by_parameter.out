@@ -1,0 +1,9 @@
+error: `larger` asks for a `Comparable` type as `T`, and `T` is not `Comparable`
+  --> error_generic_where_not_met_by_parameter.sg:7:26
+ 7 |     return larger(larger(a, b), c)
+   |                          ^
+  asked for here:
+  --> error_generic_where_not_met_by_parameter.sg:2:23
+ 2 | T larger<T>(T a, T b) where T : Comparable {
+   |                       ^^^^^^^^^^^^^^^^^^^^
+  hint: ask for it after the parameters of the function: `where T : Comparable`

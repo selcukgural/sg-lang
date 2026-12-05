@@ -1,0 +1,6 @@
+// An atomic value is a number or a pointer.
+void count<T>(read atomic T counter) {
+}
+
+void main() {
+}

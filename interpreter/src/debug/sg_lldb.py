@@ -991,6 +991,19 @@ def _modules(name):
     return "".join(part + "." for part in parts), name
 
 
+def _copy(rest):
+    """`0larger_3cint_3e` as `larger<int>`: a copy of a generic function is written with `0`
+    in front, the name of the function, and its types with each sign as `_` and its code in
+    hex. None for any other name."""
+    if not rest.startswith("0"):
+        return None
+    types = rest.find("_3c")
+    if types < 0:
+        return None
+    modules, name = _modules(rest[1:types])
+    return modules + name + re.sub(r"_([0-9a-f]{2})", lambda sign: chr(int(sign.group(1), 16)), rest[types:])
+
+
 def _owner_of(frame):
     """The C name of the type whose method the frame runs, from its `this`; None when it has
     none."""
@@ -1047,6 +1060,9 @@ def sg_function(name, frame):
         return "test %s" % test if test is not None else None
     else:
         return None
+    copy = _copy(rest)
+    if copy is not None:
+        return copy
     owner = _owner_of(frame)
     if owner is not None and rest.startswith(owner + "_"):
         method = rest[len(owner) + 1 :]

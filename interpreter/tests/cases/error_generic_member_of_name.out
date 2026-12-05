@@ -1,0 +1,5 @@
+error: `T` is a type parameter, and nothing is asked of it by its name: it has no consts and no functions
+  what a type parameter is, each call says; the function takes the values it needs as parameters
+  --> error_generic_member_of_name.sg:3:12
+ 3 |     return T.MaxValue
+   |            ^

@@ -1,0 +1,6 @@
+// A type parameter takes no types.
+void show<T>(T<int> value) {
+}
+
+void main() {
+}

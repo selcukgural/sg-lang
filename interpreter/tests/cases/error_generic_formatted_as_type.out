@@ -1,0 +1,6 @@
+error: `T` of `pass` cannot be `formatted text`: it is a formatted text, which borrows the values it writes
+  the type in the place of a type parameter is one a value has for itself: the function may keep the value, return it or let go of it
+  --> error_generic_formatted_as_type.sg:8:16
+ 8 |     print(pass($"{n}"))
+   |                ^^^^^^
+  hint: make it a `string` first: `.toString()`

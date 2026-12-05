@@ -1,0 +1,5 @@
+error: a function of C has no type parameters: C has one function of this name
+  --> error_generic_extern.sg:3:10
+ 3 |     T abs<T>(T value)
+   |          ^
+  hint: a function of your own that calls it can have them

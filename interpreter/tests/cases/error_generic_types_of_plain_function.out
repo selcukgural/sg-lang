@@ -1,0 +1,8 @@
+error: `twice` has no type parameters, so no types are written between `<` and `>`
+  --> error_generic_types_of_plain_function.sg:7:16
+ 7 |     print(twice<int>(1))
+   |                ^^^^^
+  the function:
+  --> error_generic_types_of_plain_function.sg:2:5
+ 2 | int twice(int value) {
+   |     ^^^^^

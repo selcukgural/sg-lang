@@ -1,0 +1,19 @@
+// A `StreamWriter` in the place of a type parameter is let go of as an item of a list is
+// (choice 2816): closed where the copy of the function ends, its buffer written.
+
+void drop<T>(T value) {
+}
+
+T passed<T>(T value) {
+    return value
+}
+
+void main(List<string> args) {
+    var path = $"{args[0]}/generic.txt".toString()
+    var writer = File.create(read path) ?? panic("no file")
+    _ = writer.write("kept\n")
+    var same = passed(writer)
+    _ = same.write("too\n")
+    drop(same)
+    print(File.readText(read path) ?? "unread")
+}

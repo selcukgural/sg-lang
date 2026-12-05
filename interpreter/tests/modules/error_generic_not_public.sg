@@ -1,0 +1,6 @@
+// A generic function without `public` is seen in its module alone.
+use pairs
+
+void main() {
+    print(pairs.passed(1))
+}

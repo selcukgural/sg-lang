@@ -1,0 +1,5 @@
+error: `int` is a type, and a `where` asks for an interface
+  the interfaces a `where` asks for: `Copyable`, `Clonable`, `Equatable`, `Hashable`, `Comparable`, `Formattable`, `Sendable`
+  --> error_generic_where_type.sg:2:30
+ 2 | T pass<T>(T value) where T : int {
+   |                              ^^^

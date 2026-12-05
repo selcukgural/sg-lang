@@ -104,6 +104,104 @@ async Result<int, IoError> count(read string path, int limit = 10, CancellationT
             (integer_literal)))))))
 
 ================================================================================
+Functions with type parameters
+================================================================================
+
+T larger<T>(T a, T b) where T : Comparable {
+    return a < b ? b : a
+}
+
+public async HashMap<K, List<V>> grouped<K, V>(read List<V> items) from items
+    where K : Hashable, Clonable
+    where V : Sendable {
+    var where = larger<int>(1, 2)
+    return none<K, List<V>>()
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (type_identifier)
+    (identifier)
+    (type_parameter_list
+      (type_parameter
+        (type_identifier)))
+    (parameter_list
+      (parameter
+        (type_identifier)
+        (identifier))
+      (parameter
+        (type_identifier)
+        (identifier)))
+    (where_clause
+      (type_identifier)
+      (type_identifier))
+    (block
+      (return_statement
+        (conditional_expression
+          (binary_expression
+            (identifier)
+            (identifier))
+          (identifier)
+          (identifier)))))
+  (function_declaration
+    (generic_type
+      (type_identifier)
+      (type_arguments
+        (type_identifier)
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (type_identifier)))))
+    (identifier)
+    (type_parameter_list
+      (type_parameter
+        (type_identifier))
+      (type_parameter
+        (type_identifier)))
+    (parameter_list
+      (parameter
+        (reference_type
+          (generic_type
+            (type_identifier)
+            (type_arguments
+              (type_identifier))))
+        (identifier)))
+    (from_clause
+      (borrow_source
+        (identifier)))
+    (where_clause
+      (type_identifier)
+      (type_identifier)
+      (type_identifier))
+    (where_clause
+      (type_identifier)
+      (type_identifier))
+    (block
+      (variable_declaration
+        (identifier)
+        (collection_expression
+          (generic_type
+            (type_identifier)
+            (type_arguments
+              (primitive_type)))
+          (argument_list
+            (integer_literal)
+            (integer_literal))))
+      (return_statement
+        (collection_expression
+          (generic_type
+            (type_identifier)
+            (type_arguments
+              (type_identifier)
+              (generic_type
+                (type_identifier)
+                (type_arguments
+                  (type_identifier)))))
+          (argument_list))))))
+
+================================================================================
 A function that names where its borrow comes from
 ================================================================================
 

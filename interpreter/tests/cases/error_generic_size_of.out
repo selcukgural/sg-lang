@@ -1,0 +1,5 @@
+error: `Memory.sizeOf` takes a type of plain data, and `T` is not
+  plain data is laid out as C lays it out, so its size is that of C; the size of another value is not part of the language
+  --> error_generic_size_of.sg:3:26
+ 3 |     return Memory.sizeOf<T>()
+   |                          ^

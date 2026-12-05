@@ -2,7 +2,7 @@
 name: interface
 kind: keyword
 summary: What a type can do; eight are built in and named after the colon, and a program cannot write its own yet.
-see: struct, union, enum, this, unsafe, HashSet
+see: struct, union, enum, where, f<T>, this, unsafe, HashSet
 learn: ../docs/learn/book/05-structs-and-enums.md#built-in-interfaces
 ---
 
@@ -31,9 +31,11 @@ for a copy, a comparison or a hash it did not want. A struct that is not `Format
 that is not `Equatable` cannot be compared with `==`, and the error says which interface to add.
 
 The language has eight interfaces, and a program cannot add to them: `interface` is a word of the language, but
-it starts no `interface` of your own, and there are no generics or `where`. An interface is not a type either:
-a function cannot take "any `Formattable` value". Each use is checked where the compiler sees the type, and
-costs a plain call of that type's method when the program runs.
+it starts no `interface` of your own. An interface is not a type either: a function cannot take "any
+`Formattable` value" as a `read Formattable`. A function written for any type asks for an interface with
+`where`, `void show<T>(read T value) where T : Formattable`, and is compiled once for each type it is called
+with. Each use is checked where the compiler sees the type, and costs a plain call of that type's method when
+the program runs.
 
 For most interfaces the compiler writes the method from the fields, and each field must be of a type that
 has the interface too: a `Formattable` struct is written the way it is built, two `Equatable` values are equal
@@ -265,7 +267,7 @@ void main() {
 
 ```text
 error: expected a type name, found `interface`
-  an `interface` of your own is not in the language yet: it was put off with generics; the built-in ones are written after the name of a struct, an enum or a union: `struct Label : Formattable`
+  an `interface` of your own is not in the language yet; the built-in ones are written after the name of a struct, an enum or a union, `struct Label : Formattable`, and asked of a type parameter with `where`
   --> example.sg:1:1
  1 | interface Shape {
    | ^^^^^^^^^

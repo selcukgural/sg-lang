@@ -1,0 +1,5 @@
+error: a `T` cannot be cloned: it is not asked to be `Clonable`
+  --> error_generic_not_clonable.sg:3:18
+ 3 |     return value.clone()
+   |                  ^^^^^
+  hint: ask for it after the parameters of the function: `where T : Clonable`

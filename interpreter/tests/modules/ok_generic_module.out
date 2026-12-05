@@ -1,0 +1,8 @@
+2
+b
+Version { major = 3 }
+[Version { major = 7 }, Version { major = 7 }]
+["text", "text"]
+Counted { count = 2 }
+Counted { count = 0 }
+4

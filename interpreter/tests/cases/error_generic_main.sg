@@ -1,0 +1,3 @@
+// `main` is one function (choice 2813).
+void main<T>() {
+}

@@ -1441,6 +1441,64 @@ fn shows_the_example_of_a_declaration() {
     assert_eq!(client.finish(), 0);
 }
 
+/// A generic function is shown as it is written, with its type parameters and what each is
+/// asked for, once: its copies are no declarations (choices 2827, 2834). A type parameter is
+/// followed as a name is: to where it is declared, and renamed in every place, its `where` too.
+#[test]
+fn follows_the_type_parameters_of_a_generic_function() {
+    let dir = folder("follows_the_type_parameters");
+    let text = "// The larger of two values.\nT larger<T>(T a, T b) where T : Comparable {\n    T best = a < b ? b : a\n    return best\n}\n\nList<TItem> one<TItem>(TItem item) {\n    var items = List<TItem>()\n    items.add(item)\n    return items\n}\n\nvoid main() {\n    print(larger(1, 2))\n    print(larger<string>(\"a\", \"b\"))\n    print(one(larger(3, 4)))\n}\n";
+    std::fs::write(dir.join("main.sg"), text).unwrap();
+    let uri = sg::lsp::path_to_uri(&dir.join("main.sg"));
+    let mut client = Client::start();
+    client.open(&uri, text);
+    assert!(client.diagnostics(&uri).is_empty());
+    let mut told = |word: &str, nth: usize| {
+        let found = client.asked_at("textDocument/hover", &uri, place(text, word, nth, 0));
+        found.get("contents").get("value").as_str().unwrap_or_else(|| panic!("nothing is shown for `{word}`")).to_string()
+    };
+    let larger = "```sg\nT larger<T>(T a, T b) where T : Comparable\n```\n\nThe larger of two values\\.";
+    assert_eq!(told("larger(1", 0), larger);
+    assert_eq!(told("larger<string>", 0), larger);
+    assert_eq!(told("larger<T>", 0), larger);
+    assert_eq!(told("T a", 0), "```sg\nT : Comparable\n```");
+    assert_eq!(told("T best", 0), "```sg\nT : Comparable\n```");
+    assert_eq!(told("best = ", 0), "```sg\nT best\n```");
+    assert_eq!(told("TItem item", 0), "```sg\nTItem\n```");
+    assert_eq!(told("one(larger", 0), "```sg\nList<TItem> one<TItem>(TItem item)\n```");
+    // A type parameter goes to where it is declared, from its `where` too.
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "T best", 0), Some((uri.clone(), 1, 9, 10)));
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "T : Comparable", 0), Some((uri.clone(), 1, 9, 10)));
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "TItem>()", 0), Some((uri.clone(), 6, 16, 21)));
+    assert_eq!(client.goes("textDocument/definition", &uri, text, "larger<string>", 0), Some((uri.clone(), 1, 2, 8)));
+    // The outline has the function once, and none of its copies.
+    let names: Vec<String> = outline(&mut client, &uri, text).iter().map(|line| line.split(':').next().unwrap().to_string()).collect();
+    assert_eq!(names, ["0 12 larger", "0 12 one", "0 12 main"]);
+    for (word, nth, to, written) in [("T best", 0, "TValue", "TValue larger<TValue>(TValue a, TValue b) where TValue : Comparable {\n    TValue best"), ("TItem item", 0, "T", "List<T> one<T>(T item) {\n    var items = List<T>()"), ("larger<string>", 0, "greater", "print(greater<string>(\"a\", \"b\"))")] {
+        let edit = client.rename(&uri, text, word, nth, to).unwrap();
+        let Json::Obj(changes) = edit.get("changes").clone() else { panic!("no changes: {edit:?}") };
+        let renamed = apply_all(text, changes[0].1.as_array());
+        assert!(renamed.contains(written), "{renamed}");
+        assert!(checks_text(&dir, &renamed), "{renamed}");
+    }
+    // Inside the function its type parameters are offered where a name is written, in its head
+    // and in its body, and outside it they are not; after `where T :` the interfaces are, alone.
+    let offered = client.offered_names(&uri, &text.replacen("    T best = a", "    T| best = a", 1));
+    assert!(offered.contains(&"T".to_string()) && !offered.contains(&"TItem".to_string()), "{offered:?}");
+    let offered = client.offered_names(&uri, &text.replacen("(TItem item)", "(TItem item, T| other)", 1));
+    assert!(offered.contains(&"TItem".to_string()) && !offered.contains(&"T".to_string()), "{offered:?}");
+    let offered = client.offered_names(&uri, &text.replacen("    print(larger(1, 2))", "    T| x = 1", 1));
+    assert!(!offered.contains(&"T".to_string()) && !offered.contains(&"TItem".to_string()), "{offered:?}");
+    let interfaces = ["Copyable", "Clonable", "Equatable", "Hashable", "Comparable", "Formattable", "Sendable"];
+    assert_eq!(client.offered_names(&uri, &text.replacen("where T : Comparable {", "where T : C| {", 1)), interfaces);
+    assert_eq!(client.offered_names(&uri, &text.replacen("where T : Comparable {", "where T : Comparable, | {", 1)), interfaces);
+    // A call with its types written shows the function it calls, as one without them does.
+    let shown = Some((vec![("T larger<T>(T a, T b) where T : Comparable".to_string(), vec!["T a".to_string(), "T b".to_string()])], 0, 1));
+    assert_eq!(signatures_at(&mut client, &uri, &text.replacen("larger<string>(\"a\", \"b\")", "larger<string>(\"a\", |\"b\")", 1)), shown);
+    assert_eq!(signatures_at(&mut client, &uri, &text.replacen("larger(1, 2)", "larger(1, |2)", 1)), shown);
+    assert_eq!(client.finish(), 0);
+}
+
 /// Whether a text, written as the `main.sg` of a folder of its own beside `dir`, checks with its
 /// tests.
 fn checks_text(dir: &Path, text: &str) -> bool {

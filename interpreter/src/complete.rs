@@ -60,6 +60,8 @@ const KEYWORD: u32 = 14;
 const VARIANT: u32 = 20;
 const CONSTANT: u32 = 21;
 const STRUCT: u32 = 22;
+const TYPE_PARAMETER: u32 = 25;
+const INTERFACE: u32 = 8;
 
 fn is_word(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
@@ -153,6 +155,7 @@ fn symbol_kind(kind: SymbolKind) -> u32 {
         SymbolKind::Alias => CLASS,
         SymbolKind::Const => CONSTANT,
         SymbolKind::Static | SymbolKind::CVariable | SymbolKind::Parameter | SymbolKind::Local => VARIABLE,
+        SymbolKind::TypeParameter => TYPE_PARAMETER,
     }
 }
 
@@ -849,6 +852,50 @@ fn head_of_function(line: &str) -> bool {
     words.len() >= 2 && !before.contains('=') && !["return", "var", "if", "while", "for", "match", "else", "lock", "await", "try", "_"].contains(&first) && words.last().is_some_and(|name| name.chars().all(is_word))
 }
 
+/// Whether what a line holds before the cursor asks for an interface next: `where T :`, with
+/// the interfaces already written after it.
+fn asks_an_interface(before: &str) -> bool {
+    let Some(at) = before.rfind("where ") else { return false };
+    if before[..at].ends_with(is_word) {
+        return false;
+    }
+    let Some((param, asked)) = before[at + "where ".len()..].split_once(':') else { return false };
+    let param = param.trim();
+    !param.is_empty() && param.chars().all(is_word) && asked.chars().all(|c| is_word(c) || c == ',' || c == ' ')
+}
+
+/// The type parameters of the generic function the cursor at `at` is in, as its head writes
+/// them between `<` and `>` after its name: read from the text, so that they are offered also
+/// while the function does not parse yet.
+fn type_params_around(text: &str, at: usize) -> Vec<&str> {
+    let at = at.min(text.len());
+    let mut line_start = text[..at].rfind('\n').map_or(0, |found| found + 1);
+    // The head: the line of the cursor, or the last one above it that starts at the margin.
+    let head = loop {
+        let line = text[line_start..].lines().next().unwrap_or("");
+        if line.starts_with(|c: char| !c.is_whitespace()) {
+            break line;
+        }
+        if line_start == 0 {
+            return Vec::new();
+        }
+        line_start = text[..line_start - 1].rfind('\n').map_or(0, |found| found + 1);
+    };
+    // The name of the function, its type parameters, and the `(` right after them.
+    for (open, _) in head.match_indices('<') {
+        if !head[..open].ends_with(is_word) {
+            continue;
+        }
+        let Some(close) = head[open..].find('>').map(|close| open + close) else { continue };
+        let names = &head[open + 1..close];
+        if !head[close + 1..].starts_with('(') || !names.chars().all(|c| is_word(c) || c == ',' || c == ' ') {
+            continue;
+        }
+        return names.split(',').map(str::trim).filter(|name| !name.is_empty() && !name.contains(HOLE)).collect();
+    }
+    Vec::new()
+}
+
 /// What is offered at the cursor, from the index of the text checked with `HOLE` in place of the
 /// word there. `file`: the file the cursor is in; `visible`: the symbols the file sees by a name
 /// alone; `modules`: the modules of the program; `text`: the file as checked.
@@ -889,6 +936,19 @@ pub fn items(index: &Index, file: usize, context: &Context, visible: &[usize], m
             // it is the type a method gives, its name still to come.
             if index.symbols.iter().any(|symbol| symbol.name == HOLE && !(symbol.kind == SymbolKind::Variant && symbol.file == file && body_below(text, symbol.name_span.start))) {
                 return Vec::new();
+            }
+            let hole = text.find(HOLE).unwrap_or(text.len());
+            // After `where T :` an interface is written, and nothing else (choices 2816, 2834).
+            if asks_an_interface(&text[text[..hole].rfind('\n').map_or(0, |at| at + 1)..hole]) {
+                for (at, name) in crate::types::Bounds::NAMES.iter().enumerate() {
+                    let summary = help::words().find(|(word, ..)| word == name).map_or(String::new(), |(_, _, summary, _)| summary.to_string());
+                    offer.push(Item { label: name.to_string(), kind: INTERFACE, detail: format!("interface {name}"), doc: summary, sort: format!("0{at:05}") });
+                }
+                return offer.items;
+            }
+            // The type parameters of the generic function the cursor is in.
+            for (at, name) in type_params_around(text, hole).into_iter().enumerate() {
+                offer.push(Item { label: name.to_string(), kind: TYPE_PARAMETER, detail: format!("type parameter {name}"), doc: String::new(), sort: format!("0{:05}", 40_000 + at) });
             }
             for (at, (name, ty)) in index.hole_scope.iter().flatten().enumerate() {
                 let shown = format!("{ty} {name}").replace("std.", "");

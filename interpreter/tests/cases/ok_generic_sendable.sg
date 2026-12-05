@@ -1,0 +1,52 @@
+// What goes to another task owns all it holds: a value of a type parameter goes where the
+// `where` of the parameter asks for `Sendable` (choice 2816).
+
+struct Job {
+    int id
+    string name
+}
+
+// Through a channel, to a task and back.
+List<T> relayed<T>(List<T> items) where T : Sendable {
+    var channel = Channel<T>(4)
+    var sender = channel.sender()
+    var count = items.length()
+    for item in items {
+        _ = sender.send(item)
+    }
+    var out = List<T>()
+    for _ in 0..count {
+        var got = channel.receive()
+        if got is not null {
+            out.add(got)
+        }
+    }
+    return out
+}
+
+// Held where several tasks reach it.
+shared locked T guarded<T>(T value) where T : Sendable {
+    return new shared locked value
+}
+
+async T later<T>(T value) where T : Sendable {
+    await Task.delay(1)
+    return value
+}
+
+void main() {
+    print(relayed(List<int> { 1, 2, 3 }))
+    print(relayed(List<string> { "a", "b" }))
+    var jobs = relayed(List<Job> { Job { id = 7, name = "seven" } })
+    print(jobs[0].name)
+    var total = guarded(40)
+    lock total as t {
+        t += 2
+    }
+    lock total as t {
+        print(t)
+    }
+    // Without `await` the call starts a task of its own.
+    var task = later(List<string> { "from", "a", "task" })
+    print(task.wait())
+}

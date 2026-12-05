@@ -1,0 +1,10 @@
+// So what several tasks reach.
+void keep<T>(T value) {
+    var held = new shared locked value
+    lock held as h {
+    }
+}
+
+void main() {
+    keep(1)
+}

@@ -433,6 +433,7 @@ fn walk(prog: &mut Program) {
     }
     prog.cvar_types.values_mut().for_each(ty);
     prog.const_values.values_mut().for_each(|(of, _)| ty(of));
+    prog.type_args.iter_mut().for_each(ty);
 }
 
 /// Where a distinct type is still written on the tree, if anywhere: a place this file does not

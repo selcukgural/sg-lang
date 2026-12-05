@@ -113,7 +113,14 @@ fn a_name_written_is_offered_where_it_is_written() {
                     // written (a fraction may be): it is asked for with the first one.
                     let after_number = after_dot && text[..start].trim_end_matches([' ', '\t']).strip_suffix('.').is_some_and(|front| front.rsplit(|c: char| !(c.is_alphanumeric() || c == '_')).next().is_some_and(|last| last.starts_with(|c: char| c.is_ascii_digit())));
                     let at = start + if after_number { name.chars().next().map_or(0, char::len_utf8) } else { 0 };
+                    // A type parameter written in front of its list, in the type its function gives
+                    // (`T larger<T>(...)`), is offered once the list is written.
+                    let list_follows = matches!(&target, Target::Symbol(id) if index.symbols[*id].kind == SymbolKind::TypeParameter && index.symbols[*id].name_span.start > start);
                     for (way, written) in [("whole line", text.to_string()), ("line cut", format!("{}{}", &text[..at], &text[line_end..]))] {
+                        if list_follows && way == "line cut" {
+                            passed_over.fetch_add(1, Ordering::Relaxed);
+                            continue;
+                        }
                         asked.fetch_add(1, Ordering::Relaxed);
                         let texts = HashMap::from([(path.clone(), written.clone())]);
                         // Read as the program was read above, with the modules beside it.

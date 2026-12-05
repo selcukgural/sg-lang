@@ -188,3 +188,13 @@ test Point.sum {
 test "a name" {
 //   ^ string
 }
+
+T larger<T>(T a, T b) where T : Comparable { return a < b ? b : a }
+// <- type
+//      ^ punctuation.bracket
+//       ^ type
+//        ^ punctuation.bracket
+//          ^ type
+//                    ^ keyword
+//                          ^ type
+//                              ^ type

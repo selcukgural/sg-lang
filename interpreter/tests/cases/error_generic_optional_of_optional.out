@@ -1,0 +1,8 @@
+error: `kept` cannot be called with `T` as `int?`: `??` is not a type: a value is either there or `null`
+  --> error_generic_optional_of_optional.sg:11:17
+ 11 |     var twice = kept(missing, true)
+    |                 ^^^^^^^^^^^^^^^^^^^
+  in `kept`, here:
+  --> error_generic_optional_of_optional.sg:2:1
+ 2 | T? kept<T>(T value, bool keep) {
+   | ^^

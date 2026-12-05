@@ -1,0 +1,5 @@
+error: a raw pointer points at plain data, and `T` is not
+  plain data is numbers, `bool`, `char`, raw pointers, and arrays and structs of them: what owns nothing and can be copied byte by byte
+  --> error_generic_allocate.sg:3:33
+ 3 |     var place = Memory.allocate<T>(4)
+   |                                 ^

@@ -19,6 +19,14 @@ pub struct Program {
     pub structs: Vec<StructDecl>,
     pub enums: Vec<EnumDecl>,
     pub funcs: Vec<Func>,
+    /// The generic functions as they are written (`T larger<T>(T a, T b)`), once the checker
+    /// has read them: it takes them out of `funcs`, where it puts a copy for each list of types
+    /// they are called with, `larger<int>`. Only those copies run; these are for the tools that
+    /// show the program as it is written.
+    pub generics: Vec<Func>,
+    /// The types the copies of the generic functions were made with: a type written `#g3` in a
+    /// copy is the fourth of these (see `Func::made_of`). Filled in by the checker.
+    pub type_args: Vec<crate::types::Ty>,
     pub tests: Vec<TestDecl>,
     /// `alias FolderRef = shared Folder`: another name for a type.
     pub aliases: Vec<AliasDecl>,
@@ -471,12 +479,16 @@ pub fn internal_to<'a>(from: &str, module: &'a str) -> Option<&'a str> {
 /// The module in a full name: `shop.stock` in `shop.stock.Product`, nothing for a name of the
 /// root.
 pub fn module_of(full: &str) -> &str {
-    full.rsplit_once('.').map_or("", |(module, _)| module)
+    // The name of a copy of a generic function ends in its types, `shop.larger<shop.Point>`,
+    // whose dots are theirs.
+    let name = full.split('<').next().unwrap_or(full);
+    name.rsplit_once('.').map_or("", |(module, _)| module)
 }
 
 /// A full name as it is written out by `print`: without its module.
 pub fn short_name(full: &str) -> &str {
-    full.rsplit_once('.').map_or(full, |(_, name)| name)
+    let name = full.find('<').unwrap_or(full.len());
+    full[..name].rfind('.').map_or(full, |dot| &full[dot + 1..])
 }
 
 /// `test "name" { ... }`: compiled and run only by the test command. Or `test half { ... }`, the
@@ -645,6 +657,36 @@ pub struct Func {
     /// Declared with `...` after its parameters: a function of C that takes more arguments,
     /// of the types each call gives (`int snprintf(raw byte s, nuint n, read CString f, ...)`).
     pub variadic: bool,
+    /// `<T, U>` after the name: the function is written once for any types, and compiled once
+    /// for each list of types it is called with (choices 2812-2831). Empty in such a copy.
+    pub generics: Vec<TypeParam>,
+    /// For a copy of a generic function: the full name of the function it was made from, and
+    /// the types in the place of its parameters. Its own name is `larger<int>`, and each type
+    /// parameter written in it is `#g` and its place in `Program::type_args`.
+    pub made_of: Option<(String, Vec<Ty>)>,
+}
+
+/// `T` in `T larger<T>(T a, T b) where T : Comparable`: a type the caller chooses.
+#[derive(Clone)]
+pub struct TypeParam {
+    pub name: String,
+    pub span: Span,
+    /// The interfaces its `where` asks for, each where it is written.
+    pub bounds: Vec<(String, Span)>,
+    /// Its `where`, from the word to the last interface, when it has one.
+    pub clause: Option<Span>,
+    /// Where its name is written in its `where`.
+    pub asked: Option<Span>,
+}
+
+/// What a type parameter is written as in a copy of a generic function, before its place in
+/// `Program::type_args`: no name can be written so.
+pub const TYPE_ARG: &str = "#g";
+
+/// The place in `Program::type_args` of the type a name written in a copy of a generic function
+/// stands for, when it stands for one.
+pub fn type_arg(written: &str) -> Option<usize> {
+    written.strip_prefix(TYPE_ARG)?.parse().ok()
 }
 
 /// Where a C function comes from: `extern "z" { ... }` names the library `z` (linked as
@@ -695,6 +737,11 @@ pub enum This {
 pub enum Callee {
     /// A top-level function, a built-in function or a built-in method.
     Plain,
+    /// A call of a generic function with its types written, `larger<int>(1, 2)`, until it is
+    /// checked: the types between `<` and `>`. The parser reads such a call as a collection
+    /// being built, and the checker, which knows the names of the functions, makes the call
+    /// of it before it reads the body (choice 2823). No call has it once its body is checked.
+    Typed(Vec<TypeExpr>),
     /// `.clone()` made by the language, of a `Clonable` type or a collection: a copy of the
     /// value of this type, field by field and item by item (choice 1818).
     Clone(Ty),
@@ -1622,7 +1669,7 @@ pub struct FieldStep {
 }
 
 /// A type as written: `read Node*?`
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct TypeExpr {
     pub mode: Option<Mode>,
     /// `shared` or `weak` in front of the name.

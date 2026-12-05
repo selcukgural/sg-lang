@@ -1,0 +1,13 @@
+// A function that calls itself with a larger type each time has no last copy (choice 2828).
+int deep<T>(T value, int more) {
+    if more == 0 {
+        return 0
+    }
+    var wrapped = List<T>()
+    wrapped.add(value)
+    return 1 + deep(wrapped, more - 1)
+}
+
+void main() {
+    print(deep(1, 3))
+}

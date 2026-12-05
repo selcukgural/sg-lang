@@ -199,7 +199,8 @@
 - **Of atomics**: `fetchNand` and `fetchUpdate` (a loop of `compareExchangeWeak` does their work); atomic
   values of 128 bits; a time limit or a token on `wait` (2384); the system's own wait in place of the table of
   waiters by address (2385); an atomic `shared T`; an order given as a variable (835); a queue of
-  `examples/queue` for values of any type, which waits for generics. In the interpreter an atomic value in
+  `examples/queue` for values of any type, which waits for a struct with type parameters and for an item of
+  any type owned in raw memory (its cells are `atomic long`). In the interpreter an atomic value in
   raw memory is read and written as plain memory, so a thread of C that changes it at the same time is not
   seen in one step (850), and since one task runs at a time a program that leans on an order weaker than it
   needs runs right there; compiled tests run under the thread sanitizer.
@@ -271,10 +272,18 @@
   for how it starts (choices 243, 248), a constant as an end of a range (`int.MaxValue`), a range open at
   one end (`5..=`), `..=` outside a pattern (254, 255). A pattern of an `or` inside the parentheses that the
   ones before it already take is not caught (256).
-- Interfaces of your own (`interface`, `where`). `Disposable` and
+- Interfaces of your own (`interface`); a `where` asks for the built-in ones. `Disposable` and
   `Closable` on an enum. A `Disposable` value that holds a `raw T` going to another task. `.toString()` on a `Formattable` struct or enum.
-- Generics other than the built-in `Result<T, E>`, `List<T>`, `HashMap<K, V>` and `HashSet<T>` (generics of your own are deferred
-  in the design), and so an alias with type parameters (`alias Link<T> = ...`).
+- **Of generics** (choices 2812 to 2835): a function has type parameters; a struct, a union and a method
+  with them are the next step, and `struct Stack<T>` and `U convert<U>(...)` in a type are errors that say so.
+  Not in the language: an interface of your own, associated types, a number as a parameter (`Buffer<N>`),
+  specialization, a default type, an alias with type parameters (`alias Link<T> = ...`), the name of a
+  generic function as a `Func` value, `raw T`, `atomic T`, `vector T[N]` and `Memory.allocate<T>` of a type
+  parameter, a `where` that asks for a number (so no arithmetic on a `T`), a value made by the name of a type
+  parameter (`T()`, `T.MaxValue`), a cast to one, the methods `compare`, `equals` and `hash` called by name on
+  a value of one (`<` and `==` are), and types found from where the value of a call goes. A `T?` or a `shared
+  T` written by a generic function does not take every type (`int?`, `int*`): such a call is an error at the
+  call. Nothing generic is in the library yet (`min`, `max`, a `Stack`).
 - The task of `Task.whenAll` kept in a variable to be awaited later (`var all =
   Task.whenAll(tasks)`), and a `for` over a list of tasks (a `break` would leave tasks); a method or a function of a struct
   started as a task (a `Func` is a function written at the top level). Of async: `linesAsync` (a `for`
@@ -304,7 +313,7 @@
   source. Replacing only the first places
   (`replacen`), replacing in place without a new text; a `padLeft` is a width: `$"{name,10}"` (229); the positions
   of the characters (`charIndices`); splitting at most n times. Writing the type of an
-  iterator, and a `for` over a type of your own that has `next` (with generics). `text.capacity()` and
+  iterator, and a `for` over a type of your own that has `next` (decided with `yield`, choice 2832). `text.capacity()` and
   `text.reserve(n)`; a `ref string` given to a `format` method in place of its `Formatter`.
 - A number is written in decimal, hex and binary (`{n:x}`, `{n:b}`) and read in decimal and hex
   (`parse`, `parseHex`), not in binary. C#'s other letters (`N`, `C`, `P`) and formats made of
@@ -356,8 +365,8 @@
   (`1m30s`), `Task.delay` given a `Duration`, `abs` and `dividedBy` on a `Duration`, the number of a day of the
   week and an order of the days. A pattern of your own (`yyyy-MM-dd`, `%Y`) is not taken (1306).
 - **Of random numbers**: shuffling a list and picking one of its items (`xs.shuffle(ref r)`,
-  `r.choose(xs)`) wait for generics or a built-in method; Fisher-Yates is four lines (`ok_random_seeded`
-  has it). `nextFloat`, numbers of a normal distribution (`nextGaussian`), and `split` to give a task a
+  `r.choose(xs)`) wait for a built-in method (nothing generic is in the library yet, choice 2833);
+  Fisher-Yates is four lines (`ok_random_seeded` has it). `nextFloat`, numbers of a normal distribution (`nextGaussian`), and `split` to give a task a
   generator of its own that does not overlap.
 - **Of values that are never read**: a value written over before it is read (`x = 1` then `x = 2`), or given
   after the last read, passes; Rust warns on both, with a look at every path. A list only added to is read by

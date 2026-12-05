@@ -300,7 +300,8 @@ When async comes, the same program reads the files with `await` and can be cance
 ## `List`: `for`, index and `raw`
 
 > **12 November 2026.** Generics of your own are deferred, so `List<T>` is known to the compiler and is not written in
-> the language. The definition below is kept as a sketch of how it could be; the three forms of `for` and `xs[i]`
+> the language. *(5 December 2026: a function has type parameters; a struct with them, which this sketch
+> needs, is the next step.)* The definition below is kept as a sketch of how it could be; the three forms of `for` and `xs[i]`
 > at the end of the section are how the built-in list behaves.
 >
 > **15 November 2026.** Raw memory is built (the sixty-ninth slice) for plain data only: `p[i]` reads and writes by
@@ -587,7 +588,7 @@ void addFile(read FolderRef root, read string folder, long bytes) {
 }
 ```
 
-The list that keeps the largest ones (written for `Ranked`: generics of your own are deferred):
+The list that keeps the largest ones (written for `Ranked`: a struct has no type parameters yet):
 
 ```
 public struct TopList {

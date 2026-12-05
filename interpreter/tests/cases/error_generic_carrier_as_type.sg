@@ -1,0 +1,14 @@
+// Nor a type that carries a borrow.
+struct Token<from source> {
+    read string text
+}
+
+T pass<T>(T value) {
+    return value
+}
+
+void main() {
+    var text = "word"
+    var token = pass(Token { text = read text })
+    print(token.text)
+}

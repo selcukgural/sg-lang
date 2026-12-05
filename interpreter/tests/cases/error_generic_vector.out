@@ -1,0 +1,5 @@
+error: `vector` is not written in front of a type parameter: what `T` is, each call says
+  a vector holds numbers, and a type parameter may be any type
+  --> error_generic_vector.sg:2:13
+ 2 | void add<T>(vector T[4] items) {
+   |             ^^^^^^^^^^^

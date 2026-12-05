@@ -1,0 +1,8 @@
+// Nothing is asked of a type parameter by its name.
+T top<T>() {
+    return T.MaxValue
+}
+
+void main() {
+    print(top<int>())
+}

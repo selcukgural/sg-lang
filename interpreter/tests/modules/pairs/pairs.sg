@@ -1,0 +1,31 @@
+// A module of generic functions: a copy of one is made in the program that calls it, for the
+// types of the call, and reads the names of this module as this file does (choice 2827).
+
+public struct Counted : Formattable {
+    public int count
+}
+
+// Not `public`: the generic functions of the module call it, whoever calls them.
+int noted() {
+    return 1
+}
+
+public T larger<T>(T a, T b) where T : Comparable {
+    return a < b ? b : a
+}
+
+public List<T> twice<T>(T item) where T : Clonable {
+    var items = List<T>()
+    items.add(item.clone())
+    items.add(passed(item))
+    return items
+}
+
+// Not `public`: seen in this module alone.
+T passed<T>(T item) {
+    return item
+}
+
+public Counted counted<T>(read List<T> items) {
+    return Counted { count = (int)items.length() + noted() - 1 }
+}

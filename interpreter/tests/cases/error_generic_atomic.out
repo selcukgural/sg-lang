@@ -1,0 +1,5 @@
+error: `atomic` is not written in front of a type parameter: what `T` is, each call says
+  an atomic value is an integer, a `bool`, a `float`, a `double` or a raw pointer, and a type parameter may be any type
+  --> error_generic_atomic.sg:2:15
+ 2 | void count<T>(read atomic T counter) {
+   |               ^^^^^^^^^^^^^

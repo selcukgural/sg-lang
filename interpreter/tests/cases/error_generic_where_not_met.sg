@@ -1,0 +1,13 @@
+// The type of a call has what the `where` asks for; told at the call, with the `where` (choice 2830).
+struct Point {
+    int x
+}
+
+T larger<T>(T a, T b) where T : Comparable {
+    return a < b ? b : a
+}
+
+void main() {
+    var point = larger(Point { x = 1 }, Point { x = 2 })
+    print(point.x)
+}

@@ -1,0 +1,9 @@
+// The name of a generic function is not the address of one function (choice 2831).
+T pass<T>(T value) {
+    return value
+}
+
+void main() {
+    var kept = pass
+    print(kept(1))
+}

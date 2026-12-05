@@ -1,0 +1,90 @@
+// A generic function calls another, and itself: each copy asks for the copies it calls, with
+// its own types in the place of the type parameters (choice 2827).
+
+T passed<T>(T value) {
+    return value
+}
+
+T thrice<T>(T value) {
+    return passed(passed<T>(passed(value)))
+}
+
+List<T> wrapped<T>(T value) {
+    var out = List<T>()
+    out.add(thrice(value))
+    return out
+}
+
+// The copy for `List<int>` calls the copy for `int`, and that one no other.
+int depth<T>(read List<T> items) {
+    return 1
+}
+
+int length<T>(read List<T> items, int from) {
+    if from >= (int)items.length() {
+        return 0
+    }
+    return 1 + length(read items, from + 1)
+}
+
+void reverse<T>(ref List<T> items) {
+    var low = 0
+    var high = (int)items.length() - 1
+    while low < high {
+        swap(ref items[low], ref items[high])
+        low += 1
+        high -= 1
+    }
+}
+
+List<T> flat<T>(List<List<T>> rows) {
+    var out = List<T>()
+    for row in rows {
+        for item in row {
+            out.add(item)
+        }
+    }
+    return out
+}
+
+B mapped<A, B>(A value, Func<A, B> change) {
+    return change(value)
+}
+
+List<B> mapAll<A, B>(List<A> items, Func<A, B> change) {
+    var out = List<B>()
+    for item in items {
+        out.add(mapped(item, change))
+    }
+    return out
+}
+
+int doubled(int n) {
+    return n * 2
+}
+
+string named(int n) {
+    return $"n{n}".toString()
+}
+
+int lengthOf(string text) {
+    return (int)text.length()
+}
+
+void main() {
+    print(thrice(1))
+    print(thrice("text"))
+    print(wrapped(wrapped(3)))
+    print(depth(read wrapped(wrapped("x"))))
+    print(length(read List<string> { "a", "b", "c" }, 0))
+    var numbers = List<int> { 1, 2, 3, 4 }
+    reverse(ref numbers)
+    print(numbers)
+    var words = List<string> { "a", "b", "c" }
+    reverse(ref words)
+    print(words)
+    print(flat(List<List<int>> { List<int> { 1, 2 }, List<int>(), List<int> { 3 } }))
+    print(mapAll(List<int> { 1, 2 }, doubled))
+    print(mapAll(List<int> { 1, 2 }, named))
+    print(mapAll(mapAll(List<int> { 7, 10 }, named), lengthOf))
+}

@@ -1,0 +1,8 @@
+// Nor `shared T` of a value that is on the heap already.
+shared T boxed<T>(T value) {
+    return new shared value
+}
+
+void main() {
+    var twice = boxed(new 1)
+}

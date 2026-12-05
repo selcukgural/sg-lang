@@ -1,0 +1,8 @@
+// `<` needs `Comparable`; the hint adds it to the `where` the parameter has.
+bool before<T>(read T a, read T b) where T : Equatable {
+    return a < b
+}
+
+void main() {
+    print(before(read 1, read 2))
+}

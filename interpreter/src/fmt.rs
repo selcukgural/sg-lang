@@ -566,9 +566,14 @@ pub fn pieces(src: &str, settings: &Settings, unused: &[Span]) -> Result<Vec<Pie
             continue;
         }
         let first = &toks[row.toks.start].tok;
+        // `where T : Comparable` on a line of its own goes on with the head of its function.
+        let asks = row.toks.len() >= 3
+            && matches!(first, Tok::Ident(word) if word == "where")
+            && matches!(toks[row.toks.start + 1].tok, Tok::Ident(_))
+            && toks[row.toks.start + 2].tok == Tok::Colon;
         let step = if is_close(first) && !levels.is_empty() {
             levels.last().map_or(0, |level| level.close)
-        } else if continuing || *first == Tok::Dot {
+        } else if continuing || *first == Tok::Dot || asks {
             base + settings.continuation_indent as usize
         } else {
             statement = base;

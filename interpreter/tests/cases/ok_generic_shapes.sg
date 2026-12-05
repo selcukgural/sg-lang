@@ -1,0 +1,90 @@
+// A type parameter inside the types a function writes in its body: an array, a `T?`, a
+// tuple, a `Result`, a map, a list of lists, a `T*` and a `shared` value of it.
+
+T[3] thrice<T>(T value) where T : Copyable {
+    return T[3] { value, value, value }
+}
+
+T middle<T>(read T[3] items) where T : Copyable {
+    return items[1]
+}
+
+int filled<T>(read T?[4] slots) {
+    var count = 0
+    for slot in read slots {
+        if slot is not null {
+            count += 1
+        }
+    }
+    return count
+}
+
+(T, int) numbered<T>(T value, int number) {
+    (T, int) pair = (value, number)
+    return pair
+}
+
+Result<T, string> firstOf<T>(List<T> items) {
+    for item in items {
+        return Ok(item)
+    }
+    return Error("empty")
+}
+
+HashMap<K, List<V>> grouped<K, V>(List<(K, V)> pairs) where K : Hashable {
+    var groups = HashMap<K, List<V>>()
+    for pair in pairs {
+        var (key, value) = pair
+        groups.getOrAdd(read key, List<V>()).add(value)
+    }
+    return groups
+}
+
+List<List<T>> rows<T>(List<T> items, int width) {
+    var out = List<List<T>>()
+    var row = List<T>()
+    for item in items {
+        row.add(item)
+        if (int)row.length() == width {
+            out.add(row)
+            row = List<T>()
+        }
+    }
+    if row.length() > 0 {
+        out.add(row)
+    }
+    return out
+}
+
+T* latest<T>(T* old, T* fresh, bool takeNew) {
+    T*? kept = null
+    if takeNew {
+        kept = fresh
+    } else {
+        kept = old
+    }
+    return kept ?? panic("nothing kept")
+}
+
+int owners<T>(T value) {
+    var first = new shared value
+    var second = share first
+    var third = share second
+    return same(first, third) ? 3 : 0
+}
+
+void main() {
+    print(thrice(7))
+    print(middle(read thrice('x')))
+    int?[4] slots = int?[4] { 1, null, 3, null }
+    print(filled(read slots))
+    print(numbered("text", 1))
+    print(firstOf(List<double> { 2.5 }) ?? 0.0)
+    print(firstOf(List<string>()) ?? "none")
+    var groups = grouped(List<(string, int)> { ("a", 1), ("b", 2), ("a", 3) })
+    print(groups.get("a") is not null)
+    print(groups.length())
+    print(rows(List<int> { 1, 2, 3, 4, 5 }, 2))
+    print(latest(new "old", new "new", true))
+    print(owners(List<int> { 1 }))
+}

@@ -1,0 +1,27 @@
+// A generic function of a module is called with a type of the program, a type of the module
+// and a type of the language: each copy is made once for the whole program (choice 2827).
+use pairs
+
+struct Version : Comparable, Clonable, Formattable {
+    int major
+
+    int compare(read this, read Version other) {
+        return this.major - other.major
+    }
+}
+
+// A function of the program with the name of one of the module is the program's.
+T passed<T>(T item) {
+    return item
+}
+
+void main() {
+    print(larger(1, 2))
+    print(pairs.larger("a", "b"))
+    print(larger(Version { major = 1 }, Version { major = 3 }))
+    print(pairs.twice<Version>(Version { major = 7 }))
+    print(twice("text"))
+    print(counted(read twice(2.5)))
+    print(pairs.counted<pairs.Counted>(read List<pairs.Counted>()))
+    print(passed(4))
+}

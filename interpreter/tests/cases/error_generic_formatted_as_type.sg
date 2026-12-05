@@ -1,0 +1,9 @@
+// A formatted text borrows what it writes.
+T pass<T>(T value) {
+    return value
+}
+
+void main() {
+    var n = 1
+    print(pass($"{n}"))
+}

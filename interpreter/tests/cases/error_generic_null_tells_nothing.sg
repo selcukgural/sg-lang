@@ -1,0 +1,8 @@
+// `null` does not say what `T` is.
+T? pass<T>(T? value) {
+    return value
+}
+
+void main() {
+    var nothing = pass(null)
+}

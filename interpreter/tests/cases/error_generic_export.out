@@ -1,0 +1,6 @@
+error: an `export` function has no type parameters: C calls `pass` by its one name
+  a function with type parameters is compiled once for each list of types it is called with
+  --> error_generic_export.sg:2:15
+ 2 | export T pass<T>(T value) {
+   |               ^
+  hint: export a function for each type C needs, which calls this one: `export int passInt(...)`

@@ -1,0 +1,5 @@
+error: `Comparable` is the name of an interface already, so a type parameter cannot have it
+  --> error_generic_name_of_interface.sg:2:17
+ 2 | Comparable pass<Comparable>(Comparable value) {
+   |                 ^^^^^^^^^^
+  hint: another name, as `T` or `TComparable`

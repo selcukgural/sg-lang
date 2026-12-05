@@ -102,6 +102,7 @@
   "var"
   "vector"
   "weak"
+  "where"
 ] @keyword
 
 [
@@ -173,6 +174,10 @@
 ] @punctuation.bracket
 
 (type_arguments
+  "<" @punctuation.bracket
+  ">" @punctuation.bracket)
+
+(type_parameter_list
   "<" @punctuation.bracket
   ">" @punctuation.bracket)
 

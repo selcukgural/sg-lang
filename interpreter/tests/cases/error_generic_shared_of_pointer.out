@@ -1,0 +1,8 @@
+error: `boxed` cannot be called with `T` as `int*`: `shared` cannot hold an `int*`: a `shared` value is on the heap already
+  --> error_generic_shared_of_pointer.sg:7:17
+ 7 |     var twice = boxed(new 1)
+   |                 ^^^^^^^^^^^^
+  in `boxed`, here:
+  --> error_generic_shared_of_pointer.sg:2:1
+ 2 | shared T boxed<T>(T value) {
+   | ^^^^^^^^

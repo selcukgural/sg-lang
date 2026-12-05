@@ -1,0 +1,8 @@
+// A `where` asks for an interface, not a type.
+T pass<T>(T value) where T : int {
+    return value
+}
+
+void main() {
+    print(pass(1))
+}
