@@ -64,7 +64,7 @@ steps further in, the same for every line that goes on. A comment that is the wh
 code around it. `=`, `=>` and the `?` and `:` of `c ? a : b` are always spaced; `-`, `!`, `~` and `^` before a
 value, `.`, `..` and the signs of a type (`List<int>`, `int?`, `byte[16]`) never are: the `>` that closes a
 type stands against the one before it, `List<List<int>>`, while the two `>` of a shift stay as they are. The
-braces of an item of a list, `{ {"x", 10} }`, hold it tight. After a cast, `(long)count`, the space is the author's. No empty line
+braces of an item of a list, `{ {"x", 10} }`, hold it tight. After a cast, `(long)count`, the space is the author's; `from` and `where` after the parameters of a function have a space in front of them. No empty line
 starts or ends a file, and a file ends with one line end.
 
 A `use` that brings no name stays unless `removeUnusedUses yes` is set; the editor shows it dimmed either way.

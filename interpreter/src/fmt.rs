@@ -401,6 +401,11 @@ fn space(settings: &Settings, file: &Tokens, row_start: usize, at: usize) -> Opt
     if rb == Role::Label {
         return Some(false);
     }
+    // `) from a`, `) where T : IComparable`: a word of the head of a function, which is no name
+    // there, so it does not keep what the author wrote as a name after `)` does.
+    if rb == Role::Clause {
+        return Some(true);
+    }
     if ra == Role::Label {
         return Some(true);
     }

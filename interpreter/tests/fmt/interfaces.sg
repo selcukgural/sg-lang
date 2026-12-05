@@ -1,4 +1,5 @@
 // An interface is laid out as a struct is, and a signature as the head of a method (choice 2904).
+// `from` and `where` after the parameters have a space in front of them.
 // What a shape does.
 public   interface IShape:INamed,shapes.IOther{
   // Its area.
@@ -6,7 +7,7 @@ public   interface IShape:INamed,shapes.IOther{
 
 
   void grow(ref this,double by)   // grows
-  read string label(read this, nint at) from this
+  read string label(read this, nint at)from this
   Self   merged(this,read Self other)
 }
 interface INamed { read string name(read this) }
@@ -14,6 +15,6 @@ interface IMarked{}
 struct Circle:IShape,IFormattable{
     double radius
 }
-double total<T>(read List<T> all) where T:shapes.IShape,IFormattable{
+double total<T>(read List<T> all)where T:shapes.IShape,IFormattable{
     return 0.0
 }
